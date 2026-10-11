@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -16,7 +17,7 @@ const _oturumId = '11111111-1111-4111-8111-111111111111';
 class _SahteSunucu implements HttpClientAdapter {
   _SahteSunucu(this.yanitla);
 
-  ResponseBody Function(RequestOptions istek) yanitla;
+  FutureOr<ResponseBody> Function(RequestOptions istek) yanitla;
   final istekler = <RequestOptions>[];
 
   @override
@@ -329,6 +330,81 @@ void main() {
         throwsA(isA<OturumHatasi>().having((h) => h.kod, 'kod', 'OTURUM_YOK')),
       );
       expect(sunucu.istekler, isEmpty);
+    });
+  });
+
+  group('eszamanli islemler', () {
+    setUp(() => kur({}));
+
+    List<String> istekSirasi() =>
+        sunucu.istekler.map((i) => '${i.method} ${i.path}').toList();
+
+    test(
+      'login beklerken baslayan logout yeni tokeni geri diriltmez',
+      () async {
+        final loginGeldi = Completer<void>();
+        final loginYaniti = Completer<ResponseBody>();
+        sunucu.yanitla = (istek) {
+          if (istek.method == 'POST') {
+            loginGeldi.complete();
+            return loginYaniti.future;
+          }
+          return _sonlandirma();
+        };
+
+        final giris = yonetici.oturumAc(kullaniciAdi: 'pilot', parola: _parola);
+        await loginGeldi.future;
+        final cikis = yonetici.oturumKapat();
+        final okuma = yonetici.mevcutOturum();
+        await Future<void>.delayed(Duration.zero);
+        expect(istekSirasi(), ['POST /api/v1/oturumlar']);
+
+        loginYaniti.complete(_oturumYaniti());
+
+        expect((await giris).erisimTokeni, _token);
+        expect(await cikis, isTrue);
+        expect(await okuma, isNull);
+        expect(istekSirasi(), [
+          'POST /api/v1/oturumlar',
+          'DELETE /api/v1/oturumlar/mevcut',
+        ]);
+        expect(sunucu.istekler.last.headers['Authorization'], 'Bearer $_token');
+        expect(await yonetici.mevcutOturum(), isNull);
+        expect(await depo.readAll(), isEmpty);
+      },
+    );
+
+    test('basarisiz islem sonraki islemlerin sirasini bozmaz', () async {
+      final ilkLoginGeldi = Completer<void>();
+      final ilkLoginYaniti = Completer<ResponseBody>();
+      sunucu.yanitla = (istek) {
+        if (!ilkLoginGeldi.isCompleted) {
+          ilkLoginGeldi.complete();
+          return ilkLoginYaniti.future;
+        }
+        return _oturumYaniti();
+      };
+
+      final ilk = yonetici
+          .oturumAc(kullaniciAdi: 'pilot', parola: 'yanlis-parola')
+          .then<Object?>((_) => null, onError: (Object hata) => hata);
+      await ilkLoginGeldi.future;
+      final ikinci = yonetici.oturumAc(kullaniciAdi: 'pilot', parola: _parola);
+      await Future<void>.delayed(Duration.zero);
+      expect(istekSirasi(), ['POST /api/v1/oturumlar']);
+
+      ilkLoginYaniti.complete(_hata(401, 'KIMLIK_DOGRULANAMADI'));
+
+      expect(
+        await ilk,
+        isA<OturumHatasi>().having((h) => h.kod, 'kod', 'KIMLIK_DOGRULANAMADI'),
+      );
+      expect((await ikinci).erisimTokeni, _token);
+      expect(istekSirasi(), [
+        'POST /api/v1/oturumlar',
+        'POST /api/v1/oturumlar',
+      ]);
+      expect((await yonetici.mevcutOturum())?.oturumId, _oturumId);
     });
   });
 }

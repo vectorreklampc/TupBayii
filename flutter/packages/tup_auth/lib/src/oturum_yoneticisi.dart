@@ -54,6 +54,11 @@ final class OturumHatasi implements Exception {
 /// `contracts/openapi.json` login/logout/revokeSession operasyonlarini
 /// Windows ve Android'de native guvenli depo ile birlestiren ortak oturum
 /// siniri (Android Keystore, Windows DPAPI).
+///
+/// Ayni depo anahtarini okuyup yazan genel islemler ornek basina sirayla
+/// calisir; ornegin login yaniti beklenirken baslayan logout, yeni tokeni
+/// gorup kapatir ve token geri dirilmez. Genel islemler birbirini cagirmaz;
+/// ic adimlar `_` cekirdek metotlarindadir, boylece sira kendini beklemez.
 final class OturumYoneticisi {
   OturumYoneticisi(
     this._api, {
@@ -65,6 +70,15 @@ final class OturumYoneticisi {
   final DefaultApi _api;
   final FlutterSecureStorage _depo;
 
+  /// Son siradaki islemin bitisi; hata yutulur ki sonraki islemler calissin.
+  Future<void> _sira = Future.value();
+
+  Future<T> _sirala<T>(Future<T> Function() islem) {
+    final sonuc = _sira.then((_) => islem());
+    _sira = sonuc.then<void>((_) {}, onError: (Object _) {});
+    return sonuc;
+  }
+
   /// Oturum acar; yalniz gecerli bir Bearer oturumu depoya yazilir.
   ///
   /// Onceki oturum varsa sunucuda sahipsiz kalmamasi icin once kapatilir;
@@ -72,8 +86,29 @@ final class OturumYoneticisi {
   Future<AktifOturum> oturumAc({
     required String kullaniciAdi,
     required String parola,
+  }) => _sirala(() => _oturumAc(kullaniciAdi: kullaniciAdi, parola: parola));
+
+  /// Gecerli oturumu doner; suresi dolmus veya okunamayan kayit silinir.
+  Future<AktifOturum?> mevcutOturum() => _sirala(_mevcutOturum);
+
+  /// Mevcut oturumu kapatir. Yerel kayit sunucu cevabindan once ve her
+  /// durumda silinir.
+  ///
+  /// Sunucuda gecerli oturum kalmadigi dogrulanirsa `true` doner (200, zaten
+  /// kapanmis oturum icin 401 veya suresi dolmus oturum). `false` ise sunucu
+  /// oturumu sona erme zamanina kadar acik kalabilir.
+  Future<bool> oturumKapat() => _sirala(_oturumKapat);
+
+  /// Verilen oturumu sunucuda iptal eder. Kendi oturumu iptal edilirse veya
+  /// sunucu mevcut tokeni reddederse (401) yerel kayit silinir.
+  Future<void> oturumIptalEt(String oturumId) =>
+      _sirala(() => _oturumIptalEt(oturumId));
+
+  Future<AktifOturum> _oturumAc({
+    required String kullaniciAdi,
+    required String parola,
   }) async {
-    if (!await oturumKapat()) {
+    if (!await _oturumKapat()) {
       throw const OturumHatasi('ONCEKI_OTURUM_KAPATILAMADI');
     }
 
@@ -114,8 +149,7 @@ final class OturumYoneticisi {
     return oturum;
   }
 
-  /// Gecerli oturumu doner; suresi dolmus veya okunamayan kayit silinir.
-  Future<AktifOturum?> mevcutOturum() async {
+  Future<AktifOturum?> _mevcutOturum() async {
     final kayit = await _depo.read(key: _depoAnahtari);
     if (kayit == null) return null;
 
@@ -140,14 +174,8 @@ final class OturumYoneticisi {
     return oturum;
   }
 
-  /// Mevcut oturumu kapatir. Yerel kayit sunucu cevabindan once ve her
-  /// durumda silinir.
-  ///
-  /// Sunucuda gecerli oturum kalmadigi dogrulanirsa `true` doner (200, zaten
-  /// kapanmis oturum icin 401 veya suresi dolmus oturum). `false` ise sunucu
-  /// oturumu sona erme zamanina kadar acik kalabilir.
-  Future<bool> oturumKapat() async {
-    final oturum = await mevcutOturum();
+  Future<bool> _oturumKapat() async {
+    final oturum = await _mevcutOturum();
     if (oturum == null) return true;
     await _depo.delete(key: _depoAnahtari);
 
@@ -159,10 +187,8 @@ final class OturumYoneticisi {
     }
   }
 
-  /// Verilen oturumu sunucuda iptal eder. Kendi oturumu iptal edilirse veya
-  /// sunucu mevcut tokeni reddederse (401) yerel kayit silinir.
-  Future<void> oturumIptalEt(String oturumId) async {
-    final oturum = await mevcutOturum();
+  Future<void> _oturumIptalEt(String oturumId) async {
+    final oturum = await _mevcutOturum();
     if (oturum == null) throw const OturumHatasi('OTURUM_YOK');
 
     try {
