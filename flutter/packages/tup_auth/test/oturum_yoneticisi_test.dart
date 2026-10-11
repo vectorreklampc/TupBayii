@@ -36,18 +36,21 @@ class _SahteSunucu implements HttpClientAdapter {
 
 /// Secilen islemlerde hassas degeri (token) iceren platform hatasi firlatan,
 /// digerlerinde mock depoya devreden depo. [geciciOkumaHatasi] kadar okuma
-/// basarisiz olur, sonra okuma duzelir.
+/// basarisiz olur, sonra okuma duzelir. [kismiYazma] degerin yarisini yazip
+/// hata firlatir.
 class _ArizaliDepo extends FlutterSecureStorage {
   _ArizaliDepo({
     this.okuma = false,
     this.yazma = false,
     this.silme = false,
+    this.kismiYazma = false,
     this.geciciOkumaHatasi = 0,
   });
 
   final bool okuma;
   final bool yazma;
   bool silme;
+  bool kismiYazma;
   int geciciOkumaHatasi;
 
   @override
@@ -79,6 +82,10 @@ class _ArizaliDepo extends FlutterSecureStorage {
     WindowsOptions? wOptions,
   }) async {
     if (yazma) throw Exception('sentetik depo hatasi: $value');
+    if (kismiYazma && value != null) {
+      await super.write(key: key, value: value.substring(0, value.length ~/ 2));
+      throw Exception('sentetik kismi yazma hatasi: $value');
+    }
     await super.write(key: key, value: value);
   }
 
@@ -343,14 +350,142 @@ void main() {
             yonetici.oturumAc(kullaniciAdi: 'pilot', parola: _parola),
             throwsA(isA<OturumHatasi>()),
           );
-          expect(
-            sunucu.istekler.length,
-            4,
-            reason: 'sira sonraki islemi calistirir',
-          );
+          // Kapanisi dogrulanamayan oturum unutulmaz: sonraki login once onu
+          // kapatir; sira sonraki islemi calistirir.
+          expect(istekSirasi().skip(2), [
+            if (beklenenKod != 'OTURUM_SAKLANAMADI')
+              'DELETE /api/v1/oturumlar/mevcut',
+            'POST /api/v1/oturumlar',
+            'DELETE /api/v1/oturumlar/mevcut',
+          ]);
         },
       );
     }
+
+    for (final (ad, logoutYaniti) in <(String, ResponseBody Function())>[
+      ('500', () => _hata(500, 'SUNUCU_HATASI')),
+      ('ag hatasi', () => throw const SocketException('sentetik kesinti')),
+    ]) {
+      test('kismi yazma ve belirsiz telafide ($ad) token kaybolmaz; ikinci '
+          'login eski oturumu kapatmadan POST etmez', () async {
+        final arizaliDepo = _ArizaliDepo(kismiYazma: true);
+        kur({}, yoneticiDeposu: arizaliDepo);
+        var sunucuDuzeldi = false;
+        var yeniToken = _token;
+        sunucu.yanitla = (istek) => istek.method == 'DELETE'
+            ? (sunucuDuzeldi ? _sonlandirma() : logoutYaniti())
+            : _oturumYaniti(token: yeniToken);
+
+        expect(
+          await hatasi(
+            yonetici.oturumAc(kullaniciAdi: 'pilot', parola: _parola),
+          ),
+          oturumHatasi('OTURUM_SAKLANAMADI_SUNUCU_OTURUMU_ACIK_KALABILIR'),
+        );
+        expect(istekSirasi(), [
+          'POST /api/v1/oturumlar',
+          'DELETE /api/v1/oturumlar/mevcut',
+        ]);
+        expect(
+          await hatasi(yonetici.mevcutOturum()),
+          oturumHatasi('OTURUM_BOZUK'),
+        );
+
+        arizaliDepo.kismiYazma = false;
+        yeniToken = 'yeni-token';
+        expect(
+          await hatasi(
+            yonetici.oturumAc(kullaniciAdi: 'pilot', parola: _parola),
+          ),
+          oturumHatasi('ONCEKI_OTURUM_KAPATILAMADI'),
+        );
+        expect(istekSirasi().skip(2), ['DELETE /api/v1/oturumlar/mevcut']);
+        expect(sunucu.istekler.last.headers['Authorization'], 'Bearer $_token');
+
+        sunucuDuzeldi = true;
+        final oturum = await yonetici.oturumAc(
+          kullaniciAdi: 'pilot',
+          parola: _parola,
+        );
+        expect(istekSirasi().skip(3), [
+          'DELETE /api/v1/oturumlar/mevcut',
+          'POST /api/v1/oturumlar',
+        ]);
+        expect(sunucu.istekler[3].headers['Authorization'], 'Bearer $_token');
+        expect(oturum.erisimTokeni, 'yeni-token');
+        expect((await yonetici.mevcutOturum())?.erisimTokeni, 'yeni-token');
+      });
+    }
+
+    test('kismi yazma ve belirsiz telafiden sonra logout bellekteki tokenle '
+        'sunucuyu kapatir ve bozuk kaydi temizler', () async {
+      kur({}, yoneticiDeposu: _ArizaliDepo(kismiYazma: true));
+      var sunucuDuzeldi = false;
+      sunucu.yanitla = (istek) => istek.method == 'DELETE'
+          ? (sunucuDuzeldi ? _sonlandirma() : _hata(500, 'SUNUCU_HATASI'))
+          : _oturumYaniti();
+
+      await hatasi(yonetici.oturumAc(kullaniciAdi: 'pilot', parola: _parola));
+      sunucuDuzeldi = true;
+
+      expect(await yonetici.oturumKapat(), isTrue);
+      expect(istekSirasi().skip(2), ['DELETE /api/v1/oturumlar/mevcut']);
+      expect(sunucu.istekler.last.headers['Authorization'], 'Bearer $_token');
+      expect(await depo.readAll(), isEmpty);
+    });
+
+    for (final (ad, logoutYaniti) in <(String, ResponseBody Function())>[
+      ('500', () => _hata(500, 'SUNUCU_HATASI')),
+      ('ag hatasi', () => throw const SocketException('sentetik kesinti')),
+    ]) {
+      test('kismi yazma sonrasi logout DELETE basarisizsa ($ad) token '
+          'bellekte kalir; sonraki login POST etmez', () async {
+        final arizaliDepo = _ArizaliDepo(kismiYazma: true);
+        kur({}, yoneticiDeposu: arizaliDepo);
+        var sunucuDuzeldi = false;
+        sunucu.yanitla = (istek) => istek.method == 'DELETE'
+            ? (sunucuDuzeldi ? _sonlandirma() : logoutYaniti())
+            : _oturumYaniti();
+
+        await hatasi(yonetici.oturumAc(kullaniciAdi: 'pilot', parola: _parola));
+        arizaliDepo.kismiYazma = false;
+        expect(await yonetici.oturumKapat(), isFalse);
+        expect(await depo.readAll(), isEmpty);
+        expect(istekSirasi().skip(2), ['DELETE /api/v1/oturumlar/mevcut']);
+
+        expect(
+          await hatasi(
+            yonetici.oturumAc(kullaniciAdi: 'pilot', parola: _parola),
+          ),
+          oturumHatasi('ONCEKI_OTURUM_KAPATILAMADI'),
+        );
+        expect(istekSirasi().skip(3), ['DELETE /api/v1/oturumlar/mevcut']);
+        expect(
+          sunucu.istekler.skip(1).map((i) => i.headers['Authorization']),
+          everyElement('Bearer $_token'),
+        );
+
+        sunucuDuzeldi = true;
+        await yonetici.oturumAc(kullaniciAdi: 'pilot', parola: _parola);
+        expect(istekSirasi().skip(4), [
+          'DELETE /api/v1/oturumlar/mevcut',
+          'POST /api/v1/oturumlar',
+        ]);
+        expect(sunucu.istekler[4].headers['Authorization'], 'Bearer $_token');
+      });
+    }
+
+    test('bozuk kayitta login POST etmez ve kaydi korur', () async {
+      kur({_depoAnahtari: '{bozuk $_token'});
+      sunucu.yanitla = (_) => _oturumYaniti();
+
+      expect(
+        await hatasi(yonetici.oturumAc(kullaniciAdi: 'pilot', parola: _parola)),
+        oturumHatasi('ONCEKI_OTURUM_KAPATILAMADI'),
+      );
+      expect(sunucu.istekler, isEmpty);
+      expect((await depo.readAll()).keys, [_depoAnahtari]);
+    });
   });
 
   group('mevcutOturum', () {
@@ -365,11 +500,14 @@ void main() {
       expect(await depo.readAll(), isEmpty);
     });
 
-    test('bozuk kaydi silip null doner', () async {
-      kur({_depoAnahtari: '{bozuk'});
+    test('bozuk kaydi silmez, tokensiz kodlu hata verir', () async {
+      kur({_depoAnahtari: '{bozuk $_token'});
 
-      expect(await yonetici.mevcutOturum(), isNull);
-      expect(await depo.readAll(), isEmpty);
+      expect(
+        await hatasi(yonetici.mevcutOturum()),
+        oturumHatasi('OTURUM_BOZUK'),
+      );
+      expect((await depo.readAll()).keys, [_depoAnahtari]);
     });
 
     test('metin gosterimi token icermez', () async {
@@ -407,6 +545,49 @@ void main() {
       expect(await depo.readAll(), isEmpty);
     });
 
+    for (final (ad, logoutYaniti) in <(String, ResponseBody Function())>[
+      ('500', () => _hata(500, 'SUNUCU_HATASI')),
+      ('ag hatasi', () => throw const SocketException('sentetik kesinti')),
+    ]) {
+      test('kapatilamayan oturum ($ad) unutulmaz: sonraki login once eski '
+          'tokenle DELETE eder, basarisizsa POST etmez', () async {
+        kur(aktifKayit());
+        var sunucuDuzeldi = false;
+        sunucu.yanitla = (istek) => istek.method == 'DELETE'
+            ? (sunucuDuzeldi ? _sonlandirma() : logoutYaniti())
+            : _oturumYaniti(token: 'yeni-token');
+
+        expect(await yonetici.oturumKapat(), isFalse);
+        expect(await yonetici.mevcutOturum(), isNull);
+
+        expect(
+          await hatasi(
+            yonetici.oturumAc(kullaniciAdi: 'pilot', parola: _parola),
+          ),
+          oturumHatasi('ONCEKI_OTURUM_KAPATILAMADI'),
+        );
+        expect(istekSirasi(), [
+          'DELETE /api/v1/oturumlar/mevcut',
+          'DELETE /api/v1/oturumlar/mevcut',
+        ]);
+
+        sunucuDuzeldi = true;
+        final oturum = await yonetici.oturumAc(
+          kullaniciAdi: 'pilot',
+          parola: _parola,
+        );
+        expect(istekSirasi().skip(2), [
+          'DELETE /api/v1/oturumlar/mevcut',
+          'POST /api/v1/oturumlar',
+        ]);
+        expect(
+          sunucu.istekler.take(3).map((i) => i.headers['Authorization']),
+          everyElement('Bearer $_token'),
+        );
+        expect(oturum.erisimTokeni, 'yeni-token');
+      });
+    }
+
     test('401 zaten kapanmis oturum olarak kabul edilir', () async {
       kur(aktifKayit());
       sunucu.yanitla = (_) => _hata(401, 'KIMLIK_DOGRULANAMADI');
@@ -423,6 +604,14 @@ void main() {
       });
 
       expect(await yonetici.oturumKapat(), isTrue);
+      expect(sunucu.istekler, isEmpty);
+      expect(await depo.readAll(), isEmpty);
+    });
+
+    test('bozuk kaydi siler, kapanis dogrulanamaz: false doner', () async {
+      kur({_depoAnahtari: '{bozuk'});
+
+      expect(await yonetici.oturumKapat(), isFalse);
       expect(sunucu.istekler, isEmpty);
       expect(await depo.readAll(), isEmpty);
     });
