@@ -43,12 +43,14 @@ public sealed class IdentityMasterVeritabaniBaglamiModelTests
     }
 
     [Fact]
-    public void Migrationlar_BekleyenModelDegisikligiIcermez_YalnizIlkSemayiIcerir()
+    public void Migrationlar_BekleyenModelDegisikligiIcermez_YalnizBeklenenZinciriIcerir()
     {
         using var baglam = BaglamOlustur();
 
         Assert.False(baglam.Database.HasPendingModelChanges());
-        Assert.Equal(["20261011113507_IdentityIlkSema"], baglam.Database.GetMigrations());
+        Assert.Equal(
+            ["20261011113507_IdentityIlkSema", "20261011115028_IdentityGirisKilidi"],
+            baglam.Database.GetMigrations());
     }
 
     private static IdentityMasterVeritabaniBaglami BaglamOlustur() =>

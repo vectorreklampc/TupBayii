@@ -29,6 +29,14 @@ namespace TupBayiProje.Moduller.Identity.Altyapi.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<int>("BasarisizGirisSayisi")
+                        .HasColumnType("integer")
+                        .HasColumnName("basarisiz_giris_sayisi");
+
+                    b.Property<DateTimeOffset?>("GirisKilidiBitisZamani")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("giris_kilidi_bitis_zamani");
+
                     b.Property<string>("KullaniciAdi")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -57,6 +65,8 @@ namespace TupBayiProje.Moduller.Identity.Altyapi.Migrations
 
                     b.ToTable("kullanici", "master", t =>
                         {
+                            t.HasCheckConstraint("ck_kullanici_basarisiz_giris_sayisi", "basarisiz_giris_sayisi BETWEEN 0 AND 5");
+
                             t.HasCheckConstraint("ck_kullanici_kullanici_adi", "kullanici_adi ~ '^[a-z0-9._-]{3,64}$'");
 
                             t.HasCheckConstraint("ck_kullanici_parola_ozeti", "parola_ozeti ~ '^pbkdf2-sha512\\$[0-9]+\\$[A-Za-z0-9+/=]+\\$[A-Za-z0-9+/=]+$'");

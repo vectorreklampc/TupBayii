@@ -30,6 +30,9 @@ public sealed class IdentityMasterVeritabaniBaglami : DbContext
                 tablo.HasCheckConstraint(
                     "ck_kullanici_parola_ozeti",
                     @"parola_ozeti ~ '^pbkdf2-sha512\$[0-9]+\$[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+$'");
+                tablo.HasCheckConstraint(
+                    "ck_kullanici_basarisiz_giris_sayisi",
+                    $"basarisiz_giris_sayisi BETWEEN 0 AND {Kullanici.AzamiBasarisizGiris}");
             });
             varlik.HasKey(kullanici => kullanici.Id).HasName("pk_kullanici");
             varlik.Property(kullanici => kullanici.Id).HasColumnName("id").ValueGeneratedNever();
@@ -40,6 +43,8 @@ public sealed class IdentityMasterVeritabaniBaglami : DbContext
             varlik.Property(kullanici => kullanici.ParolaOzeti)
                 .HasColumnName("parola_ozeti")
                 .HasMaxLength(256);
+            varlik.Property(kullanici => kullanici.BasarisizGirisSayisi).HasColumnName("basarisiz_giris_sayisi");
+            varlik.Property(kullanici => kullanici.GirisKilidiBitisZamani).HasColumnName("giris_kilidi_bitis_zamani");
             varlik.HasIndex(kullanici => kullanici.KullaniciAdi)
                 .IsUnique()
                 .HasDatabaseName("ux_kullanici_kullanici_adi");

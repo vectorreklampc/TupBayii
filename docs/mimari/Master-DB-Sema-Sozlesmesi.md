@@ -86,6 +86,9 @@ TBP-249 (R0.1 pilot, karar: yorum 11167) Identity kayıtlarını şöyle ekler:
   değeri almaz.
 - `kullanici.parola_ozeti` yalnız PBKDF2-HMAC-SHA512 tuzlu hash biçimini kabul eden check
   constraint taşır; düz parola, tenant connection string'i veya secret Master'a yazılmaz.
+- Brute-force koruması `kullanici.basarisiz_giris_sayisi` (`ck_kullanici_basarisiz_giris_sayisi`
+  ile 0–5) ve `kullanici.giris_kilidi_bitis_zamani` kolonlarıyla `IdentityGirisKilidi`
+  migration'ında tutulur; deneme hakkı parola doğrulamasından önce tek atomik `UPDATE` ile ayrılır.
 - Identity içi tek FK `fk_kullanici_oturumu_kullanici` `ON DELETE RESTRICT`'tir. Oturum
   belirteci saklanmaz; yalnız 32 baytlık SHA-256 özeti tekil indeksle tutulur. Revoke
   `iptal_zamani` ile kalıcıdır.

@@ -16,5 +16,6 @@
 
   <ItemGroup>
     <ProjectReference Include="../Domain/TupBayiProje.Moduller.Identity.Domain.csproj" />
+    <ProjectReference Include="../../Tenancy/Sozlesmeler/TupBayiProje.Moduller.Tenancy.Sozlesmeler.csproj" />
   </ItemGroup>
 </Project>

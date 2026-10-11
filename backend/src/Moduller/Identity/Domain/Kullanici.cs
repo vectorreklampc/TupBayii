@@ -8,6 +8,10 @@ public sealed partial class Kullanici
 {
     public const int KullaniciAdiAzamiUzunlugu = 64;
 
+    // Brute-force korumasi: kilit penceresinde en fazla bu kadar parola dogrulamasi yapilir.
+    public const int AzamiBasarisizGiris = 5;
+    public static readonly TimeSpan GirisKilidiSuresi = TimeSpan.FromMinutes(15);
+
     private Kullanici(Guid id, Guid tenantId, string kullaniciAdi, string parolaOzeti)
     {
         Id = id;
@@ -23,6 +27,12 @@ public sealed partial class Kullanici
     public string KullaniciAdi { get; private set; }
 
     public string ParolaOzeti { get; private set; }
+
+    // Son basarili giristen beri ayrilan deneme hakki; basarili giriste sifirlanir. Sayac ve kilit
+    // yarisa dayanikli olmak icin yalniz Identity altyapisinin tek atomik UPDATE'i ile degisir.
+    public int BasarisizGirisSayisi { get; private set; }
+
+    public DateTimeOffset? GirisKilidiBitisZamani { get; private set; }
 
     public static Kullanici Olustur(Guid tenantId, string kullaniciAdi, string parola)
     {

@@ -26,7 +26,7 @@ public sealed class IdentityVeritabaniEntegrasyonTests(PostgreSqlKonteyneri post
 
         await migrator.MigrateAsync();
         Assert.Equal(2, await IdentityTabloSayisiAsync(baglantiDizesi));
-        Assert.Equal(1L, await SkalerAsync<long>(baglantiDizesi, "SELECT count(*) FROM master.\"__IdentityEFMigrationsHistory\""));
+        Assert.Equal(2L, await SkalerAsync<long>(baglantiDizesi, "SELECT count(*) FROM master.\"__IdentityEFMigrationsHistory\""));
 
         await migrator.MigrateAsync(Migration.InitialDatabase);
         Assert.Equal(0, await IdentityTabloSayisiAsync(baglantiDizesi));
