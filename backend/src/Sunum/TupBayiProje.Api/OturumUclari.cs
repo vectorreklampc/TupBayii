@@ -6,6 +6,9 @@ namespace TupBayiProje.Api;
 // TBP-249 contracts/openapi.json: login, logout, revokeSession.
 internal static class OturumUclari
 {
+    // Anonim giris govdesi: kullanici adi + azami parola icin genis pay; asan govde ayristirilmadan 400 olur.
+    internal const int AzamiGirisGovdesiBayti = 4 * 1024;
+
     // OturumAcmaIstegi: additionalProperties false; zorunlu, null olmayan, tekrarsiz alanlar.
     private static readonly JsonSerializerOptions IstekSecenekleri = new(JsonSerializerDefaults.Web)
     {
@@ -30,11 +33,24 @@ internal static class OturumUclari
             return HataYaniti.Dogrulama(baglam);
         }
 
+        // Sunucu limiti (413) yerine sozlesmedeki 400; Content-Length yok/yalan olsa da en fazla sinir+1 bayt okunur.
+        if (baglam.Request.ContentLength > AzamiGirisGovdesiBayti)
+        {
+            return HataYaniti.Dogrulama(baglam);
+        }
+
+        var tampon = new byte[AzamiGirisGovdesiBayti + 1];
+        var okunan = await baglam.Request.Body.ReadAtLeastAsync(
+            tampon, tampon.Length, throwOnEndOfStream: false, baglam.RequestAborted);
+        if (okunan > AzamiGirisGovdesiBayti)
+        {
+            return HataYaniti.Dogrulama(baglam);
+        }
+
         OturumAcmaIstegi? istek;
         try
         {
-            istek = await JsonSerializer.DeserializeAsync<OturumAcmaIstegi>(
-                baglam.Request.Body, IstekSecenekleri, baglam.RequestAborted);
+            istek = JsonSerializer.Deserialize<OturumAcmaIstegi>(tampon.AsSpan(0, okunan), IstekSecenekleri);
         }
         catch (JsonException)
         {

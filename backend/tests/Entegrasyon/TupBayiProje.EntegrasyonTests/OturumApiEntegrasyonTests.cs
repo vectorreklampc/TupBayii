@@ -112,6 +112,31 @@ public sealed class OturumApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         Assert.Equal(0L, await OturumSayisiAsync(ortam.BaglantiDizesi));
     }
 
+    // Gecerli kimlik bosluk dolgusuyla siniri asar: 413 degil sozlesmedeki 400; Content-Length'li ve chunked govde.
+    [Theory]
+    [InlineData(OturumUclari.AzamiGirisGovdesiBayti, true, HttpStatusCode.Created)]
+    [InlineData(OturumUclari.AzamiGirisGovdesiBayti + 1, true, HttpStatusCode.BadRequest)]
+    [InlineData(OturumUclari.AzamiGirisGovdesiBayti + 1, false, HttpStatusCode.BadRequest)]
+    [InlineData(1024 * 1024, false, HttpStatusCode.BadRequest)]
+    public async Task Login_GovdeBoyutSiniri_AsanGovde400VeOturumAcilmaz(int bayt, bool uzunlukBilinir, HttpStatusCode beklenen)
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        await ortam.KullaniciEkleAsync("bayi", await ortam.TenantEkleAsync());
+        var json = $$"""{"kullaniciAdi":"bayi","parola":"{{Parola}}"}""";
+        var govde = Encoding.UTF8.GetBytes(json + new string(' ', bayt - json.Length));
+        using HttpContent icerik = uzunlukBilinir ? new ByteArrayContent(govde) : new StreamContent(new UzunluksuzAkis(govde));
+        icerik.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+
+        using var yanit = await ortam.Istemci.PostAsync(OturumlarYolu, icerik);
+
+        Assert.Equal(beklenen, yanit.StatusCode);
+        if (beklenen == HttpStatusCode.BadRequest)
+        {
+            Assert.Equal("VALIDATION_FAILED", (await HataDogrulaAsync(yanit)).Kod);
+            Assert.Equal(0L, await OturumSayisiAsync(ortam.BaglantiDizesi));
+        }
+    }
+
     [Fact]
     public async Task Login_JsonDisiIcerikTuru_400()
     {
@@ -495,6 +520,12 @@ public sealed class OturumApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
     }
 
     private sealed record HataGovdesi(string Kod, string Mesaj);
+
+    // CanSeek false: StreamContent Content-Length hesaplayamaz, govde uzunlugu bildirilmeden akar.
+    private sealed class UzunluksuzAkis(byte[] veri) : MemoryStream(veri)
+    {
+        public override bool CanSeek => false;
+    }
 
     private sealed class Ortam(string baglantiDizesi, AyarlanabilirSaat saat, OturumApiFabrikasi fabrika, HttpClient istemci)
         : IAsyncDisposable
