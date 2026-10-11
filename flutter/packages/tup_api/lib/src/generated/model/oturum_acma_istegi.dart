@@ -40,6 +40,8 @@ class OturumAcmaIstegi {
 
   @override
   String toString() {
-    return toJson().toString();
+    final json = toJson();
+    if (json.containsKey(r'parola')) json[r'parola'] = '***';
+    return json.toString();
   }
 }

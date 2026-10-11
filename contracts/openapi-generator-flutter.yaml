@@ -1,6 +1,7 @@
 generatorName: dart-dio
 inputSpec: /local/contracts/openapi.json
 outputDir: /local/flutter/packages/tup_api
+templateDir: /local/contracts/openapi-generator-templates/flutter
 globalProperties:
   apiDocs: false
   apiTests: false

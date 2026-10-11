@@ -65,7 +65,9 @@ class OturumYaniti {
 
   @override
   String toString() {
-    return toJson().toString();
+    final json = toJson();
+    if (json.containsKey(r'accessToken')) json[r'accessToken'] = '***';
+    return json.toString();
   }
 }
 

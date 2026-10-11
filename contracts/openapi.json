@@ -573,19 +573,21 @@
       },
       "OturumAcmaIstegi": {
         "type": "object",
+        "x-sensitive": true,
         "additionalProperties": false,
         "required": ["kullaniciAdi", "parola"],
         "properties": {
           "kullaniciAdi": { "type": "string", "minLength": 1 },
-          "parola": { "type": "string", "minLength": 1, "format": "password", "writeOnly": true }
+          "parola": { "type": "string", "minLength": 1, "format": "password", "writeOnly": true, "x-sensitive": true }
         }
       },
       "OturumYaniti": {
         "type": "object",
+        "x-sensitive": true,
         "required": ["oturumId", "accessToken", "tokenType", "sonaErmeZamaniUtc"],
         "properties": {
           "oturumId": { "type": "string", "format": "uuid" },
-          "accessToken": { "type": "string" },
+          "accessToken": { "type": "string", "x-sensitive": true },
           "tokenType": { "type": "string", "enum": ["Bearer"] },
           "sonaErmeZamaniUtc": { "type": "string", "format": "date-time" }
         }
