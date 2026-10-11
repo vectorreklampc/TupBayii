@@ -2,6 +2,10 @@
   <Folder Name="/src/Moduller/Audit/">
     <Project Path="src/Moduller/Audit/Altyapi/TupBayiProje.Moduller.Audit.Altyapi.csproj" />
   </Folder>
+  <Folder Name="/src/Moduller/Identity/">
+    <Project Path="src/Moduller/Identity/Altyapi/TupBayiProje.Moduller.Identity.Altyapi.csproj" />
+    <Project Path="src/Moduller/Identity/Domain/TupBayiProje.Moduller.Identity.Domain.csproj" />
+  </Folder>
   <Folder Name="/src/Moduller/Tenancy/">
     <Project Path="src/Moduller/Tenancy/Altyapi/TupBayiProje.Moduller.Tenancy.Altyapi.csproj" />
     <Project Path="src/Moduller/Tenancy/Domain/TupBayiProje.Moduller.Tenancy.Domain.csproj" />
@@ -10,6 +14,9 @@
   </Folder>
   <Folder Name="/src/Sunum/">
     <Project Path="src/Sunum/TupBayiProje.Api/TupBayiProje.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/Birim/">
+    <Project Path="tests/Birim/TupBayiProje.BirimTests/TupBayiProje.BirimTests.csproj" />
   </Folder>
   <Folder Name="/tests/Entegrasyon/">
     <Project Path="tests/Entegrasyon/TupBayiProje.EntegrasyonTests/TupBayiProje.EntegrasyonTests.csproj" />
