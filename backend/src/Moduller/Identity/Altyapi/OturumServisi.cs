@@ -31,7 +31,8 @@ public sealed class OturumServisi(
     {
         var kullanici = await KullaniciBulAsync(kullaniciAdi, cancellationToken);
         var simdi = saat.GetUtcNow();
-        if (kullanici is null || !await DenemeHakkiAyirAsync(kullanici.Id, simdi, cancellationToken))
+        var hak = kullanici is null ? null : await DenemeHakkiAyirAsync(kullanici.Id, simdi, cancellationToken);
+        if (kullanici is null || hak is null)
         {
             ParolaOzetleyici.Dogrula(parola, SahteParolaOzeti.Value);
             return null;
@@ -43,15 +44,27 @@ public sealed class OturumServisi(
             return null;
         }
 
-        var (oturum, belirtec) = KullaniciOturumu.Baslat(kullanici.Id, simdi, OturumOmru);
+        // Dogrulamalar beklerken es zamanli hatali denemeler kilit kurmus olabilir. Sifirlama yalniz hesap hala
+        // kilitsizse ya da kilit bu girisin kendi son hakkiysa yapilir; aksi halde kilit korunur, oturum acilmaz.
+        // Kosullu UPDATE satiri kilitler; sifirlama ve oturum kaydi ayni islemde birlikte commit edilir.
+        var kendiKilidi = hak.Value.KurulanKilit;
         await using var islem = await baglam.Database.BeginTransactionAsync(cancellationToken);
-        await baglam.Set<Kullanici>()
-            .Where(k => k.Id == kullanici.Id)
+        var sifirlanan = await baglam.Set<Kullanici>()
+            .Where(k => k.Id == kullanici.Id
+                && (k.GirisKilidiBitisZamani == null
+                    || k.GirisKilidiBitisZamani <= simdi
+                    || (kendiKilidi != null && k.GirisKilidiBitisZamani == kendiKilidi)))
             .ExecuteUpdateAsync(
                 ayar => ayar
                     .SetProperty(k => k.BasarisizGirisSayisi, 0)
                     .SetProperty(k => k.GirisKilidiBitisZamani, (DateTimeOffset?)null),
                 cancellationToken);
+        if (sifirlanan != 1)
+        {
+            return null;
+        }
+
+        var (oturum, belirtec) = KullaniciOturumu.Baslat(kullanici.Id, simdi, OturumOmru);
         baglam.Add(oturum);
         await baglam.SaveChangesAsync(cancellationToken);
         await islem.CommitAsync(cancellationToken);
@@ -119,9 +132,12 @@ public sealed class OturumServisi(
     // Parola dogrulamasindan once tek atomik UPDATE ile deneme hakki ayrilir: kilit penceresinde, es zamanli
     // isteklerde bile en fazla AzamiBasarisizGiris dogrulama yapilir. Son hak kilidi baslatir; basarili giris
     // sayaci ve kilidi sifirlar. Suresi dolmus kilitte sayac yeniden baslar.
-    private async Task<bool> DenemeHakkiAyirAsync(Guid kullaniciId, DateTimeOffset simdi, CancellationToken cancellationToken)
+    // Hak ayrilmadiysa null; ayrildiysa bu ayirmanin kurdugu kilit bitisi (kurmadiysa KurulanKilit null). Ayni
+    // islemde satir kilitliyken geri okunur; boylece basarili giris kendi kilidini es zamanli kurulan kilitten ayirt eder.
+    private async Task<AyrilanHak?> DenemeHakkiAyirAsync(Guid kullaniciId, DateTimeOffset simdi, CancellationToken cancellationToken)
     {
         var kilitBitis = simdi + Kullanici.GirisKilidiSuresi;
+        await using var islem = await baglam.Database.BeginTransactionAsync(cancellationToken);
         var ayrilan = await baglam.Set<Kullanici>()
             .Where(k => k.Id == kullaniciId && (k.GirisKilidiBitisZamani == null || k.GirisKilidiBitisZamani <= simdi))
             .ExecuteUpdateAsync(
@@ -135,7 +151,18 @@ public sealed class OturumServisi(
                             ? kilitBitis
                             : (DateTimeOffset?)null),
                 cancellationToken);
+        if (ayrilan != 1)
+        {
+            return null;
+        }
 
-        return ayrilan == 1;
+        var kurulanKilit = await baglam.Set<Kullanici>()
+            .Where(k => k.Id == kullaniciId)
+            .Select(k => k.GirisKilidiBitisZamani)
+            .SingleAsync(cancellationToken);
+        await islem.CommitAsync(cancellationToken);
+        return new AyrilanHak(kurulanKilit);
     }
+
+    private readonly record struct AyrilanHak(DateTimeOffset? KurulanKilit);
 }

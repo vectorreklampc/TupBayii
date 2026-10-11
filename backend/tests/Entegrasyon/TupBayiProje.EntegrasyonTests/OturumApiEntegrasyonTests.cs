@@ -4,12 +4,15 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using TupBayiProje.Api;
 using TupBayiProje.Moduller.Identity.Domain;
+using TupBayiProje.Moduller.Tenancy.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Domain;
+using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
 using Xunit;
 
 namespace TupBayiProje.EntegrasyonTests;
@@ -215,6 +218,44 @@ public sealed class OturumApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         Assert.Equal(ortam.Saat.GetUtcNow() + Kullanici.GirisKilidiSuresi, kilit);
         using var dogru = await ortam.GirisAsync("bayi", Parola);
         await GenelKimlikHatasiDogrulaAsync(dogru);
+    }
+
+    // Dogru parolali giris hakkini ayirip tenant dogrulamasinda beklerken es zamanli hatali denemeler kilidi kurar;
+    // bekleyen giris kilidi silip oturum acmamali. Bariyer yalniz ilk tenant dogrulamasini durdurur, sure tahmini yok.
+    [Fact]
+    public async Task Login_TenantDogrulamasiSirasindaKilitKurulursa_BekleyenDogruGirisKilidiSilmezOturumAcmaz()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        await ortam.KullaniciEkleAsync("bayi", await ortam.TenantEkleAsync());
+        var bariyer = new TenantDogrulamaBariyeri();
+        var bariyerliFabrika = ortam.Fabrika.WithWebHostBuilder(builder => builder.ConfigureTestServices(
+            servisler => servisler.AddScoped<ITenantKaydiDogrulayici>(sp => new BariyerliTenantDogrulayici(
+                new TenantKaydiDogrulayici(sp.GetRequiredService<MasterVeritabaniBaglami>()), bariyer))));
+        using var istemci = bariyerliFabrika.CreateClient();
+
+        var bekleyen = istemci.PostAsJsonAsync(OturumlarYolu, new { kullaniciAdi = "bayi", parola = Parola });
+        await bariyer.Girildi.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        for (var i = 0; i < Kullanici.AzamiBasarisizGiris - 1; i++)
+        {
+            using var hatali = await istemci.PostAsJsonAsync(
+                OturumlarYolu, new { kullaniciAdi = "bayi", parola = "yanlis-parola-deneme" });
+            await GenelKimlikHatasiDogrulaAsync(hatali);
+        }
+
+        var kilit = (Kullanici.AzamiBasarisizGiris, (DateTimeOffset?)(ortam.Saat.GetUtcNow() + Kullanici.GirisKilidiSuresi));
+        Assert.Equal(kilit, await KilitDurumuAsync(ortam.BaglantiDizesi));
+        bariyer.Birak.SetResult();
+
+        using (var yanit = await bekleyen)
+        {
+            await GenelKimlikHatasiDogrulaAsync(yanit);
+        }
+
+        Assert.Equal(kilit, await KilitDurumuAsync(ortam.BaglantiDizesi));
+        Assert.Equal(0L, await OturumSayisiAsync(ortam.BaglantiDizesi));
+        using var sonraki = await istemci.PostAsJsonAsync(OturumlarYolu, new { kullaniciAdi = "bayi", parola = Parola });
+        await GenelKimlikHatasiDogrulaAsync(sonraki);
+        Assert.Equal(0L, await OturumSayisiAsync(ortam.BaglantiDizesi));
     }
 
     // Rastgele ad yagmuru hesap kilidine takilmaz; ortak sinir her ad icin PBKDF2 yapan uca ulasan istegi sinirlar.
@@ -520,6 +561,33 @@ public sealed class OturumApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
     }
 
     private sealed record HataGovdesi(string Kod, string Mesaj);
+
+    private sealed class TenantDogrulamaBariyeri
+    {
+        private int _kullanildi;
+
+        public TaskCompletionSource Girildi { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Birak { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool IlkCagriMi() => Interlocked.Exchange(ref _kullanildi, 1) == 0;
+    }
+
+    // Gercek Tenancy dogrulayicisini sarar; yalniz ilk cagri test bariyeri birakana dek bekler.
+    private sealed class BariyerliTenantDogrulayici(ITenantKaydiDogrulayici gercek, TenantDogrulamaBariyeri bariyer)
+        : ITenantKaydiDogrulayici
+    {
+        public async Task<bool> TenantKaydiVarMiAsync(Guid tenantId, CancellationToken cancellationToken = default)
+        {
+            if (bariyer.IlkCagriMi())
+            {
+                bariyer.Girildi.SetResult();
+                await bariyer.Birak.Task.WaitAsync(cancellationToken);
+            }
+
+            return await gercek.TenantKaydiVarMiAsync(tenantId, cancellationToken);
+        }
+    }
 
     // CanSeek false: StreamContent Content-Length hesaplayamaz, govde uzunlugu bildirilmeden akar.
     private sealed class UzunluksuzAkis(byte[] veri) : MemoryStream(veri)
