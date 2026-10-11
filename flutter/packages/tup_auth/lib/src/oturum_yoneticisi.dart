@@ -42,7 +42,8 @@ final class OturumHatasi implements Exception {
   /// Sunucu `Hata.code` degeri ya da istemci tarafi kod
   /// (`BAGLANTI_HATASI`, `GECERSIZ_OTURUM_YANITI`, `OTURUM_YOK`,
   /// `ONCEKI_OTURUM_KAPATILAMADI`, `OTURUM_SAKLANAMADI`,
-  /// `OTURUM_SAKLANAMADI_SUNUCU_OTURUMU_ACIK_KALABILIR`).
+  /// `OTURUM_SAKLANAMADI_SUNUCU_OTURUMU_ACIK_KALABILIR`, `OTURUM_OKUNAMADI`,
+  /// `OTURUM_SILINEMEDI`, `OTURUM_SILINEMEDI_SUNUCU_OTURUMU_ACIK_KALABILIR`).
   final String kod;
   final int? httpDurumu;
   final String? traceId;
@@ -83,21 +84,31 @@ final class OturumYoneticisi {
   /// Oturum acar; yalniz gecerli bir Bearer oturumu depoya yazilir.
   ///
   /// Onceki oturum varsa sunucuda sahipsiz kalmamasi icin once kapatilir;
-  /// kapatildigi dogrulanamazsa yeni login istegi gonderilmez.
+  /// kapatildigi dogrulanamaz veya yerel kaydi silinemezse yeni login
+  /// istegi gonderilmez ve kayit sonraki deneme icin korunur.
   Future<AktifOturum> oturumAc({
     required String kullaniciAdi,
     required String parola,
   }) => _sirala(() => _oturumAc(kullaniciAdi: kullaniciAdi, parola: parola));
 
-  /// Gecerli oturumu doner; suresi dolmus veya okunamayan kayit silinir.
+  /// Gecerli oturumu doner; suresi dolmus veya bozuk kayit silinir.
+  ///
+  /// Depo okunamaz veya silinemezse [OturumHatasi] (`OTURUM_OKUNAMADI`,
+  /// `OTURUM_SILINEMEDI`) firlatir; oturum yok sayilmaz.
   Future<AktifOturum?> mevcutOturum() => _sirala(_mevcutOturum);
 
-  /// Mevcut oturumu kapatir. Yerel kayit sunucu cevabindan once ve her
-  /// durumda silinir.
+  /// Mevcut oturumu kapatir. Okunan yerel kayit sunucu cevabindan once ve
+  /// sunucu sonucundan bagimsiz silinir.
   ///
   /// Sunucuda gecerli oturum kalmadigi dogrulanirsa `true` doner (200, zaten
   /// kapanmis oturum icin 401 veya suresi dolmus oturum). `false` ise sunucu
-  /// oturumu sona erme zamanina kadar acik kalabilir.
+  /// oturumu sona erme zamanina kadar acik kalabilir. Depo okunamazsa token
+  /// gonderilemez: `false` doner ve kayit silinmez; depo duzeldiginde
+  /// sonraki logout veya login eski oturumu tokenle kapatir.
+  ///
+  /// Yerel kayit silinemezse token bilindigi olcude sunucu oturumu yine
+  /// kapatilmaya calisilir ve [OturumHatasi] (`OTURUM_SILINEMEDI` veya
+  /// `OTURUM_SILINEMEDI_SUNUCU_OTURUMU_ACIK_KALABILIR`) firlatilir.
   Future<bool> oturumKapat() => _sirala(_oturumKapat);
 
   /// Verilen oturumu sunucuda iptal eder. Kendi oturumu iptal edilirse veya
@@ -109,7 +120,11 @@ final class OturumYoneticisi {
     required String kullaniciAdi,
     required String parola,
   }) async {
-    if (!await _oturumKapat()) {
+    final oncekiKapandi = await _oncekiOturumuKapat().catchError(
+      (Object _) => false,
+      test: (hata) => hata is OturumHatasi,
+    );
+    if (!oncekiKapandi) {
       throw const OturumHatasi('ONCEKI_OTURUM_KAPATILAMADI');
     }
 
@@ -165,8 +180,25 @@ final class OturumYoneticisi {
     return oturum;
   }
 
+  /// Depo hatalari okunan/silinen degeri (token) tasiyabilir; zincirlenmez.
+  Future<String?> _kaydiOku() async {
+    try {
+      return await _depo.read(key: _depoAnahtari);
+    } on Object {
+      throw const OturumHatasi('OTURUM_OKUNAMADI');
+    }
+  }
+
+  Future<void> _kaydiSil() async {
+    try {
+      await _depo.delete(key: _depoAnahtari);
+    } on Object {
+      throw const OturumHatasi('OTURUM_SILINEMEDI');
+    }
+  }
+
   Future<AktifOturum?> _mevcutOturum() async {
-    final kayit = await _depo.read(key: _depoAnahtari);
+    final kayit = await _kaydiOku();
     if (kayit == null) return null;
 
     AktifOturum? oturum;
@@ -184,17 +216,45 @@ final class OturumYoneticisi {
     }
 
     if (oturum == null || oturum.suresiDoldu) {
-      await _depo.delete(key: _depoAnahtari);
+      await _kaydiSil();
       return null;
     }
     return oturum;
   }
 
   Future<bool> _oturumKapat() async {
+    final AktifOturum? oturum;
+    try {
+      oturum = await _mevcutOturum();
+    } on OturumHatasi catch (hata) {
+      if (hata.kod != 'OTURUM_OKUNAMADI') rethrow;
+      // Token okunamadi: sunucu kapanisi kanitlanamaz. Kayit silinmez ki
+      // depo duzelince sonraki logout/login eski tokenle kapanisi yapsin.
+      return false;
+    }
+    if (oturum == null) return true;
+
+    try {
+      await _kaydiSil();
+    } on OturumHatasi {
+      throw OturumHatasi(
+        await _sunucuOturumunuKapat(oturum)
+            ? 'OTURUM_SILINEMEDI'
+            : 'OTURUM_SILINEMEDI_SUNUCU_OTURUMU_ACIK_KALABILIR',
+      );
+    }
+    return _sunucuOturumunuKapat(oturum);
+  }
+
+  /// Login'in eski oturumu degistirmesi. Logout'un aksine yerel kayit yalniz
+  /// sunucu kapanisi dogrulandiktan sonra silinir; dogrulanamazsa kayit
+  /// kalir ve sonraki login ayni tokenle once yine DELETE dener.
+  Future<bool> _oncekiOturumuKapat() async {
     final oturum = await _mevcutOturum();
     if (oturum == null) return true;
-    await _depo.delete(key: _depoAnahtari);
-    return _sunucuOturumunuKapat(oturum);
+    if (!await _sunucuOturumunuKapat(oturum)) return false;
+    await _kaydiSil();
+    return true;
   }
 
   /// Sunucuda oturumun kalmadigi dogrulanirsa (200 veya 401) `true` doner.
@@ -217,15 +277,11 @@ final class OturumYoneticisi {
         headers: oturum.yetkiBasligi,
       );
     } on DioException catch (hata) {
-      if (hata.response?.statusCode == 401) {
-        await _depo.delete(key: _depoAnahtari);
-      }
+      if (hata.response?.statusCode == 401) await _kaydiSil();
       throw _oturumHatasi(hata);
     }
 
-    if (oturumId == oturum.oturumId) {
-      await _depo.delete(key: _depoAnahtari);
-    }
+    if (oturumId == oturum.oturumId) await _kaydiSil();
   }
 
   OturumHatasi _oturumHatasi(DioException hata) {
