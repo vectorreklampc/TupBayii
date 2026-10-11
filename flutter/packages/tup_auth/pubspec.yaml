@@ -16,6 +16,8 @@ dependencies:
   flutter_secure_storage: ^10.0.0
   tup_api:
     path: ../tup_api
+  tup_design_system:
+    path: ../tup_design_system
 
 dev_dependencies:
   flutter_test:
