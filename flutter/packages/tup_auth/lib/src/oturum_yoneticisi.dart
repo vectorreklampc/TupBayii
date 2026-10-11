@@ -41,7 +41,8 @@ final class OturumHatasi implements Exception {
 
   /// Sunucu `Hata.code` degeri ya da istemci tarafi kod
   /// (`BAGLANTI_HATASI`, `GECERSIZ_OTURUM_YANITI`, `OTURUM_YOK`,
-  /// `ONCEKI_OTURUM_KAPATILAMADI`).
+  /// `ONCEKI_OTURUM_KAPATILAMADI`, `OTURUM_SAKLANAMADI`,
+  /// `OTURUM_SAKLANAMADI_SUNUCU_OTURUMU_ACIK_KALABILIR`).
   final String kod;
   final int? httpDurumu;
   final String? traceId;
@@ -138,14 +139,29 @@ final class OturumYoneticisi {
       throw const OturumHatasi('GECERSIZ_OTURUM_YANITI');
     }
 
-    await _depo.write(
-      key: _depoAnahtari,
-      value: jsonEncode({
-        'oturumId': oturum.oturumId,
-        'erisimTokeni': oturum.erisimTokeni,
-        'sonaErmeZamaniUtc': oturum.sonaErmeZamaniUtc.toIso8601String(),
-      }),
-    );
+    try {
+      await _depo.write(
+        key: _depoAnahtari,
+        value: jsonEncode({
+          'oturumId': oturum.oturumId,
+          'erisimTokeni': oturum.erisimTokeni,
+          'sonaErmeZamaniUtc': oturum.sonaErmeZamaniUtc.toIso8601String(),
+        }),
+      );
+    } on Object {
+      // Depo hatasi yazilan degeri (token) tasiyabilir; zincirlenmez. Yerel
+      // kopyasi olmayan sunucu oturumu sahipsiz kalmasin diye kapatilir.
+      try {
+        await _depo.delete(key: _depoAnahtari);
+      } on Object {
+        // Kayit yazilamadiysa silinecek bir sey de olmayabilir.
+      }
+      throw OturumHatasi(
+        await _sunucuOturumunuKapat(oturum)
+            ? 'OTURUM_SAKLANAMADI'
+            : 'OTURUM_SAKLANAMADI_SUNUCU_OTURUMU_ACIK_KALABILIR',
+      );
+    }
     return oturum;
   }
 
@@ -178,7 +194,11 @@ final class OturumYoneticisi {
     final oturum = await _mevcutOturum();
     if (oturum == null) return true;
     await _depo.delete(key: _depoAnahtari);
+    return _sunucuOturumunuKapat(oturum);
+  }
 
+  /// Sunucuda oturumun kalmadigi dogrulanirsa (200 veya 401) `true` doner.
+  Future<bool> _sunucuOturumunuKapat(AktifOturum oturum) async {
     try {
       await _api.logout(headers: oturum.yetkiBasligi);
       return true;

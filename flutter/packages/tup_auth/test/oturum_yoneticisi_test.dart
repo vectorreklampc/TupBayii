@@ -34,6 +34,23 @@ class _SahteSunucu implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+/// Yazma cagrisinda hassas degeri iceren platform hatasi firlatan depo.
+class _YazamayanDepo extends FlutterSecureStorage {
+  const _YazamayanDepo();
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async => throw Exception('sentetik depo hatasi: $value');
+}
+
 ResponseBody _json(int durum, Object govde) => ResponseBody.fromString(
   jsonEncode(govde),
   durum,
@@ -198,6 +215,63 @@ void main() {
         expect(await depo.readAll(), isEmpty);
       }
     });
+
+    for (final (ad, logoutYaniti, beklenenKod) in [
+      ('basarili', (RequestOptions _) => _sonlandirma(), 'OTURUM_SAKLANAMADI'),
+      (
+        'basarisiz',
+        (RequestOptions _) => _hata(500, 'SUNUCU_HATASI'),
+        'OTURUM_SAKLANAMADI_SUNUCU_OTURUMU_ACIK_KALABILIR',
+      ),
+    ]) {
+      test(
+        'depo yazilamazsa yeni oturumu kapatmayi dener: telafi $ad',
+        () async {
+          kur({});
+          yonetici = OturumYoneticisi(
+            DefaultApi(
+              Dio(BaseOptions(baseUrl: 'http://sunucu.test'))
+                ..httpClientAdapter = sunucu,
+            ),
+            depo: const _YazamayanDepo(),
+          );
+          sunucu.yanitla = (istek) =>
+              istek.method == 'DELETE' ? logoutYaniti(istek) : _oturumYaniti();
+
+          final hata = await yonetici
+              .oturumAc(kullaniciAdi: 'pilot', parola: _parola)
+              .then<Object?>((_) => null, onError: (Object hata) => hata);
+
+          expect(
+            hata,
+            isA<OturumHatasi>().having((h) => h.kod, 'kod', beklenenKod),
+          );
+          expect(hata.toString(), isNot(contains(_parola)));
+          expect(hata.toString(), isNot(contains(_token)));
+          expect(sunucu.istekler.map((i) => '${i.method} ${i.path}'), [
+            'POST /api/v1/oturumlar',
+            'DELETE /api/v1/oturumlar/mevcut',
+          ]);
+          expect(
+            sunucu.istekler.last.headers['Authorization'],
+            'Bearer $_token',
+          );
+          expect(await depo.readAll(), isEmpty);
+
+          sunucu.yanitla = (istek) =>
+              istek.method == 'DELETE' ? _sonlandirma() : _oturumYaniti();
+          await expectLater(
+            yonetici.oturumAc(kullaniciAdi: 'pilot', parola: _parola),
+            throwsA(isA<OturumHatasi>()),
+          );
+          expect(
+            sunucu.istekler.length,
+            4,
+            reason: 'sira sonraki islemi calistirir',
+          );
+        },
+      );
+    }
   });
 
   group('mevcutOturum', () {
