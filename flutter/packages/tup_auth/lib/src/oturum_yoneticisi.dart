@@ -1,0 +1,204 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:tup_api/tup_api.dart';
+
+/// Cihazin guvenli deposunda tutulan aktif oturum.
+///
+/// Erisim tokeni metin gosterimine yazilmaz; loglara sizmamasi icin
+/// [toString] yalniz oturum kimligi ve sona erme zamanini icerir.
+final class AktifOturum {
+  const AktifOturum({
+    required this.oturumId,
+    required this.erisimTokeni,
+    required this.sonaErmeZamaniUtc,
+  });
+
+  final String oturumId;
+  final String erisimTokeni;
+  final DateTime sonaErmeZamaniUtc;
+
+  /// Bearer korumali generated client cagrilarina verilen baslik.
+  Map<String, String> get yetkiBasligi => {
+    'Authorization': 'Bearer $erisimTokeni',
+  };
+
+  bool get suresiDoldu => !sonaErmeZamaniUtc.isAfter(DateTime.now().toUtc());
+
+  @override
+  String toString() =>
+      'AktifOturum(oturumId: $oturumId, '
+      'sonaErmeZamaniUtc: ${sonaErmeZamaniUtc.toIso8601String()})';
+}
+
+/// Oturum islemi hatasi.
+///
+/// Kaynak [DioException] istek govdesini (parola dahil) tasidigi icin
+/// zincirlenmez; yalniz sunucu hata kodu, HTTP durumu ve traceId aktarilir.
+final class OturumHatasi implements Exception {
+  const OturumHatasi(this.kod, {this.httpDurumu, this.traceId});
+
+  /// Sunucu `Hata.code` degeri ya da istemci tarafi kod
+  /// (`BAGLANTI_HATASI`, `GECERSIZ_OTURUM_YANITI`, `OTURUM_YOK`,
+  /// `ONCEKI_OTURUM_KAPATILAMADI`).
+  final String kod;
+  final int? httpDurumu;
+  final String? traceId;
+
+  @override
+  String toString() =>
+      'OturumHatasi($kod, httpDurumu: $httpDurumu, traceId: $traceId)';
+}
+
+/// `contracts/openapi.json` login/logout/revokeSession operasyonlarini
+/// Windows ve Android'de native guvenli depo ile birlestiren ortak oturum
+/// siniri (Android Keystore, Windows DPAPI).
+final class OturumYoneticisi {
+  OturumYoneticisi(
+    this._api, {
+    FlutterSecureStorage depo = const FlutterSecureStorage(),
+  }) : _depo = depo;
+
+  static const _depoAnahtari = 'tup_auth.aktif_oturum';
+
+  final DefaultApi _api;
+  final FlutterSecureStorage _depo;
+
+  /// Oturum acar; yalniz gecerli bir Bearer oturumu depoya yazilir.
+  ///
+  /// Onceki oturum varsa sunucuda sahipsiz kalmamasi icin once kapatilir;
+  /// kapatildigi dogrulanamazsa yeni login istegi gonderilmez.
+  Future<AktifOturum> oturumAc({
+    required String kullaniciAdi,
+    required String parola,
+  }) async {
+    if (!await oturumKapat()) {
+      throw const OturumHatasi('ONCEKI_OTURUM_KAPATILAMADI');
+    }
+
+    final OturumYaniti? yanit;
+    try {
+      yanit = (await _api.login(
+        oturumAcmaIstegi: OturumAcmaIstegi(
+          kullaniciAdi: kullaniciAdi,
+          parola: parola,
+        ),
+      )).data;
+    } on DioException catch (hata) {
+      throw _oturumHatasi(hata);
+    }
+
+    if (yanit == null ||
+        yanit.tokenType != OturumYanitiTokenTypeEnum.bearer ||
+        yanit.accessToken.isEmpty) {
+      throw const OturumHatasi('GECERSIZ_OTURUM_YANITI');
+    }
+    final oturum = AktifOturum(
+      oturumId: yanit.oturumId,
+      erisimTokeni: yanit.accessToken,
+      sonaErmeZamaniUtc: yanit.sonaErmeZamaniUtc.toUtc(),
+    );
+    if (oturum.suresiDoldu) {
+      throw const OturumHatasi('GECERSIZ_OTURUM_YANITI');
+    }
+
+    await _depo.write(
+      key: _depoAnahtari,
+      value: jsonEncode({
+        'oturumId': oturum.oturumId,
+        'erisimTokeni': oturum.erisimTokeni,
+        'sonaErmeZamaniUtc': oturum.sonaErmeZamaniUtc.toIso8601String(),
+      }),
+    );
+    return oturum;
+  }
+
+  /// Gecerli oturumu doner; suresi dolmus veya okunamayan kayit silinir.
+  Future<AktifOturum?> mevcutOturum() async {
+    final kayit = await _depo.read(key: _depoAnahtari);
+    if (kayit == null) return null;
+
+    AktifOturum? oturum;
+    try {
+      final alanlar = jsonDecode(kayit) as Map<String, dynamic>;
+      oturum = AktifOturum(
+        oturumId: alanlar['oturumId'] as String,
+        erisimTokeni: alanlar['erisimTokeni'] as String,
+        sonaErmeZamaniUtc: DateTime.parse(
+          alanlar['sonaErmeZamaniUtc'] as String,
+        ).toUtc(),
+      );
+    } on Object {
+      oturum = null;
+    }
+
+    if (oturum == null || oturum.suresiDoldu) {
+      await _depo.delete(key: _depoAnahtari);
+      return null;
+    }
+    return oturum;
+  }
+
+  /// Mevcut oturumu kapatir. Yerel kayit sunucu cevabindan once ve her
+  /// durumda silinir.
+  ///
+  /// Sunucuda gecerli oturum kalmadigi dogrulanirsa `true` doner (200, zaten
+  /// kapanmis oturum icin 401 veya suresi dolmus oturum). `false` ise sunucu
+  /// oturumu sona erme zamanina kadar acik kalabilir.
+  Future<bool> oturumKapat() async {
+    final oturum = await mevcutOturum();
+    if (oturum == null) return true;
+    await _depo.delete(key: _depoAnahtari);
+
+    try {
+      await _api.logout(headers: oturum.yetkiBasligi);
+      return true;
+    } on DioException catch (hata) {
+      return hata.response?.statusCode == 401;
+    }
+  }
+
+  /// Verilen oturumu sunucuda iptal eder. Kendi oturumu iptal edilirse veya
+  /// sunucu mevcut tokeni reddederse (401) yerel kayit silinir.
+  Future<void> oturumIptalEt(String oturumId) async {
+    final oturum = await mevcutOturum();
+    if (oturum == null) throw const OturumHatasi('OTURUM_YOK');
+
+    try {
+      await _api.revokeSession(
+        oturumId: oturumId,
+        headers: oturum.yetkiBasligi,
+      );
+    } on DioException catch (hata) {
+      if (hata.response?.statusCode == 401) {
+        await _depo.delete(key: _depoAnahtari);
+      }
+      throw _oturumHatasi(hata);
+    }
+
+    if (oturumId == oturum.oturumId) {
+      await _depo.delete(key: _depoAnahtari);
+    }
+  }
+
+  OturumHatasi _oturumHatasi(DioException hata) {
+    final yanit = hata.response;
+    if (yanit == null) return const OturumHatasi('BAGLANTI_HATASI');
+
+    final govde = yanit.data;
+    if (govde is Map<String, dynamic>) {
+      try {
+        final sunucuHatasi = Hata.fromJson(govde);
+        return OturumHatasi(
+          sunucuHatasi.code,
+          httpDurumu: yanit.statusCode,
+          traceId: sunucuHatasi.traceId,
+        );
+      } on Object {
+        // Contract disi govde asagida kodsuz hataya duser.
+      }
+    }
+    return OturumHatasi('GECERSIZ_OTURUM_YANITI', httpDurumu: yanit.statusCode);
+  }
+}
