@@ -4,6 +4,7 @@ using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
 using TupBayiProje.Moduller.Identity.Altyapi;
+using TupBayiProje.Moduller.Identity.Sozlesmeler;
 using TupBayiProje.Moduller.Tenancy.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
 

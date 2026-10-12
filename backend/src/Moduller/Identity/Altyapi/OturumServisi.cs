@@ -2,6 +2,7 @@ using System.Buffers.Text;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using TupBayiProje.Moduller.Identity.Domain;
+using TupBayiProje.Moduller.Identity.Sozlesmeler;
 using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
 
 namespace TupBayiProje.Moduller.Identity.Altyapi;
@@ -69,7 +70,9 @@ public sealed class OturumServisi(
         return new AcilanOturum(oturum.Id, belirtec, oturum.SonaErmeZamani);
     }
 
-    // Iptal edilmemis, suresi dolmamis ve tenant kaydi hala var olan oturum; aksi halde null.
+    // Iptal edilmemis ve suresi dolmamis oturum; aksi halde null. Tenant kaydinin varligi burada denetlenmez:
+    // request tenant baglamini tek sorumlu Tenancy resolver'i (OturumTenantBaglamiCozucusu) Master kaydindan kurar,
+    // cozulemezse kimlik dogrulama fail-closed reddedilir.
     public async Task<DogrulanmisOturum?> DogrulaAsync(string belirtec, CancellationToken cancellationToken)
     {
         if (belirtec.Length != BelirtecMetinUzunlugu || !Base64Url.IsValid(belirtec))
@@ -79,16 +82,12 @@ public sealed class OturumServisi(
 
         var ozet = KullaniciOturumu.BelirtecOzetiHesapla(belirtec);
         var simdi = saat.GetUtcNow();
-        var oturum = await (
+        return await (
                 from o in baglam.Set<KullaniciOturumu>()
                 join k in baglam.Set<Kullanici>() on o.KullaniciId equals k.Id
                 where o.BelirtecOzeti == ozet && o.IptalZamani == null && o.SonaErmeZamani > simdi
                 select new DogrulanmisOturum(o.Id, k.Id, k.TenantId, o.SonaErmeZamani))
             .SingleOrDefaultAsync(cancellationToken);
-
-        return oturum is not null && await tenantDogrulayici.TenantKaydiVarMiAsync(oturum.TenantId, cancellationToken)
-            ? oturum
-            : null;
     }
 
     // Pilot kapsami: rol/scope gelene kadar yalniz cagiranin kendi oturumlari sonlandirilabilir; baska kullanici

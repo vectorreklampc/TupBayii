@@ -5,7 +5,6 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="TupBayiProje.Moduller.Tenancy.Uygulama" />
-    <InternalsVisibleTo Include="TupBayiProje.Moduller.Identity.Altyapi" />
     <InternalsVisibleTo Include="TupBayiProje.Moduller.Tenancy.Altyapi" />
   </ItemGroup>
 </Project>

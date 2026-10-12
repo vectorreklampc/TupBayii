@@ -1,9 +1,12 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -414,6 +417,74 @@ public sealed class OturumApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         Assert.Equal(oncekiIptal, await IptalZamaniAsync(ortam.BaglantiDizesi, oturumId));
     }
 
+    // TBP-249 yorum 11285: request'teki tenant baglami yalniz oturumun Identity tenant bagindan, Master kaydi uzerinden
+    // tek sorumlu resolver'da cozulur; bearer dogrulamasi ayrica ITenantKaydiDogrulayici ile ikinci kontrol yapmaz.
+    [Fact]
+    public async Task MevcutOturum_IkiTenant_RequestTenantBaglamiOturumTenantindanTekResolverlaCozulur()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var tenantA = await ortam.TenantEkleAsync();
+        var tenantB = await ortam.TenantEkleAsync();
+        await ortam.KullaniciEkleAsync("bayi.a", tenantA);
+        await ortam.KullaniciEkleAsync("bayi.b", tenantB);
+        var (_, belirtecA) = await ortam.OturumAcAsync("bayi.a");
+        var (_, belirtecB) = await ortam.OturumAcAsync("bayi.b");
+        var gozlem = new TenantBaglamiGozlemi();
+        using var istemci = ortam.GozlemliIstemci(gozlem);
+
+        foreach (var (belirtec, beklenen) in new[] { (belirtecA, tenantA), (belirtecB, tenantB) })
+        {
+            using var istek = new HttpRequestMessage(HttpMethod.Get, MevcutOturumYolu);
+            istek.Headers.Authorization = new AuthenticationHeaderValue("Bearer", belirtec);
+            using var yanit = await istemci.SendAsync(istek);
+
+            Assert.Equal(HttpStatusCode.OK, yanit.StatusCode);
+            Assert.Equal(beklenen, Assert.Single(gozlem.Al()));
+        }
+
+        Assert.Equal(0, gozlem.TenantKaydiSorgusu);
+    }
+
+    public enum TenantBagiSonu
+    {
+        TenantYok,
+        TenantUyusmaz,
+    }
+
+    // Oturum gecerli kalsa da Identity tenant bagi Master'da karsiligi olmayan tenanta dusunce request tenant
+    // baglami kurulmaz; yanit ayirt edilemez genel 401'dir.
+    [Theory]
+    [InlineData(TenantBagiSonu.TenantYok)]
+    [InlineData(TenantBagiSonu.TenantUyusmaz)]
+    public async Task MevcutOturum_TenantYokVeyaUyusmaz_TenantBaglamiKurulmazGenel401(TenantBagiSonu son)
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var tenantA = await ortam.TenantEkleAsync();
+        await ortam.TenantEkleAsync();
+        await ortam.KullaniciEkleAsync("bayi.a", tenantA);
+        var (oturumId, belirtec) = await ortam.OturumAcAsync("bayi.a");
+        if (son == TenantBagiSonu.TenantYok)
+        {
+            await KomutCalistirAsync(ortam.BaglantiDizesi, "DELETE FROM master.tenant WHERE id = $1", tenantA);
+        }
+        else
+        {
+            await KomutCalistirAsync(
+                ortam.BaglantiDizesi, "UPDATE master.kullanici SET tenant_id = $1", Guid.CreateVersion7());
+        }
+
+        var gozlem = new TenantBaglamiGozlemi();
+        using var istemci = ortam.GozlemliIstemci(gozlem);
+        using var istek = new HttpRequestMessage(HttpMethod.Get, MevcutOturumYolu);
+        istek.Headers.Authorization = new AuthenticationHeaderValue("Bearer", belirtec);
+        using var yanit = await istemci.SendAsync(istek);
+
+        await GenelKimlikHatasiDogrulaAsync(yanit);
+        Assert.Equal("Bearer", Assert.Single(yanit.Headers.WwwAuthenticate).Scheme);
+        Assert.Equal([(Guid?)null], gozlem.Al());
+        Assert.Null(await IptalZamaniAsync(ortam.BaglantiDizesi, oturumId));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("Bearer")]
@@ -703,6 +774,54 @@ public sealed class OturumApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         }
     }
 
+    // Her istegin sonunda request'e kurulan tenant baglamini ve ITenantKaydiDogrulayici cagri sayisini toplar.
+    private sealed class TenantBaglamiGozlemi
+    {
+        private readonly ConcurrentQueue<Guid?> _baglamlar = new();
+        private int _tenantKaydiSorgusu;
+
+        public int TenantKaydiSorgusu => Volatile.Read(ref _tenantKaydiSorgusu);
+
+        public void Kaydet(Guid? tenantId) => _baglamlar.Enqueue(tenantId);
+
+        public void TenantKaydiSorgulandi() => Interlocked.Increment(ref _tenantKaydiSorgusu);
+
+        public Guid?[] Al()
+        {
+            var alinan = new List<Guid?>();
+            while (_baglamlar.TryDequeue(out var tenantId))
+            {
+                alinan.Add(tenantId);
+            }
+
+            return [.. alinan];
+        }
+    }
+
+    // Gercek pipeline'in en disina sarilir; auth ve uc tamamlandiktan sonra request feature'ini okur.
+    private sealed class TenantBaglamiGozlemFiltresi(TenantBaglamiGozlemi gozlem) : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> sonraki) => uygulama =>
+        {
+            uygulama.Use(async (baglam, devam) =>
+            {
+                await devam(baglam);
+                gozlem.Kaydet(baglam.Features.Get<DogrulanmisTenantBaglami>()?.TenantId);
+            });
+            sonraki(uygulama);
+        };
+    }
+
+    private sealed class SayanTenantDogrulayici(ITenantKaydiDogrulayici gercek, TenantBaglamiGozlemi gozlem)
+        : ITenantKaydiDogrulayici
+    {
+        public Task<bool> TenantKaydiVarMiAsync(Guid tenantId, CancellationToken cancellationToken = default)
+        {
+            gozlem.TenantKaydiSorgulandi();
+            return gercek.TenantKaydiVarMiAsync(tenantId, cancellationToken);
+        }
+    }
+
     // CanSeek false: StreamContent Content-Length hesaplayamaz, govde uzunlugu bildirilmeden akar.
     private sealed class UzunluksuzAkis(byte[] veri) : MemoryStream(veri)
     {
@@ -746,6 +865,14 @@ public sealed class OturumApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
             var govde = await GovdeAsync(yanit);
             return (govde.GetProperty("oturumId").GetGuid(), govde.GetProperty("accessToken").GetString()!);
         }
+
+        public HttpClient GozlemliIstemci(TenantBaglamiGozlemi gozlem) =>
+            Fabrika.WithWebHostBuilder(builder => builder.ConfigureTestServices(servisler =>
+            {
+                servisler.AddSingleton<IStartupFilter>(new TenantBaglamiGozlemFiltresi(gozlem));
+                servisler.AddScoped<ITenantKaydiDogrulayici>(sp => new SayanTenantDogrulayici(
+                    new TenantKaydiDogrulayici(sp.GetRequiredService<MasterVeritabaniBaglami>()), gozlem));
+            })).CreateClient();
 
         public async Task<HttpResponseMessage> IstekAsync(HttpMethod yontem, string yol, string belirtec)
         {

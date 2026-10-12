@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using TupBayiProje.Moduller.Identity.Sozlesmeler;
 using TupBayiProje.Moduller.Tenancy.Domain;
 using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
 

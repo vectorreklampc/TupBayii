@@ -5,6 +5,7 @@
   <Folder Name="/src/Moduller/Identity/">
     <Project Path="src/Moduller/Identity/Altyapi/TupBayiProje.Moduller.Identity.Altyapi.csproj" />
     <Project Path="src/Moduller/Identity/Domain/TupBayiProje.Moduller.Identity.Domain.csproj" />
+    <Project Path="src/Moduller/Identity/Sozlesmeler/TupBayiProje.Moduller.Identity.Sozlesmeler.csproj" />
   </Folder>
   <Folder Name="/src/Moduller/Tenancy/">
     <Project Path="src/Moduller/Tenancy/Altyapi/TupBayiProje.Moduller.Tenancy.Altyapi.csproj" />
