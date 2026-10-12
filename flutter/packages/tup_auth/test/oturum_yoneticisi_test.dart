@@ -519,6 +519,119 @@ void main() {
     });
   });
 
+  group('kayitliOturumuDogrula', () {
+    ResponseBody mevcutOturumYaniti({String oturumId = _oturumId}) =>
+        _json(200, {
+          'oturumId': oturumId,
+          'kullaniciId': '22222222-2222-4222-8222-222222222222',
+          'sonaErmeZamaniUtc': DateTime.now()
+              .toUtc()
+              .add(const Duration(hours: 1))
+              .toIso8601String(),
+        });
+
+    test('kayit yoksa istek gondermeden null doner', () async {
+      kur({});
+
+      expect(await yonetici.kayitliOturumuDogrula(), isNull);
+      expect(sunucu.istekler, isEmpty);
+    });
+
+    test('suresi dolmus kaydi istek gondermeden siler', () async {
+      kur({
+        _depoAnahtari: _kayit(
+          DateTime.now().toUtc().subtract(const Duration(seconds: 1)),
+        ),
+      });
+
+      expect(await yonetici.kayitliOturumuDogrula(), isNull);
+      expect(sunucu.istekler, isEmpty);
+      expect(await depo.readAll(), isEmpty);
+    });
+
+    test('bozuk kayitta istek gondermez, kaydi korur', () async {
+      kur({_depoAnahtari: '{bozuk $_token'});
+
+      expect(
+        await hatasi(yonetici.kayitliOturumuDogrula()),
+        oturumHatasi('OTURUM_BOZUK'),
+      );
+      expect(sunucu.istekler, isEmpty);
+      expect((await depo.readAll()).keys, [_depoAnahtari]);
+    });
+
+    test(
+      '200 yaniti kayitli oturumu tokenle GET edip dogrulanmis sayar',
+      () async {
+        kur(aktifKayit());
+        sunucu.yanitla = (_) => mevcutOturumYaniti();
+
+        final sonuc = await yonetici.kayitliOturumuDogrula();
+
+        expect(sonuc?.oturum.oturumId, _oturumId);
+        expect(sonuc?.sunucudaDogrulandi, isTrue);
+        expect(istekSirasi(), ['GET /api/v1/oturumlar/mevcut']);
+        expect(
+          sunucu.istekler.single.headers['Authorization'],
+          'Bearer $_token',
+        );
+        expect((await depo.readAll()).keys, [_depoAnahtari]);
+      },
+    );
+
+    test('baska oturum kimligi donen 200 dogrulanmis sayilmaz, kayit '
+        'silinmez', () async {
+      kur(aktifKayit());
+      sunucu.yanitla = (_) =>
+          mevcutOturumYaniti(oturumId: '33333333-3333-4333-8333-333333333333');
+
+      final sonuc = await yonetici.kayitliOturumuDogrula();
+
+      expect(sonuc?.sunucudaDogrulandi, isFalse);
+      expect((await depo.readAll()).keys, [_depoAnahtari]);
+    });
+
+    test('401 kaydi siler ve null doner (fail-closed)', () async {
+      kur(aktifKayit());
+      sunucu.yanitla = (_) => _hata(401, 'KIMLIK_DOGRULANAMADI');
+
+      expect(await yonetici.kayitliOturumuDogrula(), isNull);
+      expect(await depo.readAll(), isEmpty);
+      expect(await yonetici.mevcutOturum(), isNull);
+    });
+
+    test('401 sonrasi kayit silinemezse tokensiz kodlu hata verir', () async {
+      final arizali = _ArizaliDepo(silme: true);
+      kur(aktifKayit(), yoneticiDeposu: arizali);
+      sunucu.yanitla = (_) => _hata(401, 'KIMLIK_DOGRULANAMADI');
+
+      expect(
+        await hatasi(yonetici.kayitliOturumuDogrula()),
+        oturumHatasi('OTURUM_SILINEMEDI'),
+      );
+    });
+
+    for (final (ad, yanit) in <(String, ResponseBody Function())>[
+      ('500', () => _hata(500, 'SUNUCU_HATASI')),
+      ('503', () => _hata(503, 'SUNUCU_HATASI')),
+      ('403', () => _hata(403, 'YETKISIZ')),
+      ('ag hatasi', () => throw const SocketException('sentetik kesinti')),
+      ('yonlendirme', () => ResponseBody.fromString('', 302)),
+    ]) {
+      test('$ad kaydi silmez, oturumu dogrulanmamis doner', () async {
+        kur(aktifKayit());
+        sunucu.yanitla = (_) => yanit();
+
+        final sonuc = await yonetici.kayitliOturumuDogrula();
+
+        expect(sonuc?.oturum.oturumId, _oturumId);
+        expect(sonuc?.sunucudaDogrulandi, isFalse);
+        expect((await depo.readAll()).keys, [_depoAnahtari]);
+        expect(sonuc.toString(), isNot(contains(_token)));
+      });
+    }
+  });
+
   group('oturumKapat', () {
     test('sunucu onayladiginda tokeni gondererek yerel kaydi siler', () async {
       kur(aktifKayit());

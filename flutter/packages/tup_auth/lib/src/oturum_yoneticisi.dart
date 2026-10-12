@@ -54,7 +54,8 @@ final class OturumHatasi implements Exception {
       'OturumHatasi($kod, httpDurumu: $httpDurumu, traceId: $traceId)';
 }
 
-/// `contracts/openapi.json` login/logout/revokeSession operasyonlarini
+/// `contracts/openapi.json` login/getCurrentSession/logout/revokeSession
+/// operasyonlarini
 /// Windows ve Android'de native guvenli depo ile birlestiren ortak oturum
 /// siniri (Android Keystore, Windows DPAPI).
 ///
@@ -104,6 +105,15 @@ final class OturumYoneticisi {
   /// (`OTURUM_OKUNAMADI`, `OTURUM_BOZUK`, `OTURUM_SILINEMEDI`) firlatir;
   /// oturum yok sayilmaz. Bozuk kayit yalniz [oturumKapat] ile temizlenir.
   Future<AktifOturum?> mevcutOturum() => _sirala(_mevcutOturum);
+
+  /// Kayitli oturumu sunucuda `getCurrentSession` ile dogrular.
+  ///
+  /// Kayit yok, suresi dolmus veya sunucu tokeni reddederse (401; kayit
+  /// silinir) `null` doner. Ag hatasi, 5xx veya diger yanitlarda kayit
+  /// silinmez ve oturum `sunucudaDogrulandi: false` ile doner; cagiran onu
+  /// gecerli saymamalidir. [mevcutOturum] ile ayni depo hatalarini firlatir.
+  Future<({AktifOturum oturum, bool sunucudaDogrulandi})?>
+  kayitliOturumuDogrula() => _sirala(_kayitliOturumuDogrula);
 
   /// Mevcut oturumu kapatir. Okunan yerel kayit sunucu cevabindan once ve
   /// sunucu sonucundan bagimsiz silinir.
@@ -237,6 +247,28 @@ final class OturumYoneticisi {
       return null;
     }
     return oturum;
+  }
+
+  Future<({AktifOturum oturum, bool sunucudaDogrulandi})?>
+  _kayitliOturumuDogrula() async {
+    final oturum = await _mevcutOturum();
+    if (oturum == null) return null;
+
+    final MevcutOturum? yanit;
+    try {
+      yanit = (await _api.getCurrentSession(headers: oturum.yetkiBasligi)).data;
+    } on DioException catch (hata) {
+      if (hata.response?.statusCode == 401) {
+        // Sunucu oturumu gecersiz sayiyor; kapatilacak sunucu oturumu yok.
+        await _kaydiSil();
+        return null;
+      }
+      return (oturum: oturum, sunucudaDogrulandi: false);
+    }
+    return (
+      oturum: oturum,
+      sunucudaDogrulandi: yanit?.oturumId == oturum.oturumId,
+    );
   }
 
   Future<bool> _oturumKapat() async {

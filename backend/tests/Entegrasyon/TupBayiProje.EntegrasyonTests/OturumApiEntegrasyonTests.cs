@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using TupBayiProje.Api;
+using TupBayiProje.Moduller.Identity.Altyapi;
 using TupBayiProje.Moduller.Identity.Domain;
 using TupBayiProje.Moduller.Tenancy.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Domain;
@@ -17,7 +18,7 @@ using Xunit;
 
 namespace TupBayiProje.EntegrasyonTests;
 
-// TBP-249 login/logout/revokeSession (contracts/openapi.json): gercek HTTP host + gercek PostgreSQL.
+// TBP-249 login/getCurrentSession/logout/revokeSession (contracts/openapi.json): gercek HTTP host + gercek PostgreSQL.
 // Tenant yalniz Identity kaydindan sunucuda cozulur ve Tenancy kaydiyla dogrulanir; her hata fail-closed.
 [Collection(PostgreSqlKoleksiyonu.Ad)]
 public sealed class OturumApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
@@ -329,6 +330,113 @@ public sealed class OturumApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         await GenelKimlikHatasiDogrulaAsync(iptal);
     }
 
+    // getCurrentSession: kayitli istemci oturumu yalniz bu salt-okunur dogrulamayla gecerli sayilir.
+    [Fact]
+    public async Task MevcutOturum_GecerliBelirtec_200YalnizGuvenliAlanlarOturumuDegistirmez()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        await ortam.KullaniciEkleAsync("bayi", await ortam.TenantEkleAsync());
+        var (oturumId, belirtec) = await ortam.OturumAcAsync("bayi");
+        var sonaErme = ortam.Saat.GetUtcNow().AddHours(8);
+        ortam.Saat.Ilerlet(TimeSpan.FromMinutes(5));
+
+        using var yanit = await ortam.IstekAsync(HttpMethod.Get, MevcutOturumYolu, belirtec);
+
+        Assert.Equal(HttpStatusCode.OK, yanit.StatusCode);
+        Assert.True(yanit.Headers.CacheControl?.NoStore);
+        Assert.False(string.IsNullOrWhiteSpace(Assert.Single(yanit.Headers.GetValues("TraceId"))));
+        var metin = await yanit.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(belirtec, metin, StringComparison.Ordinal);
+        var govde = await GovdeAsync(yanit);
+        Assert.Equal(["kullaniciId", "oturumId", "sonaErmeZamaniUtc"], AlanAdlari(govde));
+        Assert.Equal(oturumId, govde.GetProperty("oturumId").GetGuid());
+        Assert.Equal(sonaErme, govde.GetProperty("sonaErmeZamaniUtc").GetDateTimeOffset());
+        Assert.Equal(
+            await SkalerAsync<Guid>(ortam.BaglantiDizesi, "SELECT kullanici_id FROM master.kullanici_oturumu"),
+            govde.GetProperty("kullaniciId").GetGuid());
+        Assert.Null(await SkalerAsync<DateTimeOffset?>(ortam.BaglantiDizesi, "SELECT iptal_zamani FROM master.kullanici_oturumu"));
+
+        using var tekrar = await ortam.IstekAsync(HttpMethod.Get, MevcutOturumYolu, belirtec);
+        Assert.Equal(HttpStatusCode.OK, tekrar.StatusCode);
+    }
+
+    public enum OturumSonu
+    {
+        Cikis,
+        Iptal,
+        SureDolumu,
+        TenantKaldirildi,
+    }
+
+    // Iptal, sure dolumu ve tenant kaydinin kalkmasi ayni genel 401 ile ayirt edilemez; oturum kaydi degismez.
+    [Theory]
+    [InlineData(OturumSonu.Cikis)]
+    [InlineData(OturumSonu.Iptal)]
+    [InlineData(OturumSonu.SureDolumu)]
+    [InlineData(OturumSonu.TenantKaldirildi)]
+    public async Task MevcutOturum_GecersizlesmisOturum_Genel401(OturumSonu son)
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var tenantId = await ortam.TenantEkleAsync();
+        await ortam.KullaniciEkleAsync("bayi", tenantId);
+        var (oturumId, belirtec) = await ortam.OturumAcAsync("bayi");
+        var (_, digerBelirtec) = await ortam.OturumAcAsync("bayi");
+        switch (son)
+        {
+            case OturumSonu.Cikis:
+                using (var cikis = await ortam.IstekAsync(HttpMethod.Delete, MevcutOturumYolu, belirtec))
+                {
+                    Assert.Equal(HttpStatusCode.OK, cikis.StatusCode);
+                }
+
+                break;
+            case OturumSonu.Iptal:
+                using (var iptal = await ortam.IstekAsync(HttpMethod.Delete, $"{OturumlarYolu}/{oturumId}", digerBelirtec))
+                {
+                    Assert.Equal(HttpStatusCode.OK, iptal.StatusCode);
+                }
+
+                break;
+            case OturumSonu.SureDolumu:
+                ortam.Saat.Ilerlet(OturumServisi.OturumOmru);
+                break;
+            case OturumSonu.TenantKaldirildi:
+                await KomutCalistirAsync(ortam.BaglantiDizesi, "DELETE FROM master.tenant WHERE id = $1", tenantId);
+                break;
+        }
+
+        var oncekiIptal = await IptalZamaniAsync(ortam.BaglantiDizesi, oturumId);
+
+        using var yanit = await ortam.IstekAsync(HttpMethod.Get, MevcutOturumYolu, belirtec);
+
+        await GenelKimlikHatasiDogrulaAsync(yanit);
+        Assert.Equal("Bearer", Assert.Single(yanit.Headers.WwwAuthenticate).Scheme);
+        Assert.Equal(oncekiIptal, await IptalZamaniAsync(ortam.BaglantiDizesi, oturumId));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Bearer")]
+    [InlineData("Bearer kisa")]
+    [InlineData("Basic YmF5aTpkb2dydS1hdC1waWwtemltYmE=")]
+    [InlineData("Bearer AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")]
+    public async Task MevcutOturum_EksikVeyaYanlisBelirtec_401(string? yetkilendirme)
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        await ortam.KullaniciEkleAsync("bayi", await ortam.TenantEkleAsync());
+        await ortam.OturumAcAsync("bayi");
+        using var istek = new HttpRequestMessage(HttpMethod.Get, MevcutOturumYolu);
+        if (yetkilendirme is not null)
+        {
+            istek.Headers.TryAddWithoutValidation("Authorization", yetkilendirme);
+        }
+
+        using var yanit = await ortam.Istemci.SendAsync(istek);
+
+        await GenelKimlikHatasiDogrulaAsync(yanit);
+        Assert.Equal("Bearer", Assert.Single(yanit.Headers.WwwAuthenticate).Scheme);
+    }
+
     [Fact]
     public async Task Bearer_SuresiDolmusOturum_401()
     {
@@ -524,6 +632,12 @@ public sealed class OturumApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
 
     private static Task<long> OturumSayisiAsync(string baglantiDizesi) =>
         SkalerAsync<long>(baglantiDizesi, "SELECT count(*) FROM master.kullanici_oturumu");
+
+    private static async Task<DateTimeOffset?> IptalZamaniAsync(string baglantiDizesi, Guid oturumId)
+    {
+        await using var baglam = PostgreSqlKonteyneri.IdentityBaglamiOlustur(baglantiDizesi);
+        return await baglam.Set<KullaniciOturumu>().Where(o => o.Id == oturumId).Select(o => o.IptalZamani).SingleAsync();
+    }
 
     private static async Task<(int Sayac, DateTimeOffset? Kilit)> KilitDurumuAsync(string baglantiDizesi)
     {

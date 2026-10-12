@@ -54,8 +54,8 @@ enum GirisDuzeni {
   final String kullaniciEtiketi;
 }
 
-/// [kayitliOturum]: cihazdaki kayit yalniz yerel olarak gecerli; sunucuda
-/// iptal edilip edilmedigi bir yetkili istek yapilana dek bilinmez.
+/// [kayitliOturum]: cihazdaki kayit sunucuda dogrulanamadi (ag/5xx); gecerli
+/// sayilmaz, yalniz yeniden deneme ve cikis sunulur.
 enum _Durum {
   yukleniyor,
   kayitHatasi,
@@ -126,14 +126,19 @@ class _GirisKabuguState extends State<GirisKabugu> {
     });
   }
 
-  /// Guvenli depo okunamaz veya kayit bozuksa oturum yok sayilmaz (fail
-  /// closed): form yerine yalniz cikis/yeniden deneme sunulur.
+  /// Kayitli oturum yalniz sunucu dogrularsa acik gosterilir. Guvenli depo
+  /// okunamaz veya kayit bozuksa oturum yok sayilmaz (fail closed): form
+  /// yerine yalniz cikis/yeniden deneme sunulur.
   Future<void> _oturumuGeriYukle() async {
     final yonetici = widget.yonetici;
     if (yonetici == null) return;
     try {
-      final oturum = await yonetici.mevcutOturum();
-      _guncelle(oturum == null ? _Durum.form : _Durum.kayitliOturum);
+      final sonuc = await yonetici.kayitliOturumuDogrula();
+      _guncelle(switch (sonuc) {
+        null => _Durum.form,
+        (sunucudaDogrulandi: true, oturum: _) => _Durum.oturumAcik,
+        _ => _Durum.kayitliOturum,
+      });
     } on OturumHatasi {
       _guncelle(_Durum.kayitHatasi, (
         baslik: 'Kayıtlı oturum okunamadı',
@@ -331,17 +336,7 @@ class _GirisKabuguState extends State<GirisKabugu> {
           Center(child: CircularProgressIndicator(color: TupRenkler.birincil)),
         ];
       case _Durum.kayitHatasi:
-        return [
-          ?bant,
-          TupButon(
-            etiket: 'Yeniden dene',
-            basildiginda: () {
-              _guncelle(_Durum.yukleniyor);
-              _oturumuGeriYukle();
-            },
-          ),
-          _cikisButonu(),
-        ];
+        return [?bant, _yenidenDeneButonu(), _cikisButonu()];
       case _Durum.kayitliOturum:
         return [
           const TupUyariBant(
@@ -351,6 +346,7 @@ class _GirisKabuguState extends State<GirisKabugu> {
                 'olduğu doğrulanamadı. $_devamEkraniYok',
           ),
           ?bant,
+          _yenidenDeneButonu(),
           _cikisButonu(),
         ];
       case _Durum.oturumAcik:
@@ -400,6 +396,14 @@ class _GirisKabuguState extends State<GirisKabugu> {
         ];
     }
   }
+
+  Widget _yenidenDeneButonu() => TupButon(
+    etiket: 'Yeniden dene',
+    basildiginda: () {
+      _guncelle(_Durum.yukleniyor);
+      _oturumuGeriYukle();
+    },
+  );
 
   Widget _cikisButonu() => TupButon(
     etiket: 'Çıkış yap',

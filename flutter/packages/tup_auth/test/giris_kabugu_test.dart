@@ -347,25 +347,77 @@ void main() {
     }
   });
 
-  testWidgets('kayitli oturum sunucu dogrulamasi olmadan acik iddia edilmez', (
+  ResponseBody mevcutOturumYaniti() => _json(200, {
+    'oturumId': _oturumId,
+    'kullaniciId': '22222222-2222-4222-8222-222222222222',
+    'sonaErmeZamaniUtc': DateTime.now()
+        .toUtc()
+        .add(const Duration(hours: 1))
+        .toIso8601String(),
+  });
+
+  for (final (ad, yanit) in <(String, ResponseBody Function())>[
+    ('500', () => _hata(500, 'SUNUCU_HATASI')),
+    ('ag hatasi', () => throw const SocketException('sentetik kesinti')),
+  ]) {
+    testWidgets('kayitli oturum sunucu dogrulamasi olmadan ($ad) acik iddia '
+        'edilmez, kayit silinmez', (tester) async {
+      kur({_depoAnahtari: _aktifKayit()});
+      sunucu.yanitla = (_) => yanit();
+      await ac(tester);
+
+      expect(find.text('Kaydedilmiş oturum'), findsOneWidget);
+      expect(find.textContaining('doğrulanamadı'), findsOneWidget);
+      expect(find.text('Oturum açık'), findsNothing);
+      final bant = tester.widget<TupUyariBant>(
+        find.widgetWithText(TupUyariBant, 'Kaydedilmiş oturum'),
+      );
+      expect(bant.tur, isNot(TupUyariTuru.basari));
+      expect(find.widgetWithText(TupButon, 'Çıkış yap'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      expect(sunucu.istekler.map((i) => '${i.method} ${i.path}'), [
+        'GET /api/v1/oturumlar/mevcut',
+      ]);
+      expect(await yonetici.mevcutOturum(), isNotNull);
+      hassasVeriGorunmez();
+      expect(find.textContaining(_oturumId), findsNothing);
+
+      // Sunucu duzeldiginde yeniden deneme oturumu dogrular.
+      sunucu.yanitla = (_) => mevcutOturumYaniti();
+      await tester.tap(find.widgetWithText(TupButon, 'Yeniden dene'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Oturum açık'), findsOneWidget);
+      expect(find.text('Kaydedilmiş oturum'), findsNothing);
+    });
+  }
+
+  testWidgets('sunucunun dogruladigi kayitli oturum acik gosterilir', (
     tester,
   ) async {
     kur({_depoAnahtari: _aktifKayit()});
+    sunucu.yanitla = (_) => mevcutOturumYaniti();
     await ac(tester);
 
-    expect(find.text('Kaydedilmiş oturum'), findsOneWidget);
-    expect(find.textContaining('doğrulanamadı'), findsOneWidget);
-    expect(find.text('Oturum açık'), findsNothing);
-    final bant = tester.widget<TupUyariBant>(
-      find.widgetWithText(TupUyariBant, 'Kaydedilmiş oturum'),
-    );
-    expect(bant.tur, isNot(TupUyariTuru.basari));
-    expect(find.widgetWithText(TupButon, 'Çıkış yap'), findsOneWidget);
+    expect(find.text('Oturum açık'), findsOneWidget);
+    expect(find.text('Kaydedilmiş oturum'), findsNothing);
     expect(find.byType(TextField), findsNothing);
-    expect(find.byType(GirisKabugu), findsOneWidget);
-    expect(sunucu.istekler, isEmpty);
+    expect(sunucu.istekler.single.headers['Authorization'], 'Bearer $_token');
     hassasVeriGorunmez();
-    expect(find.textContaining(_oturumId), findsNothing);
+  });
+
+  testWidgets('sunucu 401 donerse kayit silinir ve form acilir', (
+    tester,
+  ) async {
+    kur({_depoAnahtari: _aktifKayit()});
+    sunucu.yanitla = (_) => _hata(401, 'KIMLIK_DOGRULANAMADI');
+    await ac(tester);
+
+    expect(find.text('Oturum açık'), findsNothing);
+    expect(find.text('Kaydedilmiş oturum'), findsNothing);
+    expect(alan(masaustuEtiketi), findsOneWidget);
+    expect(await yonetici.mevcutOturum(), isNull);
+    hassasVeriGorunmez();
   });
 
   testWidgets('bozuk kayit fail-closed: form yok, cikis dogrulanmis sayilmaz', (
@@ -486,13 +538,16 @@ void main() {
     tester,
   ) async {
     kur({_depoAnahtari: _aktifKayit()});
-    sunucu.yanitla = (_) => _sonlandirma();
+    sunucu.yanitla = (istek) =>
+        istek.method == 'GET' ? mevcutOturumYaniti() : _sonlandirma();
     await ac(tester);
+    expect(find.text('Oturum açık'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(TupButon, 'Çıkış yap'));
     await tester.pumpAndSettle();
 
-    final istek = sunucu.istekler.single;
+    final istek = sunucu.istekler.last;
+    expect(sunucu.istekler, hasLength(2));
     expect('${istek.method} ${istek.path}', 'DELETE /api/v1/oturumlar/mevcut');
     expect(istek.headers['Authorization'], 'Bearer $_token');
     expect(find.text('Oturum kapatıldı'), findsOneWidget);

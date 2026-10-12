@@ -9,7 +9,7 @@ namespace TupBayiProje.Moduller.Identity.Altyapi;
 public sealed record AcilanOturum(Guid OturumId, string Belirtec, DateTimeOffset SonaErmeZamani);
 
 // Tenant kimligi yalniz dogrulanmis Identity kaydindan sunucuda turetilir (TBP-249 yorum 11167).
-public sealed record DogrulanmisOturum(Guid OturumId, Guid KullaniciId, Guid TenantId);
+public sealed record DogrulanmisOturum(Guid OturumId, Guid KullaniciId, Guid TenantId, DateTimeOffset SonaErmeZamani);
 
 // SOT-IDN-001 R0.1 pilot login/logout/revoke. Her ret nedeni cagirana ayni null sonucla doner;
 // parola, belirtec veya kullanici adi loglanmaz ve hata mesajina konmaz.
@@ -86,7 +86,7 @@ public sealed class OturumServisi(
                 from o in baglam.Set<KullaniciOturumu>()
                 join k in baglam.Set<Kullanici>() on o.KullaniciId equals k.Id
                 where o.BelirtecOzeti == ozet && o.IptalZamani == null && o.SonaErmeZamani > simdi
-                select new DogrulanmisOturum(o.Id, k.Id, k.TenantId))
+                select new DogrulanmisOturum(o.Id, k.Id, k.TenantId, o.SonaErmeZamani))
             .SingleOrDefaultAsync(cancellationToken);
 
         return oturum is not null && await tenantDogrulayici.TenantKaydiVarMiAsync(oturum.TenantId, cancellationToken)

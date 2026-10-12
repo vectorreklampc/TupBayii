@@ -3,7 +3,7 @@ using TupBayiProje.Moduller.Identity.Altyapi;
 
 namespace TupBayiProje.Api;
 
-// TBP-249 contracts/openapi.json: login, logout, revokeSession.
+// TBP-249 contracts/openapi.json: login, getCurrentSession, logout, revokeSession.
 internal static class OturumUclari
 {
     // Anonim giris govdesi: kullanici adi + azami parola icin genis pay; asan govde ayristirilmadan 400 olur.
@@ -22,6 +22,7 @@ internal static class OturumUclari
     {
         var grup = uclar.MapGroup("/api/v1/oturumlar");
         grup.MapPost(string.Empty, GirisAsync).AllowAnonymous().RequireRateLimiting(GirisHizSiniri.Politika);
+        grup.MapGet("/mevcut", MevcutOturum).RequireAuthorization();
         grup.MapDelete("/mevcut", CikisAsync).RequireAuthorization();
         grup.MapDelete("/{oturumId}", IptalAsync).RequireAuthorization();
     }
@@ -78,6 +79,20 @@ internal static class OturumUclari
                 sonaErmeZamaniUtc = oturum.SonaErmeZamani,
             },
             statusCode: StatusCodes.Status201Created);
+    }
+
+    // Salt-okunur: bearer isleyicisi oturumu (iptal, sure, tenant kaydi) zaten dogruladi. Tenant kimligi ve
+    // belirtec yanita konmaz; istemci kayitli oturumunu yalniz bu yanitla gecerli sayar.
+    private static IResult MevcutOturum(HttpContext baglam)
+    {
+        var oturum = OturumKimlikDogrulamaIsleyicisi.Oturum(baglam);
+        baglam.Response.Headers.CacheControl = "no-store";
+        return Results.Json(new
+        {
+            oturumId = oturum.OturumId,
+            kullaniciId = oturum.KullaniciId,
+            sonaErmeZamaniUtc = oturum.SonaErmeZamani,
+        });
     }
 
     // Kimlik dogrulandiktan sonra kendi oturumu her zaman bulunur; null yalniz es zamanli iptal yarisinda olur.
