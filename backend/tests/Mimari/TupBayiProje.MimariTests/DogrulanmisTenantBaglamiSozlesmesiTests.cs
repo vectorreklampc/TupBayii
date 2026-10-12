@@ -38,6 +38,7 @@ public sealed class DogrulanmisTenantBaglamiSozlesmesiTests
 
         Assert.Equal(
             [
+                $"{typeof(OturumTenantBaglamiCozucusu).FullName}.{nameof(OturumTenantBaglamiCozucusu.CozAsync)}",
                 $"{typeof(SentetikTenantBaglamiSaglayici).FullName}.{nameof(SentetikTenantBaglamiSaglayici.CozAsync)}",
                 $"{typeof(SentetikTenantBaglamiSaglayici).FullName}.{nameof(SentetikTenantBaglamiSaglayici.TumunuCozAsync)}",
             ],
@@ -45,10 +46,12 @@ public sealed class DogrulanmisTenantBaglamiSozlesmesiTests
     }
 
     [Fact]
-    public void PublicUreticiler_YalnizMasterBaglantisiVeIptalAlirRawKimlikAlmaz()
+    public void PublicUreticiler_MasterVeyaDogrulanmisOturumVeIptalAlir()
     {
         Assert.All(PublicUreticiler(), metot => Assert.Equal(
-            [typeof(string), typeof(CancellationToken)],
+            metot.DeclaringType == typeof(OturumTenantBaglamiCozucusu)
+                ? [typeof(DogrulanmisOturum), typeof(CancellationToken)]
+                : [typeof(string), typeof(CancellationToken)],
             metot.GetParameters().Select(parametre => parametre.ParameterType)));
     }
 

@@ -8,9 +8,6 @@ namespace TupBayiProje.Moduller.Identity.Altyapi;
 
 public sealed record AcilanOturum(Guid OturumId, string Belirtec, DateTimeOffset SonaErmeZamani);
 
-// Tenant kimligi yalniz dogrulanmis Identity kaydindan sunucuda turetilir (TBP-249 yorum 11167).
-public sealed record DogrulanmisOturum(Guid OturumId, Guid KullaniciId, Guid TenantId, DateTimeOffset SonaErmeZamani);
-
 // SOT-IDN-001 R0.1 pilot login/logout/revoke. Her ret nedeni cagirana ayni null sonucla doner;
 // parola, belirtec veya kullanici adi loglanmaz ve hata mesajina konmaz.
 public sealed class OturumServisi(

@@ -4,6 +4,8 @@ using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
 using TupBayiProje.Moduller.Identity.Altyapi;
+using TupBayiProje.Moduller.Tenancy.Altyapi;
+using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
 
 namespace TupBayiProje.Api;
 
@@ -13,7 +15,8 @@ internal sealed class OturumKimlikDogrulamaIsleyicisi(
     IOptionsMonitor<AuthenticationSchemeOptions> secenekler,
     ILoggerFactory logFabrikasi,
     UrlEncoder kodlayici,
-    OturumServisi oturumServisi)
+    OturumServisi oturumServisi,
+    OturumTenantBaglamiCozucusu tenantBaglamiCozucusu)
     : AuthenticationHandler<AuthenticationSchemeOptions>(secenekler, logFabrikasi, kodlayici)
 {
     public const string Sema = "Bearer";
@@ -37,7 +40,14 @@ internal sealed class OturumKimlikDogrulamaIsleyicisi(
             return AuthenticateResult.Fail("Oturum dogrulanamadi.");
         }
 
+        var tenantBaglami = await tenantBaglamiCozucusu.CozAsync(oturum, Context.RequestAborted);
+        if (tenantBaglami is null)
+        {
+            return AuthenticateResult.Fail("Oturum dogrulanamadi.");
+        }
+
         Context.Features.Set(oturum);
+        Context.Features.Set(tenantBaglami);
         var kimlik = new ClaimsIdentity(
             [new Claim(ClaimTypes.NameIdentifier, oturum.KullaniciId.ToString())],
             Sema);

@@ -15,6 +15,7 @@ builder.Services.AddDbContext<MasterVeritabaniBaglami>((servisler, secenekler) =
     secenekler.UseNpgsql(MasterBaglantiDizesi(servisler.GetRequiredService<IConfiguration>())));
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ITenantKaydiDogrulayici, TenantKaydiDogrulayici>();
+builder.Services.AddScoped<OturumTenantBaglamiCozucusu>();
 builder.Services.AddScoped<OturumServisi>();
 builder.Services.AddAuthentication(OturumKimlikDogrulamaIsleyicisi.Sema)
     .AddScheme<AuthenticationSchemeOptions, OturumKimlikDogrulamaIsleyicisi>(OturumKimlikDogrulamaIsleyicisi.Sema, null);
