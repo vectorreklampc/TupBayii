@@ -42,6 +42,29 @@ public sealed class TenantSecretAuditKapisiTests
         Assert.NotNull(sonuc.Parola);
     }
 
+    [Theory]
+    [InlineData(DenetimYazmaSonucu.Kalici)]
+    [InlineData(DenetimYazmaSonucu.Tekrar)]
+    public async Task AuditKarariDonmedenDisButceDolarsaParolaSalinmaz(DenetimYazmaSonucu auditSonucu)
+    {
+        var baglam = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var metadata = Metadata(baglam);
+        using var butce = new CancellationTokenSource();
+        var kapı = new TenantSecretAuditKapisi(
+            _ => Task.FromResult(metadata),
+            (_, _) => Task.FromResult(new TenantVeritabaniParolasi("parola")),
+            (_, _) =>
+            {
+                butce.Cancel();
+                return Task.FromResult(auditSonucu);
+            });
+
+        var sonuc = await kapı.OkuVeYetkilendirAsync(baglam, butce.Token);
+
+        Assert.Equal(TenantSecretAuditSonucSinifi.Belirsiz, sonuc.Sinif);
+        Assert.Null(sonuc.Parola);
+    }
+
     [Fact]
     public async Task SecretReddedilirseAuditReddetmeKarariYazilirVeParolaSalinmaz()
     {

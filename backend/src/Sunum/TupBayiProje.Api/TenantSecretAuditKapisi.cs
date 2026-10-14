@@ -77,9 +77,13 @@ internal sealed class TenantSecretAuditKapisi
             return TenantSecretAuditSonucu.Belirsiz;
         }
 
-        return audit is DenetimYazmaSonucu.Kalici or DenetimYazmaSonucu.Tekrar
-            ? TenantSecretAuditSonucu.Salindi(parola)
-            : TenantSecretAuditSonucu.Belirsiz;
+        if (audit is not (DenetimYazmaSonucu.Kalici or DenetimYazmaSonucu.Tekrar)
+            || cancellationToken.IsCancellationRequested)
+        {
+            return TenantSecretAuditSonucu.Belirsiz;
+        }
+
+        return TenantSecretAuditSonucu.Salindi(parola);
     }
 
     private async Task<TenantSecretAuditSonucu> ReddetAsync(
