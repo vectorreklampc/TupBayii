@@ -14,6 +14,8 @@ public sealed class OpenBaoAppRoleKimlikDosyasiTests
         var wrapped = Path.Combine(klasor.Path, "wrapped-secret-id");
         await File.WriteAllTextAsync(roleId, "sentetik-role", Encoding.ASCII);
         await File.WriteAllTextAsync(wrapped, "sentetik-wrapped", Encoding.ASCII);
+        SadeceSahipIzinleri(roleId);
+        SadeceSahipIzinleri(wrapped);
         using var okuyucu = OpenBaoAppRoleKimlikDosyasi.TestIcinOlustur(roleId, wrapped);
 
         Assert.Equal("sentetik-role", await okuyucu.RoleIdOkuAsync());
@@ -59,6 +61,8 @@ public sealed class OpenBaoAppRoleKimlikDosyasiTests
         var wrapped = Path.Combine(klasor.Path, "wrapped");
         await File.WriteAllTextAsync(roleId, "role", Encoding.ASCII);
         await File.WriteAllTextAsync(wrapped, "wrapped", Encoding.ASCII);
+        SadeceSahipIzinleri(roleId);
+        SadeceSahipIzinleri(wrapped);
         using var okuyucu = OpenBaoAppRoleKimlikDosyasi.TestIcinOlustur(roleId, wrapped, _ => false);
 
         var hata = await Assert.ThrowsAsync<OpenBaoKimlikDosyasiHatasi>(() => okuyucu.WrappedSecretIdTuketAsync());
@@ -87,6 +91,12 @@ public sealed class OpenBaoAppRoleKimlikDosyasiTests
     }
 
     private static TempDirectory YeniKlasor() => new();
+
+    private static void SadeceSahipIzinleri(string yol)
+    {
+        if (OperatingSystem.IsLinux())
+            File.SetUnixFileMode(yol, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+    }
 
     private sealed class TempDirectory : IDisposable
     {
