@@ -36,6 +36,41 @@ public sealed class OpenBaoTenantSecretOkuyucuTests
         Assert.Equal(1, istek);
     }
 
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"auth\":null}")]
+    [InlineData("{\"auth\":{}}")]
+    [InlineData("{\"auth\":{\"client_token\":null}}")]
+    [InlineData("{\"auth\":{\"client_token\":42}}")]
+    [InlineData("{bozuk-json")]
+    public async Task AppRoleGirisEksikVeyaBozukTokeniReddeder(string govde)
+    {
+        using var giris = OpenBaoAppRoleGiris.TestIcinOlustur(new Yanitlayici(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(govde, Encoding.UTF8, "application/json"),
+        }), new Uri("https://openbao:8200/"));
+
+        var hata = await Assert.ThrowsAsync<OpenBaoAppRoleHatasi>(() => giris.GirisAsync("sentetik-role", "sentetik-secret"));
+
+        Assert.Equal(OpenBaoAppRoleHataSinifi.YanitGecersiz, hata.Sinif);
+        Assert.Null(hata.InnerException);
+        Assert.DoesNotContain("sentetik-secret", hata.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AppRoleGirisBilinmeyenUzunluktaSinirAsanGovdeyiReddeder()
+    {
+        var govde = new string('x', 16 * 1024 + 1);
+        using var giris = OpenBaoAppRoleGiris.TestIcinOlustur(new Yanitlayici(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new AranamazAkis(Encoding.UTF8.GetBytes(govde))),
+        }), new Uri("https://openbao:8200/"));
+
+        var hata = await Assert.ThrowsAsync<OpenBaoAppRoleHatasi>(() => giris.GirisAsync("sentetik-role", "sentetik-secret"));
+
+        Assert.Equal(OpenBaoAppRoleHataSinifi.YanitGecersiz, hata.Sinif);
+    }
+
     [Fact]
     public async Task KanonikYoluVeTokeniKullanir()
     {
