@@ -1,0 +1,258 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using TupBayiProje.Moduller.Tenancy.Altyapi;
+using Xunit;
+
+namespace TupBayiProje.EntegrasyonTests;
+
+public sealed class OpenBaoTenantSecretOkuyucuTests
+{
+    private static readonly Guid TenantId = Guid.Parse("0192f0a0-0000-7000-8000-000000000001");
+    private const string Parola = "sentetik-parola-7";
+    private const string Govde = """{"data":{"data":{"password":"sentetik-parola-7"},"metadata":{"created_time":"t","deletion_time":"","destroyed":false,"version":1}}}""";
+
+    [Fact]
+    public async Task KanonikYoluVeTokeniKullanir()
+    {
+        Uri? yol = null;
+        string? token = null;
+        var okuyucu = OpenBaoTenantSecretOkuyucu.TestIcinOlustur(new Yanitlayici(istek =>
+        {
+            yol = istek.RequestUri;
+            token = istek.Headers.GetValues("X-Vault-Token").Single();
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Govde, Encoding.UTF8, "application/json") };
+        }), new Uri("https://openbao:8200/"));
+
+        var parola = await okuyucu.OkuAsync(Metadata(), new OpenBaoOkumaTokeni("sentetik-token"));
+
+        Assert.Equal(Parola, parola.Deger);
+        Assert.Equal($"https://openbao:8200/v1/tenant-db/data/tenants/{TenantId:D}/db", yol!.AbsoluteUri);
+        Assert.Equal("sentetik-token", token);
+        Assert.DoesNotContain("sentetik-token", new OpenBaoOkumaTokeni("sentetik-token").ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, "SecretBulunamadi")]
+    [InlineData(HttpStatusCode.Unauthorized, "SaglayiciErisilemedi")]
+    [InlineData(HttpStatusCode.Forbidden, "YetkiReddedildi")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "SaglayiciErisilemedi")]
+    [InlineData(HttpStatusCode.TooManyRequests, "SaglayiciErisilemedi")]
+    [InlineData(HttpStatusCode.Redirect, "YanitGecersiz")]
+    public async Task DurumlarGuvenliSinifaDoner(HttpStatusCode durum, string beklenen)
+    {
+        var okuyucu = OpenBaoTenantSecretOkuyucu.TestIcinOlustur(new Yanitlayici(_ => new HttpResponseMessage(durum)
+        {
+            Content = new StringContent("sentetik-hassas-govde"),
+        }), new Uri("https://openbao:8200/"));
+
+        var hata = await Assert.ThrowsAsync<OpenBaoOkumaHatasi>(
+            () => okuyucu.OkuAsync(Metadata(), new OpenBaoOkumaTokeni("sentetik-token")));
+
+        Assert.Equal(beklenen, hata.Sinif.ToString());
+        Assert.Null(hata.InnerException);
+        Assert.DoesNotContain("sentetik-hassas-govde", hata.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task BuyukGovdeyiVeYanlisIcerikTurunuReddeder()
+    {
+        foreach (var icerik in new HttpContent[]
+        {
+            new ByteArrayContent(new byte[TenantVeritabaniSecretYanitiAyristirici.AzamiGovdeBayti + 1]),
+            new StringContent(Govde, Encoding.UTF8, "text/plain"),
+        })
+        {
+            if (icerik.Headers.ContentType is null)
+            {
+                icerik.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            }
+
+            var okuyucu = OpenBaoTenantSecretOkuyucu.TestIcinOlustur(new Yanitlayici(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = icerik,
+            }), new Uri("https://openbao:8200/"));
+            var hata = await Assert.ThrowsAsync<OpenBaoOkumaHatasi>(
+                () => okuyucu.OkuAsync(Metadata(), new OpenBaoOkumaTokeni("sentetik-token")));
+            Assert.Equal(OpenBaoOkumaHataSinifi.YanitGecersiz, hata.Sinif);
+        }
+    }
+
+    [Fact]
+    public async Task BilinmeyenUzunluktaSinirAsanAkisiReddeder_SinirdakiGovdeyiKabulEder()
+    {
+        var sinir = TenantVeritabaniSecretYanitiAyristirici.AzamiGovdeBayti;
+        var tamam = Govde + new string(' ', sinir - Encoding.UTF8.GetByteCount(Govde));
+        foreach (var uzunluk in new[] { sinir, sinir + 1 })
+        {
+            var icerik = new StreamContent(new AranamazAkis(Encoding.UTF8.GetBytes(
+                uzunluk == sinir ? tamam : tamam + " ")));
+            icerik.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            Assert.Null(icerik.Headers.ContentLength);
+            var okuyucu = OpenBaoTenantSecretOkuyucu.TestIcinOlustur(new Yanitlayici(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = icerik,
+            }), new Uri("https://openbao:8200/"));
+
+            if (uzunluk == sinir)
+            {
+                Assert.Equal(Parola, (await okuyucu.OkuAsync(Metadata(), new OpenBaoOkumaTokeni("sentetik-token"))).Deger);
+            }
+            else
+            {
+                var hata = await Assert.ThrowsAsync<OpenBaoOkumaHatasi>(
+                    () => okuyucu.OkuAsync(Metadata(), new OpenBaoOkumaTokeni("sentetik-token")));
+                Assert.Equal(OpenBaoOkumaHataSinifi.YanitGecersiz, hata.Sinif);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task RefUyusmazligiProviderCagrisindanOnceReddedilir()
+    {
+        var cagri = 0;
+        var okuyucu = OpenBaoTenantSecretOkuyucu.TestIcinOlustur(new Yanitlayici(_ =>
+        {
+            cagri++;
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }), new Uri("https://openbao:8200/"));
+
+        var hata = await Assert.ThrowsAsync<OpenBaoOkumaHatasi>(() => okuyucu.OkuAsync(
+            new TenantVeritabaniMetadatasi(TenantId, "db", 5432, "db_a", "role_a", "tenants/other/db"),
+            new OpenBaoOkumaTokeni("sentetik-token")));
+
+        Assert.Equal(OpenBaoOkumaHataSinifi.YetkiReddedildi, hata.Sinif);
+        Assert.Equal(0, cagri);
+    }
+
+    [Fact]
+    public void TlsHandler_YonlendirmeProxyVeSikistirmayiKapatir()
+    {
+        using var ca = SentetikCa();
+        using var handler = OpenBaoTenantSecretOkuyucu.TlsHandlerOlustur(ca);
+        using var okuyucu = OpenBaoTenantSecretOkuyucu.TlsIleOlustur(new Uri("https://openbao:8200/"), ca);
+
+        Assert.False(handler.AllowAutoRedirect);
+        Assert.False(handler.UseProxy);
+        Assert.False(handler.UseCookies);
+        Assert.Equal(DecompressionMethods.None, handler.AutomaticDecompression);
+        Assert.Equal(SslProtocols.Tls12 | SslProtocols.Tls13, handler.SslOptions.EnabledSslProtocols);
+        Assert.Null(handler.SslOptions.RemoteCertificateValidationCallback);
+        Assert.Equal(X509ChainTrustMode.CustomRootTrust, handler.SslOptions.CertificateChainPolicy!.TrustMode);
+        Assert.Equal(X509RevocationMode.NoCheck, handler.SslOptions.CertificateChainPolicy.RevocationMode);
+        Assert.Equal(ca.RawData, Assert.Single(handler.SslOptions.CertificateChainPolicy.CustomTrustStore).RawData);
+        Assert.Equal(TimeSpan.FromSeconds(4), handler.ConnectTimeout);
+        Assert.Equal(8, handler.MaxResponseHeadersLength);
+        Assert.Equal(TimeSpan.FromMinutes(1), handler.PooledConnectionLifetime);
+    }
+
+    [Fact]
+    public void TlsFactory_GecersizCaVeAdresiReddeder()
+    {
+        using var anahtar = RSA.Create(2048);
+        var sertifikaIstegi = new CertificateRequest("CN=leaf", anahtar, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        sertifikaIstegi.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+        using var leaf = sertifikaIstegi.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        using var ca = SentetikCa();
+
+        Assert.Throws<ArgumentException>(() => OpenBaoTenantSecretOkuyucu.TlsIleOlustur(new Uri("https://openbao:8200/"), leaf));
+        Assert.Throws<ArgumentException>(() => OpenBaoTenantSecretOkuyucu.TlsIleOlustur(new Uri("http://openbao:8200/"), ca));
+        Assert.Throws<ArgumentException>(() => OpenBaoTenantSecretOkuyucu.TlsIleOlustur(new Uri("https://other:8200/"), ca));
+        Assert.Throws<ArgumentException>(() => OpenBaoTenantSecretOkuyucu.TlsIleOlustur(new Uri("https://openbao:8200/prefix/"), ca));
+    }
+
+    [Fact]
+    public async Task IptalIstegiSaglayiciHatasinaDonusturulmez()
+    {
+        using var iptal = new CancellationTokenSource();
+        var okuyucu = OpenBaoTenantSecretOkuyucu.TestIcinOlustur(new BekleyenYanitlayici(), new Uri("https://openbao:8200/"));
+        var islem = okuyucu.OkuAsync(Metadata(), new OpenBaoOkumaTokeni("sentetik-token"), iptal.Token);
+        await iptal.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => islem);
+    }
+
+    [Fact]
+    public async Task TasimaHatasiHassasMetinSizdirmaz()
+    {
+        var okuyucu = OpenBaoTenantSecretOkuyucu.TestIcinOlustur(
+            new Yanitlayici(_ => throw new HttpRequestException("sentetik-token tenants/hassas/db")),
+            new Uri("https://openbao:8200/"));
+
+        var hata = await Assert.ThrowsAsync<OpenBaoOkumaHatasi>(
+            () => okuyucu.OkuAsync(Metadata(), new OpenBaoOkumaTokeni("sentetik-token")));
+
+        Assert.Equal(OpenBaoOkumaHataSinifi.SaglayiciErisilemedi, hata.Sinif);
+        Assert.Null(hata.InnerException);
+        Assert.DoesNotContain("sentetik-token", hata.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("tenants/", hata.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("""{"data":{"data":null,"metadata":{"created_time":"t","deletion_time":"2026-10-14T08:00:00Z","destroyed":false,"version":2}}}""", "SecretBulunamadi")]
+    [InlineData("""{"data":{"data":{"password":" "},"metadata":{"created_time":"t","deletion_time":"","destroyed":false,"version":2}}}""", "YanitGecersiz")]
+    public async Task SilinmisVeGecersizSecretGuvenliSinifaDoner(string govde, string beklenen)
+    {
+        var okuyucu = OpenBaoTenantSecretOkuyucu.TestIcinOlustur(new Yanitlayici(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(govde, Encoding.UTF8, "application/json"),
+        }), new Uri("https://openbao:8200/"));
+
+        var hata = await Assert.ThrowsAsync<OpenBaoOkumaHatasi>(
+            () => okuyucu.OkuAsync(Metadata(), new OpenBaoOkumaTokeni("sentetik-token")));
+
+        Assert.Equal(beklenen, hata.Sinif.ToString());
+        Assert.Null(hata.InnerException);
+    }
+
+    private static TenantVeritabaniMetadatasi Metadata() => new(
+        TenantId, "db", 5432, "db_a", "role_a", $"tenants/{TenantId:D}/db");
+
+    private static X509Certificate2 SentetikCa()
+    {
+        using var anahtar = RSA.Create(2048);
+        var istek = new CertificateRequest("CN=sentetik-ca", anahtar, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        istek.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        istek.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign, true));
+        return istek.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+    }
+
+    private sealed class Yanitlayici(Func<HttpRequestMessage, HttpResponseMessage> yanit) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(yanit(request));
+    }
+
+    private sealed class BekleyenYanitlayici : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            throw new InvalidOperationException();
+        }
+    }
+
+    private sealed class AranamazAkis(byte[] icerik) : Stream
+    {
+        private int _konum;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var uzunluk = Math.Min(count, icerik.Length - _konum);
+            icerik.AsSpan(_konum, uzunluk).CopyTo(buffer.AsSpan(offset, uzunluk));
+            _konum += uzunluk;
+            return uzunluk;
+        }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+}
