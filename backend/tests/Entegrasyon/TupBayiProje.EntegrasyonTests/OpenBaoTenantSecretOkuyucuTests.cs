@@ -37,6 +37,44 @@ public sealed class OpenBaoTenantSecretOkuyucuTests
     }
 
     [Fact]
+    public async Task WrappedSecretIdUnwrapEndpointindenBirKezCozulur()
+    {
+        using var giris = OpenBaoAppRoleGiris.TestIcinOlustur(new Yanitlayici(request =>
+        {
+            Assert.Equal(HttpMethod.Post, request.Method);
+            Assert.Equal("https://openbao:8200/v1/sys/wrapping/unwrap", request.RequestUri!.AbsoluteUri);
+            Assert.Equal("wrapped-token", request.Headers.GetValues("X-Vault-Token").Single());
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"data\":{\"secret_id\":\"unwrapped-secret\"}}", Encoding.UTF8, "application/json"),
+            };
+        }), new Uri("https://openbao:8200/"));
+
+        var secretId = await giris.WrappedSecretIdCozAsync("wrapped-token");
+
+        Assert.Equal("unwrapped-secret", secretId);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"data\":{}}")]
+    [InlineData("{\"data\":{\"secret_id\":null}}")]
+    [InlineData("{bozuk-json")]
+    public async Task WrappedSecretIdBozukUnwrapYanitiFailClosedOlur(string govde)
+    {
+        using var giris = OpenBaoAppRoleGiris.TestIcinOlustur(new Yanitlayici(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(govde, Encoding.UTF8, "application/json"),
+        }), new Uri("https://openbao:8200/"));
+
+        var hata = await Assert.ThrowsAsync<OpenBaoAppRoleHatasi>(
+            () => giris.WrappedSecretIdCozAsync("wrapped-token"));
+
+        Assert.Equal(OpenBaoAppRoleHataSinifi.YanitGecersiz, hata.Sinif);
+        Assert.DoesNotContain("wrapped-token", hata.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AppRoleTokenSaglayiciEszamanliCagrilariTekGirisleBirleştirir()
     {
         var girisSayisi = 0;

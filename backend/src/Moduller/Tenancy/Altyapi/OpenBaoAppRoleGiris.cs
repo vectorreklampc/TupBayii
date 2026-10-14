@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 
@@ -19,6 +20,14 @@ internal sealed class OpenBaoAppRoleGiris : IDisposable
     {
         KokAdresiDogrula(kokAdres);
         return new OpenBaoAppRoleGiris(new HttpClient(handler, disposeHandler: true), kokAdres);
+    }
+
+    internal static OpenBaoAppRoleGiris TlsIleOlustur(Uri kokAdres, X509Certificate2 guvenilirCa)
+    {
+        KokAdresiDogrula(kokAdres);
+        return new OpenBaoAppRoleGiris(
+            new HttpClient(OpenBaoTenantSecretOkuyucu.TlsHandlerOlustur(guvenilirCa), disposeHandler: true),
+            kokAdres);
     }
 
     internal async Task<OpenBaoOkumaTokeni> GirisAsync(string roleId, string secretId, CancellationToken cancellationToken = default)
@@ -83,6 +92,74 @@ internal sealed class OpenBaoAppRoleGiris : IDisposable
             throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.SaglayiciErisilemedi);
         }
         finally { _kilit.Release(); }
+    }
+
+    // Wrapped SecretID once unwrap edilir; wrapped token login endpoint'ine secret_id olarak gonderilmez.
+    internal async Task<string> WrappedSecretIdCozAsync(
+        string wrappedToken,
+        CancellationToken cancellationToken = default)
+    {
+        MetinDogrula(wrappedToken, nameof(wrappedToken));
+        await _kilit.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            using var butce = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            butce.CancelAfter(GirisButcesi);
+            using var istek = new HttpRequestMessage(
+                HttpMethod.Post,
+                new Uri(_kokAdres, "v1/sys/wrapping/unwrap"));
+            istek.Headers.TryAddWithoutValidation("X-Vault-Token", wrappedToken);
+            using var yanit = await _istemci.SendAsync(
+                istek, HttpCompletionOption.ResponseHeadersRead, butce.Token).ConfigureAwait(false);
+            if (yanit.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+                throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.YetkiReddedildi);
+            if (yanit.StatusCode != HttpStatusCode.OK
+                || yanit.Content.Headers.ContentLength > AzamiGovdeBayti)
+                throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.SaglayiciErisilemedi);
+
+            var tampon = new byte[AzamiGovdeBayti + 1];
+            await using var akis = await yanit.Content.ReadAsStreamAsync(butce.Token).ConfigureAwait(false);
+            var toplam = 0;
+            while (toplam <= AzamiGovdeBayti)
+            {
+                var okunan = await akis.ReadAsync(tampon.AsMemory(toplam), butce.Token).ConfigureAwait(false);
+                if (okunan == 0) break;
+                toplam += okunan;
+            }
+            if (toplam > AzamiGovdeBayti)
+                throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.YanitGecersiz);
+
+            try
+            {
+                using var json = JsonDocument.Parse(tampon.AsMemory(0, toplam));
+                if (!json.RootElement.TryGetProperty("data", out var data)
+                    || data.ValueKind != JsonValueKind.Object
+                    || !data.TryGetProperty("secret_id", out var secretId)
+                    || secretId.ValueKind != JsonValueKind.String
+                    || string.IsNullOrEmpty(secretId.GetString()))
+                    throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.YanitGecersiz);
+                MetinDogrula(secretId.GetString()!, nameof(secretId));
+                return secretId.GetString()!;
+            }
+            catch (JsonException)
+            {
+                throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.YanitGecersiz);
+            }
+            catch (ArgumentException)
+            {
+                throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.YanitGecersiz);
+            }
+        }
+        catch (Exception hata) when (
+            hata is HttpRequestException or IOException
+            || hata is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.SaglayiciErisilemedi);
+        }
+        finally
+        {
+            _kilit.Release();
+        }
     }
 
     public void Dispose() { _kilit.Dispose(); _istemci.Dispose(); }

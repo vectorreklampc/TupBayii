@@ -36,6 +36,11 @@ internal sealed class OpenBaoAppRoleKimlikDosyasi : IDisposable
         Func<string, bool>? temizle = null) =>
         new(roleIdYolu, wrappedSecretIdYolu, temizle ?? DosyayiSil);
 
+    internal static OpenBaoAppRoleKimlikDosyasi Olustur(
+        string roleIdYolu,
+        string wrappedSecretIdYolu) =>
+        new(roleIdYolu, wrappedSecretIdYolu, DosyayiSil);
+
     internal static void AtomikWrappedSecretIdYayinla(string hedefYolu, string wrappedSecretId)
     {
         YolDogrula(hedefYolu, nameof(hedefYolu));
