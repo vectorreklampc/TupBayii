@@ -74,7 +74,19 @@ TBP-58'in TBP-59'a bıraktığı kararlar TBP-59'da şöyle verildi:
 - Owned değer nesneleri: Master modelinde owned tip yoktur; oracle her owned tipi FAIL etmeye
   devam eder.
 - Kolon ayrıntıları ve entity tipleri: `TupBayiProje.Moduller.Tenancy.Domain` içindeki `Tenant` ve
-  `TenantVeritabani`; şema `MasterTenantIlkSema` migration'ı ile kurulur.
+  `TenantVeritabani`; şema `MasterTenantIlkSema` migration'ı ile kurulur, TBP-60 bağlantı
+  metadata'sını `TenantVeritabaniBaglantiMetadatasi` migration'ıyla ekler.
+
+TBP-60 `tenant_veritabani` bağlantı metadata'sını şöyle ekler:
+
+- Beş nullable kolon: `sunucu`, `port`, `veritabani_adi`, `kullanici_adi`, `secret_referansi`.
+  Beşi birlikte boş ya da birlikte dolu olur; `secret_referansi` yalnız `tenants/<tenant_id>/db`
+  biçimindedir. Parola veya connection string kolonu yoktur.
+- Down aşamaları: EF her migration'ın Down'unu ayrı transaction'da commit eder; migration'lar
+  arası atomiklik yoktur. Metadata Down'u dolu metadata varken reddedilir. Metadata boşken
+  `InitialDatabase` hedefine inişte metadata Down'u commit edilir; tenant satırı varsa ardından
+  `MasterTenantIlkSema` Down'u `55000` ile reddedilir. Kalan güvenli ara durum ilk şemadır:
+  geçmişte yalnız `MasterTenantIlkSema`, satırlar ve `fk_tenant_veritabani_tenant` korunur.
 
 TBP-249 (R0.1 pilot, karar: yorum 11167) Identity kayıtlarını şöyle ekler:
 

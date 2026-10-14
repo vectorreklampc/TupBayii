@@ -16,11 +16,13 @@ public sealed class MasterVeritabaniGocTests
     }
 
     [Fact]
-    public void Migrationlar_GercekMasterModeli_YalnizIlkSemaMigrationiniIcerir()
+    public void Migrationlar_GercekMasterModeli_IlkSemaVeMetadataMigrationlariniIcerir()
     {
         using var baglam = BaglamOlustur();
 
-        Assert.Equal(["20261008000000_MasterTenantIlkSema"], baglam.Database.GetMigrations());
+        Assert.Equal(
+            ["20261008000000_MasterTenantIlkSema", "20261014000000_TenantVeritabaniBaglantiMetadatasi"],
+            baglam.Database.GetMigrations());
     }
 
     private static MasterVeritabaniBaglami BaglamOlustur() =>

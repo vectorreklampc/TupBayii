@@ -91,7 +91,9 @@ public sealed class DenetimVeritabaniEntegrasyonTests(PostgreSqlKonteyneri postg
             ORDER BY a.attname
             """;
         Assert.Equal(BeklenenKolonlar, await SatirlariOkuAsync(baglantiDizesi, kolonSorgusu));
-        Assert.Equal(1, await SkalerAsync<long>(baglantiDizesi, "SELECT count(*) FROM master.\"__EFMigrationsHistory\""));
+        Assert.Equal(
+            ["20261008000000_MasterTenantIlkSema", "20261014000000_TenantVeritabaniBaglantiMetadatasi"],
+            await SatirlariOkuAsync(baglantiDizesi, "SELECT \"MigrationId\" FROM master.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\""));
         Assert.Equal(1, await SkalerAsync<long>(baglantiDizesi, "SELECT count(*) FROM master.\"__AuditEFMigrationsHistory\""));
     }
 

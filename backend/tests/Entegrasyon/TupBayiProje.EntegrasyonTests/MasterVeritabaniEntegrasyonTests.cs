@@ -12,10 +12,15 @@ namespace TupBayiProje.EntegrasyonTests;
 
 // TBP-59 AC1-6 / GS-TBP-59-01: Master semasi ve kisitlari gercek PostgreSQL uzerinde dogrulanir.
 // Beklenen sema EF modelinden degil pg_catalog'dan okunur; migration gecmis tablosu karsilastirma disidir.
+// TBP-60: tenant_veritabani baglanti metadata'si ve secret referansi kolonlari, kisitlari ve guvenli Down'i.
 [Collection(PostgreSqlKoleksiyonu.Ad)]
 public sealed class MasterVeritabaniEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
 {
-    private static readonly string[] BeklenenNesneler =
+    private const string IlkSemaMigrationi = "20261008000000_MasterTenantIlkSema";
+    private const string MetadataMigrationi = "20261014000000_TenantVeritabaniBaglantiMetadatasi";
+    private static readonly string[] TumMigrationlar = [IlkSemaMigrationi, MetadataMigrationi];
+
+    private static readonly string[] IlkSemaNesneleri =
     [
         "i:ix_tenant_veritabani_tenant_id",
         "i:pk_tenant",
@@ -25,25 +30,63 @@ public sealed class MasterVeritabaniEntegrasyonTests(PostgreSqlKonteyneri postgr
     ];
 
     // Kimlikler uygulamada UUIDv7 uretilir: hicbir kolonda DB default'u, identity veya generated ifade yoktur.
-    private static readonly string[] BeklenenKolonlar =
+    private static readonly string[] IlkSemaKolonlari =
     [
         "tenant.id:uuid:notnull:varsayilan-yok:uretim-yok",
         "tenant_veritabani.id:uuid:notnull:varsayilan-yok:uretim-yok",
         "tenant_veritabani.tenant_id:uuid:notnull:varsayilan-yok:uretim-yok",
     ];
 
-    private static readonly string[] BeklenenKisitlar =
+    private static readonly string[] IlkSemaKisitlari =
     [
         "tenant.pk_tenant:PRIMARY KEY (id)",
         "tenant_veritabani.fk_tenant_veritabani_tenant:FOREIGN KEY (tenant_id) REFERENCES master.tenant(id) ON DELETE RESTRICT",
         "tenant_veritabani.pk_tenant_veritabani:PRIMARY KEY (id)",
     ];
 
-    private static readonly string[] BeklenenIndeksler =
+    private static readonly string[] IlkSemaIndeksleri =
     [
         "CREATE UNIQUE INDEX ix_tenant_veritabani_tenant_id ON master.tenant_veritabani USING btree (tenant_id)",
         "CREATE UNIQUE INDEX pk_tenant ON master.tenant USING btree (id)",
         "CREATE UNIQUE INDEX pk_tenant_veritabani ON master.tenant_veritabani USING btree (id)",
+    ];
+
+    private const string HedefIndeksi = "ix_tenant_veritabani_sunucu_port_veritabani_adi";
+
+    // TBP-60 tam olarak bes nullable metadata kolonu ekler; parola, connection string veya durum kolonu yoktur.
+    private static readonly string[] BeklenenNesneler =
+        [.. IlkSemaNesneleri.Append($"i:{HedefIndeksi}").Order(StringComparer.Ordinal)];
+
+    private static readonly string[] BeklenenKolonlar =
+    [
+        .. IlkSemaKolonlari.Concat(
+        [
+            "tenant_veritabani.kullanici_adi:character varying(63):null:varsayilan-yok:uretim-yok",
+            "tenant_veritabani.port:integer:null:varsayilan-yok:uretim-yok",
+            "tenant_veritabani.secret_referansi:character varying(128):null:varsayilan-yok:uretim-yok",
+            "tenant_veritabani.sunucu:character varying(253):null:varsayilan-yok:uretim-yok",
+            "tenant_veritabani.veritabani_adi:character varying(63):null:varsayilan-yok:uretim-yok",
+        ]).Order(StringComparer.Ordinal),
+    ];
+
+    private static readonly string[] BeklenenKisitlar =
+    [
+        .. IlkSemaKisitlari.Concat(
+        [
+            "tenant_veritabani.ck_tenant_veritabani_kullanici_adi:CHECK (((kullanici_adi)::text ~ '^[a-z_][a-z0-9_]*$'::text))",
+            "tenant_veritabani.ck_tenant_veritabani_metadata_butunlugu:CHECK ((num_nulls(sunucu, port, veritabani_adi, kullanici_adi, secret_referansi) = ANY (ARRAY[0, 5])))",
+            "tenant_veritabani.ck_tenant_veritabani_port:CHECK (((port >= 1) AND (port <= 65535)))",
+            "tenant_veritabani.ck_tenant_veritabani_secret_referansi:CHECK (((secret_referansi)::text = (('tenants/'::text || (tenant_id)::text) || '/db'::text)))",
+            "tenant_veritabani.ck_tenant_veritabani_sunucu:CHECK ((((sunucu)::text !~ '^[[:space:]]*$'::text) AND ((sunucu)::text !~ '[[:cntrl:]]'::text)))",
+            "tenant_veritabani.ck_tenant_veritabani_veritabani_adi:CHECK (((veritabani_adi)::text ~ '^[a-z_][a-z0-9_]*$'::text))",
+        ]).Order(StringComparer.Ordinal),
+    ];
+
+    private static readonly string[] BeklenenIndeksler =
+    [
+        .. IlkSemaIndeksleri.Append(
+            $"CREATE UNIQUE INDEX {HedefIndeksi} ON master.tenant_veritabani USING btree (sunucu, port, veritabani_adi)")
+            .Order(StringComparer.Ordinal),
     ];
 
     private const string GecmisHaricNesneFiltresi = """
@@ -71,7 +114,7 @@ public sealed class MasterVeritabaniEntegrasyonTests(PostgreSqlKonteyneri postgr
 
         await migrator.MigrateAsync();
         await BeklenenSemayiDogrulaAsync(baglantiDizesi);
-        Assert.Equal(["20261008000000_MasterTenantIlkSema"], await baglam.Database.GetAppliedMigrationsAsync());
+        Assert.Equal(TumMigrationlar, await baglam.Database.GetAppliedMigrationsAsync());
     }
 
     [Fact]
@@ -87,7 +130,7 @@ public sealed class MasterVeritabaniEntegrasyonTests(PostgreSqlKonteyneri postgr
 
             await baglam.Database.MigrateAsync();
             Assert.Empty(await baglam.Database.GetPendingMigrationsAsync());
-            Assert.Equal(["20261008000000_MasterTenantIlkSema"], await baglam.Database.GetAppliedMigrationsAsync());
+            Assert.Equal(TumMigrationlar, await baglam.Database.GetAppliedMigrationsAsync());
         }
 
         await BeklenenSemayiDogrulaAsync(scriptliDizesi);
@@ -97,7 +140,7 @@ public sealed class MasterVeritabaniEntegrasyonTests(PostgreSqlKonteyneri postgr
         {
             await baglam.Database.MigrateAsync();
             await baglam.Database.MigrateAsync();
-            Assert.Equal(["20261008000000_MasterTenantIlkSema"], await baglam.Database.GetAppliedMigrationsAsync());
+            Assert.Equal(TumMigrationlar, await baglam.Database.GetAppliedMigrationsAsync());
         }
 
         await BeklenenSemayiDogrulaAsync(migrateliDizesi);
@@ -127,10 +170,13 @@ public sealed class MasterVeritabaniEntegrasyonTests(PostgreSqlKonteyneri postgr
     }
 
     // FK nedeniyle tenant_veritabani satiri tek basina olamaz; yalniz tenant satiri ayri vaka olarak denenir.
+    // EF her migration'in Down'unu ayri transaction'da commit eder: metadata bosken metadata Down'u basarili olur,
+    // ardindan ilk sema Down'u satir koruma kontroluyle reddedilir. Guvenli ara durum ilk semadir; veri kaybi yoktur.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task MigrationDown_MasterTablolarindaSatirVarken_HicbirSeyDusurmedenReddedilir(bool veritabaniKaydiVar)
+    public async Task MigrationDown_MasterTablolarindaSatirVarken_MetadataGeriAlinirIlkSemaVeriKaybetmedenReddedilir(
+        bool veritabaniKaydiVar)
     {
         var baglantiDizesi = await GocUygulanmisVeritabaniAsync();
         var tenant = Tenant.Olustur();
@@ -139,17 +185,16 @@ public sealed class MasterVeritabaniEntegrasyonTests(PostgreSqlKonteyneri postgr
 
         await using (var baglam = PostgreSqlKonteyneri.BaglamOlustur(baglantiDizesi))
         {
-            // Npgsql execution strategy migration hatasini InvalidOperationException ile sarar.
-            var sarmalayici = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => baglam.GetService<IMigrator>().MigrateAsync(Migration.InitialDatabase));
-            var hata = Assert.IsType<PostgresException>(sarmalayici.InnerException);
+            var hata = await MigrationHatasiBekleAsync(
+                baglam.GetService<IMigrator>().MigrateAsync(Migration.InitialDatabase));
 
             Assert.Equal(PostgresErrorCodes.ObjectNotInPrerequisiteState, hata.SqlState);
             Assert.Equal("TBP-59: master tenant tablolari bos degil; MasterTenantIlkSema geri alinamaz.", hata.MessageText);
-            Assert.Equal(["20261008000000_MasterTenantIlkSema"], await baglam.Database.GetAppliedMigrationsAsync());
+            Assert.Equal([IlkSemaMigrationi], await baglam.Database.GetAppliedMigrationsAsync());
         }
 
-        await BeklenenSemayiDogrulaAsync(baglantiDizesi);
+        // Ilk sema dogrulamasi FK'yi ve metadata kolonlarinin, kisitlarinin ve hedef indeksinin kalktigini kapsar.
+        await IlkSemayiDogrulaAsync(baglantiDizesi);
         Assert.Equal([tenant.Id.ToString()], await SatirlariOkuAsync(baglantiDizesi, "SELECT id::text FROM master.tenant"));
         Assert.Equal(
             veritabaniKaydiVar ? [$"{veritabani.Id}:{tenant.Id}"] : [],
@@ -287,6 +332,283 @@ public sealed class MasterVeritabaniEntegrasyonTests(PostgreSqlKonteyneri postgr
         Assert.Equal(1, await KayitSayisiAsync(baglantiDizesi, tenant.Id));
     }
 
+    [Fact]
+    public async Task MetadataMigration_OncedenVarOlanIkiSatirla_SatirlariKoruyupMetadatayiBosBirakir()
+    {
+        var baglantiDizesi = await postgreSql.BosVeritabaniOlusturAsync();
+        await using var baglam = PostgreSqlKonteyneri.BaglamOlustur(baglantiDizesi);
+        var migrator = baglam.GetService<IMigrator>();
+        await migrator.MigrateAsync(IlkSemaMigrationi);
+        await IlkSemayiDogrulaAsync(baglantiDizesi);
+        var satirlar = await SatirlariEkleAsync(baglantiDizesi, 2);
+
+        await migrator.MigrateAsync();
+
+        await BeklenenSemayiDogrulaAsync(baglantiDizesi);
+        Assert.Equal(TumMigrationlar, await baglam.Database.GetAppliedMigrationsAsync());
+        Assert.Equal(BosMetadataSatirlari(satirlar), await SatirlariOkuAsync(baglantiDizesi, MetadataSatirSorgusu));
+    }
+
+    [Fact]
+    public async Task Metadata_GecerliVeTamDoldurulunca_KabulEdilirVeDomainTipineOkunur()
+    {
+        var baglantiDizesi = await GocUygulanmisVeritabaniAsync();
+        var (veritabaniId, tenantId) = (await SatirlariEkleAsync(baglantiDizesi, 1))[0];
+
+        await KomutCalistirAsync(baglantiDizesi, MetadataYazSql(veritabaniId));
+
+        await using var baglam = PostgreSqlKonteyneri.BaglamOlustur(baglantiDizesi);
+        var kayit = await baglam.Set<TenantVeritabani>().SingleAsync();
+        Assert.Equal(tenantId, kayit.TenantId);
+        Assert.Equal("pg-tenant-01.test.invalid", kayit.Sunucu);
+        Assert.Equal(5432, kayit.Port);
+        Assert.Equal("tenant_db_01", kayit.VeritabaniAdi);
+        Assert.Equal("tenant_kullanici_01", kayit.KullaniciAdi);
+        Assert.Equal($"tenants/{tenantId}/db", kayit.SecretReferansi);
+    }
+
+    [Theory]
+    [InlineData("sunucu")]
+    [InlineData("port")]
+    [InlineData("veritabani_adi")]
+    [InlineData("kullanici_adi")]
+    [InlineData("secret_referansi")]
+    public async Task Metadata_KismiDoldurulunca_ButunlukKisitiylaReddedilir(string bosKolon)
+    {
+        var baglantiDizesi = await GocUygulanmisVeritabaniAsync();
+        var satirlar = await SatirlariEkleAsync(baglantiDizesi, 1);
+
+        var hata = await SqlHatasiBekleAsync(baglantiDizesi, MetadataYazSql(satirlar[0].VeritabaniId, bosKolon, "NULL"));
+
+        Assert.Equal(PostgresErrorCodes.CheckViolation, hata.SqlState);
+        Assert.Equal("ck_tenant_veritabani_metadata_butunlugu", hata.ConstraintName);
+        Assert.Equal(BosMetadataSatirlari(satirlar), await SatirlariOkuAsync(baglantiDizesi, MetadataSatirSorgusu));
+    }
+
+    // Ifadeler sentetiktir; kontrol karakterleri chr() ile, yanlis tenant referansi rastgele UUID ile uretilir.
+    [Theory]
+    [InlineData("port", "0", "ck_tenant_veritabani_port")]
+    [InlineData("port", "-5432", "ck_tenant_veritabani_port")]
+    [InlineData("port", "65536", "ck_tenant_veritabani_port")]
+    [InlineData("veritabani_adi", "''", "ck_tenant_veritabani_veritabani_adi")]
+    [InlineData("veritabani_adi", "'Tenant_db'", "ck_tenant_veritabani_veritabani_adi")]
+    [InlineData("veritabani_adi", "'1tenant_db'", "ck_tenant_veritabani_veritabani_adi")]
+    [InlineData("veritabani_adi", "'tenant-db'", "ck_tenant_veritabani_veritabani_adi")]
+    [InlineData("veritabani_adi", "'tenant_db_ş'", "ck_tenant_veritabani_veritabani_adi")]
+    [InlineData("veritabani_adi", "'tenant_db' || chr(10)", "ck_tenant_veritabani_veritabani_adi")]
+    [InlineData("kullanici_adi", "''", "ck_tenant_veritabani_kullanici_adi")]
+    [InlineData("kullanici_adi", "'Tenant_kullanici'", "ck_tenant_veritabani_kullanici_adi")]
+    [InlineData("kullanici_adi", "'tenant kullanici'", "ck_tenant_veritabani_kullanici_adi")]
+    [InlineData("kullanici_adi", "'tenant_kullanıcı'", "ck_tenant_veritabani_kullanici_adi")]
+    [InlineData("sunucu", "''", "ck_tenant_veritabani_sunucu")]
+    [InlineData("sunucu", "'   '", "ck_tenant_veritabani_sunucu")]
+    [InlineData("sunucu", "'pg-tenant' || chr(9) || '01.test.invalid'", "ck_tenant_veritabani_sunucu")]
+    [InlineData("sunucu", "'pg-tenant-01.test.invalid' || chr(10)", "ck_tenant_veritabani_sunucu")]
+    [InlineData("sunucu", "'pg-tenant-01.test.invalid' || chr(127)", "ck_tenant_veritabani_sunucu")]
+    [InlineData("secret_referansi", "'tenants/' || gen_random_uuid()::text || '/db'", "ck_tenant_veritabani_secret_referansi")]
+    [InlineData("secret_referansi", "'tenants/' || upper(tenant_id::text) || '/db'", "ck_tenant_veritabani_secret_referansi")]
+    [InlineData("secret_referansi", "'tenants/' || tenant_id::text || '/db/'", "ck_tenant_veritabani_secret_referansi")]
+    [InlineData("secret_referansi", "'tenants/' || tenant_id::text || '/parola'", "ck_tenant_veritabani_secret_referansi")]
+    [InlineData("secret_referansi", "' tenants/' || tenant_id::text || '/db'", "ck_tenant_veritabani_secret_referansi")]
+    public async Task Metadata_GecersizDegerle_IlgiliKisitlaReddedilir(string kolon, string ifade, string beklenenKisit)
+    {
+        var baglantiDizesi = await GocUygulanmisVeritabaniAsync();
+        var satirlar = await SatirlariEkleAsync(baglantiDizesi, 1);
+
+        var hata = await SqlHatasiBekleAsync(baglantiDizesi, MetadataYazSql(satirlar[0].VeritabaniId, kolon, ifade));
+
+        Assert.Equal(PostgresErrorCodes.CheckViolation, hata.SqlState);
+        Assert.Equal(beklenenKisit, hata.ConstraintName);
+        Assert.Equal(BosMetadataSatirlari(satirlar), await SatirlariOkuAsync(baglantiDizesi, MetadataSatirSorgusu));
+    }
+
+    [Theory]
+    [InlineData("sunucu", 254)]
+    [InlineData("veritabani_adi", 64)]
+    [InlineData("kullanici_adi", 64)]
+    public async Task Metadata_UzunlukSiniriAsilinca_Reddedilir(string kolon, int uzunluk)
+    {
+        var baglantiDizesi = await GocUygulanmisVeritabaniAsync();
+        var satirlar = await SatirlariEkleAsync(baglantiDizesi, 1);
+
+        var hata = await SqlHatasiBekleAsync(
+            baglantiDizesi, MetadataYazSql(satirlar[0].VeritabaniId, kolon, $"repeat('a', {uzunluk})"));
+
+        Assert.Equal(PostgresErrorCodes.StringDataRightTruncation, hata.SqlState);
+        Assert.Equal(BosMetadataSatirlari(satirlar), await SatirlariOkuAsync(baglantiDizesi, MetadataSatirSorgusu));
+    }
+
+    [Fact]
+    public async Task Metadata_IkiTenantAyniSunucuPortVeritabaniHedefinde_UniqueIleReddedilir()
+    {
+        var baglantiDizesi = await GocUygulanmisVeritabaniAsync();
+        var satirlar = await SatirlariEkleAsync(baglantiDizesi, 2);
+        await KomutCalistirAsync(baglantiDizesi, MetadataYazSql(satirlar[0].VeritabaniId));
+
+        var hata = await SqlHatasiBekleAsync(baglantiDizesi, MetadataYazSql(satirlar[1].VeritabaniId));
+
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, hata.SqlState);
+        Assert.Equal(HedefIndeksi, hata.ConstraintName);
+        Assert.Equal(
+            ["bos", "dolu"],
+            await SatirlariOkuAsync(
+                baglantiDizesi,
+                "SELECT CASE WHEN sunucu IS NULL THEN 'bos' ELSE 'dolu' END FROM master.tenant_veritabani"));
+
+        // Ayni sunucu ve veritabani adi farkli portta ayri hedeftir.
+        await KomutCalistirAsync(baglantiDizesi, MetadataYazSql(satirlar[1].VeritabaniId, "port", "5433"));
+    }
+
+    [Fact]
+    public async Task MetadataDown_DoluMetadataVarken_HicbirSeyDusurmedenReddedilir()
+    {
+        var baglantiDizesi = await GocUygulanmisVeritabaniAsync();
+        var satirlar = await SatirlariEkleAsync(baglantiDizesi, 2);
+        await KomutCalistirAsync(baglantiDizesi, MetadataYazSql(satirlar[0].VeritabaniId));
+        var oncekiSatirlar = await SatirlariOkuAsync(baglantiDizesi, MetadataSatirSorgusu);
+
+        await using (var baglam = PostgreSqlKonteyneri.BaglamOlustur(baglantiDizesi))
+        {
+            var hata = await MigrationHatasiBekleAsync(baglam.GetService<IMigrator>().MigrateAsync(IlkSemaMigrationi));
+
+            Assert.Equal(PostgresErrorCodes.ObjectNotInPrerequisiteState, hata.SqlState);
+            Assert.Equal(MetadataDownHataMesaji, hata.MessageText);
+            Assert.Equal(TumMigrationlar, await baglam.Database.GetAppliedMigrationsAsync());
+        }
+
+        await BeklenenSemayiDogrulaAsync(baglantiDizesi);
+        Assert.Equal(oncekiSatirlar, await SatirlariOkuAsync(baglantiDizesi, MetadataSatirSorgusu));
+    }
+
+    // Down'un ACCESS EXCLUSIVE kilidi, kontrol aninda commit edilmemis metadata yazimini bekletir.
+    // Kilit olmasaydi kontrol bos metadata gorur, DROP COLUMN commit sonrasi dolu metadata'yi silerdi.
+    [Fact]
+    public async Task MetadataDown_EszamanliCommitEdilmemisMetadataYazimi_KilidiBekleyipReddedilir()
+    {
+        var baglantiDizesi = await GocUygulanmisVeritabaniAsync();
+        var satirlar = await SatirlariEkleAsync(baglantiDizesi, 2);
+        var zamanAsimi = TimeSpan.FromSeconds(30);
+
+        await using var yazici = new NpgsqlConnection(baglantiDizesi);
+        await yazici.OpenAsync();
+        await using var islem = await yazici.BeginTransactionAsync();
+        await using (var komut = new NpgsqlCommand(MetadataYazSql(satirlar[0].VeritabaniId), yazici, islem))
+        {
+            await komut.ExecuteNonQueryAsync();
+        }
+
+        await using var baglam = PostgreSqlKonteyneri.BaglamOlustur(baglantiDizesi);
+        var down = baglam.GetService<IMigrator>().MigrateAsync(IlkSemaMigrationi);
+        await KilitBeklemesiniBekleAsync(baglantiDizesi, down, zamanAsimi);
+        await islem.CommitAsync();
+
+        var hata = await MigrationHatasiBekleAsync(down.WaitAsync(zamanAsimi));
+
+        Assert.Equal(PostgresErrorCodes.ObjectNotInPrerequisiteState, hata.SqlState);
+        Assert.Equal(MetadataDownHataMesaji, hata.MessageText);
+        Assert.Equal(TumMigrationlar, await baglam.Database.GetAppliedMigrationsAsync());
+        await BeklenenSemayiDogrulaAsync(baglantiDizesi);
+        string[] beklenenSatirlar =
+        [
+            .. BosMetadataSatirlari(satirlar[1..])
+                .Append($"{satirlar[0].VeritabaniId}:{satirlar[0].TenantId}:pg-tenant-01.test.invalid|5432|tenant_db_01|tenant_kullanici_01|tenants/{satirlar[0].TenantId}/db")
+                .Order(StringComparer.Ordinal),
+        ];
+        Assert.Equal(beklenenSatirlar, await SatirlariOkuAsync(baglantiDizesi, MetadataSatirSorgusu));
+    }
+
+    [Fact]
+    public async Task MetadataDown_TumMetadataBosken_KolonlariKaldirirSatirlariVeIlkSemayiKorur()
+    {
+        var baglantiDizesi = await GocUygulanmisVeritabaniAsync();
+        var satirlar = await SatirlariEkleAsync(baglantiDizesi, 2);
+
+        await using var baglam = PostgreSqlKonteyneri.BaglamOlustur(baglantiDizesi);
+        var migrator = baglam.GetService<IMigrator>();
+        await migrator.MigrateAsync(IlkSemaMigrationi);
+
+        await IlkSemayiDogrulaAsync(baglantiDizesi);
+        Assert.Equal([IlkSemaMigrationi], await baglam.Database.GetAppliedMigrationsAsync());
+        string[] beklenenSatirlar =
+            [.. satirlar.Select(satir => $"{satir.VeritabaniId}:{satir.TenantId}").Order(StringComparer.Ordinal)];
+        Assert.Equal(
+            beklenenSatirlar,
+            await SatirlariOkuAsync(baglantiDizesi, "SELECT id::text || ':' || tenant_id::text FROM master.tenant_veritabani"));
+
+        await migrator.MigrateAsync();
+        await BeklenenSemayiDogrulaAsync(baglantiDizesi);
+        Assert.Equal(BosMetadataSatirlari(satirlar), await SatirlariOkuAsync(baglantiDizesi, MetadataSatirSorgusu));
+    }
+
+    private const string MetadataDownHataMesaji =
+        "TBP-60: tenant_veritabani baglanti metadata'si dolu; TenantVeritabaniBaglantiMetadatasi geri alinamaz.";
+
+    // Eksik metadata NULL birlestirmesiyle 'bos' gorunur; butunluk kisiti kismi satiri zaten engeller.
+    private const string MetadataSatirSorgusu = """
+        SELECT id::text || ':' || tenant_id::text || ':' || coalesce(
+            sunucu || '|' || port::text || '|' || veritabani_adi || '|' || kullanici_adi || '|' || secret_referansi, 'bos')
+        FROM master.tenant_veritabani
+        """;
+
+    private static readonly (string Kolon, string Ifade)[] GecerliMetadata =
+    [
+        ("sunucu", "'pg-tenant-01.test.invalid'"),
+        ("port", "5432"),
+        ("veritabani_adi", "'tenant_db_01'"),
+        ("kullanici_adi", "'tenant_kullanici_01'"),
+        ("secret_referansi", "'tenants/' || tenant_id::text || '/db'"),
+    ];
+
+    private static string MetadataYazSql(Guid veritabaniId, string? degisenKolon = null, string? degisenIfade = null) =>
+        $"""
+        UPDATE master.tenant_veritabani
+        SET {string.Join(", ", GecerliMetadata.Select(m => $"{m.Kolon} = {(m.Kolon == degisenKolon ? degisenIfade : m.Ifade)}"))}
+        WHERE id = '{veritabaniId}'
+        """;
+
+    private static string[] BosMetadataSatirlari(IEnumerable<(Guid VeritabaniId, Guid TenantId)> satirlar) =>
+        [.. satirlar.Select(satir => $"{satir.VeritabaniId}:{satir.TenantId}:bos").Order(StringComparer.Ordinal)];
+
+    // Satirlar yalniz ilk sema kolonlariyla SQL'den eklenir; boylece migration oncesi ve sonrasi ayni yardimci calisir.
+    private static async Task<(Guid VeritabaniId, Guid TenantId)[]> SatirlariEkleAsync(string baglantiDizesi, int adet)
+    {
+        var satirlar = Enumerable.Range(0, adet).Select(_ => (Guid.CreateVersion7(), Guid.CreateVersion7())).ToArray();
+        await KomutCalistirAsync(
+            baglantiDizesi,
+            string.Concat(satirlar.Select(satir =>
+                $"INSERT INTO master.tenant (id) VALUES ('{satir.Item2}'); " +
+                $"INSERT INTO master.tenant_veritabani (id, tenant_id) VALUES ('{satir.Item1}', '{satir.Item2}');")));
+        return satirlar;
+    }
+
+    private static async Task<PostgresException> SqlHatasiBekleAsync(string baglantiDizesi, string sql) =>
+        await Assert.ThrowsAsync<PostgresException>(() => KomutCalistirAsync(baglantiDizesi, sql));
+
+    // Npgsql execution strategy migration hatasini InvalidOperationException ile sarar.
+    private static async Task<PostgresException> MigrationHatasiBekleAsync(Task migration)
+    {
+        var sarmalayici = await Assert.ThrowsAsync<InvalidOperationException>(() => migration);
+        return Assert.IsType<PostgresException>(sarmalayici.InnerException);
+    }
+
+    private static async Task KilitBeklemesiniBekleAsync(string baglantiDizesi, Task migration, TimeSpan zamanAsimi)
+    {
+        const string sorgu = """
+            SELECT 'bekliyor'
+            FROM pg_catalog.pg_locks l
+            JOIN pg_catalog.pg_class c ON c.oid = l.relation
+            WHERE NOT l.granted AND l.mode = 'AccessExclusiveLock' AND c.relname = 'tenant_veritabani'
+                AND l.database = (SELECT oid FROM pg_catalog.pg_database WHERE datname = current_database())
+            """;
+        var bitis = DateTime.UtcNow + zamanAsimi;
+        while ((await SatirlariOkuAsync(baglantiDizesi, sorgu)).Length == 0)
+        {
+            Assert.False(migration.IsCompleted, "Down kilit beklemeden tamamlandi.");
+            Assert.True(DateTime.UtcNow < bitis, "Down tenant_veritabani kilidini beklemeye baslamadi.");
+            await Task.Delay(50);
+        }
+    }
+
     private const string NesneSorgusu = $"""
         SELECT c.relkind::text || ':' || c.relname
         FROM pg_catalog.pg_class c
@@ -322,12 +644,19 @@ public sealed class MasterVeritabaniEntegrasyonTests(PostgreSqlKonteyneri postgr
         WHERE n.nspname = 'master' AND c.relname <> '__EFMigrationsHistory'
         """;
 
-    private static async Task BeklenenSemayiDogrulaAsync(string baglantiDizesi)
+    private static Task BeklenenSemayiDogrulaAsync(string baglantiDizesi) =>
+        SemayiDogrulaAsync(baglantiDizesi, BeklenenNesneler, BeklenenKolonlar, BeklenenKisitlar, BeklenenIndeksler);
+
+    private static Task IlkSemayiDogrulaAsync(string baglantiDizesi) =>
+        SemayiDogrulaAsync(baglantiDizesi, IlkSemaNesneleri, IlkSemaKolonlari, IlkSemaKisitlari, IlkSemaIndeksleri);
+
+    private static async Task SemayiDogrulaAsync(
+        string baglantiDizesi, string[] nesneler, string[] kolonlar, string[] kisitlar, string[] indeksler)
     {
-        Assert.Equal(BeklenenNesneler, await SatirlariOkuAsync(baglantiDizesi, NesneSorgusu));
-        Assert.Equal(BeklenenKolonlar, await SatirlariOkuAsync(baglantiDizesi, KolonSorgusu));
-        Assert.Equal(BeklenenKisitlar, await SatirlariOkuAsync(baglantiDizesi, KisitSorgusu));
-        Assert.Equal(BeklenenIndeksler, await SatirlariOkuAsync(baglantiDizesi, IndeksSorgusu));
+        Assert.Equal(nesneler, await SatirlariOkuAsync(baglantiDizesi, NesneSorgusu));
+        Assert.Equal(kolonlar, await SatirlariOkuAsync(baglantiDizesi, KolonSorgusu));
+        Assert.Equal(kisitlar, await SatirlariOkuAsync(baglantiDizesi, KisitSorgusu));
+        Assert.Equal(indeksler, await SatirlariOkuAsync(baglantiDizesi, IndeksSorgusu));
     }
 
     private static async Task<string[]> SatirlariOkuAsync(string baglantiDizesi, string sorgu)
