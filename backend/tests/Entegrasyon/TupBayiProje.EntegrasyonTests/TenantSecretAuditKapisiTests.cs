@@ -11,16 +11,46 @@ namespace TupBayiProje.EntegrasyonTests;
 public sealed class TenantSecretAuditKapisiTests
 {
     [Fact]
+    public async Task IptalEdilebilirDisButceYoksaProviderVeAuditCagrilmaz()
+    {
+        var baglam = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var cagriSayisi = 0;
+        var kapı = new TenantSecretAuditKapisi(
+            _ =>
+            {
+                cagriSayisi++;
+                return Task.FromResult(Metadata(baglam));
+            },
+            (_, _) =>
+            {
+                cagriSayisi++;
+                return Task.FromResult(new TenantVeritabaniParolasi("parola"));
+            },
+            (_, _) =>
+            {
+                cagriSayisi++;
+                return Task.FromResult(DenetimYazmaSonucu.Kalici);
+            });
+
+        var sonuc = await kapı.OkuVeYetkilendirAsync(baglam, CancellationToken.None);
+
+        Assert.Equal(TenantSecretAuditSonucSinifi.Belirsiz, sonuc.Sinif);
+        Assert.Null(sonuc.Parola);
+        Assert.Equal(0, cagriSayisi);
+    }
+
+    [Fact]
     public async Task AuditBelirsizseParolaSalinmaz()
     {
         var baglam = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
         var metadata = Metadata(baglam);
+        using var butce = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var kapı = new TenantSecretAuditKapisi(
             _ => Task.FromResult(metadata),
             (_, _) => Task.FromResult(new TenantVeritabaniParolasi("parola")),
             (_, _) => Task.FromResult(DenetimYazmaSonucu.BelirsizGuvenliHata));
 
-        var sonuc = await kapı.OkuVeYetkilendirAsync(baglam);
+        var sonuc = await kapı.OkuVeYetkilendirAsync(baglam, butce.Token);
 
         Assert.Equal(TenantSecretAuditSonucSinifi.Belirsiz, sonuc.Sinif);
         Assert.Null(sonuc.Parola);
@@ -31,12 +61,13 @@ public sealed class TenantSecretAuditKapisiTests
     {
         var baglam = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
         var metadata = Metadata(baglam);
+        using var butce = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var kapı = new TenantSecretAuditKapisi(
             _ => Task.FromResult(metadata),
             (_, _) => Task.FromResult(new TenantVeritabaniParolasi("parola")),
             (_, _) => Task.FromResult(DenetimYazmaSonucu.Tekrar));
 
-        var sonuc = await kapı.OkuVeYetkilendirAsync(baglam);
+        var sonuc = await kapı.OkuVeYetkilendirAsync(baglam, butce.Token);
 
         Assert.Equal(TenantSecretAuditSonucSinifi.Salindi, sonuc.Sinif);
         Assert.NotNull(sonuc.Parola);
@@ -70,6 +101,7 @@ public sealed class TenantSecretAuditKapisiTests
     {
         var baglam = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
         var metadata = Metadata(baglam);
+        using var butce = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         DenetimKarari? karar = null;
         var kapı = new TenantSecretAuditKapisi(
             _ => Task.FromResult(metadata),
@@ -80,7 +112,7 @@ public sealed class TenantSecretAuditKapisiTests
                 return Task.FromResult(DenetimYazmaSonucu.Kalici);
             });
 
-        var sonuc = await kapı.OkuVeYetkilendirAsync(baglam);
+        var sonuc = await kapı.OkuVeYetkilendirAsync(baglam, butce.Token);
 
         Assert.Equal(TenantSecretAuditSonucSinifi.Reddedildi, sonuc.Sinif);
         Assert.Null(sonuc.Parola);

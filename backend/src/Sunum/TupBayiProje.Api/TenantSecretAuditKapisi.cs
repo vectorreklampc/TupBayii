@@ -24,9 +24,11 @@ internal sealed class TenantSecretAuditKapisi
 
     internal async Task<TenantSecretAuditSonucu> OkuVeYetkilendirAsync(
         DogrulanmisTenantBaglami tenantBaglami,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(tenantBaglami);
+        if (!cancellationToken.CanBeCanceled)
+            return TenantSecretAuditSonucu.Belirsiz;
 
         TenantVeritabaniMetadatasi metadata;
         try
