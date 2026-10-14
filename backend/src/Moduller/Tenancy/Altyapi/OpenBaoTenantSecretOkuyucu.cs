@@ -99,7 +99,12 @@ internal sealed class OpenBaoTenantSecretOkuyucu : IDisposable
                 throw new OpenBaoOkumaHatasi(OpenBaoOkumaHataSinifi.YetkiReddedildi);
             }
 
-            if (yanit.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.TooManyRequests
+            if (yanit.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                throw new OpenBaoOkumaHatasi(OpenBaoOkumaHataSinifi.TokenGecersiz);
+            }
+
+            if (yanit.StatusCode == HttpStatusCode.TooManyRequests
                 || (int)yanit.StatusCode >= 500)
             {
                 throw new OpenBaoOkumaHatasi(OpenBaoOkumaHataSinifi.SaglayiciErisilemedi);
@@ -159,6 +164,24 @@ internal sealed class OpenBaoTenantSecretOkuyucu : IDisposable
         }
     }
 
+    internal async Task<TenantVeritabaniParolasi> OkuAsync(
+        TenantVeritabaniMetadatasi metadata,
+        OpenBaoAppRoleTokenSaglayici tokenSaglayici,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(tokenSaglayici);
+        var token = await tokenSaglayici.AlAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await OkuAsync(metadata, token, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OpenBaoOkumaHatasi hata) when (hata.Sinif == OpenBaoOkumaHataSinifi.TokenGecersiz)
+        {
+            var yenilenen = await tokenSaglayici.YenileAsync(token, cancellationToken).ConfigureAwait(false);
+            return await OkuAsync(metadata, yenilenen, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     private static void KokAdresiDogrula(Uri adres)
     {
         if (adres is null || !adres.IsAbsoluteUri || adres.Scheme != Uri.UriSchemeHttps
@@ -173,7 +196,7 @@ internal sealed class OpenBaoTenantSecretOkuyucu : IDisposable
 
 internal sealed class OpenBaoOkumaTokeni
 {
-    internal OpenBaoOkumaTokeni(string deger)
+    internal OpenBaoOkumaTokeni(string deger, DateTimeOffset? sonKullanmaUtc = null)
     {
         if (string.IsNullOrEmpty(deger) || deger.Length > 4096 || deger.Any(karakter => karakter < '!' || karakter > '~'))
         {
@@ -181,15 +204,18 @@ internal sealed class OpenBaoOkumaTokeni
         }
 
         Deger = deger;
+        SonKullanmaUtc = sonKullanmaUtc;
     }
 
     internal string Deger { get; }
+    internal DateTimeOffset? SonKullanmaUtc { get; }
 }
 
 internal enum OpenBaoOkumaHataSinifi
 {
     SecretBulunamadi,
     YetkiReddedildi,
+    TokenGecersiz,
     SaglayiciErisilemedi,
     YanitGecersiz,
 }

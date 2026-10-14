@@ -36,6 +36,55 @@ public sealed class OpenBaoTenantSecretOkuyucuTests
         Assert.Equal(1, istek);
     }
 
+    [Fact]
+    public async Task AppRoleTokenSaglayiciEszamanliCagrilariTekGirisleBirleştirir()
+    {
+        var girisSayisi = 0;
+        using var giris = OpenBaoAppRoleGiris.TestIcinOlustur(new Yanitlayici(_ =>
+        {
+            Interlocked.Increment(ref girisSayisi);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"auth":{"client_token":"token-1","lease_duration":120}}""", Encoding.UTF8, "application/json"),
+            };
+        }), new Uri("https://openbao:8200/"));
+        using var saglayici = new OpenBaoAppRoleTokenSaglayici(giris, "sentetik-role", "sentetik-secret");
+
+        var tokenler = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => saglayici.AlAsync()));
+
+        Assert.Equal(1, girisSayisi);
+        Assert.All(tokenler, token => Assert.Equal("token-1", token.Deger));
+    }
+
+    [Fact]
+    public async Task Oku401SonrasiYalnizBirKezYenidenGirisYapar()
+    {
+        var girisSayisi = 0;
+        using var giris = OpenBaoAppRoleGiris.TestIcinOlustur(new Yanitlayici(_ =>
+        {
+            var no = Interlocked.Increment(ref girisSayisi);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent($"{{\"auth\":{{\"client_token\":\"token-{no}\",\"lease_duration\":120}}}}", Encoding.UTF8, "application/json"),
+            };
+        }), new Uri("https://openbao:8200/"));
+        using var saglayici = new OpenBaoAppRoleTokenSaglayici(giris, "sentetik-role", "sentetik-secret");
+        var okumaSayisi = 0;
+        using var okuyucu = OpenBaoTenantSecretOkuyucu.TestIcinOlustur(new Yanitlayici(istek =>
+        {
+            Assert.Equal($"token-{Math.Min(2, okumaSayisi + 1)}", istek.Headers.GetValues("X-Vault-Token").Single());
+            if (Interlocked.Increment(ref okumaSayisi) == 1)
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Govde, Encoding.UTF8, "application/json") };
+        }), new Uri("https://openbao:8200/"));
+
+        var parola = await okuyucu.OkuAsync(Metadata(), saglayici);
+
+        Assert.Equal(Parola, parola.Deger);
+        Assert.Equal(2, girisSayisi);
+        Assert.Equal(2, okumaSayisi);
+    }
+
     [Theory]
     [InlineData("{}")]
     [InlineData("{\"auth\":null}")]
@@ -93,7 +142,7 @@ public sealed class OpenBaoTenantSecretOkuyucuTests
 
     [Theory]
     [InlineData(HttpStatusCode.NotFound, "SecretBulunamadi")]
-    [InlineData(HttpStatusCode.Unauthorized, "SaglayiciErisilemedi")]
+    [InlineData(HttpStatusCode.Unauthorized, "TokenGecersiz")]
     [InlineData(HttpStatusCode.Forbidden, "YetkiReddedildi")]
     [InlineData(HttpStatusCode.ServiceUnavailable, "SaglayiciErisilemedi")]
     [InlineData(HttpStatusCode.TooManyRequests, "SaglayiciErisilemedi")]

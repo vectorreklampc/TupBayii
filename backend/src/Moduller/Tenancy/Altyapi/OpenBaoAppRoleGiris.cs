@@ -23,8 +23,8 @@ internal sealed class OpenBaoAppRoleGiris : IDisposable
 
     internal async Task<OpenBaoOkumaTokeni> GirisAsync(string roleId, string secretId, CancellationToken cancellationToken = default)
     {
-        MetinDogrula(roleId, nameof(roleId));
-        MetinDogrula(secretId, nameof(secretId));
+        OpenBaoAppRoleGiris.MetinDogrula(roleId, nameof(roleId));
+        OpenBaoAppRoleGiris.MetinDogrula(secretId, nameof(secretId));
         await _kilit.WaitAsync(cancellationToken);
         try
         {
@@ -60,7 +60,17 @@ internal sealed class OpenBaoAppRoleGiris : IDisposable
                         || token.ValueKind != JsonValueKind.String
                         || string.IsNullOrEmpty(token.GetString()))
                         throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.YanitGecersiz);
-                    return new OpenBaoOkumaTokeni(token.GetString()!);
+                    DateTimeOffset? sonKullanmaUtc = null;
+                    if (auth.TryGetProperty("lease_duration", out var lease)
+                        && lease.ValueKind == JsonValueKind.Number
+                        && lease.TryGetInt64(out var saniye)
+                        && saniye > 0
+                        && saniye <= TimeSpan.FromDays(30).TotalSeconds)
+                    {
+                        sonKullanmaUtc = DateTimeOffset.UtcNow.AddSeconds(saniye);
+                    }
+
+                    return new OpenBaoOkumaTokeni(token.GetString()!, sonKullanmaUtc);
                 }
                 catch (JsonException)
                 {
@@ -77,7 +87,7 @@ internal sealed class OpenBaoAppRoleGiris : IDisposable
 
     public void Dispose() { _kilit.Dispose(); _istemci.Dispose(); }
 
-    private static void MetinDogrula(string deger, string ad)
+    internal static void MetinDogrula(string deger, string ad)
     {
         if (string.IsNullOrEmpty(deger) || deger.Length > 4096 || deger.Any(k => k < '!' || k > '~'))
             throw new ArgumentException("AppRole kimlik degeri gecersiz.", ad);
@@ -98,4 +108,59 @@ internal sealed class OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi sinif)
     : InvalidOperationException($"OpenBao AppRole girisi basarisiz: {sinif}.")
 {
     internal OpenBaoAppRoleHataSinifi Sinif { get; } = sinif;
+}
+
+// AppRole token'i tek process icinde paylastirir; yenileme yalniz bir kez ucusa kalkar.
+internal sealed class OpenBaoAppRoleTokenSaglayici : IDisposable
+{
+    private static readonly TimeSpan GuvenlikPayi = TimeSpan.FromSeconds(5);
+    private readonly OpenBaoAppRoleGiris _giris;
+    private readonly string _roleId;
+    private readonly string _secretId;
+    private readonly SemaphoreSlim _kilit = new(1, 1);
+    private OpenBaoOkumaTokeni? _token;
+
+    internal OpenBaoAppRoleTokenSaglayici(OpenBaoAppRoleGiris giris, string roleId, string secretId)
+    {
+        _giris = giris ?? throw new ArgumentNullException(nameof(giris));
+        _roleId = roleId;
+        _secretId = secretId;
+        OpenBaoAppRoleGiris.MetinDogrula(roleId, nameof(roleId));
+        OpenBaoAppRoleGiris.MetinDogrula(secretId, nameof(secretId));
+    }
+
+    internal async Task<OpenBaoOkumaTokeni> AlAsync(CancellationToken cancellationToken = default)
+    {
+        await _kilit.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_token is not null && GecerliMi(_token))
+                return _token;
+
+            _token = await _giris.GirisAsync(_roleId, _secretId, cancellationToken).ConfigureAwait(false);
+            return _token;
+        }
+        finally { _kilit.Release(); }
+    }
+
+    internal async Task<OpenBaoOkumaTokeni> YenileAsync(OpenBaoOkumaTokeni kullanilan, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(kullanilan);
+        await _kilit.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_token is not null && !ReferenceEquals(_token, kullanilan) && GecerliMi(_token))
+                return _token;
+
+            _token = await _giris.GirisAsync(_roleId, _secretId, cancellationToken).ConfigureAwait(false);
+            return _token;
+        }
+        finally { _kilit.Release(); }
+    }
+
+    public void Dispose() => _kilit.Dispose();
+
+    private static bool GecerliMi(OpenBaoOkumaTokeni token) =>
+        token.SonKullanmaUtc is not null
+        && token.SonKullanmaUtc.Value - DateTimeOffset.UtcNow > GuvenlikPayi;
 }
