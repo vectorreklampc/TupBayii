@@ -7,6 +7,10 @@ namespace TupBayiProje.Moduller.Tenancy.Altyapi;
 internal sealed class OpenBaoAppRoleKimlikDosyasi : IDisposable
 {
     private const int AzamiKimlikBayti = 4096;
+    private static readonly Encoding KatiAscii = Encoding.GetEncoding(
+        Encoding.ASCII.CodePage,
+        EncoderFallback.ExceptionFallback,
+        DecoderFallback.ExceptionFallback);
     private readonly string _roleIdYolu;
     private readonly string _wrappedSecretIdYolu;
     private readonly Func<string, bool> _temizle;
@@ -40,7 +44,9 @@ internal sealed class OpenBaoAppRoleKimlikDosyasi : IDisposable
         {
             using (var dosya = new FileStream(gecici, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                var baytlar = Encoding.ASCII.GetBytes(wrappedSecretId);
+                if (OperatingSystem.IsLinux())
+                    File.SetUnixFileMode(gecici, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                var baytlar = KatiAscii.GetBytes(wrappedSecretId);
                 dosya.Write(baytlar);
                 dosya.Flush(flushToDisk: true);
             }
@@ -117,7 +123,7 @@ internal sealed class OpenBaoAppRoleKimlikDosyasi : IDisposable
             if (toplam == 0 || toplam > AzamiKimlikBayti)
                 throw new OpenBaoKimlikDosyasiHatasi(OpenBaoKimlikDosyasiHataSinifi.GecersizDosya);
 
-            var deger = Encoding.ASCII.GetString(baytlar, 0, toplam);
+            var deger = KatiAscii.GetString(baytlar, 0, toplam);
             if (deger.Any(k => k < '!' || k > '~'))
                 throw new OpenBaoKimlikDosyasiHatasi(OpenBaoKimlikDosyasiHataSinifi.GecersizDosya);
             return deger;
@@ -126,7 +132,7 @@ internal sealed class OpenBaoAppRoleKimlikDosyasi : IDisposable
         {
             throw;
         }
-        catch (Exception hata) when (hata is IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception hata) when (hata is IOException or UnauthorizedAccessException or ArgumentException or DecoderFallbackException)
         {
             throw new OpenBaoKimlikDosyasiHatasi(OpenBaoKimlikDosyasiHataSinifi.GecersizDosya);
         }

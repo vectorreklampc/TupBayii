@@ -39,6 +39,19 @@ public sealed class OpenBaoAppRoleKimlikDosyasiTests
     }
 
     [Fact]
+    public async Task AsciiDisiBaytKimlikDegerineDonusturulmez()
+    {
+        using var klasor = YeniKlasor();
+        var roleId = Path.Combine(klasor.Path, "role-id");
+        await File.WriteAllBytesAsync(roleId, [0xff]);
+        using var okuyucu = OpenBaoAppRoleKimlikDosyasi.TestIcinOlustur(roleId, Path.Combine(klasor.Path, "wrapped"));
+
+        var hata = await Assert.ThrowsAsync<OpenBaoKimlikDosyasiHatasi>(() => okuyucu.RoleIdOkuAsync());
+
+        Assert.Equal(OpenBaoKimlikDosyasiHataSinifi.GecersizDosya, hata.Sinif);
+    }
+
+    [Fact]
     public async Task EksikCleanupSecretSaliminiEngeller()
     {
         using var klasor = YeniKlasor();
@@ -60,6 +73,8 @@ public sealed class OpenBaoAppRoleKimlikDosyasiTests
         var wrapped = Path.Combine(klasor.Path, "wrapped");
         await File.WriteAllTextAsync(roleId, "role", Encoding.ASCII);
         OpenBaoAppRoleKimlikDosyasi.AtomikWrappedSecretIdYayinla(wrapped, "wrapped");
+        if (OperatingSystem.IsLinux())
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(wrapped));
         using var okuyucu = OpenBaoAppRoleKimlikDosyasi.TestIcinOlustur(roleId, wrapped);
 
         var sonuclar = await Task.WhenAll(
