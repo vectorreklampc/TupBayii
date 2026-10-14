@@ -96,11 +96,16 @@ public sealed class PostgreSqlKonteyneri : IAsyncLifetime
         await KomutCalistirAsync(adminBaglantiDizesi, sql);
     }
 
+    // Yalniz TenantVeritabaniMetadataOkuyucu sorgusunun okudugu kolonlar; yazma, satir id'si veya audit yetkisi yoktur.
     public static Task TenancyOkumaYetkisiniUygulaAsync(string adminBaglantiDizesi) =>
         KomutCalistirAsync(
             adminBaglantiDizesi,
-            "GRANT USAGE ON SCHEMA master TO tenancy_runtime; " +
-            "GRANT SELECT (id) ON master.tenant TO tenancy_runtime");
+            """
+            GRANT USAGE ON SCHEMA master TO tenancy_runtime;
+            GRANT SELECT (id) ON master.tenant TO tenancy_runtime;
+            GRANT SELECT (tenant_id, sunucu, port, veritabani_adi, kullanici_adi, secret_referansi)
+                ON master.tenant_veritabani TO tenancy_runtime;
+            """);
 
     private async Task RuntimeRolleriniOlusturAsync()
     {
