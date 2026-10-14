@@ -109,7 +109,7 @@ internal sealed class TenantVeritabaniMetadataSatiri(
 }
 
 // Dogrulanmis baglanti metadata'si; parola veya connection string tasimaz. Varsayilan ToString deger yazmaz.
-internal sealed class TenantVeritabaniMetadatasi
+public sealed class TenantVeritabaniMetadatasi
 {
     internal TenantVeritabaniMetadatasi(
         Guid tenantId,
@@ -140,7 +140,7 @@ internal sealed class TenantVeritabaniMetadatasi
     public string SecretReferansi { get; }
 }
 
-internal enum TenantVeritabaniMetadataHataSinifi
+public enum TenantVeritabaniMetadataHataSinifi
 {
     KayitYok,
     MetadataYok,
@@ -150,7 +150,7 @@ internal enum TenantVeritabaniMetadataHataSinifi
 
 // Mesaj yalniz sabit siniftan uretilir; sunucu, secret referansi, kullanici veya tenant kimligi tasimaz.
 #pragma warning disable CA1032, CA1064 // Serbest mesajli kurucular deger sizdirabilir; tip Tenancy disina acilmaz.
-internal sealed class TenantVeritabaniMetadataHatasi(TenantVeritabaniMetadataHataSinifi sinif)
+public sealed class TenantVeritabaniMetadataHatasi(TenantVeritabaniMetadataHataSinifi sinif)
     : InvalidOperationException($"Tenant veritabani metadata'si kullanilamaz: {sinif}.")
 #pragma warning restore CA1032, CA1064
 {

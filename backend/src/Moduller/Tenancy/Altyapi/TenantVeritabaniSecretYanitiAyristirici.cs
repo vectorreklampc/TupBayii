@@ -229,14 +229,14 @@ internal static class TenantVeritabaniSecretYanitiAyristirici
 }
 
 // Dogrulanmis tenant DB parolasi. Varsayilan ToString yalniz tip adini yazar; record degildir ki deger sizmasin.
-internal sealed class TenantVeritabaniParolasi
+public sealed class TenantVeritabaniParolasi
 {
     internal TenantVeritabaniParolasi(string deger) => Deger = deger;
 
-    internal string Deger { get; }
+    public string Deger { get; }
 }
 
-internal enum TenantVeritabaniSecretHataSinifi
+public enum TenantVeritabaniSecretHataSinifi
 {
     // Govde sinir disi, JSON degil, tekrarli anahtarli veya KV v2 zarfi/surum metadata'si bozuk.
     YanitGecersiz,
@@ -250,7 +250,7 @@ internal enum TenantVeritabaniSecretHataSinifi
 
 // Mesaj yalniz sabit siniftan uretilir; govde, secret referansi, parola veya tenant kimligi tasimaz.
 #pragma warning disable CA1032, CA1064 // Serbest mesajli kurucular deger sizdirabilir; tip Tenancy disina acilmaz.
-internal sealed class TenantVeritabaniSecretHatasi(TenantVeritabaniSecretHataSinifi sinif)
+public sealed class TenantVeritabaniSecretHatasi(TenantVeritabaniSecretHataSinifi sinif)
     : InvalidOperationException($"Tenant veritabani secret yaniti kullanilamaz: {sinif}.")
 #pragma warning restore CA1032, CA1064
 {

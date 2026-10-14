@@ -1,5 +1,5 @@
-using TupBayiProje.Api;
 using TupBayiProje.Moduller.Audit.Altyapi;
+using TupBayiProje.Api;
 using TupBayiProje.Moduller.Tenancy.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Domain;
 using TupBayiProje.Moduller.Tenancy.Sozlesmeler;

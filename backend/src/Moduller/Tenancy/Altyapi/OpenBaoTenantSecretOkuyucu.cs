@@ -211,7 +211,7 @@ internal sealed class OpenBaoOkumaTokeni
     internal DateTimeOffset? SonKullanmaUtc { get; }
 }
 
-internal enum OpenBaoOkumaHataSinifi
+public enum OpenBaoOkumaHataSinifi
 {
     SecretBulunamadi,
     YetkiReddedildi,
@@ -221,9 +221,9 @@ internal enum OpenBaoOkumaHataSinifi
 }
 
 #pragma warning disable CA1032, CA1064 // Guvenli sabit mesaj; ham exception/token/ref hicbir zaman baglanmaz.
-internal sealed class OpenBaoOkumaHatasi(OpenBaoOkumaHataSinifi sinif)
+public sealed class OpenBaoOkumaHatasi(OpenBaoOkumaHataSinifi sinif)
     : InvalidOperationException($"OpenBao tenant secret okumasi basarisiz: {sinif}.")
 #pragma warning restore CA1032, CA1064
 {
-    internal OpenBaoOkumaHataSinifi Sinif { get; } = sinif;
+    public OpenBaoOkumaHataSinifi Sinif { get; } = sinif;
 }
