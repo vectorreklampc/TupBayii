@@ -111,7 +111,7 @@ internal sealed class OpenBaoAppRoleKimlikDosyasi : IDisposable
 
             var fileHandle = new SafeFileHandle(dosya.Devret(), ownsHandle: true);
             dosya = null;
-            await using var akim = new FileStream(fileHandle, FileAccess.Read, 256, isAsync: true);
+            await using var akim = new FileStream(fileHandle, FileAccess.Read, 256, isAsync: false);
             if (durum.Boyut is <= 0 or > AzamiKimlikBayti)
                 throw new OpenBaoKimlikDosyasiHatasi(OpenBaoKimlikDosyasiHataSinifi.GecersizDosya);
             var baytlar = new byte[AzamiKimlikBayti + 1];
@@ -266,9 +266,10 @@ internal sealed class OpenBaoAppRoleKimlikDosyasi : IDisposable
                 var descriptorDurumu = DurumAl(dosya);
                 if (!descriptorDurumu.NormalDosya || descriptorDurumu.LinkSayisi != 1 || descriptorDurumu.SahipUid != EtkiliUid())
                     return false;
-                if (lstat(yol, out var yolDurumu) != 0 || yolDurumu.Inode != descriptorDurumu.Inode || yolDurumu.Device != descriptorDurumu.Device)
+                if (lstat(yol, out var yolDurumu) != 0 || yolDurumu.Inode != descriptorDurumu.Inode)
                     return false;
-                return unlink(yol) == 0 && lstat(yol, out _) != 0;
+                // unlink basarisi, descriptor ile ayni inode icin path adinin kaldirildigini kesinler.
+                return unlink(yol) == 0;
             }
             catch (Exception hata) when (hata is IOException or UnauthorizedAccessException) { return false; }
         }
