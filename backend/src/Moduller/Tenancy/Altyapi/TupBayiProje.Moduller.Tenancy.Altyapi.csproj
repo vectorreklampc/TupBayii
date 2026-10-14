@@ -23,5 +23,6 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="TupBayiProje.EntegrasyonTests" />
+    <InternalsVisibleTo Include="TupBayiProje.Api" />
   </ItemGroup>
 </Project>
