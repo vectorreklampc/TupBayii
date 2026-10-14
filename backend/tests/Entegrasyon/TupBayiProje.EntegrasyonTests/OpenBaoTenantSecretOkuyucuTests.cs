@@ -16,6 +16,27 @@ public sealed class OpenBaoTenantSecretOkuyucuTests
     private const string Govde = """{"data":{"data":{"password":"sentetik-parola-7"},"metadata":{"created_time":"t","deletion_time":"","destroyed":false,"version":1}}}""";
 
     [Fact]
+    public async Task AppRoleGirisKanonikUctanTokenUretir()
+    {
+        var istek = 0;
+        using var giris = OpenBaoAppRoleGiris.TestIcinOlustur(new Yanitlayici(request =>
+        {
+            istek++;
+            Assert.Equal(HttpMethod.Post, request.Method);
+            Assert.Equal("https://openbao:8200/v1/auth/approle/login", request.RequestUri!.AbsoluteUri);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"auth":{"client_token":"sentetik-token"}}""", Encoding.UTF8, "application/json"),
+            };
+        }), new Uri("https://openbao:8200/"));
+
+        var token = await giris.GirisAsync("sentetik-role", "sentetik-secret");
+
+        Assert.Equal("sentetik-token", token.Deger);
+        Assert.Equal(1, istek);
+    }
+
+    [Fact]
     public async Task KanonikYoluVeTokeniKullanir()
     {
         Uri? yol = null;
