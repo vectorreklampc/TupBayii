@@ -39,20 +39,33 @@ internal sealed class OpenBaoAppRoleGiris : IDisposable
                 throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.YetkiReddedildi);
             if (yanit.StatusCode != HttpStatusCode.OK || yanit.Content.Headers.ContentLength > AzamiGovdeBayti)
                 throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.SaglayiciErisilemedi);
-            var govde = await yanit.Content.ReadAsByteArrayAsync(butce.Token);
-            if (govde.Length > AzamiGovdeBayti) throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.YanitGecersiz);
-            try
+            var tampon = new byte[AzamiGovdeBayti + 1];
+            await using (var akis = await yanit.Content.ReadAsStreamAsync(butce.Token))
             {
-                using var json = JsonDocument.Parse(govde);
-                var auth = json.RootElement.GetProperty("auth");
-                var deger = auth.GetProperty("client_token").GetString();
-                if (auth.ValueKind != JsonValueKind.Object || string.IsNullOrEmpty(deger))
+                var toplam = 0;
+                while (toplam <= AzamiGovdeBayti)
+                {
+                    var okunan = await akis.ReadAsync(tampon.AsMemory(toplam, tampon.Length - toplam), butce.Token);
+                    if (okunan == 0) break;
+                    toplam += okunan;
+                }
+                if (toplam > AzamiGovdeBayti)
                     throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.YanitGecersiz);
-                return new OpenBaoOkumaTokeni(deger);
-            }
-            catch (Exception hata) when (hata is KeyNotFoundException or InvalidOperationException or JsonException)
-            {
-                throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.YanitGecersiz);
+                try
+                {
+                    using var json = JsonDocument.Parse(tampon.AsMemory(0, toplam));
+                    if (!json.RootElement.TryGetProperty("auth", out var auth)
+                        || auth.ValueKind != JsonValueKind.Object
+                        || !auth.TryGetProperty("client_token", out var token)
+                        || token.ValueKind != JsonValueKind.String
+                        || string.IsNullOrEmpty(token.GetString()))
+                        throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.YanitGecersiz);
+                    return new OpenBaoOkumaTokeni(token.GetString()!);
+                }
+                catch (JsonException)
+                {
+                    throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.YanitGecersiz);
+                }
             }
         }
         catch (Exception hata) when (hata is HttpRequestException or IOException || hata is OperationCanceledException && !cancellationToken.IsCancellationRequested)
