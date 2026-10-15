@@ -53,23 +53,48 @@ internal sealed class OpenBaoTenantVeritabaniSecretSaglayicisi : ITenantVeritaba
     {
         ArgumentNullException.ThrowIfNull(metadata);
         ObjectDisposedException.ThrowIf(_disposed != 0, this);
-        await BaslatAsync(cancellationToken).ConfigureAwait(false);
-        return await _okuyucu!.OkuAsync(metadata, _tokenSaglayici!, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await BaslatAsync(cancellationToken).ConfigureAwait(false);
+            return await _okuyucu!.OkuAsync(metadata, _tokenSaglayici!, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception hata) when (hata is OpenBaoKimlikDosyasiHatasi or OpenBaoAppRoleHatasi)
+        {
+            throw new OpenBaoOkumaHatasi(OpenBaoOkumaHataSinifi.SaglayiciErisilemedi);
+        }
     }
 
     private async Task BaslatAsync(CancellationToken cancellationToken)
     {
-        if (_okuyucu is not null) return;
         await _baslatmaKilit.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (_okuyucu is not null) return;
-            var roleId = await _kimlikDosyasi.RoleIdOkuAsync(cancellationToken).ConfigureAwait(false);
-            var wrappedSecretId = await _kimlikDosyasi.WrappedSecretIdTuketAsync(cancellationToken).ConfigureAwait(false);
-            _giris = OpenBaoAppRoleGiris.TlsIleOlustur(_kokAdres, _guvenilirCa);
-            var secretId = await _giris.WrappedSecretIdCozAsync(wrappedSecretId, cancellationToken).ConfigureAwait(false);
-            _tokenSaglayici = new OpenBaoAppRoleTokenSaglayici(_giris, roleId, secretId);
-            _okuyucu = OpenBaoTenantSecretOkuyucu.TlsIleOlustur(_kokAdres, _guvenilirCa);
+            OpenBaoAppRoleGiris? giris = null;
+            OpenBaoTenantSecretOkuyucu? okuyucu = null;
+            try
+            {
+                // Yerel TLS/adres hatasi tek kullanimlik wrapped dosya tuketilmeden gorulur.
+                giris = OpenBaoAppRoleGiris.TlsIleOlustur(_kokAdres, _guvenilirCa);
+                okuyucu = OpenBaoTenantSecretOkuyucu.TlsIleOlustur(_kokAdres, _guvenilirCa);
+                var roleId = await _kimlikDosyasi.RoleIdOkuAsync(cancellationToken).ConfigureAwait(false);
+                var wrappedSecretId = await _kimlikDosyasi.WrappedSecretIdTuketAsync(cancellationToken).ConfigureAwait(false);
+                var secretId = await giris.WrappedSecretIdCozAsync(wrappedSecretId, cancellationToken).ConfigureAwait(false);
+                _tokenSaglayici = new OpenBaoAppRoleTokenSaglayici(giris, roleId, secretId);
+                _giris = giris;
+                _okuyucu = okuyucu;
+                giris = null;
+                okuyucu = null;
+            }
+            catch (ArgumentException)
+            {
+                throw new OpenBaoOkumaHatasi(OpenBaoOkumaHataSinifi.SaglayiciErisilemedi);
+            }
+            finally
+            {
+                okuyucu?.Dispose();
+                giris?.Dispose();
+            }
         }
         finally
         {

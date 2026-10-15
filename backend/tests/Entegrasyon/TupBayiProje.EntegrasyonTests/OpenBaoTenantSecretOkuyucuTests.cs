@@ -26,7 +26,7 @@ public sealed class OpenBaoTenantSecretOkuyucuTests
             Assert.Equal("https://openbao:8200/v1/auth/approle/login", request.RequestUri!.AbsoluteUri);
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent("""{"auth":{"client_token":"sentetik-token"}}""", Encoding.UTF8, "application/json"),
+                Content = new StringContent("""{"auth":{"client_token":"sentetik-token","lease_duration":120}}""", Encoding.UTF8, "application/json"),
             };
         }), new Uri("https://openbao:8200/"));
 
@@ -142,6 +142,117 @@ public sealed class OpenBaoTenantSecretOkuyucuTests
         Assert.Equal(OpenBaoAppRoleHataSinifi.YanitGecersiz, hata.Sinif);
         Assert.Null(hata.InnerException);
         Assert.DoesNotContain("sentetik-secret", hata.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AppRoleGirisVeUnwrapTamOpenBaoZarfiniKabulEder()
+    {
+        const string girisGovdesi = """{"request_id":"r","lease_id":"","renewable":false,"lease_duration":0,"data":null,"wrap_info":null,"warnings":null,"auth":{"client_token":"sentetik-token","accessor":"a","policies":["default","tenant-db-read"],"token_policies":["default","tenant-db-read"],"identity_policies":null,"metadata":{"role_name":"r"},"lease_duration":1200,"renewable":true,"entity_id":"e","token_type":"service","orphan":true,"mfa_requirement":null,"num_uses":0},"mount_type":""}""";
+        const string unwrapGovdesi = """{"request_id":"r","lease_id":"","renewable":false,"lease_duration":0,"data":{"secret_id":"unwrapped-secret","secret_id_accessor":"a","secret_id_num_uses":2,"secret_id_ttl":600},"wrap_info":null,"warnings":null,"auth":null,"mount_type":""}""";
+        using var giris = OpenBaoAppRoleGiris.TestIcinOlustur(new Yanitlayici(istek => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                istek.RequestUri!.AbsolutePath.EndsWith("/unwrap", StringComparison.Ordinal) ? unwrapGovdesi : girisGovdesi,
+                Encoding.UTF8,
+                "application/json"),
+        }), new Uri("https://openbao:8200/"));
+
+        var secretId = await giris.WrappedSecretIdCozAsync("wrapped-token");
+        var token = await giris.GirisAsync("sentetik-role", secretId);
+
+        Assert.Equal("unwrapped-secret", secretId);
+        Assert.Equal("sentetik-token", token.Deger);
+        Assert.NotNull(token.SonKullanmaUtc);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("[]")]
+    [InlineData("""{"auth":{"client_token":"t1","lease_duration":120},"auth":{"client_token":"sizinti","lease_duration":120}}""")]
+    [InlineData("""{"auth":{"client_token":"t1","client_token":"sizinti","lease_duration":120}}""")]
+    [InlineData("""{"auth":{"client_token":"t","lease_duration":120},"sizinti":"x"}""")]
+    [InlineData("""{"auth":{"client_token":"t","lease_duration":120,"sizinti":1}}""")]
+    [InlineData("""{"auth":{"client_token":"t","lease_duration":120},"wrap_info":{"token":"sizinti"}}""")]
+    [InlineData("""{"auth":{"client_token":"t","lease_duration":120},"data":{"sizinti":"x"}}""")]
+    [InlineData("""{"auth":{"client_token":"t","lease_duration":120,"renewable":"true"}}""")]
+    [InlineData("""{"auth":{"client_token":"t","lease_duration":120,"policies":"sizinti"}}""")]
+    [InlineData("""{"auth":{"client_token":"t"}}""")]
+    [InlineData("""{"auth":{"client_token":"t","lease_duration":"120"}}""")]
+    [InlineData("""{"auth":{"client_token":"t","lease_duration":0}}""")]
+    [InlineData("""{"auth":{"client_token":"t","lease_duration":-1}}""")]
+    [InlineData("""{"auth":{"client_token":"t","lease_duration":1.5}}""")]
+    [InlineData("""{"auth":{"client_token":"t","lease_duration":2592001}}""")]
+    [InlineData("""{"auth":{"client_token":"","lease_duration":120}}""")]
+    [InlineData("""{"auth":{"client_token":"sizinti token","lease_duration":120}}""")]
+    [InlineData("""{"auth":{"client_token":"sizinti\u0001","lease_duration":120}}""")]
+    [InlineData("""{"auth":{"client_token":"\ud800","lease_duration":120}}""")]
+    public async Task AppRoleGirisZarfiKatiSekildeDogrulanir(string govde)
+    {
+        using var giris = OpenBaoAppRoleGiris.TestIcinOlustur(new Yanitlayici(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(govde, Encoding.UTF8, "application/json"),
+        }), new Uri("https://openbao:8200/"));
+
+        var hata = await Assert.ThrowsAsync<OpenBaoAppRoleHatasi>(() => giris.GirisAsync("sentetik-role", "sentetik-secret"));
+
+        Assert.Equal(OpenBaoAppRoleHataSinifi.YanitGecersiz, hata.Sinif);
+        Assert.Null(hata.InnerException);
+        Assert.DoesNotContain("sizinti", hata.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("sentetik-secret", hata.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("[]")]
+    [InlineData("""{"data":null}""")]
+    [InlineData("""{"data":{"secret_id":"s1","secret_id":"sizinti"}}""")]
+    [InlineData("""{"data":{"secret_id":"s1"},"data":{"secret_id":"sizinti"}}""")]
+    [InlineData("""{"data":{"secret_id":"s1","sizinti":"x"}}""")]
+    [InlineData("""{"data":{"secret_id":"s1"},"sizinti":"x"}""")]
+    [InlineData("""{"data":{"secret_id":"s1"},"auth":{"client_token":"sizinti"}}""")]
+    [InlineData("""{"data":{"secret_id":"s1"},"wrap_info":{"token":"sizinti"}}""")]
+    [InlineData("""{"data":{"secret_id":42}}""")]
+    [InlineData("""{"data":{"secret_id":"s1","secret_id_ttl":"600"}}""")]
+    [InlineData("""{"data":{"secret_id":"sizinti secret"}}""")]
+    public async Task UnwrapZarfiKatiSekildeDogrulanir(string govde)
+    {
+        using var giris = OpenBaoAppRoleGiris.TestIcinOlustur(new Yanitlayici(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(govde, Encoding.UTF8, "application/json"),
+        }), new Uri("https://openbao:8200/"));
+
+        var hata = await Assert.ThrowsAsync<OpenBaoAppRoleHatasi>(() => giris.WrappedSecretIdCozAsync("wrapped-token"));
+
+        Assert.Equal(OpenBaoAppRoleHataSinifi.YanitGecersiz, hata.Sinif);
+        Assert.Null(hata.InnerException);
+        Assert.DoesNotContain("sizinti", hata.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("wrapped-token", hata.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, "YetkiReddedildi")]
+    [InlineData(HttpStatusCode.Forbidden, "YetkiReddedildi")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "SaglayiciErisilemedi")]
+    [InlineData(HttpStatusCode.OK, "YanitGecersiz")]
+    public async Task AppRoleGirisBasarisizsaSecretGetYapilmaz(HttpStatusCode durum, string beklenen)
+    {
+        using var giris = OpenBaoAppRoleGiris.TestIcinOlustur(new Yanitlayici(_ => new HttpResponseMessage(durum)
+        {
+            Content = new StringContent("""{"auth":{"client_token":"sizinti"}}""", Encoding.UTF8, "application/json"),
+        }), new Uri("https://openbao:8200/"));
+        using var saglayici = new OpenBaoAppRoleTokenSaglayici(giris, "sentetik-role", "sentetik-secret");
+        var getSayisi = 0;
+        using var okuyucu = OpenBaoTenantSecretOkuyucu.TestIcinOlustur(new Yanitlayici(_ =>
+        {
+            Interlocked.Increment(ref getSayisi);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Govde, Encoding.UTF8, "application/json") };
+        }), new Uri("https://openbao:8200/"));
+
+        var hata = await Assert.ThrowsAsync<OpenBaoAppRoleHatasi>(() => okuyucu.OkuAsync(Metadata(), saglayici));
+
+        Assert.Equal(beklenen, hata.Sinif.ToString());
+        Assert.Equal(0, getSayisi);
     }
 
     [Fact]

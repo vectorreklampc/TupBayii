@@ -63,27 +63,22 @@ internal sealed class OpenBaoAppRoleGiris : IDisposable
                 try
                 {
                     using var json = JsonDocument.Parse(tampon.AsMemory(0, toplam));
-                    if (!json.RootElement.TryGetProperty("auth", out var auth)
-                        || auth.ValueKind != JsonValueKind.Object
-                        || !auth.TryGetProperty("client_token", out var token)
+                    var auth = ZarfDogrula(json.RootElement, "auth");
+                    if (!auth.TryGetProperty("client_token", out var token)
                         || token.ValueKind != JsonValueKind.String
-                        || string.IsNullOrEmpty(token.GetString()))
-                        throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.YanitGecersiz);
-                    DateTimeOffset? sonKullanmaUtc = null;
-                    if (auth.TryGetProperty("lease_duration", out var lease)
-                        && lease.ValueKind == JsonValueKind.Number
-                        && lease.TryGetInt64(out var saniye)
-                        && saniye > 0
-                        && saniye <= TimeSpan.FromDays(30).TotalSeconds)
-                    {
-                        sonKullanmaUtc = DateTimeOffset.UtcNow.AddSeconds(saniye);
-                    }
-
-                    return new OpenBaoOkumaTokeni(token.GetString()!, sonKullanmaUtc);
+                        || !auth.TryGetProperty("lease_duration", out var lease)
+                        || lease.ValueKind != JsonValueKind.Number
+                        || !lease.TryGetInt64(out var saniye)
+                        || saniye is <= 0 or > 2592000)
+                        throw GecersizYanit();
+                    var deger = token.GetString()!;
+                    MetinDogrula(deger, nameof(token));
+                    return new OpenBaoOkumaTokeni(deger, DateTimeOffset.UtcNow.AddSeconds(saniye));
                 }
-                catch (JsonException)
+                catch (Exception hata) when (hata is JsonException or ArgumentException
+                    || hata is InvalidOperationException and not OpenBaoAppRoleHatasi)
                 {
-                    throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.YanitGecersiz);
+                    throw GecersizYanit();
                 }
             }
         }
@@ -132,12 +127,11 @@ internal sealed class OpenBaoAppRoleGiris : IDisposable
             try
             {
                 using var json = JsonDocument.Parse(tampon.AsMemory(0, toplam));
-                if (!json.RootElement.TryGetProperty("data", out var data)
-                    || data.ValueKind != JsonValueKind.Object
-                    || !data.TryGetProperty("secret_id", out var secretId)
+                var data = ZarfDogrula(json.RootElement, "data");
+                if (!data.TryGetProperty("secret_id", out var secretId)
                     || secretId.ValueKind != JsonValueKind.String
                     || string.IsNullOrEmpty(secretId.GetString()))
-                    throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.YanitGecersiz);
+                    throw GecersizYanit();
                 MetinDogrula(secretId.GetString()!, nameof(secretId));
                 return secretId.GetString()!;
             }
@@ -145,7 +139,8 @@ internal sealed class OpenBaoAppRoleGiris : IDisposable
             {
                 throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.YanitGecersiz);
             }
-            catch (ArgumentException)
+            catch (Exception hata) when (hata is ArgumentException
+                || hata is InvalidOperationException and not OpenBaoAppRoleHatasi)
             {
                 throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.YanitGecersiz);
             }
@@ -163,6 +158,59 @@ internal sealed class OpenBaoAppRoleGiris : IDisposable
     }
 
     public void Dispose() { _kilit.Dispose(); _istemci.Dispose(); }
+
+    private static OpenBaoAppRoleHatasi GecersizYanit() => new(OpenBaoAppRoleHataSinifi.YanitGecersiz);
+
+    // OpenBao'nun bilinen zarf alanlari korunur; kullanilan kimlik alanlari ve tum adlar tekildir.
+    private static JsonElement ZarfDogrula(JsonElement kok, string sonucAlani)
+    {
+        if (kok.ValueKind != JsonValueKind.Object)
+            throw GecersizYanit();
+        var gorulen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var alan in kok.EnumerateObject())
+        {
+            if (!gorulen.Add(alan.Name)) throw GecersizYanit();
+            var deger = alan.Value;
+            var dogru = alan.Name switch
+            {
+                "request_id" or "lease_id" or "mount_type" => deger.ValueKind == JsonValueKind.String,
+                "renewable" => deger.ValueKind is JsonValueKind.True or JsonValueKind.False,
+                "lease_duration" => deger.ValueKind == JsonValueKind.Number && deger.TryGetInt64(out _),
+                "warnings" => deger.ValueKind == JsonValueKind.Null || MetinDizisiMi(deger),
+                "wrap_info" => deger.ValueKind == JsonValueKind.Null,
+                "auth" or "data" when alan.Name == sonucAlani => deger.ValueKind == JsonValueKind.Object,
+                "auth" or "data" => deger.ValueKind == JsonValueKind.Null,
+                _ => false,
+            };
+            if (!dogru) throw GecersizYanit();
+        }
+        if (!kok.TryGetProperty(sonucAlani, out var sonuc)) throw GecersizYanit();
+        var izinli = sonucAlani == "auth"
+            ? new HashSet<string>(["client_token", "accessor", "policies", "token_policies", "identity_policies", "metadata", "lease_duration", "renewable", "entity_id", "token_type", "orphan", "mfa_requirement", "num_uses"], StringComparer.Ordinal)
+            : new HashSet<string>(["secret_id", "secret_id_accessor", "secret_id_num_uses", "secret_id_ttl"], StringComparer.Ordinal);
+        gorulen.Clear();
+        foreach (var alan in sonuc.EnumerateObject())
+        {
+            if (!gorulen.Add(alan.Name) || !izinli.Contains(alan.Name)) throw GecersizYanit();
+            var deger = alan.Value;
+            var dogru = alan.Name switch
+            {
+                "client_token" or "accessor" or "entity_id" or "token_type" or "secret_id" or "secret_id_accessor" => deger.ValueKind == JsonValueKind.String,
+                "lease_duration" or "num_uses" or "secret_id_num_uses" or "secret_id_ttl" => deger.ValueKind == JsonValueKind.Number && deger.TryGetInt64(out _),
+                "renewable" or "orphan" => deger.ValueKind is JsonValueKind.True or JsonValueKind.False,
+                "policies" or "token_policies" => MetinDizisiMi(deger),
+                "identity_policies" => deger.ValueKind == JsonValueKind.Null || MetinDizisiMi(deger),
+                "mfa_requirement" => deger.ValueKind == JsonValueKind.Null,
+                "metadata" => deger.ValueKind == JsonValueKind.Object && deger.EnumerateObject().All(x => x.Value.ValueKind == JsonValueKind.String),
+                _ => false,
+            };
+            if (!dogru) throw GecersizYanit();
+        }
+        return sonuc;
+    }
+
+    private static bool MetinDizisiMi(JsonElement deger) =>
+        deger.ValueKind == JsonValueKind.Array && deger.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String);
 
     internal static void MetinDogrula(string deger, string ad)
     {
