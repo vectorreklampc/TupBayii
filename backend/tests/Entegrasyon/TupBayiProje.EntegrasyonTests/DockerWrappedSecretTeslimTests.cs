@@ -711,6 +711,7 @@ public sealed class DockerWrappedSecretTeslimTests
         {
             var roleId = GC.AllocateArray<byte>(36 + 20, pinned: true);
             var karsilastirma = GC.AllocateArray<byte>(AzamiCerceve, pinned: true);
+            var teslimTamamlandi = false;
             try
             {
                 SentetikRoleIdUret(roleId);
@@ -728,11 +729,21 @@ public sealed class DockerWrappedSecretTeslimTests
                 // Loader cleanup'i: wrapped dosya ve gecici dosya kalmaz, inbox bos.
                 Assert.Null(TeslimLinuxNative.LDurum(WrappedYolu));
                 Assert.Empty(Directory.EnumerateFileSystemEntries(GelenKutusu));
+                teslimTamamlandi = true;
             }
             finally
             {
                 CryptographicOperations.ZeroMemory(roleId);
                 CryptographicOperations.ZeroMemory(karsilastirma);
+                if (!teslimTamamlandi)
+                {
+                    // Assertion/loader hatasinda API container kapanmadan credential dosyalari kalmasin.
+                    foreach (var yol in new[] { RoleIdYolu, WrappedYolu })
+                    {
+                        if (TeslimLinuxNative.LDurum(yol) is not null)
+                            TeslimLinuxNative.Kaldir(yol);
+                    }
+                }
             }
         }
 
