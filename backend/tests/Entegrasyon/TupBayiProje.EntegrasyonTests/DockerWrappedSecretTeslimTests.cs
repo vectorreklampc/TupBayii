@@ -85,7 +85,10 @@ public sealed class DockerWrappedSecretTeslimTests
         using var toplam = new CancellationTokenSource(TimeSpan.FromMinutes(45));
         var ct = toplam.Token;
         var onEk = "tbp60-teslim-poc-" + Guid.NewGuid().ToString("N")[..12];
-        using var docker = TestcontainersSettings.OS.DockerEndpointAuthConfig.GetDockerClientBuilder(Guid.NewGuid()).Build();
+        var dockerEndpoint = TestcontainersSettings.OS.DockerEndpointAuthConfig
+            ?? throw new InvalidOperationException(
+                "TBP-60 Docker teslim PoC'si icin calisan Docker daemon ve erisilebilir endpoint gerekir.");
+        using var docker = dockerEndpoint.GetDockerClientBuilder(Guid.NewGuid()).Build();
         var depoKoku = DepoKokunuBul();
         var hacim = new VolumeBuilder().WithName(onEk + "-soket").Build();
         var konteynerler = new List<IContainer>();
