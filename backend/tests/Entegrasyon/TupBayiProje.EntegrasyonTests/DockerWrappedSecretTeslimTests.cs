@@ -20,7 +20,7 @@ namespace TupBayiProje.EntegrasyonTests;
 // ayni test assembly'sini SDK container'inda API rolu olarak calistirir. Ic rol ortam bayragi dis orkestrasyonun
 // container icinde tekrar baslamasini engeller. Docker yoksa test atlanmaz, hata verir.
 //
-// Topoloji: named volume yalniz Unix socket yolu icindir (init secret yokken 1654:2000 02710 yapar). API 1654:1654,
+// Topoloji: named volume yalniz Unix socket yolu icindir (init secret yokken 1654:2000 03710 sticky+setgid yapar). API 1654:1654,
 // volume rw ve ozel /run/tbp-private gercek tmpfs (uid/gid 1654, 0700, noexec/nosuid/nodev). Operator 2000:2000,
 // volume ro. Wrapped token operator belleginde uretilir; host degeri hic bilmez, yalniz sabit sentinel onekini tarar.
 public sealed class DockerWrappedSecretTeslimTests
@@ -103,15 +103,15 @@ public sealed class DockerWrappedSecretTeslimTests
         {
             await hacim.CreateAsync(ct);
 
-            // 1) Init: secret yokken (bos volume) socket dizinini 1654:2000 02710 yapar; yalniz CHOWN/FOWNER/FSETID.
+            // 1) Init: secret yokken (bos volume) socket dizinini 1654:2000 03710 sticky+setgid yapar; yalniz CHOWN/FOWNER/FSETID.
             var init = Kaydet(KonteynerOlustur(onEk + "-init", "0:0", hacim, AccessMode.ReadWrite,
                 """
                 set -eux
                 test -z "$(ls -A /run/tbp-teslim)"
                 chown 1654:2000 /run/tbp-teslim
-                chmod 2710 /run/tbp-teslim
-                # stat %a omits special bits; %A proves setgid (drwx--s---) while %a proves 2710.
-                test "$(stat -c '%u:%g:%a:%A' /run/tbp-teslim)" = "1654:2000:2710:drwx--s---"
+                chmod 3710 /run/tbp-teslim
+                # stat %a omits special bits; %A proves sticky+setgid (drwx--s--T) while %a proves 3710.
+                test "$(stat -c '%u:%g:%a:%A' /run/tbp-teslim)" = "1654:2000:3710:drwx--s--T"
                 echo TBP60_INIT_TAMAM
                 """, OperatorOrtami(), capAdd: ["CHOWN", "FOWNER", "FSETID"]));
             await init.StartAsync(ct);
@@ -438,6 +438,7 @@ public sealed class DockerWrappedSecretTeslimTests
             Assert.Null(TeslimLinuxNative.LDurum(CrashSentineli));
             Assert.Empty(Directory.EnumerateFileSystemEntries(OzelDizin));
             EskiYolNegatifleriniDogrula();
+            ReplacementYarisiniDogrula();
 
             PaylasilanDizinDogrula();
             Assert.True(EskiSoketiTemizle(SoketYolu), "Crash'ten kalan 1654 sahipli stale socket temizlenmeliydi.");
@@ -522,7 +523,7 @@ public sealed class DockerWrappedSecretTeslimTests
             Assert.Equal(0x1C0u, dizin.Value.Izin); // 0700
         }
 
-        // Shared socket dizini exact: dizin, sahip 1654, grup 2000, mod 02710.
+        // Shared socket dizini exact: dizin, sahip 1654, grup 2000, mod 03710 sticky+setgid.
         private static void PaylasilanDizinDogrula()
         {
             var dizin = TeslimLinuxNative.LDurum(PaylasilanDizin);
@@ -530,19 +531,15 @@ public sealed class DockerWrappedSecretTeslimTests
             Assert.Equal(TeslimLinuxNative.TipDizin, dizin.Value.Tip);
             Assert.Equal(ApiUid, dizin.Value.Uid);
             Assert.Equal(OperatorGid, dizin.Value.Gid);
-            Assert.Equal(0x5C8u, dizin.Value.Izin); // 02710
+            Assert.Equal(0x7C8u, dizin.Value.Izin); // 03710
         }
 
-        // Onceki path yalniz 1654 sahipli Unix socket ise unlink edilir; diger tip/sahip fail-closed.
+        // Onceki path yalniz 1654 sahipli Unix socket ise descriptor/dirfd ile unlink edilir; diger tip/sahip fail-closed.
         private static bool EskiSoketiTemizle(string yol)
         {
-            var durum = TeslimLinuxNative.LDurum(yol);
-            if (durum is null)
-                return false;
-            if (durum.Value.Tip != TeslimLinuxNative.TipSoket || durum.Value.Uid != ApiUid)
-                throw new InvalidOperationException("TBP60 eski socket yolu guvenli degil; fail-closed.");
-            TeslimLinuxNative.Kaldir(yol);
-            return true;
+            var tam = Path.GetFullPath(yol);
+            return TeslimLinuxNative.SocketKaldirGuvende(
+                Path.GetDirectoryName(tam)!, Path.GetFileName(tam), ApiUid);
         }
 
         private static void EskiYolNegatifleriniDogrula()
@@ -561,6 +558,38 @@ public sealed class DockerWrappedSecretTeslimTests
                 Assert.NotNull(TeslimLinuxNative.LDurum(yol));
             }
             Directory.Delete(dizin, recursive: true);
+        }
+
+        // Kontroller arasindaki sentetik replacement'i yakalar; son fstatat ile unlinkat arasindaki
+        // yarisi tek basina kanitlamaz. Gercek operatorun ro mount ve sticky dizin siniri ayrica gerekir.
+        private static void ReplacementYarisiniDogrula()
+        {
+            const string ad = "replacement-race.sock";
+            var yol = Path.Combine(PaylasilanDizin, ad);
+            using var ilk = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            ilk.Bind(new UnixDomainSocketEndPoint(yol));
+            ilk.Listen(1);
+
+            Socket? replacement = null;
+            try
+            {
+                var hata = Assert.Throws<InvalidOperationException>(() =>
+                    TeslimLinuxNative.SocketKaldirGuvende(PaylasilanDizin, ad, ApiUid, () =>
+                    {
+                        TeslimLinuxNative.Kaldir(yol);
+                        replacement = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+                        replacement.Bind(new UnixDomainSocketEndPoint(yol));
+                        replacement.Listen(1);
+                    }));
+                Assert.Contains("degisti", hata.Message, StringComparison.Ordinal);
+                Assert.NotNull(TeslimLinuxNative.LDurum(yol));
+            }
+            finally
+            {
+                replacement?.Dispose();
+                if (TeslimLinuxNative.LDurum(yol) is not null)
+                    TeslimLinuxNative.Kaldir(yol);
+            }
         }
 
         private static Socket DinleyiciAc()

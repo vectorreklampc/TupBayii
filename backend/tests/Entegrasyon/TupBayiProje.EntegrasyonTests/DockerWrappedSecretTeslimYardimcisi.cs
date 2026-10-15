@@ -15,6 +15,10 @@ internal static class TeslimLinuxNative
     internal const uint TipSoket = 0xC000;
     private const int Enoent = 2;
     private const int AtFdcwd = -100;
+    private const int ODirectory = 0x10000;
+    private const int ONoFollow = 0x20000;
+    private const int OCloExec = 0x80000;
+    private const int AtSymlinkNoFollow = 0x100;
     private const uint RenameNoReplace = 1;
 
     // x86_64 glibc struct stat: 144 bayt. Ayrilmis alan 3 x long'dur; kisa struct kernel yazimiyla stack tasirir.
@@ -63,6 +67,56 @@ internal static class TeslimLinuxNative
             throw new IOException($"unlink basarisiz (errno {Marshal.GetLastPInvokeError()}).");
     }
 
+    // Parent dizini descriptor'a baglar; child'i symlink takip etmeden ayni dizin descriptor'i ile siler.
+    // fstatat/unlinkat atomik bir inode silme islemi degildir. Fixture'da operator ro mount, dizin
+    // API UID'si tek yazandir; sticky bit ek savunmadir, bu modda esas sinir yazma iznidir.
+    // Ayni UID'nin kotu niyetli koduna karsi garanti verilmez.
+    internal static bool SocketKaldirGuvende(
+        string dizin,
+        string ad,
+        uint beklenenUid,
+        Action? beforeUnlink = null)
+    {
+        if (string.IsNullOrEmpty(ad) || ad is "." or ".." || ad.Contains('/'))
+            throw new ArgumentException("Socket adi yalniz tek path parcasi olmali.", nameof(ad));
+
+        var dirfd = open(dizin, ODirectory | ONoFollow | OCloExec);
+        if (dirfd < 0)
+            throw new IOException($"socket dizini acilamadi (errno {Marshal.GetLastPInvokeError()}).");
+
+        try
+        {
+            if (fstatat(dirfd, ad, out var durum, AtSymlinkNoFollow) != 0)
+            {
+                var hata = Marshal.GetLastPInvokeError();
+                if (hata == Enoent) return false;
+                throw new IOException($"fstatat basarisiz (errno {hata}).");
+            }
+
+            if ((durum.Mode & TipMaskesi) != TipSoket || durum.Uid != beklenenUid)
+                throw new InvalidOperationException("Socket yolu beklenmeyen tip veya sahipte; fail-closed.");
+
+            beforeUnlink?.Invoke();
+            if (fstatat(dirfd, ad, out var sonDurum, AtSymlinkNoFollow) != 0)
+                throw new InvalidOperationException("Socket yolu cleanup sirasinda degisti; fail-closed.");
+            if (sonDurum.Device != durum.Device || sonDurum.Inode != durum.Inode)
+                throw new InvalidOperationException("Socket yolu cleanup sirasinda degisti; fail-closed.");
+
+            if (unlinkat(dirfd, ad, 0) != 0)
+            {
+                var hata = Marshal.GetLastPInvokeError();
+                if (hata == Enoent) return false;
+                throw new IOException($"unlinkat basarisiz (errno {hata}).");
+            }
+
+            return true;
+        }
+        finally
+        {
+            _ = close(dirfd);
+        }
+    }
+
     // Ayni dizinde atomik ve uzerine yazmayan tasima: hedef varsa EEXIST ile reddedilir.
     internal static void UzerineYazmadanTasi(string kaynak, string hedef)
     {
@@ -77,8 +131,12 @@ internal static class TeslimLinuxNative
     internal static uint GercekGid() => getgid();
 
     [DllImport("libc", CharSet = CharSet.Ansi, SetLastError = true)] private static extern int lstat([MarshalAs(UnmanagedType.LPStr)] string path, out Stat stat);
+    [DllImport("libc", CharSet = CharSet.Ansi, SetLastError = true)] private static extern int open([MarshalAs(UnmanagedType.LPStr)] string path, int flags);
+    [DllImport("libc", CharSet = CharSet.Ansi, SetLastError = true)] private static extern int fstatat(int dirfd, [MarshalAs(UnmanagedType.LPStr)] string path, out Stat stat, int flags);
     [DllImport("libc", CharSet = CharSet.Ansi, SetLastError = true)] private static extern int chmod([MarshalAs(UnmanagedType.LPStr)] string path, uint mode);
     [DllImport("libc", CharSet = CharSet.Ansi, SetLastError = true)] private static extern int unlink([MarshalAs(UnmanagedType.LPStr)] string path);
+    [DllImport("libc", CharSet = CharSet.Ansi, SetLastError = true)] private static extern int unlinkat(int dirfd, [MarshalAs(UnmanagedType.LPStr)] string path, int flags);
+    [DllImport("libc", SetLastError = true)] private static extern int close(int fd);
     [DllImport("libc", CharSet = CharSet.Ansi, SetLastError = true)]
     private static extern int renameat2(int olddirfd, [MarshalAs(UnmanagedType.LPStr)] string oldpath, int newdirfd, [MarshalAs(UnmanagedType.LPStr)] string newpath, uint flags);
     [DllImport("libc")] private static extern uint umask(uint mask);
