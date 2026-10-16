@@ -83,6 +83,36 @@ runtime kullanimi baslatilmaz. Bu override production deployment veya credential
 teslim kaniti degildir; API container'i ve operator→API wrapped teslim kanali ayri
 TBP-60 dilimidir.
 
+Bu override sentetik yerel pilot icindir. API container'i yalniz internal aglara baglanir; OpenBao host portu acilmaz.
+API'nin `/run/tbp-private` alani `tmpfs`, `/run/tbp-teslim` alani API sahibi Unix socket volume'udur.
+Operator container'i socket volume'unu salt-okunur baglar, `uid=2000,gid=2000` ile ve agsiz calisir.
+Wrapped SecretID operator stdin'inden tek satir okunur, socket cercevesiyle gonderilir ve log/env/argv'ye yazilmaz.
+API yalniz `SO_PEERCRED` ile `2000:2000` peer'i ve ASCII cerceveyi kabul eder; ilk basarili teslimden sonra
+listener kapanir ve socket silinir. RoleID/CA host dosyalari salt-okunur bind edilir; Linux ext4'te API UID'si
+tarafindan okunabilir `0600` olmalidir. Bu kanal production deployment veya insan kapanis karari degildir.
+
+API pilotunu baslatmak icin `API_*_CONNECTION_FILE`, `TENANT_SECRET_ALLOWED_TARGET`, `OPENBAO_CA_FILE` ve
+`OPENBAO_ROLE_ID_FILE` degerlerini yerel `.env` dosyasinda yalniz host dosya yollari olarak ayarlayin.
+Baglanti dizesi degerleri Compose environment/inspect'e girmemelidir; kaynak dosyalar Ubuntu ext4'te
+API UID 1654 sahibi ve `0600` izinli olmalidir. NTFS bind'leri gercek credential icin kullanilmaz:
+
+```powershell
+docker compose --env-file infrastructure/local/.env `
+  -f infrastructure/local/compose.yaml -f infrastructure/local/compose.openbao.yaml `
+  --profile openbao up -d --build api
+```
+
+Operator teslimi ayri ve tek kullanimliktir. Token'i komut satiri argumani, environment veya kalici dosya yerine
+stdin'den verin; basarili ACK sonrasi operator container'i kapanir. Interaktif terminal girisinin echo/history
+davranisi guvenli kanitlanmadan gercek token girmeyin; bu adim yalniz sentetik PoC'dir:
+
+```powershell
+docker compose --env-file infrastructure/local/.env `
+  -f infrastructure/local/compose.yaml -f infrastructure/local/compose.openbao.yaml `
+  --profile openbao --profile operator run --rm -T operator
+# Komutun stdin'ine wrapped SecretID'yi yapistirin; operator yalniz sabit ACK/ret kodu yazar.
+```
+
 Sertifikanin SAN'i `openbao` adini icermelidir; `server.crt` self-signed olmali veya
 ilgili CA zincirini icermelidir. Linux/WSL2 hostta `server.key`, container icindeki
 100:1000 kullanicisinin okuyabilecegi izin/owner ile hazirlanmalidir. Init/unseal degerleri terminalde

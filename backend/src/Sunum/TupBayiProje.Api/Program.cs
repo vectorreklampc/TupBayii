@@ -7,6 +7,17 @@ using TupBayiProje.Moduller.Tenancy.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
 
 var builder = WebApplication.CreateBuilder(args);
+if (builder.Configuration.GetValue<bool>("TenantSecret:DeliveryEnabled"))
+{
+    // Container pilotunda baglanti dizeleri yalniz dar izinli host dosyalarindan yuklenir.
+    foreach (var ad in new[] { "Master", "TenancyRuntime", "AuditRuntime" })
+    {
+        var yol = builder.Configuration[$"ConnectionFiles:{ad}"];
+        if (string.IsNullOrWhiteSpace(yol) || !Path.IsPathFullyQualified(yol))
+            throw new InvalidOperationException($"ConnectionFiles:{ad} yolu eksik.");
+        builder.Configuration[$"ConnectionStrings:{ad}"] = GuvenliBaglantiDosyasi.Oku(yol);
+    }
+}
 // Compose file secret'lari uygulamaya dosya yolu ayarlariyla baglanir; /run/secrets altindaki
 // tum dosyalari genel konfigurasyon olarak yuklemek guven sinirini genisletir ve yapilandirmayi
 // sessizce override edebilir. Eksik yol ayarlari tenant secret servisi cozulurken fail-closed kalir.
@@ -21,6 +32,8 @@ builder.Services.AddScoped<ITenantKaydiDogrulayici, TenantKaydiDogrulayici>();
 builder.Services.AddScoped<OturumTenantBaglamiCozucusu>();
 builder.Services.AddScoped<OturumServisi>();
 builder.Services.AddTenantSecretOkumaYolu(builder.Configuration);
+if (builder.Configuration.GetValue<bool>("TenantSecret:DeliveryEnabled"))
+    builder.Services.AddHostedService<OperatorWrappedSecretTeslimDinleyicisi>();
 builder.Services.AddAuthentication(OturumKimlikDogrulamaIsleyicisi.Sema)
     .AddScheme<AuthenticationSchemeOptions, OturumKimlikDogrulamaIsleyicisi>(OturumKimlikDogrulamaIsleyicisi.Sema, null);
 builder.Services.AddAuthorization();

@@ -46,6 +46,24 @@ public sealed class YerelOpenBaoComposeSozlesmesiTests
         Assert.Contains("infrastructure/local/openbao/tls/", gitignore, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ApiVeOperator_TeslimSiniriniKanitlar()
+    {
+        var compose = File.ReadAllText(Path.Combine(DepoKokunuBul(), "infrastructure", "local", "compose.openbao.yaml"));
+
+        Assert.Contains("dockerfile: infrastructure/local/Dockerfile.api", compose, StringComparison.Ordinal);
+        Assert.Contains("user: \"1654:1654\"", compose, StringComparison.Ordinal);
+        Assert.Contains("/run/tbp-private:rw,noexec,nosuid,nodev,uid=1654,gid=1654,mode=700", compose, StringComparison.Ordinal);
+        Assert.Contains("TenantSecret__DeliveryEnabled: \"true\"", compose, StringComparison.Ordinal);
+        Assert.Contains("/run/tbp-teslim", compose, StringComparison.Ordinal);
+        Assert.Contains("dockerfile: infrastructure/local/Dockerfile.operator", compose, StringComparison.Ordinal);
+        Assert.Contains("user: \"2000:2000\"", compose, StringComparison.Ordinal);
+        Assert.Contains("network_mode: none", compose, StringComparison.Ordinal);
+        Assert.Contains("api_teslim:/run/tbp-teslim:ro", compose, StringComparison.Ordinal);
+        Assert.DoesNotContain("SECRET_ID:", compose, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("ROLE_ID:", compose, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static string DepoKokunuBul()
     {
         var dizin = new DirectoryInfo(AppContext.BaseDirectory);

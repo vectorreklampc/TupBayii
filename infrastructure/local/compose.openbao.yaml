@@ -1,6 +1,98 @@
 name: tupbayiproje-yerel
 
 services:
+  api_teslim_init:
+    image: alpine:3.22.1
+    profiles: ["openbao"]
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - >-
+        chown 1654:2000 /run/tbp-teslim && chmod 3710 /run/tbp-teslim
+        && test "$(stat -c '%u:%g:%a' /run/tbp-teslim)" = "1654:2000:3710"
+    volumes:
+      - api_teslim:/run/tbp-teslim
+
+  api:
+    build:
+      context: ../..
+      dockerfile: infrastructure/local/Dockerfile.api
+    profiles: ["openbao"]
+    user: "1654:1654"
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev
+      - /run/tbp-private:rw,noexec,nosuid,nodev,uid=1654,gid=1654,mode=700,size=1m
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionFiles__Master: /run/secrets/master-connection
+      ConnectionFiles__TenancyRuntime: /run/secrets/tenancy-connection
+      ConnectionFiles__AuditRuntime: /run/secrets/audit-connection
+      TenantSecret__AllowedTarget: ${TENANT_SECRET_ALLOWED_TARGET:?TENANT_SECRET_ALLOWED_TARGET tanimlanmalidir}
+      TenantSecret__CaPath: /run/secrets/openbao-ca
+      TenantSecret__RoleIdPath: /run/secrets/openbao-role-id
+      TenantSecret__WrappedIdPath: /run/tbp-private/inbox/wrapped-secret-id
+      TenantSecret__DeliverySocketPath: /run/tbp-teslim/teslim.sock
+      TenantSecret__DeliveryEnabled: "true"
+    volumes:
+      - api_teslim:/run/tbp-teslim
+      - type: bind
+        source: ${API_MASTER_CONNECTION_FILE:?API_MASTER_CONNECTION_FILE tanimlanmalidir}
+        target: /run/secrets/master-connection
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${API_TENANCY_CONNECTION_FILE:?API_TENANCY_CONNECTION_FILE tanimlanmalidir}
+        target: /run/secrets/tenancy-connection
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${API_AUDIT_CONNECTION_FILE:?API_AUDIT_CONNECTION_FILE tanimlanmalidir}
+        target: /run/secrets/audit-connection
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${OPENBAO_CA_FILE:?OPENBAO_CA_FILE tanimlanmalidir}
+        target: /run/secrets/openbao-ca
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${OPENBAO_ROLE_ID_FILE:?OPENBAO_ROLE_ID_FILE tanimlanmalidir}
+        target: /run/secrets/openbao-role-id
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - default
+      - openbao_ic
+    depends_on:
+      api_teslim_init:
+        condition: service_completed_successfully
+      openbao:
+        condition: service_started
+      postgresql:
+        condition: service_healthy
+
+  operator:
+    build:
+      context: ../..
+      dockerfile: infrastructure/local/Dockerfile.operator
+    profiles: ["operator"]
+    user: "2000:2000"
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    network_mode: none
+    stdin_open: true
+    volumes:
+      - api_teslim:/run/tbp-teslim:ro
+
   openbao:
     image: openbao/openbao@sha256:6d2b93856e3fcf7b18ad855a0b51eaba474dc8b79cf554379ea32034797d2acf
     profiles: ["openbao"]
@@ -42,5 +134,6 @@ networks:
     internal: true
 
 volumes:
+  api_teslim:
   openbao_veri:
   openbao_audit:

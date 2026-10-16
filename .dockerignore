@@ -1,0 +1,17 @@
+**
+!backend/
+!backend/Directory.Build.props
+!backend/Directory.Packages.props
+!backend/global.json
+!backend/src/
+!backend/src/**
+!infrastructure/
+!infrastructure/local/
+!infrastructure/local/operator/
+!infrastructure/local/operator/*.cs
+!infrastructure/local/operator/*.csproj
+**/bin/
+**/obj/
+**/.env
+**/*.pem
+**/*.key
