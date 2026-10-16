@@ -19,7 +19,7 @@ internal sealed class OperatorWrappedSecretTeslimDinleyicisi : BackgroundService
     private readonly string _wrappedYolu;
     private readonly ILogger<OperatorWrappedSecretTeslimDinleyicisi> _log;
 
-    internal OperatorWrappedSecretTeslimDinleyicisi(IConfiguration yapilandirma, ILogger<OperatorWrappedSecretTeslimDinleyicisi> log)
+    public OperatorWrappedSecretTeslimDinleyicisi(IConfiguration yapilandirma, ILogger<OperatorWrappedSecretTeslimDinleyicisi> log)
     {
         _socketYolu = Gerekli(yapilandirma["TenantSecret:DeliverySocketPath"], "DeliverySocketPath");
         _wrappedYolu = Gerekli(yapilandirma["TenantSecret:WrappedIdPath"], "WrappedIdPath");
