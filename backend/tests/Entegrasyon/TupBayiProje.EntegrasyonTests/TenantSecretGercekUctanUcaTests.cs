@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using TupBayiProje.Api;
 using TupBayiProje.Moduller.Audit.Altyapi;
@@ -21,6 +22,58 @@ public sealed class TenantSecretGercekUctanUcaTests(PostgreSqlKonteyneri postgre
     private const int Port = 5432;
     private static readonly TimeSpan DisButce = TimeSpan.FromSeconds(12);
     private static readonly TenantVeritabaniSunucuIzinListesi IzinListesi = new([$"{Sunucu}:{Port}"]);
+
+    [Fact]
+    public async Task UrunFacade_DiVeGercekStorelarla_AuditSonrasiTekSalimYapar()
+    {
+        var adminDizesi = await MasterHazirlaAsync();
+        var tenancyDizesi = postgreSql.TenancyRuntimeBaglantiDizesi(adminDizesi);
+        var audit = new DenetimYazici(postgreSql.AuditRuntimeBaglantiDizesi(adminDizesi));
+        var baglam = await DogrulanmisBaglamYukleAsync(tenancyDizesi, openBao.TenantA);
+        var klasor = Path.Combine(Path.GetTempPath(), $"tbp60-facade-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(klasor);
+        var roleIdYolu = Path.Combine(klasor, "role-id");
+        var wrappedYolu = Path.Combine(klasor, "wrapped-id");
+
+        try
+        {
+            await File.WriteAllTextAsync(roleIdYolu, openBao.RoleId);
+            if (OperatingSystem.IsLinux())
+                File.SetUnixFileMode(roleIdYolu, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            OpenBaoAppRoleKimlikDosyasi.AtomikWrappedSecretIdYayinla(wrappedYolu, openBao.WrappedSecretIdAl());
+            using var secret = new OpenBaoTenantVeritabaniSecretSaglayicisi(
+                OpenBaoKonteyneri.KokAdres,
+                openBao.Ca,
+                roleIdYolu,
+                wrappedYolu,
+                (_, iptal) => new ValueTask<Stream>(openBao.TcpAcAsync(iptal)));
+            using var hizmetler = new ServiceCollection()
+                .AddSingleton(new TenantVeritabaniMetadataSaglayicisi(tenancyDizesi, [$"{Sunucu}:{Port}"]))
+                .AddSingleton(audit)
+                .AddSingleton<ITenantVeritabaniSecretSaglayicisi>(secret)
+                .AddScoped<TenantSecretOkumaYolu>()
+                .BuildServiceProvider();
+            using var kapsam = hizmetler.CreateScope();
+            using var butce = new CancellationTokenSource(DisButce);
+
+            var sonuc = await kapsam.ServiceProvider.GetRequiredService<TenantSecretOkumaYolu>()
+                .OkuAsync(baglam, butce.Token);
+
+            Assert.Equal(TenantSecretAuditSonucSinifi.Salindi, sonuc.Sinif);
+            Assert.True(
+                string.Equals(openBao.GuncelParola(openBao.TenantA), sonuc.Parola?.Deger, StringComparison.Ordinal),
+                "Salinan parola izinli tenant'in sentetik parolasi degil.");
+            Assert.False(File.Exists(wrappedYolu), "Wrapped SecretID urun provider'i tarafindan tek kullanimda tuketilmedi.");
+            Assert.Equal(1, await SkalerAsync<long>(adminDizesi, "SELECT count(*) FROM master.denetim_kaydi"));
+            Assert.Equal("IZIN_VERILDI", await SkalerAsync<string>(adminDizesi, "SELECT sonuc FROM master.denetim_kaydi"));
+            Assert.Equal(openBao.TenantA, await SkalerAsync<Guid>(adminDizesi, "SELECT tenant_id FROM master.denetim_kaydi"));
+            await SizintiTaramasiAsync(adminDizesi);
+        }
+        finally
+        {
+            Directory.Delete(klasor, recursive: true);
+        }
+    }
 
     [Fact]
     public async Task IzinliTenant_ParolaYalnizKaliciAuditSonrasiSalinirVeTekIzinSatiriYazilir()

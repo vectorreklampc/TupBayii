@@ -27,10 +27,18 @@ internal sealed class OpenBaoTenantSecretOkuyucu : IDisposable
     }
 
     internal static OpenBaoTenantSecretOkuyucu TlsIleOlustur(Uri kokAdres, X509Certificate2 guvenilirCa)
+        => TlsIleOlustur(kokAdres, guvenilirCa, null);
+
+    internal static OpenBaoTenantSecretOkuyucu TlsIleOlustur(
+        Uri kokAdres,
+        X509Certificate2 guvenilirCa,
+        Func<SocketsHttpConnectionContext, CancellationToken, ValueTask<Stream>>? connectCallback)
     {
         KokAdresiDogrula(kokAdres);
+        var handler = TlsHandlerOlustur(guvenilirCa);
+        handler.ConnectCallback = connectCallback;
         return new OpenBaoTenantSecretOkuyucu(
-            new HttpClient(TlsHandlerOlustur(guvenilirCa), disposeHandler: true), kokAdres);
+            new HttpClient(handler, disposeHandler: true), kokAdres);
     }
 
     internal static SocketsHttpHandler TlsHandlerOlustur(X509Certificate2 guvenilirCa)

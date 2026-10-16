@@ -34,7 +34,7 @@ public sealed class OpenBaoKonteyneri : IAsyncLifetime
     private const ushort ApiPortu = 8200;
     private const uint OpenBaoUid = 100;
     private const uint OpenBaoGid = 1000;
-    private const int WrappedSecretIdSayisi = 4;
+    private const int WrappedSecretIdSayisi = 5;
     private static readonly TimeSpan IstekButcesi = TimeSpan.FromSeconds(15);
 
     private readonly Dictionary<Guid, string> _guncelParolalar = [];

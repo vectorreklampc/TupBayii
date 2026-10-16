@@ -23,10 +23,18 @@ internal sealed class OpenBaoAppRoleGiris : IDisposable
     }
 
     internal static OpenBaoAppRoleGiris TlsIleOlustur(Uri kokAdres, X509Certificate2 guvenilirCa)
+        => TlsIleOlustur(kokAdres, guvenilirCa, null);
+
+    internal static OpenBaoAppRoleGiris TlsIleOlustur(
+        Uri kokAdres,
+        X509Certificate2 guvenilirCa,
+        Func<SocketsHttpConnectionContext, CancellationToken, ValueTask<Stream>>? connectCallback)
     {
         KokAdresiDogrula(kokAdres);
+        var handler = OpenBaoTenantSecretOkuyucu.TlsHandlerOlustur(guvenilirCa);
+        handler.ConnectCallback = connectCallback;
         return new OpenBaoAppRoleGiris(
-            new HttpClient(OpenBaoTenantSecretOkuyucu.TlsHandlerOlustur(guvenilirCa), disposeHandler: true),
+            new HttpClient(handler, disposeHandler: true),
             kokAdres);
     }
 

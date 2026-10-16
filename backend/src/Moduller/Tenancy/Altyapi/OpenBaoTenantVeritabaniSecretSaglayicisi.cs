@@ -23,6 +23,7 @@ public static class OpenBaoTenantVeritabaniSecretSaglayicisiFabrikasi
             guvenilirCa,
             roleIdYolu,
             wrappedSecretIdYolu);
+
 }
 
 internal sealed class OpenBaoTenantVeritabaniSecretSaglayicisi : ITenantVeritabaniSecretSaglayicisi
@@ -30,6 +31,7 @@ internal sealed class OpenBaoTenantVeritabaniSecretSaglayicisi : ITenantVeritaba
     private readonly Uri _kokAdres;
     private readonly X509Certificate2 _guvenilirCa;
     private readonly OpenBaoAppRoleKimlikDosyasi _kimlikDosyasi;
+    private readonly Func<SocketsHttpConnectionContext, CancellationToken, ValueTask<Stream>>? _connectCallback;
     private readonly SemaphoreSlim _baslatmaKilit = new(1, 1);
     private OpenBaoAppRoleGiris? _giris;
     private OpenBaoAppRoleTokenSaglayici? _tokenSaglayici;
@@ -41,12 +43,23 @@ internal sealed class OpenBaoTenantVeritabaniSecretSaglayicisi : ITenantVeritaba
         X509Certificate2 guvenilirCa,
         string roleIdYolu,
         string wrappedSecretIdYolu)
+        : this(kokAdres, guvenilirCa, roleIdYolu, wrappedSecretIdYolu, null)
+    {
+    }
+
+    internal OpenBaoTenantVeritabaniSecretSaglayicisi(
+        Uri kokAdres,
+        X509Certificate2 guvenilirCa,
+        string roleIdYolu,
+        string wrappedSecretIdYolu,
+        Func<SocketsHttpConnectionContext, CancellationToken, ValueTask<Stream>>? connectCallback)
     {
         _kokAdres = kokAdres ?? throw new ArgumentNullException(nameof(kokAdres));
         ArgumentNullException.ThrowIfNull(guvenilirCa);
         _kimlikDosyasi = OpenBaoAppRoleKimlikDosyasi.Olustur(roleIdYolu, wrappedSecretIdYolu);
         // Saglayici kendi salt-sertifika kopyasinin sahibi olur; cagrinin verdigi nesneyi dispose etmez.
         _guvenilirCa = X509CertificateLoader.LoadCertificate(guvenilirCa.RawData);
+        _connectCallback = connectCallback;
     }
 
     public async Task<TenantVeritabaniParolasi> OkuAsync(
@@ -77,8 +90,8 @@ internal sealed class OpenBaoTenantVeritabaniSecretSaglayicisi : ITenantVeritaba
             try
             {
                 // Yerel TLS/adres hatasi tek kullanimlik wrapped dosya tuketilmeden gorulur.
-                giris = OpenBaoAppRoleGiris.TlsIleOlustur(_kokAdres, _guvenilirCa);
-                okuyucu = OpenBaoTenantSecretOkuyucu.TlsIleOlustur(_kokAdres, _guvenilirCa);
+                giris = OpenBaoAppRoleGiris.TlsIleOlustur(_kokAdres, _guvenilirCa, _connectCallback);
+                okuyucu = OpenBaoTenantSecretOkuyucu.TlsIleOlustur(_kokAdres, _guvenilirCa, _connectCallback);
                 var roleId = await _kimlikDosyasi.RoleIdOkuAsync(cancellationToken).ConfigureAwait(false);
                 var wrappedSecretId = await _kimlikDosyasi.WrappedSecretIdTuketAsync(cancellationToken).ConfigureAwait(false);
                 var secretId = await giris.WrappedSecretIdCozAsync(wrappedSecretId, cancellationToken).ConfigureAwait(false);
