@@ -1,9 +1,46 @@
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using TupBayiProje.Moduller.Tenancy.Domain;
 using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
 
 namespace TupBayiProje.Moduller.Tenancy.Altyapi;
+
+// Host'a acik tek metadata okuma siniri. Master sahibi veya audit kimligiyle calismaz;
+// baglam, hedef ve secret referansi yalniz Tenancy'nin dogrulanmis verisinden gelir.
+public sealed class TenantVeritabaniMetadataSaglayicisi
+{
+    private readonly DbContextOptions<MasterVeritabaniBaglami> _secenekler;
+    private readonly TenantVeritabaniSunucuIzinListesi _izinListesi;
+
+    public TenantVeritabaniMetadataSaglayicisi(string baglantiDizesi, IEnumerable<string> izinliHedefler)
+    {
+        NpgsqlConnectionStringBuilder dize;
+        try
+        {
+            dize = new NpgsqlConnectionStringBuilder(baglantiDizesi) { IncludeErrorDetail = false };
+        }
+        catch (ArgumentException)
+        {
+            throw new ArgumentException("Tenancy runtime baglantisi gecersiz.", nameof(baglantiDizesi));
+        }
+
+        if (!string.Equals(dize.Username, "tenancy_runtime", StringComparison.Ordinal))
+            throw new ArgumentException("Tenancy runtime kimligi gecersiz.", nameof(baglantiDizesi));
+
+        _izinListesi = new TenantVeritabaniSunucuIzinListesi(izinliHedefler);
+        _secenekler = new DbContextOptionsBuilder<MasterVeritabaniBaglami>()
+            .UseNpgsql(dize.ConnectionString).Options;
+    }
+
+    public async Task<TenantVeritabaniMetadatasi> OkuAsync(
+        DogrulanmisTenantBaglami tenantBaglami, CancellationToken cancellationToken = default)
+    {
+        await using var baglam = new MasterVeritabaniBaglami(_secenekler);
+        return await new TenantVeritabaniMetadataOkuyucu(baglam, _izinListesi)
+            .OkuAsync(tenantBaglami, cancellationToken).ConfigureAwait(false);
+    }
+}
 
 // TBP-60 / INV-TEN-003: provider cagrisindan once dogrulanmis tenant baglaminin Master metadata'sini okur ve
 // dogrular. Satir yalniz baglamin TenantId'siyle secilir; raw tenant secicisi, endpoint, secret veya connection

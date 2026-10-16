@@ -387,6 +387,35 @@ public sealed class TenantVeritabaniMetadataOkuyucuTests(PostgreSqlKonteyneri po
     private static readonly TenantVeritabaniSunucuIzinListesi IzinListesi = new([$"{Sunucu}:5432"]);
 
     [Fact]
+    public void UrunMetadataSiniri_YalnizTenancyRuntimeKimliginiKabulEder()
+    {
+        var hata = Assert.Throws<ArgumentException>(() => new TenantVeritabaniMetadataSaglayicisi(
+            "Host=localhost;Database=synthetic;Username=bootstrap;Password=sentinel-parola",
+            [$"{Sunucu}:5432"]));
+
+        Assert.DoesNotContain("sentinel-parola", hata.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UrunMetadataSiniri_GercekTenancyRuntimeIleYalnizBaglaminSatiriniOkur()
+    {
+        var adminDizesi = await GocUygulanmisVeritabaniAsync();
+        await PostgreSqlKonteyneri.TenancyOkumaYetkisiniUygulaAsync(adminDizesi);
+        var (tenantA, veritabaniA) = await TenantEkleAsync(adminDizesi);
+        var (tenantB, veritabaniB) = await TenantEkleAsync(adminDizesi);
+        await MetadataYazAsync(adminDizesi, veritabaniA, Sunucu, "tenant_a_db", "tenant_a_kullanici");
+        await MetadataYazAsync(adminDizesi, veritabaniB, Sunucu, "tenant_b_db", "tenant_b_kullanici");
+        var dize = postgreSql.TenancyRuntimeBaglantiDizesi(adminDizesi);
+        var saglayici = new TenantVeritabaniMetadataSaglayicisi(dize, [$"{Sunucu}:5432"]);
+
+        var metadata = await saglayici.OkuAsync(SentetikTenantBaglamiCozucu.Coz(tenantA));
+
+        Assert.Equal(tenantA.Id, metadata.TenantId);
+        Assert.Equal("tenant_a_db", metadata.VeritabaniAdi);
+        Assert.NotEqual("tenant_b_db", metadata.VeritabaniAdi);
+    }
+
+    [Fact]
     public async Task GecerliMetadata_YalnizBaglaminTenantSatirindanOkunur()
     {
         var baglantiDizesi = await GocUygulanmisVeritabaniAsync();
