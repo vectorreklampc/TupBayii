@@ -38,6 +38,8 @@
 **/*.tfstate
 **/*.tfstate.*
 **/.terragrunt-cache/
+infrastructure/local/openbao/tls/
+obj-temp/
 
 # IDE, isletim sistemi ve gecici ciktilar
 .vs/

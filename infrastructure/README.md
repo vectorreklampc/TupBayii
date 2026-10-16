@@ -54,3 +54,59 @@ dotnet test backend/tests/Entegrasyon/TupBayiProje.EntegrasyonTests/TupBayiProje
 
 Testler Docker yoksa atlanmaz. Kurulum hatasi, uyumluluk kanitinin uretilemedigini
 gosteren bir test hatasi olarak raporlanir.
+
+## OpenBao yerel pilotu (opt-in)
+
+`local/compose.openbao.yaml`, mevcut PostgreSQL/PgBouncer/Redis duzenine dokunmadan
+ayri bir OpenBao container'i ekler. Servis profili opt-in'dir; image digest pinlidir,
+dev-mode kapali, TLS 1.2-1.3 ve kalici Raft/audit volume'lari aciktir. Host portu
+yayinlanmaz; servis yalniz internal Docker aginda dinler.
+
+Baslatmadan once operator, sentetik pilot icin `local/openbao/tls/server.crt` ve
+`server.key` dosyalarini hostta olusturmali; bu dosyalar Git'e girmez. Config dosyasi
+`local/openbao/tbp.hcl` icinde secret yoktur.
+
+```powershell
+docker compose --env-file infrastructure/local/.env `
+  -f infrastructure/local/compose.yaml `
+  -f infrastructure/local/compose.openbao.yaml `
+  --profile openbao up -d openbao
+docker compose -f infrastructure/local/compose.yaml `
+  -f infrastructure/local/compose.openbao.yaml `
+  --profile openbao ps
+```
+
+Container ilk acilista initialized degildir. Operator, yalniz internal ag icinden
+HTTPS ile init/unseal yapmali; root token, unseal key, RoleID ve SecretID Compose env,
+argv, repo, Jira veya log'a yazilmaz. Bootstrap sonrasi root token revoke edilmeden
+runtime kullanimi baslatilmaz. Bu override production deployment veya credential
+teslim kaniti degildir; API container'i ve operator→API wrapped teslim kanali ayri
+TBP-60 dilimidir.
+
+Sertifikanin SAN'i `openbao` adini icermelidir; `server.crt` self-signed olmali veya
+ilgili CA zincirini icermelidir. Linux/WSL2 hostta `server.key`, container icindeki
+100:1000 kullanicisinin okuyabilecegi izin/owner ile hazirlanmalidir. Init/unseal degerleri terminalde
+operatora gosterilir; asagidaki ortam degiskenleri yalniz sertifika yoludur:
+
+```powershell
+docker compose -f infrastructure/local/compose.yaml `
+  -f infrastructure/local/compose.openbao.yaml --profile openbao `
+  exec -T openbao sh -lc 'BAO_ADDR=https://openbao:8200 BAO_CACERT=/openbao/config/tls/server.crt bao operator init -key-shares=1 -key-threshold=1'
+
+docker compose -f infrastructure/local/compose.yaml `
+  -f infrastructure/local/compose.openbao.yaml --profile openbao `
+  exec openbao sh -lc 'BAO_ADDR=https://openbao:8200 BAO_CACERT=/openbao/config/tls/server.crt bao operator unseal'
+```
+
+```powershell
+docker compose -f infrastructure/local/compose.yaml `
+  -f infrastructure/local/compose.openbao.yaml `
+  --profile openbao down
+```
+
+Bu komut ayni Compose projesindeki PostgreSQL, PgBouncer ve Redis'i de durdurur;
+yalniz OpenBao'yu durdurmak icin `docker compose ... stop openbao` kullanin.
+
+Yalniz `compose.yaml` ile `down --remove-orphans` calistirmak OpenBao pilotunu
+yanlislikla silme riski tasir; iki dosyayi birlikte kullanin. `down --volumes`
+yalniz atilabilir sentetik pilot verisi icin operator onayiyla kullanilabilir.

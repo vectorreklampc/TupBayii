@@ -1,0 +1,46 @@
+name: tupbayiproje-yerel
+
+services:
+  openbao:
+    image: openbao/openbao@sha256:6d2b93856e3fcf7b18ad855a0b51eaba474dc8b79cf554379ea32034797d2acf
+    profiles: ["openbao"]
+    # Image entrypoint server kisayolu dev bayraklari ekler; dogrudan binary ile calistir.
+    entrypoint: ["bao"]
+    command: ["server", "-config=/openbao/config/tbp.hcl"]
+    user: "100:1000"
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev
+    volumes:
+      - openbao_veri:/openbao/file
+      - openbao_audit:/openbao/logs
+      - type: bind
+        source: ./openbao/tbp.hcl
+        target: /openbao/config/tbp.hcl
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./openbao/tls/server.crt
+        target: /openbao/config/tls/server.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./openbao/tls/server.key
+        target: /openbao/config/tls/server.key
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - openbao_ic
+
+networks:
+  openbao_ic:
+    internal: true
+
+volumes:
+  openbao_veri:
+  openbao_audit:
