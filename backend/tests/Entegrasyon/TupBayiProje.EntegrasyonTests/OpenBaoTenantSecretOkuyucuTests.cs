@@ -255,6 +255,109 @@ public sealed class OpenBaoTenantSecretOkuyucuTests
         Assert.Equal(0, getSayisi);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task AppRoleGirisKimlikReddiTerminalSinifaDonerVeGovdeSizdirmaz(HttpStatusCode durum)
+    {
+        using var giris = OpenBaoAppRoleGiris.TestIcinOlustur(new Yanitlayici(_ => new HttpResponseMessage(durum)
+        {
+            Content = new StringContent("""{"errors":["sizinti invalid role or secret ID"]}""", Encoding.UTF8, "application/json"),
+        }), new Uri("https://openbao:8200/"));
+
+        var hata = await Assert.ThrowsAsync<OpenBaoAppRoleHatasi>(() => giris.GirisAsync("sentetik-role", "sentetik-secret"));
+
+        Assert.Equal(OpenBaoAppRoleHataSinifi.YetkiReddedildi, hata.Sinif);
+        Assert.Null(hata.InnerException);
+        foreach (var hassas in new[] { "sizinti", "sentetik-role", "sentetik-secret" })
+            Assert.DoesNotContain(hassas, hata.ToString(), StringComparison.Ordinal);
+    }
+
+    // Tukenmis/iptal edilmis SecretID ayni instance'ta tek login ile ogrenilir; bekleyenler ve sonraki
+    // AlAsync/YenileAsync cagrilari login endpoint'ine gitmeden ayni guvenli kategoriyle reddedilir.
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task TokenSaglayiciKimlikReddiniMemoizeEderElliBekleyenTekGirisUretir(HttpStatusCode durum)
+    {
+        var girisSayisi = 0;
+        using var kapi = new SemaphoreSlim(0);
+        using var giris = OpenBaoAppRoleGiris.TestIcinOlustur(new AsenkronYanitlayici(async _ =>
+        {
+            // Yalniz ilk login bekletilir; boylece 50 cagri ayni ucusta kuyruklanir ve fix yoksa test asilmaz, sayimla duser.
+            if (Interlocked.Increment(ref girisSayisi) == 1)
+                await kapi.WaitAsync();
+            return new HttpResponseMessage(durum) { Content = new StringContent("sizinti-govde") };
+        }), new Uri("https://openbao:8200/"));
+        using var saglayici = new OpenBaoAppRoleTokenSaglayici(giris, "sentetik-role", "sentetik-secret");
+
+        var cagrilar = Enumerable.Range(0, 50).Select(_ => saglayici.AlAsync()).ToArray();
+        while (Volatile.Read(ref girisSayisi) == 0) await Task.Yield();
+        kapi.Release();
+        var hatalar = await Task.WhenAll(cagrilar.Select(c => Assert.ThrowsAsync<OpenBaoAppRoleHatasi>(() => c)));
+
+        Assert.Equal(1, girisSayisi);
+        Assert.All(hatalar, h => Assert.Equal(OpenBaoAppRoleHataSinifi.YetkiReddedildi, h.Sinif));
+
+        var sonrakiAl = await Assert.ThrowsAsync<OpenBaoAppRoleHatasi>(() => saglayici.AlAsync());
+        var sonrakiYenile = await Assert.ThrowsAsync<OpenBaoAppRoleHatasi>(
+            () => saglayici.YenileAsync(new OpenBaoOkumaTokeni("sentetik-eski-token")));
+
+        Assert.Equal(1, girisSayisi);
+        foreach (var hata in hatalar.Append(sonrakiAl).Append(sonrakiYenile))
+        {
+            Assert.Equal(OpenBaoAppRoleHataSinifi.YetkiReddedildi, hata.Sinif);
+            Assert.Null(hata.InnerException);
+            foreach (var hassas in new[] { "sizinti", "sentetik-role", "sentetik-secret", "sentetik-eski-token" })
+                Assert.DoesNotContain(hassas, hata.ToString(), StringComparison.Ordinal);
+        }
+    }
+
+    // Provider kesintisi, zaman asimi, 5xx/429 ve gecersiz yanit gecicidir; ayni instance'ta sonraki cagri yeniden login dener.
+    [Theory]
+    [InlineData("503", "SaglayiciErisilemedi")]
+    [InlineData("500", "SaglayiciErisilemedi")]
+    [InlineData("429", "SaglayiciErisilemedi")]
+    [InlineData("tasima", "SaglayiciErisilemedi")]
+    [InlineData("zaman-asimi", "SaglayiciErisilemedi")]
+    [InlineData("gecersiz-yanit", "YanitGecersiz")]
+    public async Task TokenSaglayiciGeciciGirisHatasiniMemoizeEtmez(string tur, string beklenen)
+    {
+        var girisSayisi = 0;
+        using var giris = OpenBaoAppRoleGiris.TestIcinOlustur(new Yanitlayici(_ =>
+        {
+            Interlocked.Increment(ref girisSayisi);
+            return tur switch
+            {
+                "tasima" => throw new HttpRequestException("sizinti tasima"),
+                "zaman-asimi" => throw new TaskCanceledException("sizinti zaman asimi", new TimeoutException()),
+                "gecersiz-yanit" => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"auth":{"client_token":"sizinti"}}""", Encoding.UTF8, "application/json"),
+                },
+                _ => new HttpResponseMessage((HttpStatusCode)int.Parse(tur, System.Globalization.CultureInfo.InvariantCulture))
+                {
+                    Content = new StringContent("sizinti-govde"),
+                },
+            };
+        }), new Uri("https://openbao:8200/"));
+        using var saglayici = new OpenBaoAppRoleTokenSaglayici(giris, "sentetik-role", "sentetik-secret");
+
+        var ilk = await Assert.ThrowsAsync<OpenBaoAppRoleHatasi>(() => saglayici.AlAsync());
+        var ikinci = await Assert.ThrowsAsync<OpenBaoAppRoleHatasi>(
+            () => saglayici.YenileAsync(new OpenBaoOkumaTokeni("sentetik-eski-token")));
+
+        Assert.Equal(2, girisSayisi);
+        foreach (var hata in new[] { ilk, ikinci })
+        {
+            Assert.Equal(beklenen, hata.Sinif.ToString());
+            Assert.Null(hata.InnerException);
+            Assert.DoesNotContain("sizinti", hata.ToString(), StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public async Task AppRoleGirisBilinmeyenUzunluktaSinirAsanGovdeyiReddeder()
     {
@@ -478,6 +581,12 @@ public sealed class OpenBaoTenantSecretOkuyucuTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(yanit(request));
+    }
+
+    private sealed class AsenkronYanitlayici(Func<HttpRequestMessage, Task<HttpResponseMessage>> yanit) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            yanit(request);
     }
 
     private sealed class BekleyenYanitlayici : HttpMessageHandler

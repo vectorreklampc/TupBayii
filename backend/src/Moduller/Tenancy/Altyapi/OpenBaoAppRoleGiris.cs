@@ -44,7 +44,8 @@ internal sealed class OpenBaoAppRoleGiris : IDisposable
                 Content = new StringContent(JsonSerializer.Serialize(new { role_id = roleId, secret_id = secretId }), Encoding.UTF8, "application/json"),
             };
             using var yanit = await _istemci.SendAsync(istek, HttpCompletionOption.ResponseHeadersRead, butce.Token);
-            if (yanit.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            // OpenBao tukenmis/gecersiz RoleID-SecretID icin 400 doner; ayni kimlikle tekrar denemek sonucu degistirmez.
+            if (yanit.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                 throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.YetkiReddedildi);
             if (yanit.StatusCode != HttpStatusCode.OK || yanit.Content.Headers.ContentLength > AzamiGovdeBayti)
                 throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.SaglayiciErisilemedi);
@@ -236,6 +237,7 @@ internal sealed class OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi sinif)
 }
 
 // AppRole token'i tek process icinde paylastirir; yenileme yalniz bir kez ucusa kalkar.
+// Kimlik reddi terminaldir: instance yeni operator teslimi olmadan bir daha login denemez.
 internal sealed class OpenBaoAppRoleTokenSaglayici : IDisposable
 {
     private static readonly TimeSpan GuvenlikPayi = TimeSpan.FromSeconds(5);
@@ -244,6 +246,7 @@ internal sealed class OpenBaoAppRoleTokenSaglayici : IDisposable
     private readonly string _secretId;
     private readonly SemaphoreSlim _kilit = new(1, 1);
     private OpenBaoOkumaTokeni? _token;
+    private bool _kimlikReddedildi;
 
     internal OpenBaoAppRoleTokenSaglayici(OpenBaoAppRoleGiris giris, string roleId, string secretId)
     {
@@ -262,8 +265,7 @@ internal sealed class OpenBaoAppRoleTokenSaglayici : IDisposable
             if (_token is not null && GecerliMi(_token))
                 return _token;
 
-            _token = await _giris.GirisAsync(_roleId, _secretId, cancellationToken).ConfigureAwait(false);
-            return _token;
+            return await GirisAsync(cancellationToken).ConfigureAwait(false);
         }
         finally { _kilit.Release(); }
     }
@@ -277,13 +279,30 @@ internal sealed class OpenBaoAppRoleTokenSaglayici : IDisposable
             if (_token is not null && !ReferenceEquals(_token, kullanilan) && GecerliMi(_token))
                 return _token;
 
-            _token = await _giris.GirisAsync(_roleId, _secretId, cancellationToken).ConfigureAwait(false);
-            return _token;
+            return await GirisAsync(cancellationToken).ConfigureAwait(false);
         }
         finally { _kilit.Release(); }
     }
 
     public void Dispose() => _kilit.Dispose();
+
+    // Kilit altinda cagrilir. Gecici hatalar (erisim, zaman asimi, 5xx, gecersiz yanit) memoize edilmez.
+    private async Task<OpenBaoOkumaTokeni> GirisAsync(CancellationToken cancellationToken)
+    {
+        if (_kimlikReddedildi)
+            throw new OpenBaoAppRoleHatasi(OpenBaoAppRoleHataSinifi.YetkiReddedildi);
+        try
+        {
+            _token = await _giris.GirisAsync(_roleId, _secretId, cancellationToken).ConfigureAwait(false);
+            return _token;
+        }
+        catch (OpenBaoAppRoleHatasi hata) when (hata.Sinif == OpenBaoAppRoleHataSinifi.YetkiReddedildi)
+        {
+            _kimlikReddedildi = true;
+            _token = null;
+            throw;
+        }
+    }
 
     private static bool GecerliMi(OpenBaoOkumaTokeni token) =>
         token.SonKullanmaUtc is not null

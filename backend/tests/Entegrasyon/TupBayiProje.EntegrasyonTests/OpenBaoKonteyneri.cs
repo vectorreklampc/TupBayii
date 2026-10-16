@@ -24,7 +24,11 @@ public sealed class OpenBaoKonteyneri : IAsyncLifetime
         "openbao/openbao@sha256:6d2b93856e3fcf7b18ad855a0b51eaba474dc8b79cf554379ea32034797d2acf";
     internal const string OkumaPolitikasi = "tbp-tenant-db-okuma";
     internal const string YaziciPolitikasi = "tbp-tenant-db-fixture-yazici";
+    internal const string IptalciPolitikasi = "tbp-fixture-token-iptalci";
     internal const string AppRoleAdi = "tbp-tenant-db-okuyucu";
+    internal const string KisaAppRoleAdi = "tbp-tenant-db-okuyucu-kisa";
+    // Saglayicinin 5 sn guvenlik payindan sonra token yerelde ~7 sn gecerli kalir; expiry reauth'u dakika beklemeden gorulur.
+    internal const int KisaTokenTtlSaniye = 12;
     internal static readonly Uri KokAdres = new("https://openbao:8200/");
     private const string AuditDosyasi = "/openbao/audit/audit.log";
     private const ushort ApiPortu = 8200;
@@ -77,6 +81,9 @@ public sealed class OpenBaoKonteyneri : IAsyncLifetime
     internal string RoleId { get; private set; } = string.Empty;
     internal string RootToken { get; private set; } = string.Empty;
     internal string YaziciToken { get; private set; } = string.Empty;
+    internal string IptalciToken { get; private set; } = string.Empty;
+    internal string KisaRoleId { get; private set; } = string.Empty;
+    internal string KisaWrappedSecretId { get; private set; } = string.Empty;
     internal string OkunanOkumaPolitikasi { get; private set; } = string.Empty;
     internal JsonElement SealDurumu { get; private set; }
     internal JsonElement RolYapilandirmasi { get; private set; }
@@ -131,6 +138,25 @@ public sealed class OpenBaoKonteyneri : IAsyncLifetime
         HassasDegerEkle("yazici-token", YaziciToken);
         HassasDegerEkle("yazici-accessor", yazici.GetProperty("auth").GetProperty("accessor").GetString()!);
 
+        // Runtime token'in revoke-self/lookup-self yetkisi yoktur; sunucu tarafi token gecersizlestirme yalniz bu
+        // fixture token'i ile yapilir. Yalniz auth/token/revoke update; okuma, yazma veya AppRole yetkisi yoktur.
+        await BeklenenAsync("iptalci-politikasi", HttpStatusCode.NoContent, HttpMethod.Put,
+            $"v1/sys/policies/acl/{IptalciPolitikasi}", RootToken,
+            new { policy = "path \"auth/token/revoke\" {\n  capabilities = [\"update\"]\n}\n" });
+        var iptalci = await BeklenenAsync("iptalci-token", HttpStatusCode.OK, HttpMethod.Post,
+            "v1/auth/token/create-orphan", RootToken, new
+            {
+                policies = new[] { IptalciPolitikasi },
+                no_default_policy = true,
+                renewable = false,
+                ttl = "10m",
+                explicit_max_ttl = "15m",
+                display_name = "tbp-fixture-iptalci",
+            });
+        IptalciToken = iptalci.GetProperty("auth").GetProperty("client_token").GetString()!;
+        HassasDegerEkle("iptalci-token", IptalciToken);
+        HassasDegerEkle("iptalci-accessor", iptalci.GetProperty("auth").GetProperty("accessor").GetString()!);
+
         foreach (var tenant in new[] { TenantA, TenantB, TenantC })
         {
             var parola = YeniParola();
@@ -173,6 +199,31 @@ public sealed class OpenBaoKonteyneri : IAsyncLifetime
             ttller.Add(wrap.GetProperty("ttl").GetInt64());
             _wrappedSecretIdler.Enqueue(token);
         }
+
+        // Ayni okuma politikasi ve iki kullanimlik SecretID; yalniz token omru kisadir.
+        await BeklenenAsync("kisa-approle-rol", HttpStatusCode.NoContent, HttpMethod.Post,
+            $"v1/auth/approle/role/{KisaAppRoleAdi}", RootToken, new
+            {
+                bind_secret_id = true,
+                secret_id_num_uses = 2,
+                secret_id_ttl = "10m",
+                token_policies = new[] { OkumaPolitikasi },
+                token_no_default_policy = true,
+                token_type = "service",
+                token_ttl = $"{KisaTokenTtlSaniye}s",
+                token_max_ttl = $"{KisaTokenTtlSaniye}s",
+                token_num_uses = 0,
+            });
+        KisaRoleId = Metin((await BeklenenAsync("kisa-role-id", HttpStatusCode.OK, HttpMethod.Get,
+            $"v1/auth/approle/role/{KisaAppRoleAdi}/role-id", RootToken)).GetProperty("data"), "role_id");
+        HassasDegerEkle("role-id", KisaRoleId);
+        var kisaWrap = (await BeklenenAsync("kisa-wrapped-secret-id", HttpStatusCode.OK, HttpMethod.Post,
+            $"v1/auth/approle/role/{KisaAppRoleAdi}/secret-id", RootToken, new { }, wrapTtl: "300s"))
+            .GetProperty("wrap_info");
+        KisaWrappedSecretId = Metin(kisaWrap, "token");
+        HassasDegerEkle("wrapped-secret-id", KisaWrappedSecretId);
+        HassasDegerEkle("wrap-accessor", Metin(kisaWrap, "accessor"));
+        ttller.Add(kisaWrap.GetProperty("ttl").GetInt64());
 
         WrapTtlSaniyeleri = ttller;
         AuditCihazlari = (await BeklenenAsync("audit-listesi", HttpStatusCode.OK, HttpMethod.Get, "v1/sys/audit", RootToken))
@@ -279,8 +330,11 @@ public sealed class OpenBaoKonteyneri : IAsyncLifetime
     internal Task<HttpStatusCode> UnwrapDurumuAsync(string wrappedToken) =>
         DurumAsync(HttpMethod.Post, "v1/sys/wrapping/unwrap", wrappedToken);
 
-    internal Task<HttpStatusCode> GirisDurumuAsync(string secretId) =>
-        DurumAsync(HttpMethod.Post, "v1/auth/approle/login", null, new { role_id = RoleId, secret_id = secretId });
+    internal Task<HttpStatusCode> TokenIptalEtAsync(string token) =>
+        DurumAsync(HttpMethod.Post, "v1/auth/token/revoke", IptalciToken, new { token });
+
+    internal Task<HttpStatusCode> GirisDurumuAsync(string secretId, string? roleId = null) =>
+        DurumAsync(HttpMethod.Post, "v1/auth/approle/login", null, new { role_id = roleId ?? RoleId, secret_id = secretId });
 
     // Ham audit yalniz test belleginde doner; stdout'a veya artefakta yazilmaz. Docker archive API tmpfs icini
     // goremedigi icin dosya exec stdout'u ile (Docker API uzerinden dogrudan bellege) okunur.

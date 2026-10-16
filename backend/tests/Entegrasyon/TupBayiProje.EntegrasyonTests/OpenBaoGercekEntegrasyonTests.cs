@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Security;
 using System.Security.Authentication;
@@ -223,6 +224,63 @@ public sealed class OpenBaoGercekEntegrasyonTests(OpenBaoKonteyneri openBao) : I
         await AuditHassasDegerTaramasiAsync();
     }
 
+    // Kisa omurlu sentetik rol, ayni saglayici/okuyucu, her fazda 50 paralel okuma:
+    // 1) soguk baslangic tek login; 2) sunucuda iptal edilen token: OpenBao 401 degil 403 doner, okumalar fail-closed
+    // reddedilir ve SecretID harcanmaz; 3) yerel expiry sonrasi tek reauth; 4) SecretID iki kullanimla tukenmisken
+    // expiry sonrasi tek reauth basarisiz olur, ret memoize edilir ve OpenBao'ya tek bir secret istegi bile gitmez.
+    [Fact]
+    public async Task ElliParalelOkumaTekGirisTekExpiryReauthVeTukenenSecretIdSifirSecretSalar()
+    {
+        const int Paralel = 50;
+        var girisSayaci = new DurumSayaci(openBao.HandlerOlustur(openBao.Ca), "/v1/auth/approle/login");
+        using var giris = OpenBaoAppRoleGiris.TestIcinOlustur(girisSayaci, OpenBaoKonteyneri.KokAdres);
+        var secretId = await giris.WrappedSecretIdCozAsync(openBao.KisaWrappedSecretId);
+        openBao.HassasDegerEkle("secret-id", secretId);
+        using var saglayici = new OpenBaoAppRoleTokenSaglayici(giris, openBao.KisaRoleId, secretId);
+        var okumaSayaci = new DurumSayaci(openBao.HandlerOlustur(openBao.Ca), "/v1/tenant-db/data/tenants/");
+        using var okuyucu = OpenBaoTenantSecretOkuyucu.TestIcinOlustur(okumaSayaci, OpenBaoKonteyneri.KokAdres);
+        var tenantlar = Enumerable.Range(0, Paralel).Select(i => i % 2 == 0 ? openBao.TenantA : openBao.TenantB).ToArray();
+
+        var soguk = await ParalelOkuAsync(okuyucu, saglayici, tenantlar);
+        ParolalarDogrulanir(soguk, tenantlar, "soguk");
+        Assert.Equal([HttpStatusCode.OK], girisSayaci.Al());
+        Assert.Equal(Enumerable.Repeat(HttpStatusCode.OK, Paralel), okumaSayaci.Al());
+        var ilkToken = await saglayici.AlAsync();
+        openBao.HassasDegerEkle("approle-token", ilkToken.Deger);
+
+        Assert.Equal(HttpStatusCode.NoContent, await openBao.TokenIptalEtAsync(ilkToken.Deger));
+        var iptalSonuclari = await HataSiniflariAsync(okuyucu, saglayici, tenantlar);
+        Assert.Equal(Enumerable.Repeat($"okuma-{OpenBaoOkumaHataSinifi.YetkiReddedildi}", Paralel), iptalSonuclari);
+        Assert.Equal(Enumerable.Repeat(HttpStatusCode.Forbidden, Paralel), okumaSayaci.Al());
+        Assert.Empty(girisSayaci.Al());
+
+        await YerelExpiryBekleAsync(ilkToken);
+        var reauth = await ParalelOkuAsync(okuyucu, saglayici, tenantlar);
+        ParolalarDogrulanir(reauth, tenantlar, "reauth");
+        Assert.Equal([HttpStatusCode.OK], girisSayaci.Al());
+        Assert.Equal(Enumerable.Repeat(HttpStatusCode.OK, Paralel), okumaSayaci.Al());
+        var ikinciToken = await saglayici.AlAsync();
+        openBao.HassasDegerEkle("approle-token", ikinciToken.Deger);
+        Assert.False(string.Equals(ilkToken.Deger, ikinciToken.Deger, StringComparison.Ordinal), "Reauth yeni token uretmeli.");
+
+        // Tukenen SecretID terminal kimlik reddidir: 50 bekleyen tek basarisiz login paylasir, secret GET gitmez.
+        await YerelExpiryBekleAsync(ikinciToken);
+        var tukenisSonuclari = await HataSiniflariAsync(okuyucu, saglayici, tenantlar);
+        Assert.Equal(Enumerable.Repeat($"giris-{OpenBaoAppRoleHataSinifi.YetkiReddedildi}", Paralel), tukenisSonuclari);
+        Assert.Empty(okumaSayaci.Al());
+        var tukenisGirisi = Assert.Single(girisSayaci.Al());
+        Assert.True((int)tukenisGirisi is >= 400 and < 500, "Tukenen SecretID ile giris istemci hatasi almali.");
+
+        // Ayni instance yeni operator teslimi olmadan login'e donmez.
+        var sonrakiSonuclar = await HataSiniflariAsync(okuyucu, saglayici, tenantlar);
+        Assert.Equal(Enumerable.Repeat($"giris-{OpenBaoAppRoleHataSinifi.YetkiReddedildi}", Paralel), sonrakiSonuclar);
+        Assert.Empty(girisSayaci.Al());
+        Assert.Empty(okumaSayaci.Al());
+        Assert.True((int)await openBao.GirisDurumuAsync(secretId, openBao.KisaRoleId) is >= 400 and < 500,
+            "SecretID iki kullanimdan sonra tukenmeli.");
+        await AuditHassasDegerTaramasiAsync();
+    }
+
     [Fact]
     public async Task AuditKaydiHmacliDirVeHassasDuzMetinIcermez()
     {
@@ -283,6 +341,66 @@ public sealed class OpenBaoGercekEntegrasyonTests(OpenBaoKonteyneri openBao) : I
         Assert.True(aOkumasiGoruldu, "Tenant A okumasi audit'te yok.");
         Assert.True(cReddiGoruldu, "Tenant C reddi audit'te yok.");
         Assert.True(hmacliTokenGoruldu, "HMAC'li client_token audit'te yok.");
+    }
+
+    private static Task<TenantVeritabaniParolasi[]> ParalelOkuAsync(
+        OpenBaoTenantSecretOkuyucu okuyucu, OpenBaoAppRoleTokenSaglayici saglayici, Guid[] tenantlar) =>
+        Task.WhenAll(tenantlar.Select(tenant => okuyucu.OkuAsync(OpenBaoKonteyneri.Metadata(tenant), saglayici)));
+
+    private void ParolalarDogrulanir(TenantVeritabaniParolasi[] parolalar, Guid[] tenantlar, string faz)
+    {
+        for (var i = 0; i < tenantlar.Length; i++)
+            Assert.True(string.Equals(parolalar[i].Deger, openBao.GuncelParola(tenantlar[i]), StringComparison.Ordinal),
+                $"{faz} fazinda {i}. okuma kendi tenant parolasini almadi.");
+    }
+
+    // Her paralel okumanin sonucu yalniz kategoriye indirgenir: salinan parola veya hassas icerikli hata ayri isaretlenir.
+    private async Task<string[]> HataSiniflariAsync(
+        OpenBaoTenantSecretOkuyucu okuyucu, OpenBaoAppRoleTokenSaglayici saglayici, Guid[] tenantlar)
+    {
+        var hassaslar = openBao.HassasDegerler();
+        return await Task.WhenAll(tenantlar.Select(async tenant =>
+        {
+            try
+            {
+                await okuyucu.OkuAsync(OpenBaoKonteyneri.Metadata(tenant), saglayici);
+                return "salindi";
+            }
+            catch (Exception hata) when (hata is OpenBaoOkumaHatasi or OpenBaoAppRoleHatasi)
+            {
+                if (hata.InnerException is not null || hassaslar.Any(h => hata.ToString().Contains(h.Deger, StringComparison.Ordinal)))
+                    return "hassas-hata";
+                return hata is OpenBaoOkumaHatasi okuma ? $"okuma-{okuma.Sinif}" : $"giris-{((OpenBaoAppRoleHatasi)hata).Sinif}";
+            }
+        }));
+    }
+
+    // Saglayicinin 5 sn guvenlik payi (OpenBaoAppRoleTokenSaglayici.GuvenlikPayi) gecene kadar beklenir.
+    private static async Task YerelExpiryBekleAsync(OpenBaoOkumaTokeni token)
+    {
+        var kalan = token.SonKullanmaUtc!.Value - TimeSpan.FromSeconds(5) - DateTimeOffset.UtcNow + TimeSpan.FromMilliseconds(250);
+        if (kalan > TimeSpan.Zero) await Task.Delay(kalan);
+    }
+
+    // Yalniz yol onekiyle eslesen isteklerin durum kodunu toplar; govde, baslik veya token tutmaz.
+    private sealed class DurumSayaci(HttpMessageHandler ic, string yolOneki) : DelegatingHandler(ic)
+    {
+        private readonly ConcurrentQueue<HttpStatusCode> _durumlar = new();
+
+        internal HttpStatusCode[] Al()
+        {
+            var sonuc = new List<HttpStatusCode>();
+            while (_durumlar.TryDequeue(out var durum)) sonuc.Add(durum);
+            return [.. sonuc];
+        }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var yanit = await base.SendAsync(request, cancellationToken);
+            if (request.RequestUri!.AbsolutePath.StartsWith(yolOneki, StringComparison.Ordinal))
+                _durumlar.Enqueue(yanit.StatusCode);
+            return yanit;
+        }
     }
 
     // xUnit test sirasi belirsiz oldugundan hassas deger ureten her test, o ana kadar biriken tum degerleri
