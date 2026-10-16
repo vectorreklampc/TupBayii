@@ -7,6 +7,9 @@ using TupBayiProje.Moduller.Tenancy.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
 
 var builder = WebApplication.CreateBuilder(args);
+// Compose file secret'lari uygulamaya dosya yolu ayarlariyla baglanir; /run/secrets altindaki
+// tum dosyalari genel konfigurasyon olarak yuklemek guven sinirini genisletir ve yapilandirmayi
+// sessizce override edebilir. Eksik yol ayarlari tenant secret servisi cozulurken fail-closed kalir.
 
 // Master baglantisi yalniz sunucu yapilandirmasindan (ortam degiskeni/secret store) okunur; kaynakta tutulmaz.
 builder.Services.AddDbContext<IdentityMasterVeritabaniBaglami>((servisler, secenekler) =>
@@ -17,6 +20,7 @@ builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ITenantKaydiDogrulayici, TenantKaydiDogrulayici>();
 builder.Services.AddScoped<OturumTenantBaglamiCozucusu>();
 builder.Services.AddScoped<OturumServisi>();
+builder.Services.AddTenantSecretOkumaYolu(builder.Configuration);
 builder.Services.AddAuthentication(OturumKimlikDogrulamaIsleyicisi.Sema)
     .AddScheme<AuthenticationSchemeOptions, OturumKimlikDogrulamaIsleyicisi>(OturumKimlikDogrulamaIsleyicisi.Sema, null);
 builder.Services.AddAuthorization();

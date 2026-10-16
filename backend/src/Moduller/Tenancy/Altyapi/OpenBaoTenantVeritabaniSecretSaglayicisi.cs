@@ -43,8 +43,10 @@ internal sealed class OpenBaoTenantVeritabaniSecretSaglayicisi : ITenantVeritaba
         string wrappedSecretIdYolu)
     {
         _kokAdres = kokAdres ?? throw new ArgumentNullException(nameof(kokAdres));
-        _guvenilirCa = guvenilirCa ?? throw new ArgumentNullException(nameof(guvenilirCa));
+        ArgumentNullException.ThrowIfNull(guvenilirCa);
         _kimlikDosyasi = OpenBaoAppRoleKimlikDosyasi.Olustur(roleIdYolu, wrappedSecretIdYolu);
+        // Saglayici kendi salt-sertifika kopyasinin sahibi olur; cagrinin verdigi nesneyi dispose etmez.
+        _guvenilirCa = X509CertificateLoader.LoadCertificate(guvenilirCa.RawData);
     }
 
     public async Task<TenantVeritabaniParolasi> OkuAsync(
@@ -108,6 +110,7 @@ internal sealed class OpenBaoTenantVeritabaniSecretSaglayicisi : ITenantVeritaba
         _okuyucu?.Dispose();
         _tokenSaglayici?.Dispose();
         _giris?.Dispose();
+        _guvenilirCa.Dispose();
         _kimlikDosyasi.Dispose();
         _baslatmaKilit.Dispose();
     }
