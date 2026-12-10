@@ -44,7 +44,12 @@ public sealed class TenantVeritabaniBootstrapper(MasterVeritabaniBaglami baglam,
                 isi.CalistirmayaAl(simdi);
                 break;
             case ProvisioningDurumu.Calisiyor:
-                throw new InvalidOperationException(TenantProvisioningIsi.HataKoduGecisGecersiz);
+                // Codex P1 (TBP-65): claim yazilip worker dusturse is Calisiyor'da takilirdi.
+                // Fiziksel adimlar idempotenttir; resume guvenlidir. Eszamanli ikinci calistirici
+                // ayni fiziksel isi zararsiz tekrarlar; Tamamla yaziminda xmin concurrency
+                // kaybedeni DbUpdateConcurrencyException ile fail-closed birakir. Sahiplik/lease
+                // semantigi TBP-67/68'in worker katmanina aittir.
+                break;
         }
 
         await baglam.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

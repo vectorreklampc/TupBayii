@@ -22,7 +22,7 @@ public sealed class TenantBaglantiOnbellekOlcumTests(PostgreSqlKonteyneri postgr
     public async Task KapasiteAsiminda_SunucuBaglantisiButceyiAsmazVeTahliyeSayilir()
     {
         const int kapasite = 4, maxHavuz = 4, tenantSayisi = 10;
-        var sayaclar = new SayacDinleyicisi();
+        using var sayaclar = new SayacDinleyicisi();
         var kurulum = await KurulumAsync(tenantSayisi, kapasite);
         await using var onbellek = kurulum.Onbellek;
         var cozucu = new TenantBaglantiCozucusu(kurulum.Metadata, kurulum.ParolaOkuyucu, onbellek, maxHavuz);
@@ -56,7 +56,7 @@ public sealed class TenantBaglantiOnbellekOlcumTests(PostgreSqlKonteyneri postgr
     public async Task KapasiteIcindeTekrarCagri_IsabetVeIsabetsizlikOlculebilir()
     {
         const int kapasite = 4, tenantSayisi = 4;
-        var sayaclar = new SayacDinleyicisi();
+        using var sayaclar = new SayacDinleyicisi();
         var kurulum = await KurulumAsync(tenantSayisi, kapasite);
         await using var onbellek = kurulum.Onbellek;
         var cozucu = new TenantBaglantiCozucusu(kurulum.Metadata, kurulum.ParolaOkuyucu, onbellek, 4);

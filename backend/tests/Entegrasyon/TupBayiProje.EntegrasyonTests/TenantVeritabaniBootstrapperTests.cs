@@ -93,6 +93,23 @@ public sealed class TenantVeritabaniBootstrapperTests(PostgreSqlKonteyneri postg
     }
 
     [Fact]
+    public async Task CalistirAsync_CalisiyordaKalmisIs_ResumeIleTamamlanir()
+    {
+        var kurulum = await KurulumAsync();
+        await using var baglam = kurulum.Baglam;
+        // Codex P1: claim yazilip worker dustu; is Calisiyor'da takilmasin.
+        kurulum.Isi.CalistirmayaAl(DateTimeOffset.UtcNow);
+        await baglam.SaveChangesAsync();
+        var bootstrapper = new TenantVeritabaniBootstrapper(baglam, TimeProvider.System);
+
+        var durum = await bootstrapper.CalistirAsync(kurulum.Tenant.Id, kurulum.YonetimDizesi);
+
+        Assert.Equal(ProvisioningDurumu.Tamamlandi, durum);
+        Assert.True(await VeritabaniVarMiAsync(kurulum.YonetimDizesi, kurulum.VeritabaniAdi));
+        Assert.True(await SemaVarMiAsync(kurulum.YonetimDizesi, kurulum.VeritabaniAdi, TenantVeritabaniBootstrapper.TenantSemaAdi));
+    }
+
+    [Fact]
     public async Task CalistirAsync_IsKaydiOlmayanTenant_Reddedilir()
     {
         var kurulum = await KurulumAsync();

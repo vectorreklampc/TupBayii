@@ -8,6 +8,10 @@ public sealed class TenantProvisioningIsi
     public const string HataKoduGecisGecersiz = "PRV_GECIS_GECERSIZ";
     public const string HataKoduHataKoduBos = "PRV_HATA_KODU_GECERSIZ";
 
+    // son_hata_kodu kolon siniri (varchar(128)); sinir gecilince DB reddi yerine
+    // gecis oncesi domain reddi gerekir — aksi halde bellekte gecmis, kalici olmamis durum kalir.
+    public const int MaxHataKoduUzunlugu = 128;
+
     private static readonly Dictionary<ProvisioningDurumu, ProvisioningDurumu[]> GecisGrafigi =
         new Dictionary<ProvisioningDurumu, ProvisioningDurumu[]>
         {
@@ -64,7 +68,7 @@ public sealed class TenantProvisioningIsi
     // Transient hata: deneme sayisi artar, hata kodu gorunur kalir; retry karari cagiran katmanindadir.
     public void HataIleDusur(string hataKodu, DateTimeOffset simdi)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(hataKodu);
+        HataKoduDogrula(hataKodu);
 
         GecisYap(ProvisioningDurumu.Hatali, simdi);
         DenemeSayisi++;
@@ -77,7 +81,7 @@ public sealed class TenantProvisioningIsi
     // Kurtarilamaz hata veya retry limiti dolunca insan mudahalesi gerektiren terminal durum.
     public void BasarisizYap(string hataKodu, DateTimeOffset simdi)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(hataKodu);
+        HataKoduDogrula(hataKodu);
 
         GecisYap(ProvisioningDurumu.Basarisiz, simdi);
         SonHataKodu = hataKodu;
@@ -85,6 +89,16 @@ public sealed class TenantProvisioningIsi
 
     // Baslamamis is iptal edilebilir; baslayan is iptal edilemez (Basarisiz yolu izlenir).
     public void IptalEt(DateTimeOffset simdi) => GecisYap(ProvisioningDurumu.IptalEdildi, simdi);
+
+    private static void HataKoduDogrula(string hataKodu)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(hataKodu);
+        if (hataKodu.Length > MaxHataKoduUzunlugu)
+        {
+            throw new ArgumentException(
+                $"{HataKoduHataKoduBos}: hata kodu {MaxHataKoduUzunlugu} karakteri asamaz.", nameof(hataKodu));
+        }
+    }
 
     private void GecisYap(ProvisioningDurumu hedef, DateTimeOffset simdi)
     {

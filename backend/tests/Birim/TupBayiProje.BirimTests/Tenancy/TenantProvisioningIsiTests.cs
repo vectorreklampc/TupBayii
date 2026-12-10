@@ -186,6 +186,28 @@ public sealed class TenantProvisioningIsiTests
         Assert.Equal(ProvisioningDurumu.Calisiyor, isi.Durum);
     }
 
+    [Fact]
+    public void HataIleDusur_UzunHataKodu_GecisOncesiReddeder()
+    {
+        var isi = CalisiyorOlanIs();
+        var uzunKod = new string('X', TenantProvisioningIsi.MaxHataKoduUzunlugu + 1);
+
+        Assert.ThrowsAny<ArgumentException>(() => isi.HataIleDusur(uzunKod, Simdi));
+        Assert.Equal(ProvisioningDurumu.Calisiyor, isi.Durum);
+        Assert.Null(isi.SonHataKodu);
+    }
+
+    [Fact]
+    public void BasarisizYap_UzunHataKodu_GecisOncesiReddeder()
+    {
+        var isi = CalisiyorOlanIs();
+        var uzunKod = new string('X', TenantProvisioningIsi.MaxHataKoduUzunlugu + 1);
+
+        Assert.ThrowsAny<ArgumentException>(() => isi.BasarisizYap(uzunKod, Simdi));
+        Assert.Equal(ProvisioningDurumu.Calisiyor, isi.Durum);
+        Assert.Null(isi.SonHataKodu);
+    }
+
     private enum InvalidTransition
     {
         Calistir,
