@@ -11,23 +11,24 @@ dosyalari yalniz kendi kapsamlarini daraltabilir; kok kurallari gevsetemez.
 
 1. Sistem ve kullanici talimatlari.
 2. Kapsama uygulanan `AGENTS.md` dosyalari.
-3. Canli Jira `TBP` kaydi: gereksinim, kabul kriteri, baglanti, yorum, durum ve
-   is sirasi icin Source of Truth.
+3. `docs/status/` dosyalari (`tasks/todo.md`, `tupbayi-driver.md`,
+   `tupbayi-handoff.md`, `tupbayi-review.md`): gereksinim, kabul kriteri,
+   durum ve is sirasi icin Source of Truth (Jira erisilemez — 2026-12-10).
 4. Kabul edilmis ADR'ler ve kokteki normatif `TupBayiProje_*.md` standartlari.
 5. Bu dosya ve workspace README'leri.
 6. Mevcut kod; kod davranisi ustteki kaynaklarla celisirse emsal sayilmaz.
 
-Her proje isinden ve her dosya degisikliginden once `AGENTS.md` icindeki canli
-Jira dongusunu uygula. Ticket okunamiyorsa, uygunluk belirlenemiyorsa veya
-gerekli alan eksikse tahminle ilerleme. Yerel Jira listesi ve sohbet gecmisi
-yalniz arama yardimcisidir.
+Her proje isinden ve her dosya degisikliginden once `AGENTS.md` icindeki
+dosya-bazli calisma dongusunu uygula. Paket okunamiyorsa, uygunluk
+belirlenemiyorsa veya gerekli alan eksikse tahminle ilerleme. Yerel Jira
+listesi ve sohbet gecmisi yalniz arama yardimcisidir.
 
 Bir ise baslarken:
 
 - calisma agacini ve ilgili `AGENTS.md`/`CLAUDE.md` dosyalarini oku;
-- kullanici ticket vermediyse canli Jira rank, durum, `Blocks`, tamamlanmis on
-  kosullar ve faz GATE'leriyle ilk blokajsiz isi sec;
-- Jira workflow'u destekliyorsa aktif isi `DEVAM EDIYOR` durumunda gorunur tut;
+- kullanici ticket vermediyse `docs/status/tasks/todo.md` sira, durum,
+  bagimlilik ve faz GATE'leriyle ilk blokajsiz isi sec;
+- aktif is `todo.md`'de `IN_PROGRESS` olarak gorunur tutulur;
 - tek ticket, tek kisa omurlu branch/worktree kullan;
 - kullaniciya ait mevcut degisiklikleri silme, ezme veya commite katma.
 
@@ -203,7 +204,7 @@ Kanonik kaynaklar:
   kurali tasir. Bilinmeyen surum sessizce islenmez.
 - Olay sozlesmeleri `event-contracts/registry.json` ve sema dosyalarinda tutulur
   (`ADR-014`).
-- `ADR-013` hala `Onerildi` durumundadir ve ilgili Jira kanitlarina baglidir;
+- `ADR-013` hala `Onerildi` durumundadir ve ilgili is kanitlarina baglidir;
   kabul edilmis gibi genisletilmez.
 
 ## 11. Logging, audit ve trace
@@ -217,11 +218,11 @@ Kanonik kaynaklar:
 - Audit authoritative business state degildir ve sessizce degistirilemez.
 - Control-plane audit'in sahibi `backend/src/Moduller/Audit/` modulu ve onun
   Master DB'ye yazan `DenetimYazici` bilesenidir. Tenant business olaylarinin
-  audit hedefi henuz karara baglanmamistir; ilgili Jira karari olmadan Master
+  audit hedefi henuz karara baglanmamistir; ilgili is karari olmadan Master
   DB'ye tenant business audit'i yazma veya paralel bir audit sozlesmesi tanimlama.
 - Log/metric/trace basari kaniti olarak business state'in yerine gecmez.
 - Yeni runtime davranisi en az failure, retry/conflict ve kritik latency'nin
-  nasil gorulecegini aciklar; vendor secimi ilgili Jira olmadan icat edilmez.
+  nasil gorulecegini aciklar; vendor secimi ilgili is kaydi olmadan icat edilmez.
 
 ## 12. Test turleri ve minimum kalite kapilari
 
@@ -293,29 +294,30 @@ celisirse workflow esastir.
 - Contract'siz endpoint/event; generated client'i elle patch etme.
 - Secret/PII loglama, credential commit etme, `.env` veya build output commitleme.
 - Testi silerek, skip ederek veya assertion'i zayiflatarak kirmizi kapiyi gecme.
-- Canli Jira olmadan yerel backlogdan siradaki isi tahmin etme.
+- `todo.md` disindan siradaki isi tahmin etme.
 
-## 14. Figma, requirement ve Jira izlenebilirligi
+## 14. Figma, requirement ve is izlenebilirligi
 
-- Jira business gereksiniminin Source of Truth'udur (`ADR-012`).
-- `ADR-011` henuz `Onerildi` durumundadir. Canli Jira tasarim kapisi istiyorsa
-  yalniz onayli/kilitli Figma UI gorunumu ve component davranisinin tasarim
+- Is gereksiniminin Source of Truth'u `docs/status/` kayitlaridir (`ADR-012`
+  Jira'yi isaret eder; Jira erisilemez oldugundan todo.md uygulanir).
+- `ADR-011` henuz `Onerildi` durumundadir. Tasarim kapisi istenirse yalniz
+  onayli/kilitli Figma UI gorunumu ve component davranisinin tasarim
   kaynagidir; Figma business rule uretmez.
-- Figma ile Jira celisirse implementasyonu durdur ve celiskiyi gorunur yap.
-- Empty/loading/error/offline/stale/conflict durumlari hem Jira acceptance'a hem
-  ilgili Figma node'una izlenebilir olmalidir.
-- PR/commit/test/contract/migration/telemetry kaniti Jira anahtari tasir.
-- Canli kayitla yerel belge celisirse ust talimatlar sakli kalmak uzere Jira
-  uygulanir ve celiski raporlanir.
+- Figma ile `todo.md` celisirse implementasyonu durdur ve celiskiyi gorunur yap.
+- Empty/loading/error/offline/stale/conflict durumlari hem paket acceptance'a
+  hem ilgili Figma node'una izlenebilir olmalidir.
+- PR/commit/test/contract/migration/telemetry kaniti `TBP-<no>` anahtari tasir.
+- Kanonik kayitla yerel belge celisirse ust talimatlar sakli kalmak uzere
+  `todo.md` uygulanir ve celiski `tupbayi-review.md`'ye yazilir.
 
 ## 15. Ajan durdurma kosullari
 
 Asagidaki durumda kod veya dokuman degisikligini durdur:
 
-- Jira erisimi, ticket alani, yorum, dependency veya faz GATE'i okunamiyor;
+- `todo.md` kaydi, paket alani, bagimlilik veya faz GATE'i okunamiyor;
 - gelen `Blocks` bagimliligi tamamlanmamis veya gerekli Human Gate yok;
 - requirement, mimari, contract, tasarim, izlenebilirlik veya Test Oracle eksik;
-- canli Jira, ADR, invariant, Figma veya mevcut contract birbiriyle celisiyor;
+- `todo.md`, ADR, invariant, Figma veya mevcut contract birbiriyle celisiyor;
 - ownership, tenant siniri, auth, payment, finans/stok dogrulugu belirsiz;
 - destructive/veri kaybi yaratabilecek karar icin rollback ve insan onayi yok;
 - working tree'deki kullanici degisikligiyle guvenli izolasyon kurulamiyor;
@@ -334,10 +336,10 @@ API/Sunum -> Uygulama/use-case -> Domain -> Persistence/Altyapi
 ```
 
 Once repository'de ayni bounded context ve risk sinifina ait calisan, testli ve
-Jira ile izlenebilir referans implementasyonu bul. Code shape, error handling,
-transaction, telemetry ve test duzenini ondan al. Referans yoksa yeni bir
-pattern icat etme; ilgili Jira kapsami olmadan "seed" adiyla ornek production
-kodu ekleme.
+`TBP-<no>` ile izlenebilir referans implementasyonu bul. Code shape, error
+handling, transaction, telemetry ve test duzenini ondan al. Referans yoksa yeni
+bir pattern icat etme; ilgili is paketi kapsami olmadan "seed" adiyla ornek
+production kodu ekleme.
 
 Main'de bugun calisan ve testli yapilar:
 
@@ -349,7 +351,7 @@ Main'de bugun calisan ve testli yapilar:
 Main'de henuz insan kontrollu bir business vertical slice seed'i (ornegin urun +
 stok hareketi, satis/POS command) yoktur; bunlari varmis gibi referans alma.
 `TBP-234` kapsaminda yazilan seed'ler main'deki tenant/audit yapilariyla
-celistigi icin merge edilmemistir. Bir modul ancak canli Jira kabul kriterleri,
+celistigi icin merge edilmemistir. Bir modul ancak is paketi kabul kriterleri,
 invariant/SOT eslemesi ve zorunlu testleriyle referans ilan edilebilir.
 Referans drift'i architecture/contract test ve review ile `REQUEST_CHANGES`
 veya `BLOCKED` uretmelidir.
@@ -361,9 +363,10 @@ veya `BLOCKED` uretmelidir.
   gerekir.
 - Test, acceptance, smoke, security, migration/rollback ve risk kapilari
   gecmeden release yapilmaz (`INV-GOV-001`).
-- Release immutable commit/tag/artefakt ile izlenir; Jira, contract, migration,
-  deployment ve telemetry ayni surume baglanir. Teslimat hatti `ship.sh` ve
-  `factory/TESLIMAT_HATTI.md` ile tanimlidir; hattin kapilarini atlama.
+- Release immutable commit/tag/artefakt ile izlenir; is kaydi, contract,
+  migration, deployment ve telemetry ayni surume baglanir. Teslimat hatti
+  `ship.sh` ve `factory/TESLIMAT_HATTI.md` ile tanimlidir; hattin kapilarini
+  atlama.
 - Rollback/forward-fix siniri, veri kaybi ihtimali ve eski/yeni surum birlikte
   calisma davranisi release oncesi kanitlanir.
 - Production secret veya ham hassas veri LLM baglamina verilmez; maskelenmis
@@ -371,11 +374,13 @@ veya `BLOCKED` uretmelidir.
 
 ## 18. Tamamlama ve handoff
 
-Is bitiminde canli Jira'yi yeniden oku. Acceptance maddelerini test/kanitla
-esle; risk kapilarini ve `N/A` gerekcelerini yaz; diff'i correctness,
-architecture, security, compatibility ve sadelik acisindan incele. Yalniz tum
-zorunlu kapilar PASS ve review sonucu APPROVE ise issue'yu `TAMAMLANDI` yap.
+Is bitiminde `todo.md`'deki paket kaydini yeniden oku. Acceptance maddelerini
+test/kanitla esle; risk kapilarini ve `N/A` gerekcelerini yaz; diff'i
+correctness, architecture, security, compatibility ve sadelik acisindan incele.
+Yalniz tum zorunlu kapilar PASS ve `tupbayi-review.md`'ye `ACCEPTED` kaydi
+dusulduyse paketi `DONE` yap.
 
-Handoff en az sunlari tasir: ticket/branch/commit, degisen dosyalar, calistirilan
-komutlar ve sonuclari, rollback/recovery, acik riskler, gerekli onaylar ve bir
-sonraki canli Jira seciminin henuz yapilmadigi bilgisi.
+Handoff (`tupbayi-handoff.md`'deki WORK_DONE kaydi) en az sunlari tasir:
+ticket/branch/commit, degisen dosyalar, calistirilan komutlar ve sonuclari,
+rollback/recovery, acik riskler, gerekli onaylar ve bir sonraki is seciminin
+henuz yapilmadigi bilgisi.

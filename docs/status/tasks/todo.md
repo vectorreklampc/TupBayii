@@ -1,0 +1,48 @@
+# todo.md — TupBayiProje İş Paketleri
+
+> **İş seçimi ve tekil durumun kanonik kaynağı.** Jira erişilemez durumdadır;
+> `TupBayiProje_Jira_Projesi.md` (TBP-1…226) ve commit kayıtlarındaki
+> TBP-233…269 bu listenin backlog kaynağıdır. Kayıtlar çelişirse canlı
+> doğrulama (kod + test) esas alınır, tutarsızlık `tupbayi-review.md`'ye yazılır.
+>
+> Durum: `BACKLOG` → `IN_PROGRESS` → `REVIEW` → `ACCEPTED` / `BLOCKED` → `DONE`
+
+## Faz durumu (2026-12-10 güncellemesi)
+
+| Faz | Kapsam | Durum |
+|---|---|---|
+| P00 | Yönetişim + 16 ADR | ✅ DONE — tüm `TupBayiProje_*.md` ve `docs/adr/` mevcut |
+| P01 | Platform temeli (TBP-14…26) | ✅ DONE — monorepo, iskeletler, CI, OpenAPI + mock, generated client'lar |
+| P02 | Factory MVP (TBP-29…45) | 🟡 KISMİ — 15 modül + 323 test; TBP-36 runner PR'ı açık (#23), TBP-37…45 durumu belirsiz |
+| P03 | Figma Core (TBP-47…56) | ❓ BELİRSİZ — tasarım Figma'da, repo'dan ölçülemez |
+| P04 | Multi-Tenant Core (TBP-58…71) | 🟡 KISMİ — TBP-58/59/64/246 yapıldı; **TBP-60 DONE (PR #37)** |
+| P05–P17 | İş domainleri | ⬜ BACKLOG — başlanmadı |
+
+## Tamamlanan son işler
+
+| TBP | İş | Kanıt |
+|---|---|---|
+| TBP-233…246 | Factory sertleştirme, audit, izlenebilirlik | PR #27…32 merge |
+| TBP-248 | Pilot matris | PR #29 |
+| TBP-249 | Pilot auth: session, tenant çözümleme, Flutter login | PR #35 (127 entegrasyon testi ✓) |
+| TBP-60 | Tenant metadata secret: OpenBao + operator + tup_auth | PR #37 (523 entegrasyon testi ✓) |
+
+## Sıradaki iş sırası
+
+| Sıra | TBP | İş | Bağımlılık |
+|---|---|---|---|
+| 1 | TBP-61 | Tenant provisioning state machine | P04 temeli var |
+| 2 | TBP-62 | Server-side TenantConnectionResolver | TBP-60/61 |
+| 3 | TBP-63 | Bounded NpgsqlDataSource cache | TBP-62 |
+| 4 | TBP-65…68 | Tenant DB bootstrap + migration registry/queue/recovery | TBP-63 |
+| 5 | TBP-69…70 | Provisioning service + API contract + yaşam döngüsü | TBP-65 |
+| 6 | TBP-71 | 100+ tenant connection PoC | TBP-63…68 → **P04-GATE** |
+| 7 | P04-GATE sonrası | P05 Identity/Security → P06 Tenant Core | GATE |
+| — | TBP-36 | Synthetic quality runner (açık PR #23) | bağımsız |
+| — | TBP-269 | Kanıtlı hafıza (6 commit'siz dosya worktree'de) | bağımsız |
+
+## Açık sorular (insan kararı bekleyen)
+
+- [ ] P03 Figma: tasarımın hangi bölümü onaylı/kilitli? (Jira/Figma kaydı yok)
+- [ ] TBP-37…45: P02'nin kalan ticket'ları tamam sayılır mı, backlog mu?
+- [ ] OpenAPI'de tanımlı 18 pilot endpoint: P05+ öncesi mi implemente edilecek?

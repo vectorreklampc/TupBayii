@@ -1,18 +1,33 @@
 # TupBayiProje Agent Kurallari
 
-## Zorunlu Canli Jira Calisma Dongusu
+## Zorunlu Calisma Dongusu (Dosya-Bazli, Jira'siz)
 
-Her proje isine baslamadan, bir sonraki ise gecmeden ve herhangi bir dosyayi degistirmeden once:
+Jira erisilemez durumdadir (2026-12-10 karari — VectorPos modeli). Is
+gereksinimlerinin ve siradaki is seciminin Source of Truth'u repo dosyalaridir:
 
-1. Canli Atlassian Jira'ya baglan ve `TBP` projesine erisimi dogrula.
-2. Kullanici belirli bir ticket vermediyse siradaki uygun ticket'i canli Jira'dan al. Jira sirasi/rank'i, durum, `Blocks` baglantilari, tamamlanmis on kosullar ve faz GATE'leri birlikte degerlendirilir; blokeli is secilmez.
-3. Secilen ticket'in canli Jira kaydindaki aciklamayi, kabul kriterlerini, baglantilari ve tum yorumlari oku.
-4. Gereksinimleri ilgili yerel belge, kod ve testlerle karsilastir; isi canli kayda gore sinirla.
-5. Is tamamlandiginda siradaki ticket'i yerel listeden tahmin etme; donguye yeniden canli Jira'ya baglanarak basla.
+- `docs/status/tasks/todo.md` — is paketi sirasi, tekil durum, backlog
+- `docs/status/tupbayi-driver.md` — uygulayici ajanin calisma dongusu ve
+  dogrulama komutlari
+- `docs/status/tupbayi-handoff.md` — teslim (WORK_DONE) ve soru (QUESTION)
+  kayitlari
+- `docs/status/tupbayi-review.md` — bagimsiz inceleme kaydi
+  (`ACCEPTED` / `BLOCKED`); kabul kaniti GitHub PR onayi degil bu dosyadir
 
-Canli Jira hem is gereksinimlerinin hem de siradaki is seciminin Source of Truth'udur. `TupBayiProje_Jira_Projesi.md` ve diger yerel ticket listeleri yalnizca arama yardimcisi olabilir; is sirasi, uygunluk, durum veya gereksinim kaynagi olarak kullanilamaz ve canli kaydin yerine gecmez. Yerel icerik ile canli Jira celisirse sistem, kullanici ve depo talimatlari sakli kalmak uzere canli Jira esas alinir ve celiski kullaniciya bildirilir.
+Her proje isine baslamadan, bir sonraki ise gecmeden ve herhangi bir dosyayi
+degistirmeden once:
 
-Canli Jira'ya baglanilamiyor, siradaki uygun ticket belirlenemiyor veya secilen ticket'in gerekli alani okunamiyorsa tahminle implementasyona ya da belge degisikligine baslama; engeli bildir ve gerekli erisim veya insan kararini iste.
+1. `docs/status/tupbayi-driver.md` ve `docs/status/tasks/todo.md`'yi oku.
+2. Kullanici belirli bir ticket vermediyse `todo.md`'deki sirali,
+   bagimliligi karsilanmis, faz GATE'i acik ilk `BACKLOG` paketini devral.
+3. Paketin kabul kriterlerini (`Acceptance:`) ilgili normatif belge, kod ve
+   testlerle karsilastir; isi bu sinirla yap.
+4. Is tamamlaninca `tupbayi-handoff.md`'ye `WORK_DONE` yaz; inceleme
+   `tupbayi-review.md`'ye kaydedilir; `todo.md` durumu guncellenir.
+
+`TupBayiProje_Jira_Projesi.md` ve diger yerel ticket listeleri backlog
+kaynağıdır; `todo.md` ile celisirse `todo.md` esas alinir ve celiski
+`tupbayi-review.md`'ye yazilir. Gereksinim veya karar belirsizse tahminle
+ilerleme; `QUESTION` kaydi ac, engeli bildir ve insan kararini iste.
 
 ## Worktree Konum Kurali
 
