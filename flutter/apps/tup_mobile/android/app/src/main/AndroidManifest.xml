@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- TBP-249: release derlemesi giris/cikis icin API'ye baglanir. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="tup_mobile"
         android:name="${applicationName}"

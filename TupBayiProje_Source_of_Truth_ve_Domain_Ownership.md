@@ -22,7 +22,7 @@ Bu kayıt defteri kritik verilerin authoritative kaynağını, sahibi olan domai
 
 | Kayıt | Sahip domain | Authoritative veri | Fiziksel kaynak | Tek yazma yetkisi | Diğer domainlerin erişimi |
 |---|---|---|---|---|---|
-| `SOT-IDN-001` | Identity | Kullanıcı kimliği, credential referansı, session ve revoke state | Master DB | Identity | Doğrulanmış identity/authorization contract'ları |
+| `SOT-IDN-001` | Identity | Kullanıcı kimliği, credential referansı (yalnız tuzlu parola hash'i), R0.1 pilot kullanıcı–tenant bağı, session ve revoke state | Master DB | Identity | Doğrulanmış identity/authorization contract'ları |
 | `SOT-TEN-001` | Tenancy | Tenant kimliği, tenant yaşam döngüsü, tenant DB metadata ve migration version | Master DB | Tenancy | Server-side `TenantConnectionResolver` ve tenant lifecycle event'leri |
 | `SOT-LIC-001` | Licensing | Subscription, trial, grace, suspension ve license state | Master DB | Licensing | License query/enforcement contract'ı |
 | `SOT-DEV-001` | Licensing | Cihaz aktivasyonu, cihaz limiti ve revoke state | Master DB | Licensing | Device activation ve enforcement contract'ları |
@@ -77,6 +77,7 @@ Master DB yalnızca yukarıdaki control-plane verilerini ve `SOT-AUD-001` kapsam
 ### Identity ve Tenancy
 
 - Identity, kullanıcının kim olduğunu ve hangi session'ın geçerli olduğunu belirler.
+- R0.1 tek bayi pilotunda kullanıcı–tenant bağının sahibi Identity'dir; tenant, doğrulanmış Identity kaydındaki bağdan sunucuda çözülür (TBP-249 yorum 11167). Bu karar TBP-62'nin tam çok-tenant üyelik, cihaz ve yaşam döngüsü kapsamını tamamlanmış saymaz.
 - Tenancy, tenantın varlığını, yaşam döngüsünü ve hangi fiziksel veritabanına bağlanılacağını belirler.
 - Client tarafından gönderilen tenant bilgisi iki domain için de authoritative değildir.
 

@@ -24,8 +24,12 @@ const beklenenOperasyonlar = {
 const beklenenOracle = {
   login: 'TBP-260', musteri: 'TBP-261', urunFiyat: 'TBP-261', stok: 'TBP-262', satis: 'TBP-263', kasaOzeti: 'TBP-264'
 };
-// Tarayicida dogrulanan Figma kanitlari; 42:84 alti zorunlu state'i iceren ortak POS durum/tamlik panosu.
+// Login state'leri platforma ozgu Figma ekranlarina; diger akislar mevcut ortak panoya bagli.
 const durumPanosu = '42:84';
+const loginDurumNodlari = {
+  'windows-login': { loading: '237:302', empty: '237:278', validation: '233:785', permission: '237:340', networkError: '233:824', success: '237:369' },
+  'android-login': { loading: '237:596', empty: '237:581', validation: '235:421', permission: '237:624', networkError: '235:451', success: '237:646' }
+};
 const beklenenNodlar = {
   'windows-login': ['47:74'],
   'windows-musteri': ['7:2', '8:2', '70:2', '7:187'],
@@ -293,7 +297,7 @@ test('12 satir READY: OpenAPI, testOracle, Figma node/state kaniti ve insan onay
     assert.equal(satir.testOracle.status, 'VERIFIED', satir.id);
     assert.deepEqual(satir.testOracle.ids, [beklenenOracle[satir.flow]], satir.id);
     assert.ok(satir.figma.nodes.every((n) => n.status === 'VERIFIED'), satir.id);
-    assert.ok(durumlar.every((d) => satir.states[d].status === 'VERIFIED' && satir.states[d].figmaNode === durumPanosu), satir.id);
+    assert.ok(durumlar.every((d) => satir.states[d].status === 'VERIFIED' && satir.states[d].figmaNode === (loginDurumNodlari[satir.id]?.[d] ?? durumPanosu)), satir.id);
     assert.ok(satir.openapi.operationIds.length > 0 && satir.openapi.schemas.length > 0, satir.id);
   }
 });

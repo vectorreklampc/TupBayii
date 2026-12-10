@@ -219,6 +219,7 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed apps packages
       - run: flutter analyze
       - run: flutter test packages/tup_api
+      - run: flutter test packages/tup_auth
       - run: flutter test apps/tup_mobile
       - run: flutter test apps/tup_desktop
       - name: Android debug build

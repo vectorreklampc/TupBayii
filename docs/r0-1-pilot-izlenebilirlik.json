@@ -85,27 +85,27 @@
       "states": {
         "loading": {
           "status": "VERIFIED",
-          "figmaNode": "42:84"
+          "figmaNode": "237:302"
         },
         "empty": {
           "status": "VERIFIED",
-          "figmaNode": "42:84"
+          "figmaNode": "237:278"
         },
         "validation": {
           "status": "VERIFIED",
-          "figmaNode": "42:84"
+          "figmaNode": "233:785"
         },
         "permission": {
           "status": "VERIFIED",
-          "figmaNode": "42:84"
+          "figmaNode": "237:340"
         },
         "networkError": {
           "status": "VERIFIED",
-          "figmaNode": "42:84"
+          "figmaNode": "233:824"
         },
         "success": {
           "status": "VERIFIED",
-          "figmaNode": "42:84"
+          "figmaNode": "237:369"
         }
       },
       "testOracle": {
@@ -672,27 +672,27 @@
       "states": {
         "loading": {
           "status": "VERIFIED",
-          "figmaNode": "42:84"
+          "figmaNode": "237:596"
         },
         "empty": {
           "status": "VERIFIED",
-          "figmaNode": "42:84"
+          "figmaNode": "237:581"
         },
         "validation": {
           "status": "VERIFIED",
-          "figmaNode": "42:84"
+          "figmaNode": "235:421"
         },
         "permission": {
           "status": "VERIFIED",
-          "figmaNode": "42:84"
+          "figmaNode": "237:624"
         },
         "networkError": {
           "status": "VERIFIED",
-          "figmaNode": "42:84"
+          "figmaNode": "235:451"
         },
         "success": {
           "status": "VERIFIED",
-          "figmaNode": "42:84"
+          "figmaNode": "237:646"
         }
       },
       "testOracle": {

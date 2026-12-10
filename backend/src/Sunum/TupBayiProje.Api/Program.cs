@@ -1,4 +1,49 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using TupBayiProje.Api;
+using TupBayiProje.Moduller.Identity.Altyapi;
+using TupBayiProje.Moduller.Tenancy.Altyapi;
+using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
+
 var builder = WebApplication.CreateBuilder(args);
+
+// Master baglantisi yalniz sunucu yapilandirmasindan (ortam degiskeni/secret store) okunur; kaynakta tutulmaz.
+builder.Services.AddDbContext<IdentityMasterVeritabaniBaglami>((servisler, secenekler) =>
+    secenekler.UseNpgsql(MasterBaglantiDizesi(servisler.GetRequiredService<IConfiguration>())));
+builder.Services.AddDbContext<MasterVeritabaniBaglami>((servisler, secenekler) =>
+    secenekler.UseNpgsql(MasterBaglantiDizesi(servisler.GetRequiredService<IConfiguration>())));
+builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.AddScoped<ITenantKaydiDogrulayici, TenantKaydiDogrulayici>();
+builder.Services.AddScoped<OturumTenantBaglamiCozucusu>();
+builder.Services.AddScoped<OturumServisi>();
+builder.Services.AddAuthentication(OturumKimlikDogrulamaIsleyicisi.Sema)
+    .AddScheme<AuthenticationSchemeOptions, OturumKimlikDogrulamaIsleyicisi>(OturumKimlikDogrulamaIsleyicisi.Sema, null);
+builder.Services.AddAuthorization();
+builder.Services.AddGirisHizSiniri();
+
 var app = builder.Build();
+MasterBaglantiDizesi(app.Configuration);
+
+// Her yanit, hata yanitlari dahil, govdedeki traceId ile ayni TraceId header'ini tasir.
+app.Use((baglam, sonraki) =>
+{
+    baglam.Response.OnStarting(() =>
+    {
+        baglam.Response.Headers[HataYaniti.TraceIdBasligi] = baglam.TraceIdentifier;
+        return Task.CompletedTask;
+    });
+    return sonraki(baglam);
+});
+app.UseExceptionHandler(hata => hata.Run(baglam => HataYaniti.IcHata(baglam).ExecuteAsync(baglam)));
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
+app.MapOturumUclari();
 
 app.Run();
+
+static string MasterBaglantiDizesi(IConfiguration yapilandirma) =>
+    yapilandirma.GetConnectionString("Master") is { Length: > 0 } deger
+        ? deger
+        : throw new InvalidOperationException("ConnectionStrings:Master yapilandirilmamis.");

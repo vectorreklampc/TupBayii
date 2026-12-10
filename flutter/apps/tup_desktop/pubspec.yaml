@@ -11,10 +11,16 @@ resolution: workspace
 dependencies:
   flutter:
     sdk: flutter
+  tup_auth:
+    path: ../../packages/tup_auth
 
 dev_dependencies:
+  dio: ^5.7.0
+  flutter_secure_storage: ^10.0.0
   flutter_test:
     sdk: flutter
+  tup_api:
+    path: ../../packages/tup_api
   flutter_lints: ^6.0.0
 
 flutter:

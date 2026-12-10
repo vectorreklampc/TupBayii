@@ -9,6 +9,7 @@ import 'package:tup_api/src/generated/model/kasa_acilisi.dart';
 import 'package:tup_api/src/generated/model/list_products200_response.dart';
 import 'package:tup_api/src/generated/model/list_stock200_response.dart';
 import 'package:tup_api/src/generated/model/list_stock_movements200_response.dart';
+import 'package:tup_api/src/generated/model/mevcut_oturum.dart';
 import 'package:tup_api/src/generated/model/musteri.dart';
 import 'package:tup_api/src/generated/model/musteri_guncelleme_istegi.dart';
 import 'package:tup_api/src/generated/model/musteri_olusturma_istegi.dart';
@@ -87,6 +88,8 @@ ReturnType deserialize<ReturnType, BaseType>(
             value as Map<String, dynamic>,
           )
           as ReturnType;
+    case 'MevcutOturum':
+      return MevcutOturum.fromJson(value as Map<String, dynamic>) as ReturnType;
     case 'Musteri':
       return Musteri.fromJson(value as Map<String, dynamic>) as ReturnType;
     case 'MusteriGuncellemeIstegi':

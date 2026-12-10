@@ -22,6 +22,7 @@ export 'package:tup_api/src/generated/model/kasa_acilisi.dart';
 export 'package:tup_api/src/generated/model/list_products200_response.dart';
 export 'package:tup_api/src/generated/model/list_stock200_response.dart';
 export 'package:tup_api/src/generated/model/list_stock_movements200_response.dart';
+export 'package:tup_api/src/generated/model/mevcut_oturum.dart';
 export 'package:tup_api/src/generated/model/musteri.dart';
 export 'package:tup_api/src/generated/model/musteri_guncelleme_istegi.dart';
 export 'package:tup_api/src/generated/model/musteri_olusturma_istegi.dart';

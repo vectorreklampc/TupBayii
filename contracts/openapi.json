@@ -33,6 +33,24 @@
       }
     },
     "/api/v1/oturumlar/mevcut": {
+      "get": {
+        "operationId": "getCurrentSession",
+        "summary": "Mevcut oturumu dogrula (TBP-249)",
+        "description": "Salt-okunur. Istemcide kayitli oturum yalniz bu yanitla gecerli sayilir; iptal edilmis, suresi dolmus veya tenant kaydi bulunmayan oturum genel 401 doner. Token, tenant kimligi ve sir dondurulmez.",
+        "security": [{ "bearerAuth": [] }],
+        "x-collection": false,
+        "responses": {
+          "200": {
+            "description": "Oturum sunucuda gecerli.",
+            "headers": { "TraceId": { "$ref": "#/components/headers/TraceId" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MevcutOturum" } } }
+          },
+          "400": { "$ref": "#/components/responses/Hata" },
+          "401": { "$ref": "#/components/responses/Hata" },
+          "403": { "$ref": "#/components/responses/Hata" },
+          "500": { "$ref": "#/components/responses/Hata" }
+        }
+      },
       "delete": {
         "operationId": "logout",
         "summary": "Mevcut oturumu kapat (TBP-249)",
@@ -573,19 +591,21 @@
       },
       "OturumAcmaIstegi": {
         "type": "object",
+        "x-sensitive": true,
         "additionalProperties": false,
         "required": ["kullaniciAdi", "parola"],
         "properties": {
           "kullaniciAdi": { "type": "string", "minLength": 1 },
-          "parola": { "type": "string", "minLength": 1, "format": "password", "writeOnly": true }
+          "parola": { "type": "string", "minLength": 1, "format": "password", "writeOnly": true, "x-sensitive": true }
         }
       },
       "OturumYaniti": {
         "type": "object",
+        "x-sensitive": true,
         "required": ["oturumId", "accessToken", "tokenType", "sonaErmeZamaniUtc"],
         "properties": {
           "oturumId": { "type": "string", "format": "uuid" },
-          "accessToken": { "type": "string" },
+          "accessToken": { "type": "string", "x-sensitive": true },
           "tokenType": { "type": "string", "enum": ["Bearer"] },
           "sonaErmeZamaniUtc": { "type": "string", "format": "date-time" }
         }
@@ -596,6 +616,15 @@
         "properties": {
           "oturumId": { "type": "string", "format": "uuid" },
           "sonlandirmaZamaniUtc": { "type": "string", "format": "date-time" }
+        }
+      },
+      "MevcutOturum": {
+        "type": "object",
+        "required": ["oturumId", "kullaniciId", "sonaErmeZamaniUtc"],
+        "properties": {
+          "oturumId": { "type": "string", "format": "uuid" },
+          "kullaniciId": { "type": "string", "format": "uuid" },
+          "sonaErmeZamaniUtc": { "type": "string", "format": "date-time" }
         }
       },
       "MusteriOlusturmaIstegi": {

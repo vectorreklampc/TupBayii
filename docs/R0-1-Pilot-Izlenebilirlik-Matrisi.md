@@ -42,7 +42,7 @@ Kayıtlı tüm Figma node'ları ve state'ler `VERIFIED`. Diğer 11 satırın kan
 | Stok | stok ana `7:390`, sayım farkı `8:87` | mobil stok `34:64` |
 | Kasa Özeti | kasa özeti `31:166` | günlük özet `221:90`, kasa açılışı `221:125`, gün sonu sayımı `221:153`, sayım farkı `221:179` |
 
-6 zorunlu state (`loading`, `empty`, `validation`, `permission`, `networkError`, `success`) her satırda ortak POS durum/tamlık panosu `42:84` ile `VERIFIED`. OpenAPI ve test oracle kanıtları tamam.
+Login'in 6 zorunlu state'i (`loading`, `empty`, `validation`, `permission`, `networkError`, `success`) artık POS panosu yerine platforma özgü, düzenlenebilir Figma ekranlarına bağlıdır. Windows sırasıyla `237:302`, `237:278`, `233:785`, `237:340`, `233:824`, `237:369`; Android sırasıyla `237:596`, `237:581`, `235:421`, `237:624`, `235:451`, `237:646`. Claude mevcut giriş ekranlarını koruyarak bu varyantları oluşturdu; Codex görsel ve node bağlamlarını bağımsız geri okudu. Diğer satırların mevcut state dayanağı `42:84` bu dilimde değiştirilmedi. OpenAPI ve test oracle kanıtları tamam.
 
 **12/12 satır `READY`** (`humanApproval: true`, `blockers` boş). `android-kasaOzeti`: dört Figma node'u `VERIFIED`; ekranlar TBP-253/TBP-264 kapsamında ledger'dan günlük satış, nakit, cari, beklenen kasa, yetkili açılış/sayım ve farkı gösterir, Android yalnız online. Ödeme `32:141` ve satış sonrası kasa hareketi özeti `61:35` Satış akışının kanıtıdır, Kasa Özeti kanıtı sayılmaz. İnsan onayı, Codex'in canlı Jira TBP-248 ve yorumlarını okuyup dört kasa node'unu doğrulamasının ardından verildi.
 

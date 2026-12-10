@@ -18,8 +18,8 @@ Tüm tablolar PostgreSQL `master` schema'sındadır; her entity tam olarak bir t
 
 | Entity | Tablo | Sahip domain | SOT | Tutulan veri | Dayanak |
 |---|---|---|---|---|---|
-| `Kullanici` | `kullanici` | Identity | `SOT-IDN-001` | Kullanıcı kimliği, credential referansı | ADR-002, K1 |
-| `KullaniciOturumu` | `kullanici_oturumu` | Identity | `SOT-IDN-001` | Session ve revoke state | ADR-002, K1 |
+| `Kullanici` | `kullanici` | Identity | `SOT-IDN-001` | Kullanıcı kimliği, yalnız tuzlu parola hash'i, R0.1 pilot tenant bağı | ADR-002, K1, TBP-249 yorum 11167 |
+| `KullaniciOturumu` | `kullanici_oturumu` | Identity | `SOT-IDN-001` | Session ve revoke state; oturum belirteci yalnız özet olarak | ADR-002, K1, TBP-249 |
 | `Tenant` | `tenant` | Tenancy | `SOT-TEN-001` | Tenant kimliği ve yaşam döngüsü | ADR-003 |
 | `TenantVeritabani` | `tenant_veritabani` | Tenancy | `SOT-TEN-001` | DB bağlantı metadata'sı ve secret referansı (secret değil) | ADR-015, TBP-60 |
 | `TenantMigrationSurumu` | `tenant_migration_surumu` | Tenancy | `SOT-TEN-001` | Tenant DB migration version | ADR-016, TBP-66 |
@@ -44,7 +44,7 @@ ve tenant iş payload'ı içermez. Tenant iş işlemlerinin audit'i Master'a yaz
 | Backup/restore state | Kapalı; TBP-202 SOT kaydı gerekir | SOT'ta kayıt yok (K2) |
 | Tenant iş audit'i, ayrı güvenli audit store | TBP-202 | K3 |
 | Genel outbox/inbox tabloları | TBP-59; SOT kaydı gerekir | Sahip tanımsız |
-| Kullanıcı–tenant üyelik eşlemesi | TBP-62; SOT kaydı gerekir | Sahip tanımsız |
+| Kullanıcı–tenant çoklu üyelik eşlemesi | TBP-62; SOT kaydı gerekir | R0.1 pilotta tek tenant bağı `Kullanici.tenant_id` olarak Identity'dedir (TBP-249 yorum 11167); ayrı üyelik entity'si whitelist'e eklenmez |
 | SOT §3 tenant operasyon kayıtları, `SOT-SYN/REP/NOT` | Kalıcı yasak | INV-TEN-002, ADR-002 |
 | Müşteri, cari, satış, sipariş, tüp/stok hareketi, kasa, teslimat, tedarikçi | Kalıcı yasak | TBP-58 açıklaması |
 
@@ -75,6 +75,25 @@ TBP-58'in TBP-59'a bıraktığı kararlar TBP-59'da şöyle verildi:
   devam eder.
 - Kolon ayrıntıları ve entity tipleri: `TupBayiProje.Moduller.Tenancy.Domain` içindeki `Tenant` ve
   `TenantVeritabani`; şema `MasterTenantIlkSema` migration'ı ile kurulur.
+
+TBP-249 (R0.1 pilot, karar: yorum 11167) Identity kayıtlarını şöyle ekler:
+
+- Entity tipleri `TupBayiProje.Moduller.Identity.Domain` içindeki `Kullanici` ve
+  `KullaniciOturumu`; ayrı `IdentityMasterVeritabaniBaglami` ve `master."__IdentityEFMigrationsHistory"`
+  geçmişiyle `IdentityIlkSema` migration'ı kurar. Whitelist satırları değişmez.
+- `kullanici.tenant_id` Tenancy'ye FK taşımaz (domainler arası FK yok, madde 5); tenant varlığı
+  Tenancy contract'ıyla sunucuda doğrulanır. Kullanıcı adı küresel tekildir; giriş tenant
+  değeri almaz.
+- `kullanici.parola_ozeti` yalnız PBKDF2-HMAC-SHA512 tuzlu hash biçimini kabul eden check
+  constraint taşır; düz parola, tenant connection string'i veya secret Master'a yazılmaz.
+- Brute-force koruması `kullanici.basarisiz_giris_sayisi` (`ck_kullanici_basarisiz_giris_sayisi`
+  ile 0–5) ve `kullanici.giris_kilidi_bitis_zamani` kolonlarıyla `IdentityGirisKilidi`
+  migration'ında tutulur; deneme hakkı parola doğrulamasından önce tek atomik `UPDATE` ile ayrılır.
+- Identity içi tek FK `fk_kullanici_oturumu_kullanici` `ON DELETE RESTRICT`'tir. Oturum
+  belirteci saklanmaz; yalnız 32 baytlık SHA-256 özeti tekil indeksle tutulur. Revoke
+  `iptal_zamani` ile kalıcıdır.
+- Bu karar pilot kapsamlıdır; TBP-62'nin çok-tenant üyelik, cihaz ve yaşam döngüsü kapsamını
+  tamamlanmış saymaz.
 
 ## 4. Doğrulama
 
