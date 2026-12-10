@@ -15,7 +15,6 @@ const ihlalYol = join(fixtureDizini, "is-kalemi-ihlal.json");
 // Komut factory disindaki bir dizinden calistirilir; kanonik kaynaklar yine
 // import.meta.url uzerinden bulunmalidir.
 const yabanciDizin = mkdtempSync(join(tmpdir(), "tbp233-cli-"));
-const RISK_SON_GECERLILIK = "2026-11-07";
 
 after(() => rmSync(yabanciDizin, { recursive: true, force: true }));
 
@@ -31,31 +30,22 @@ function geciciGirdi(ad, icerik) {
 }
 
 describe("invariant kapisi CLI - kayit defteri modu", () => {
-  test("gercek surec factory disindan calisir ve gunun risk durumuna gore karar verir", () => {
+  test("gercek surec factory disindan calisir ve acik risk istisnasi yokken ACCEPTED uretir", () => {
     const bugun = new Date().toISOString().slice(0, 10);
     const { cikisKodu, cikti } = calistir(["kayit-defteri"]);
 
     assert.equal(cikti.mod, "kayit-defteri");
     assert.deepEqual(cikti, cliCalistir(["kayit-defteri"], { bugun }).cikti);
-    if (bugun < RISK_SON_GECERLILIK) {
-      assert.equal(cikisKodu, CIKIS_KODLARI.ACCEPTED);
-      assert.equal(cikti.sonuc, "ACCEPTED");
-      assert.deepEqual(cikti.kabulEdilmisRiskler.map(({ kimlik, durum, duzeltildi }) => [kimlik, durum, duzeltildi]), [
-        ["GHSA-vfj7-8cjw-p6xm", "KABUL_EDILMIS_RISK", false],
-      ]);
-    } else {
-      assert.equal(cikisKodu, CIKIS_KODLARI.BLOCKED);
-      assert.ok(cikti.bulgular.some(({ nedenKodu }) => nedenKodu === "RISK_ISTISNASI_SURESI_DOLDU"));
-    }
+    assert.equal(cikisKodu, CIKIS_KODLARI.ACCEPTED);
+    assert.equal(cikti.sonuc, "ACCEPTED");
+    assert.deepEqual(cikti.kabulEdilmisRiskler, []);
   });
 
-  test("risk istisnasi son gecerlilik gununde ve sonrasinda cikis kodu 1 uretir", () => {
-    assert.equal(cliCalistir(["kayit-defteri"], { bugun: "2026-11-06" }).cikisKodu, CIKIS_KODLARI.ACCEPTED);
-    for (const bugun of [RISK_SON_GECERLILIK, "2026-12-01"]) {
+  test("acik risk istisnasi yokken herhangi bir gunde cikis kodu 0 uretir", () => {
+    for (const bugun of ["2026-11-06", "2026-11-07", "2026-12-01"]) {
       const { cikisKodu, cikti } = cliCalistir(["kayit-defteri"], { bugun });
-      assert.equal(cikisKodu, CIKIS_KODLARI.BLOCKED, bugun);
-      assert.equal(cikti.sonuc, "BLOCKED", bugun);
-      assert.deepEqual(cikti.bulgular.map(({ nedenKodu }) => nedenKodu), ["RISK_ISTISNASI_SURESI_DOLDU"], bugun);
+      assert.equal(cikisKodu, CIKIS_KODLARI.ACCEPTED, bugun);
+      assert.equal(cikti.sonuc, "ACCEPTED", bugun);
       assert.deepEqual(cikti.kabulEdilmisRiskler, [], bugun);
     }
   });
