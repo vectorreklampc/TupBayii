@@ -59,3 +59,22 @@
   Npgsql havuzu varsayilan 100 limitini asip 53300 uretiyordu)
 - Acik riskler: worker/orchestrator tarafi yok — isi kuyruga alip
   calistiran bilesen sonraki ticket'in kapsami (ADR-016 devami)
+
+## WORK_DONE — TBP-62 (2026-12-11)
+
+Server-side TenantConnectionResolver (`TenantBaglantiCozucusu`, Tenancy.Altyapi):
+DogrulanmisTenantBaglami -> TenantVeritabaniMetadataSaglayicisi (Master DB, tenancy_runtime)
+-> ITenantVeritabaniParolaOkuyucu (Api kompozisyonunda DenetimliTenantVeritabaniParolaOkuyucu
+uzerinden TenantSecretAuditKapisi audit'li) -> ADR-015 bayrakli Npgsql baglanti dizesi
+(Pooling=true, NoResetOnClose=true, Multiplexing=false, IncludeErrorDetail=false) ->
+TenantVeritabaniDataSourceOnbellegi bounded kiralama.
+
+DI: TenantDataSourceCache:Capacity/MaxLifetime/IdleLifetime/SweepInterval/
+ConnectionValidationTimeout ayarlariyla singleton onbellek + scoped resolver
+(AddTenantSecretOkumaYolu icinde). Fail-closed: metadata/secret/adret hatasi parola
+salmaz (TENANT_BAGLANTI_REDDEDILDI); request kodu baglanti dizesi secemez.
+
+Kanitlar: PR #39; build 0 hata/0 uyari; format PASS; Birim 55/55; Mimari 67/67;
+Entegrasyon 537/537 (5 yeni: SQL ile current_database/current_user dogrulamasi,
+iki-tenant fiziksel izolasyon, KayitYok fail-closed, onbellek yeniden kiralama,
+ADR-015 bayrak matrisi).

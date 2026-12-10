@@ -41,3 +41,11 @@
 - Karar gerekcesi: durum makinesi kapali enum + acik gecis grafigi + kararli
   hata kodu + DB check kisitiyla standardin tum maddelerini karsiliyor;
   `tenant_id` unique claim idempotency standardina uygun
+
+## ACCEPTED — TBP-62 (2026-12-11)
+
+Kapsam sinirinda: resolver yalniz DogrulanmisTenantBaglami kabul eder; baglanti dizesi
+secimi server-side'dir ve secret yanit/log'a cikmaz. Parola okuma Api kompozisyonunda
+TenantSecretAuditKapisi uzerinden audit'lenir (INV-AUD uyumu). ADR-015 havuz matrisi
+BaglantiDizesiKur'da zorlanir ve testle sabitlenmistir. Kapilar: build/format/birim/
+mimari/entegrasyon tumu yesil.

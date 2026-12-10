@@ -32,7 +32,7 @@
 
 | Sıra | TBP | İş | Bağımlılık |
 |---|---|---|---|
-| 1 | TBP-62 | Server-side TenantConnectionResolver — **IN_PROGRESS** (`feature/tbp-62-tenant-connection-resolver`) | TBP-60/61 ✓ |
+| 1 | TBP-62 | Server-side TenantConnectionResolver — **DONE** (PR #39) | TBP-60/61 ✓ |
 | 2 | TBP-63 | Bounded NpgsqlDataSource cache | TBP-62 |
 | 4 | TBP-65…68 | Tenant DB bootstrap + migration registry/queue/recovery | TBP-63 |
 | 5 | TBP-69…70 | Provisioning service + API contract + yaşam döngüsü | TBP-65 |
