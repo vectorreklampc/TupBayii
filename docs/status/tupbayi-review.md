@@ -84,3 +84,9 @@ PR #42 ile kapatildi:
   1 resume entegrasyon testi eklendi.
 
 Sonuc: kapilar yesil (Birim 57/57, Mimari 67/67, Entegrasyon 548/548).
+
+## ACCEPTED — TBP-66 (2026-12-11)
+
+Codex review tur 1: P1 — keyfi surum kimligi ordinal karsilastirmayi bozuyordu;
+duzeltme (kanonik `yyyyMMddHHmmss_Ad` formati domain + DB check'te) sonrasi
+tur 2 temiz ("no actionable defect"). Kapilar yesil. PR #43.

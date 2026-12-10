@@ -121,3 +121,13 @@ crash-resume, Hatali resume, terminal/is-yok/metadata-yok ret, sunucu hatasi).
 
 TBP-61/62/63/65 `codex exec review` ile incelendi; 3 bulgu PR #42 ile duzeltildi,
 1 bulgu (TBP-62 MaxPoolSize) TBP-63'te zaten kapaliydi. Detay: tupbayi-review.md.
+
+## WORK_DONE — TBP-66 Tenant migration version registry (2026-12-11)
+
+`TenantMigrationSurumu` aggregate + `master.tenant_migration_surumu` tablosu.
+Forward-only `SurumYukselt` (MIG_SURUM_GERI); surum kimligi kanonik EF bicimi
+(`yyyyMMddHHmmss_Ad`) hem domainde hem DB check kisitinda zorlanir — ordinal
+karsilastirma boylece monotonlukla esdeger (codex P1 bulgusuyla sikilastirildi).
+tenant_id unique atomik claim, xmin optimistic concurrency, satir varken
+reddedilen Down. Kanit: 10 birim + 7 entegrasyon testi; tam suit yesil
+(Birim 73, Mimari 68, Entegrasyon 555). PR #43.
