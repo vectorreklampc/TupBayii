@@ -15,7 +15,7 @@
 | P01 | Platform temeli (TBP-14…26) | ✅ DONE — monorepo, iskeletler, CI, OpenAPI + mock, generated client'lar |
 | P02 | Factory MVP (TBP-29…45) | 🟡 KISMİ — 15 modül + 323 test; TBP-36 runner PR'ı açık (#23), TBP-37…45 durumu belirsiz |
 | P03 | Figma Core (TBP-47…56) | ❓ BELİRSİZ — tasarım Figma'da, repo'dan ölçülemez |
-| P04 | Multi-Tenant Core (TBP-58…71) | 🟡 KISMİ — TBP-58/59/64/246 yapıldı; **TBP-60 DONE (PR #37)** |
+| P04 | Multi-Tenant Core (TBP-58…71) | 🟡 KISMİ — TBP-58/59/64/246 yapıldı; **TBP-60/61/62/63 DONE (PR #37–40)** |
 | P05–P17 | İş domainleri | ⬜ BACKLOG — başlanmadı |
 
 ## Tamamlanan son işler
@@ -27,6 +27,9 @@
 | TBP-249 | Pilot auth: session, tenant çözümleme, Flutter login | PR #35 (127 entegrasyon testi ✓) |
 | TBP-60 | Tenant metadata secret: OpenBao + operator + tup_auth | PR #37 (523 entegrasyon testi ✓) |
 | TBP-61 | Tenant provisioning state machine (SOT-PRV-001) | PR #38 (532 entegrasyon testi ✓) |
+| TBP-62 | Server-side TenantConnectionResolver (ADR-015) | PR #39 (537 ✓) |
+| TBP-63 | Bounded cache parametreleri ölçümle belirlendi | PR #40 (539 ✓) |
+| TBP-64 | PgBouncer uyumluluk PoC | TBP-60 dalıyla geldi; 9/9 test yeşil (2026-12-11 doğrulandı) |
 
 ## Sıradaki iş sırası
 
