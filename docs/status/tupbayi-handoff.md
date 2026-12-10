@@ -116,3 +116,8 @@ Tamamlandi/Hatali state makinesine yazilir.
 Kanitlar: PR #41; build 0 hata/0 uyari; format PASS; Birim 55/55; Mimari 67/67;
 Entegrasyon 547/547 (8 yeni: DB+sema fiziksel kanit, idempotent ikinci cagri,
 crash-resume, Hatali resume, terminal/is-yok/metadata-yok ret, sunucu hatasi).
+
+## WORK_DONE — Codex review turu (2026-12-11)
+
+TBP-61/62/63/65 `codex exec review` ile incelendi; 3 bulgu PR #42 ile duzeltildi,
+1 bulgu (TBP-62 MaxPoolSize) TBP-63'te zaten kapaliydi. Detay: tupbayi-review.md.

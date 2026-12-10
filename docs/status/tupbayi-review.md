@@ -64,3 +64,23 @@ Akis idempotent ve fail-closed; claim state makinesi uzerinden xmin concurrency 
 korunur, fiziksel taraf transaction disi oldugu icin varlik kontrolu + duplicate
 toleransi dogru desen. `tup` sema adi ara karar olarak kaydedildi — TBP-69 API
 sozlesmesinde kesinlesirse uyumlandirilir. Kapilar yesil.
+
+## CODEX REVIEW — TBP-61/62/63/65 (2026-12-11)
+
+`codex exec review --commit` ile dort feature commit bagimsiz incelendi; bulgular
+PR #42 ile kapatildi:
+
+- **TBP-61 P2 (duzeltildi)**: `hataKodu > 128` bellekte gecis birakip DB'de
+  patliyordu; `MaxHataKoduUzunlugu` gecis-oncesi dogrulamasi + 2 birim testi.
+- **TBP-62 P1 (aksiyonsuz)**: `MaxPoolSize` connstring'de eksikti — TBP-63
+  (f46aa8c) ile zaten duzeltilmisti; review eski commit'e kostu.
+- **TBP-63 P2 (duzeltildi)**: `SayacDinleyicisi` dispose edilmiyordu; using
+  scope'a alindi. Sifir-sayac ve pg_stat_activity atif iddialari degerlendirildi:
+  `Equal(tenantSayisi)` assertion'lar sayaclari zaten zorlar; `datname = ANY(adlar)`
+  filtresi + koleksiyon serilestirmesi olcumu izole eder.
+- **TBP-65 P1 (duzeltildi)**: worker crash'i isi kalici `Calisiyor`'da
+  birakiyordu; resume yolu acik — fiziksel adimlar idempotent, Tamamla yazimi
+  xmin ile korunur; sahiplik/lease semantigi TBP-67/68 worker katmanina ait.
+  1 resume entegrasyon testi eklendi.
+
+Sonuc: kapilar yesil (Birim 57/57, Mimari 67/67, Entegrasyon 548/548).
