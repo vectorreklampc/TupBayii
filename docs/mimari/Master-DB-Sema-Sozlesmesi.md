@@ -4,7 +4,7 @@
 **Durum:** Kabul edildi — Codex ACCEPTED (2026-10-08); gerçek `MasterDbContext` kanıtı TBP-59'a aittir
 **Normatif dayanaklar:** ADR-001, ADR-002, ADR-003, ADR-007, ADR-010, ADR-015, ADR-016,
 `INV-TEN-001`–`004`, `INV-AUD-001`–`003`, `INV-PAY-001`–`002`,
-`TupBayiProje_Source_of_Truth_ve_Domain_Ownership.md`
+`../standartlar/TupBayiProje_Source_of_Truth_ve_Domain_Ownership.md`
 
 Bu belge Master DB'ye girebilecek kalıcı entity'lerin kapalı listesini, her birinin sahibini ve
 SOT kaydını, cross-DB sınırını ve doğrulama yöntemini tanımlar. Yeni bir business rule veya

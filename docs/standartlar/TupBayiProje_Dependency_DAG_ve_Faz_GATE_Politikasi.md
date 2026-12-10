@@ -3,7 +3,7 @@
 **Jira:** `TBP-11`  
 **Durum:** Normatif  
 **Kapsam:** Canlı Jira `TBP` projesindeki iş seçimi, `Blocks` ilişkileri, faz geçişleri, claim ve dependency graph değişiklikleri  
-**Bağlı belgeler:** `AGENTS.md`, `TupBayiProje_Jira_Story_Sablonu_ve_Definition_of_Ready_Standardi.md`, `TupBayiProje_Definition_of_Done_ve_Risk_Bazli_Kalite_Kapilari_Standardi.md`, `TupBayiProje_Test_Oracle_ve_Golden_Scenario_Standardi.md`, `docs/adr/ADR-012-Jira-Gereksinim-Kaynagi.md`
+**Bağlı belgeler:** `../../AGENTS.md`, `TupBayiProje_Jira_Story_Sablonu_ve_Definition_of_Ready_Standardi.md`, `TupBayiProje_Definition_of_Done_ve_Risk_Bazli_Kalite_Kapilari_Standardi.md`, `TupBayiProje_Test_Oracle_ve_Golden_Scenario_Standardi.md`, `docs/adr/ADR-012-Jira-Gereksinim-Kaynagi.md`
 
 Bu politika, hangi işin ne zaman uygulanabilir olduğunu belirleyen kanonik dependency DAG'ı ve faz GATE kurallarını tanımlar. Graph'ın authoritative kaynağı canlı Jira'daki issue durumları, `Blocks` bağlantıları, açıklamalar ve yorumlardır. Bu belge graph okuma ve doğrulama kuralıdır; yerel ticket listesi veya bu belgedeki snapshot canlı Jira'nın yerine geçmez.
 

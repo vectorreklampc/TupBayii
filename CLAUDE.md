@@ -84,7 +84,7 @@ kucuk teknik yapilar icindir.
 
 ## 4. Bounded context ve veri sahipligi
 
-Kanonik kayit: `TupBayiProje_Source_of_Truth_ve_Domain_Ownership.md`.
+Kanonik kayit: `docs/standartlar/TupBayiProje_Source_of_Truth_ve_Domain_Ownership.md`.
 
 - Identity kimlik/session/revoke state'in; Tenancy tenant lifecycle ve DB
   metadata'nin sahibidir.
@@ -122,7 +122,7 @@ Ilgili kararlar: `ADR-001`, `ADR-002`, `ADR-003`, `ADR-015`, `ADR-016`.
 
 ## 6. Invariant kayit defteri ve dogrulama
 
-Kanonik kayit `TupBayiProje_Global_Invariantlar.md` dosyasidir. Her kural kalici
+Kanonik kayit `docs/standartlar/TupBayiProje_Global_Invariantlar.md` dosyasidir. Her kural kalici
 `INV-<ALAN>-NNN` kimligiyle izlenir. Ilgili degisiklikte once etkilenen INV ve
 SOT kimliklerini yaz; sonra bunlari test/architecture check/contract test/runtime
 assertion ile kanitla.
@@ -144,7 +144,7 @@ invariant'i kaldiramaz, gevsetemez veya yeniden yorumlayarak etkisizlestiremez.
 
 ## 7. Kodlama dili ve adlandirma
 
-Kanonik kaynak: `TupBayiProje_Kodlama_Dili_ve_Adlandirma_Standardi.md`.
+Kanonik kaynak: `docs/standartlar/TupBayiProje_Kodlama_Dili_ve_Adlandirma_Standardi.md`.
 
 - Domain identifier'lari Turkce anlamli ve yalniz ASCII olur.
 - Framework, protokol ve urun adlarini resmi yazimiyla koru.
@@ -173,8 +173,8 @@ Kanonik kaynak: `TupBayiProje_Kodlama_Dili_ve_Adlandirma_Standardi.md`.
 ## 9. Transaction, concurrency ve idempotency
 
 Kanonik kaynaklar:
-`TupBayiProje_Transaction_Concurrency_Idempotency_ve_Guvenlik_Standardi.md` ve
-`TupBayiProje_State_Machine_ve_Yasam_Dongusu_Standardi.md`.
+`docs/standartlar/TupBayiProje_Transaction_Concurrency_Idempotency_ve_Guvenlik_Standardi.md` ve
+`docs/standartlar/TupBayiProje_State_Machine_ve_Yasam_Dongusu_Standardi.md`.
 
 - Business state, ledger, outbox, audit ve idempotency sonucu gereken yerde tek
   transaction sinirinda commit veya rollback olur.
@@ -227,8 +227,8 @@ Kanonik kaynaklar:
 ## 12. Test turleri ve minimum kalite kapilari
 
 Kanonik kaynaklar:
-`TupBayiProje_Test_Oracle_ve_Golden_Scenario_Standardi.md` ve
-`TupBayiProje_Definition_of_Done_ve_Risk_Bazli_Kalite_Kapilari_Standardi.md`.
+`docs/standartlar/TupBayiProje_Test_Oracle_ve_Golden_Scenario_Standardi.md` ve
+`docs/standartlar/TupBayiProje_Definition_of_Done_ve_Risk_Bazli_Kalite_Kapilari_Standardi.md`.
 
 Degisen davranis icin once fail eden test yaz, sonra en kucuk implementasyonla
 gecir. Test beklenen sonucu test edilen implementasyondan uretmez. REQ/BR/INV/

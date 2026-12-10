@@ -24,7 +24,7 @@ degistirmeden once:
 4. Is tamamlaninca `tupbayi-handoff.md`'ye `WORK_DONE` yaz; inceleme
    `tupbayi-review.md`'ye kaydedilir; `todo.md` durumu guncellenir.
 
-`TupBayiProje_Jira_Projesi.md` ve diger yerel ticket listeleri backlog
+`docs/jira/TupBayiProje_Jira_Projesi.md` ve diger yerel ticket listeleri backlog
 kaynağıdır; `todo.md` ile celisirse `todo.md` esas alinir ve celiski
 `tupbayi-review.md`'ye yazilir. Gereksinim veya karar belirsizse tahminle
 ilerleme; `QUESTION` kaydi ac, engeli bildir ve insan kararini iste.

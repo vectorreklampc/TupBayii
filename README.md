@@ -15,7 +15,7 @@ TupBayiProje, tüp bayilerinin merkez ve saha operasyonlarını aynı ürün alt
 | `event-contracts/` | Versiyonlu olay sözleşmesi kayıt defteri | `TBP-26` |
 | `docs/` | Teknik belgeler ve ADR kayıtları | P00 ve ilgili Jira işleri |
 
-Kökteki `TupBayiProje_*.md` belgeleri P00 kapsamında oluşturulan normatif standartlardır. İş gereksinimleri, sıralama ve uygunluk için canlı Jira `TBP` projesi Source of Truth'tur.
+`docs/standartlar/` altindaki `TupBayiProje_*.md` belgeleri P00 kapsamında oluşturulan normatif standartlardır. İş gereksinimleri, sıralama ve uygunluk için canlı Jira `TBP` projesi Source of Truth'tur.
 
 ## Çalışmaya Başlama
 

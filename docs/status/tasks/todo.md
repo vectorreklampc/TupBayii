@@ -1,7 +1,7 @@
 # todo.md — TupBayiProje İş Paketleri
 
 > **İş seçimi ve tekil durumun kanonik kaynağı.** Jira erişilemez durumdadır;
-> `TupBayiProje_Jira_Projesi.md` (TBP-1…226) ve commit kayıtlarındaki
+> `../../jira/TupBayiProje_Jira_Projesi.md` (TBP-1…226) ve commit kayıtlarındaki
 > TBP-233…269 bu listenin backlog kaynağıdır. Kayıtlar çelişirse canlı
 > doğrulama (kod + test) esas alınır, tutarsızlık `tupbayi-review.md`'ye yazılır.
 >

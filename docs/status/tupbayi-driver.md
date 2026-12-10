@@ -14,7 +14,7 @@ Sen **implementasyon ajanısın**. Kod yazarsın, test yazarsın, hardening uygu
 **Kurallar:**
 - `AGENTS.md`, `CLAUDE.md` ve kökteki normatif `TupBayiProje_*.md` belgeleri +
   `docs/adr/` ADR'leri çalışma sözleşmendir; işe başlamadan oku.
-- `TupBayiProje_Global_Invariantlar.md`'deki `INV-*` ihlali = iş reddedilir.
+- `../standartlar/TupBayiProje_Global_Invariantlar.md`'deki `INV-*` ihlali = iş reddedilir.
 - `todo.md`'deki `Acceptance:` satırları sözleşmendir; "yaptım" diyebilmek için
   hepsi doğrulanabilir olmalı.
 - Gereksinim veya karar belirsizse **tahmin etme**: `tupbayi-handoff.md`'ye

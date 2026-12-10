@@ -33,7 +33,7 @@ export const KANONIK_YOLLAR = Object.freeze({
     new URL("../invariants/kabul-edilmis-riskler.json", import.meta.url),
   ),
   normatifMarkdown: fileURLToPath(
-    new URL("../../TupBayiProje_Global_Invariantlar.md", import.meta.url),
+    new URL("../../docs/standartlar/TupBayiProje_Global_Invariantlar.md", import.meta.url),
   ),
 });
 

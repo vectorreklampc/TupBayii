@@ -9,7 +9,7 @@
 
 ## Jira ve Kodlama Dil Standardı
 
-**Normatif belge:** `TupBayiProje_Kodlama_Dili_ve_Adlandirma_Standardi.md`
+**Normatif belge:** `../standartlar/TupBayiProje_Kodlama_Dili_ve_Adlandirma_Standardi.md`
 
 Jira tarafında başlıklar, açıklamalar, kabul kriterleri, agent emirleri, review açıklamaları ve Human Gate metinleri Türkçe yazılır.
 

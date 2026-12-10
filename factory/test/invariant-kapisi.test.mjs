@@ -353,7 +353,7 @@ describe("invariant kayit defteri", () => {
   test("ADR ve SOT kaynaklari depoda tanimlidir", () => {
     const adrDosyalari = readdirSync(join(depoKoku, "docs", "adr"));
     const sot = readFileSync(
-      join(depoKoku, "TupBayiProje_Source_of_Truth_ve_Domain_Ownership.md"),
+      join(depoKoku, "docs", "standartlar", "TupBayiProje_Source_of_Truth_ve_Domain_Ownership.md"),
       "utf8",
     );
 
@@ -939,6 +939,6 @@ describe("kanonik yol cozumu", () => {
     assert.equal(KANONIK_YOLLAR.kurallar, join(factoryDizini, "invariants", "yurutulebilir-kurallar.json"));
     assert.equal(KANONIK_YOLLAR.ornekler, join(factoryDizini, "invariants", "kural-ornekleri.json"));
     assert.equal(KANONIK_YOLLAR.riskIstisnalari, join(factoryDizini, "invariants", "kabul-edilmis-riskler.json"));
-    assert.equal(KANONIK_YOLLAR.normatifMarkdown, join(depoKoku, "TupBayiProje_Global_Invariantlar.md"));
+    assert.equal(KANONIK_YOLLAR.normatifMarkdown, join(depoKoku, "docs", "standartlar", "TupBayiProje_Global_Invariantlar.md"));
   });
 });

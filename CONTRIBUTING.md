@@ -67,4 +67,4 @@ Geçerli temel tipler `feat`, `fix`, `test`, `docs`, `refactor` ve `chore` değe
 
 ## 7. Tamamlanma
 
-Değişiklik, canlı Jira kabul kriterleri ile [`TupBayiProje_Definition_of_Done_ve_Risk_Bazli_Kalite_Kapilari_Standardi.md`](TupBayiProje_Definition_of_Done_ve_Risk_Bazli_Kalite_Kapilari_Standardi.md) birlikte sağlandığında tamamlanmış sayılır. Kanıtlar tekrarlanabilir komutları ve sonuçlarını içermelidir.
+Değişiklik, canlı Jira kabul kriterleri ile [`TupBayiProje_Definition_of_Done_ve_Risk_Bazli_Kalite_Kapilari_Standardi.md`](docs/standartlar/TupBayiProje_Definition_of_Done_ve_Risk_Bazli_Kalite_Kapilari_Standardi.md) birlikte sağlandığında tamamlanmış sayılır. Kanıtlar tekrarlanabilir komutları ve sonuçlarını içermelidir.

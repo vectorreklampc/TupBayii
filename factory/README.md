@@ -78,7 +78,7 @@ restart sonrasi devam etmeyi ve kalici idempotent retry davranisini kanitlar.
 
 `TBP-233` kapsaminda global invariant metadata'si
 `invariants/kayit-defteri.json` dosyasinda surumlenir. Insan-okunur normatif
-tanimlar repository kokundeki `TupBayiProje_Global_Invariantlar.md` dosyasinda
+tanimlar repository `docs/standartlar/` altindaki `TupBayiProje_Global_Invariantlar.md` dosyasinda
 kalir; test iki kaynagin kimliklerini birebir esler.
 
 `src/invariant-kapisi.mjs` iki acik modda fail-closed calisir:
