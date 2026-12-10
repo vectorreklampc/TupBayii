@@ -29,3 +29,15 @@
 - Kapsam: Jira-bağımlı döngü → dosya-bazlı VectorPos modeli geçişi
 - Kanıt: main branch protection kaldırıldı, PR #34/35/36/37 sırayla merge,
   `docs/status/` yapısı kuruldu
+
+### REVIEW | TBP-61 | 2026-12-10 | ACCEPTED
+- Kanıt: build 0/0, format temiz, Birim 55/55, Mimari 67/67, Entegrasyon
+  532/532 (yerel Testcontainers postgres'te tam kosuldu)
+- Bulgular: teslim sirasinda duzeltildi — `xmin` sistem kolonu pg_catalog
+  oracle'indan cikarildi; MetadataDown testleri yeni migration semantigine
+  guncellendi (bos provisioning tablosu duser, dolu metadata yine redder);
+  Denetim migration-listesi beklentisi guncellendi; container
+  `max_connections=500` (53300 tukenme duzeltildi)
+- Karar gerekcesi: durum makinesi kapali enum + acik gecis grafigi + kararli
+  hata kodu + DB check kisitiyla standardin tum maddelerini karsiliyor;
+  `tenant_id` unique claim idempotency standardina uygun
