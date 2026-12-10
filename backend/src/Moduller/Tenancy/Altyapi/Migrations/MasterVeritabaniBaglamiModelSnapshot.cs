@@ -35,6 +35,52 @@ namespace TupBayiProje.Moduller.Tenancy.Altyapi.Migrations
                     b.ToTable("tenant", "master");
                 });
 
+            modelBuilder.Entity("TupBayiProje.Moduller.Tenancy.Domain.TenantMigrationSurumu", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("GuncellemeZamani")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("guncelleme_zamani");
+
+                    b.Property<DateTimeOffset>("OlusturmaZamani")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("olusturma_zamani");
+
+                    b.Property<string>("SurumId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("surum_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tenant_migration_surumu");
+
+                    b.HasIndex("SurumId")
+                        .HasDatabaseName("ix_tenant_migration_surumu_surum_id");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tenant_migration_surumu_tenant_id");
+
+                    b.ToTable("tenant_migration_surumu", "master", t =>
+                        {
+                            t.HasCheckConstraint("ck_tenant_migration_surumu_surum_id", "surum_id ~ '^[0-9]{14}_[A-Za-z][A-Za-z0-9_]*$'");
+                        });
+                });
+
             modelBuilder.Entity("TupBayiProje.Moduller.Tenancy.Domain.TenantProvisioningIsi", b =>
                 {
                     b.Property<Guid>("Id")
@@ -153,6 +199,16 @@ namespace TupBayiProje.Moduller.Tenancy.Altyapi.Migrations
 
                             t.HasCheckConstraint("ck_tenant_veritabani_veritabani_adi", "veritabani_adi ~ '^[a-z_][a-z0-9_]*$'");
                         });
+                });
+
+            modelBuilder.Entity("TupBayiProje.Moduller.Tenancy.Domain.TenantMigrationSurumu", b =>
+                {
+                    b.HasOne("TupBayiProje.Moduller.Tenancy.Domain.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_tenant_migration_surumu_tenant");
                 });
 
             modelBuilder.Entity("TupBayiProje.Moduller.Tenancy.Domain.TenantProvisioningIsi", b =>

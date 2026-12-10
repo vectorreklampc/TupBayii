@@ -21,7 +21,9 @@ public sealed class MasterVeritabaniEntegrasyonTests(PostgreSqlKonteyneri postgr
     private const string IlkSemaMigrationi = "20261008000000_MasterTenantIlkSema";
     private const string MetadataMigrationi = "20261014000000_TenantVeritabaniBaglantiMetadatasi";
     private const string ProvisioningMigrationi = "20261210192018_TenantProvisioningIsiDurumMakinesi";
-    private static readonly string[] TumMigrationlar = [IlkSemaMigrationi, MetadataMigrationi, ProvisioningMigrationi];
+    private const string MigrationSurumuMigrationi = "20261210205507_TenantMigrationSurumuKaydi";
+    private static readonly string[] TumMigrationlar =
+        [IlkSemaMigrationi, MetadataMigrationi, ProvisioningMigrationi, MigrationSurumuMigrationi];
 
     private static readonly string[] IlkSemaNesneleri =
     [
@@ -58,13 +60,18 @@ public sealed class MasterVeritabaniEntegrasyonTests(PostgreSqlKonteyneri postgr
 
     // TBP-60 tam olarak bes nullable metadata kolonu ekler; parola, connection string veya durum kolonu yoktur.
     // TBP-61 tenant_provisioning_isi tablosunu, uc indeksini ve pk'sini ekler.
+    // TBP-66 tenant_migration_surumu registry tablosunu, iki indeksini ve pk'sini ekler.
     private static readonly string[] BeklenenNesneler =
         [.. IlkSemaNesneleri.Concat(
         [
             $"i:{HedefIndeksi}",
+            "i:ix_tenant_migration_surumu_surum_id",
+            "i:ix_tenant_migration_surumu_tenant_id",
+            "i:pk_tenant_migration_surumu",
             "i:ix_tenant_provisioning_isi_durum",
             "i:ix_tenant_provisioning_isi_tenant_id",
             "i:pk_tenant_provisioning_isi",
+            "r:tenant_migration_surumu",
             "r:tenant_provisioning_isi",
         ]).Order(StringComparer.Ordinal)];
 
@@ -72,6 +79,11 @@ public sealed class MasterVeritabaniEntegrasyonTests(PostgreSqlKonteyneri postgr
     [
         .. IlkSemaKolonlari.Concat(
         [
+            "tenant_migration_surumu.guncelleme_zamani:timestamp with time zone:notnull:varsayilan-yok:uretim-yok",
+            "tenant_migration_surumu.id:uuid:notnull:varsayilan-yok:uretim-yok",
+            "tenant_migration_surumu.olusturma_zamani:timestamp with time zone:notnull:varsayilan-yok:uretim-yok",
+            "tenant_migration_surumu.surum_id:character varying(128):notnull:varsayilan-yok:uretim-yok",
+            "tenant_migration_surumu.tenant_id:uuid:notnull:varsayilan-yok:uretim-yok",
             "tenant_provisioning_isi.deneme_sayisi:integer:notnull:varsayilan-yok:uretim-yok",
             "tenant_provisioning_isi.durum:character varying(16):notnull:varsayilan-yok:uretim-yok",
             "tenant_provisioning_isi.guncelleme_zamani:timestamp with time zone:notnull:varsayilan-yok:uretim-yok",
@@ -101,6 +113,9 @@ public sealed class MasterVeritabaniEntegrasyonTests(PostgreSqlKonteyneri postgr
             "tenant_provisioning_isi.ck_tenant_provisioning_isi_son_hata_kodu:CHECK (((son_hata_kodu IS NULL) OR (length(btrim((son_hata_kodu)::text)) > 0)))",
             "tenant_provisioning_isi.fk_tenant_provisioning_isi_tenant:FOREIGN KEY (tenant_id) REFERENCES master.tenant(id) ON DELETE RESTRICT",
             "tenant_provisioning_isi.pk_tenant_provisioning_isi:PRIMARY KEY (id)",
+            "tenant_migration_surumu.ck_tenant_migration_surumu_surum_id:CHECK (((surum_id)::text ~ '^[0-9]{14}_[A-Za-z][A-Za-z0-9_]*$'::text))",
+            "tenant_migration_surumu.fk_tenant_migration_surumu_tenant:FOREIGN KEY (tenant_id) REFERENCES master.tenant(id) ON DELETE RESTRICT",
+            "tenant_migration_surumu.pk_tenant_migration_surumu:PRIMARY KEY (id)",
             "tenant_veritabani.ck_tenant_veritabani_veritabani_adi:CHECK (((veritabani_adi)::text ~ '^[a-z_][a-z0-9_]*$'::text))",
         ]).Order(StringComparer.Ordinal),
     ];
@@ -110,6 +125,9 @@ public sealed class MasterVeritabaniEntegrasyonTests(PostgreSqlKonteyneri postgr
         .. IlkSemaIndeksleri.Concat(
         [
             $"CREATE UNIQUE INDEX {HedefIndeksi} ON master.tenant_veritabani USING btree (sunucu, port, veritabani_adi)",
+            "CREATE INDEX ix_tenant_migration_surumu_surum_id ON master.tenant_migration_surumu USING btree (surum_id)",
+            "CREATE UNIQUE INDEX ix_tenant_migration_surumu_tenant_id ON master.tenant_migration_surumu USING btree (tenant_id)",
+            "CREATE UNIQUE INDEX pk_tenant_migration_surumu ON master.tenant_migration_surumu USING btree (id)",
             "CREATE INDEX ix_tenant_provisioning_isi_durum ON master.tenant_provisioning_isi USING btree (durum)",
             "CREATE UNIQUE INDEX ix_tenant_provisioning_isi_tenant_id ON master.tenant_provisioning_isi USING btree (tenant_id)",
             "CREATE UNIQUE INDEX pk_tenant_provisioning_isi ON master.tenant_provisioning_isi USING btree (id)",
@@ -731,9 +749,132 @@ public sealed class MasterVeritabaniEntegrasyonTests(PostgreSqlKonteyneri postgr
 
         Assert.Equal(PostgresErrorCodes.ObjectNotInPrerequisiteState, hata.SqlState);
         Assert.Equal(ProvisioningDownHataMesaji, hata.MessageText);
+        // MigrationSurumu Down bos tabloda commit edilir; reddedilen Provisioning Down'dur:
+        // uygulanmis ilk uc migration ve migration-surumu haric sema kalir.
+        Assert.Equal(
+            [IlkSemaMigrationi, MetadataMigrationi, ProvisioningMigrationi],
+            await baglam.Database.GetAppliedMigrationsAsync());
+        await BeklenenSemayiDogrulaAsync(baglantiDizesi, migrationSurumuHaric: true);
+    }
+
+    [Fact]
+    public async Task MigrationSurumu_KayitVeYukseltme_DbSatiriniYansitir()
+    {
+        var baglantiDizesi = await GocUygulanmisVeritabaniAsync();
+        var tenant = Tenant.Olustur();
+        var simdi = new DateTimeOffset(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
+        var surum = TenantMigrationSurumu.Olustur(tenant.Id, "20261211000000_Taban", simdi);
+        await KaydetAsync(baglantiDizesi, tenant, surum);
+
+        await using var baglam = PostgreSqlKonteyneri.BaglamOlustur(baglantiDizesi);
+        var kayit = await baglam.Set<TenantMigrationSurumu>().SingleAsync();
+        Assert.Equal(surum.Id, kayit.Id);
+        Assert.Equal(tenant.Id, kayit.TenantId);
+        Assert.Equal("20261211000000_Taban", kayit.SurumId);
+        Assert.Equal(simdi, kayit.OlusturmaZamani);
+
+        kayit.SurumYukselt("20261211010000_IsletmeTablolari", simdi.AddMinutes(5));
+        await baglam.SaveChangesAsync();
+
+        Assert.Equal(
+            [$"{surum.Id}:{tenant.Id}:20261211010000_IsletmeTablolari"],
+            await SatirlariOkuAsync(
+                baglantiDizesi,
+                "SELECT id::text || ':' || tenant_id::text || ':' || surum_id FROM master.tenant_migration_surumu"));
+        Assert.Equal(["7"], await SatirlariOkuAsync(baglantiDizesi, "SELECT uuid_extract_version(id)::text FROM master.tenant_migration_surumu"));
+    }
+
+    [Fact]
+    public async Task MigrationSurumu_AyniTenantIcinIkinciKayit_UniqueIleReddedilir()
+    {
+        var baglantiDizesi = await GocUygulanmisVeritabaniAsync();
+        var tenant = Tenant.Olustur();
+        var simdi = DateTimeOffset.UtcNow;
+        await KaydetAsync(baglantiDizesi, tenant, TenantMigrationSurumu.Olustur(tenant.Id, "20261211000000_Taban", simdi));
+
+        await using var baglam = PostgreSqlKonteyneri.BaglamOlustur(baglantiDizesi);
+        baglam.Add(TenantMigrationSurumu.Olustur(tenant.Id, "20261211010000_Ileri", simdi));
+
+        var hata = await PostgreSqlHatasiBekleAsync(baglam);
+
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, hata.SqlState);
+        Assert.Equal("ix_tenant_migration_surumu_tenant_id", hata.ConstraintName);
+    }
+
+    [Fact]
+    public async Task MigrationSurumu_BilinmeyenTenantIcin_ForeignKeyIleReddedilir()
+    {
+        var baglantiDizesi = await GocUygulanmisVeritabaniAsync();
+
+        await using var baglam = PostgreSqlKonteyneri.BaglamOlustur(baglantiDizesi);
+        baglam.Add(TenantMigrationSurumu.Olustur(Guid.CreateVersion7(), "20261211000000_Taban", DateTimeOffset.UtcNow));
+
+        var hata = await PostgreSqlHatasiBekleAsync(baglam);
+
+        Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, hata.SqlState);
+        Assert.Equal("fk_tenant_migration_surumu_tenant", hata.ConstraintName);
+    }
+
+    [Theory]
+    [InlineData("''")]
+    [InlineData("'   '")]
+    public async Task MigrationSurumu_BosSurumId_CheckKisitiylaReddedilir(string surumIdIfadesi)
+    {
+        var baglantiDizesi = await GocUygulanmisVeritabaniAsync();
+        var tenantId = Guid.CreateVersion7();
+        await KomutCalistirAsync(baglantiDizesi, $"INSERT INTO master.tenant (id) VALUES ('{tenantId}')");
+
+        var hata = await SqlHatasiBekleAsync(
+            baglantiDizesi,
+            $"""
+            INSERT INTO master.tenant_migration_surumu (id, tenant_id, surum_id, olusturma_zamani, guncelleme_zamani)
+            VALUES ('{Guid.CreateVersion7()}', '{tenantId}', {surumIdIfadesi}, now(), now())
+            """);
+
+        Assert.Equal(PostgresErrorCodes.CheckViolation, hata.SqlState);
+        Assert.Equal("ck_tenant_migration_surumu_surum_id", hata.ConstraintName);
+    }
+
+    [Fact]
+    public async Task MigrationSurumu_EszamanliGuncelleme_ConcurrencyIleReddedilir()
+    {
+        var baglantiDizesi = await GocUygulanmisVeritabaniAsync();
+        var tenant = Tenant.Olustur();
+        var simdi = DateTimeOffset.UtcNow;
+        await KaydetAsync(baglantiDizesi, tenant, TenantMigrationSurumu.Olustur(tenant.Id, "20261211000000_Taban", simdi));
+
+        await using var baglam1 = PostgreSqlKonteyneri.BaglamOlustur(baglantiDizesi);
+        await using var baglam2 = PostgreSqlKonteyneri.BaglamOlustur(baglantiDizesi);
+        var surum1 = await baglam1.Set<TenantMigrationSurumu>().SingleAsync();
+        var surum2 = await baglam2.Set<TenantMigrationSurumu>().SingleAsync();
+
+        surum1.SurumYukselt("20261211010000_Ileri", simdi.AddMinutes(1));
+        await baglam1.SaveChangesAsync();
+
+        surum2.SurumYukselt("20261211020000_DahailerI", simdi.AddMinutes(1));
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => baglam2.SaveChangesAsync());
+    }
+
+    [Fact]
+    public async Task MigrationSurumuDown_SatirVarken_TabloyuKoruyupReddedilir()
+    {
+        var baglantiDizesi = await GocUygulanmisVeritabaniAsync();
+        var tenant = Tenant.Olustur();
+        var surum = TenantMigrationSurumu.Olustur(tenant.Id, "20261211000000_Taban", DateTimeOffset.UtcNow);
+        await KaydetAsync(baglantiDizesi, tenant, surum);
+
+        await using var baglam = PostgreSqlKonteyneri.BaglamOlustur(baglantiDizesi);
+        var hata = await MigrationHatasiBekleAsync(
+            baglam.GetService<IMigrator>().MigrateAsync(ProvisioningMigrationi));
+
+        Assert.Equal(PostgresErrorCodes.ObjectNotInPrerequisiteState, hata.SqlState);
+        Assert.Equal(MigrationSurumuDownHataMesaji, hata.MessageText);
         Assert.Equal(TumMigrationlar, await baglam.Database.GetAppliedMigrationsAsync());
         await BeklenenSemayiDogrulaAsync(baglantiDizesi);
     }
+
+    private const string MigrationSurumuDownHataMesaji =
+        "TBP-66: tenant migration surumu tablosu bos degil; TenantMigrationSurumuKaydi geri alinamaz.";
 
     private const string ProvisioningDownHataMesaji =
         "TBP-61: tenant provisioning is tablosu bos degil; TenantProvisioningIsiDurumMakinesi geri alinamaz.";
@@ -842,8 +983,19 @@ public sealed class MasterVeritabaniEntegrasyonTests(PostgreSqlKonteyneri postgr
         WHERE n.nspname = 'master' AND c.relname <> '__EFMigrationsHistory'
         """;
 
-    private static Task BeklenenSemayiDogrulaAsync(string baglantiDizesi) =>
-        SemayiDogrulaAsync(baglantiDizesi, BeklenenNesneler, BeklenenKolonlar, BeklenenKisitlar, BeklenenIndeksler);
+    private static Task BeklenenSemayiDogrulaAsync(string baglantiDizesi, bool migrationSurumuHaric = false) =>
+        migrationSurumuHaric
+            ? SemayiDogrulaAsync(
+                baglantiDizesi,
+                MigrationSurumuHaric(BeklenenNesneler),
+                MigrationSurumuHaric(BeklenenKolonlar),
+                MigrationSurumuHaric(BeklenenKisitlar),
+                MigrationSurumuHaric(BeklenenIndeksler))
+            : SemayiDogrulaAsync(baglantiDizesi, BeklenenNesneler, BeklenenKolonlar, BeklenenKisitlar, BeklenenIndeksler);
+
+    // Down geri alinmis registry semasinin beklentisi: tablo, kolonlari, kisitlari ve indeksleri disarida kalir.
+    private static string[] MigrationSurumuHaric(string[] beklenen) =>
+        [.. beklenen.Where(satir => !satir.Contains("tenant_migration_surumu", StringComparison.Ordinal))];
 
     private static Task MetadataSemayiDogrulaAsync(string baglantiDizesi) =>
         SemayiDogrulaAsync(baglantiDizesi, MetadataSemasiNesneleri, MetadataSemasiKolonlari, MetadataSemasiKisitlari, MetadataSemasiIndeksleri);
