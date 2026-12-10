@@ -24,6 +24,22 @@ internal sealed class TenantSecretOkumaYolu(
     }
 }
 
+// TBP-62: TenantBaglantiCozucusu icin parola sinirinin denetimli karsiligi. Audit karari
+// kalici olmadan veya kapinin yetkilendirme reddi durumunda parola salinmaz; cozucu
+// fail-closed kalir. Kararsiz (Belirsiz) sonuc da erisilebilir parola degildir.
+internal sealed class DenetimliTenantVeritabaniParolaOkuyucu(TenantSecretOkumaYolu yol) : ITenantVeritabaniParolaOkuyucu
+{
+    public async Task<TenantVeritabaniParolasi> OkuAsync(
+        DogrulanmisTenantBaglami tenantBaglami, CancellationToken cancellationToken = default)
+    {
+        var sonuc = await yol.OkuAsync(tenantBaglami, cancellationToken).ConfigureAwait(false);
+        if (sonuc.Sinif != TenantSecretAuditSonucSinifi.Salindi || sonuc.Parola is null)
+            throw new InvalidOperationException("TENANT_BAGLANTI_REDDEDILDI");
+
+        return sonuc.Parola;
+    }
+}
+
 internal static class TenantSecretOkumaYoluKaydi
 {
     internal static IServiceCollection AddTenantSecretOkumaYolu(
@@ -43,6 +59,15 @@ internal static class TenantSecretOkumaYoluKaydi
                 GerekliAyar(yapilandirma["TenantSecret:RoleIdPath"], "RoleIdPath"),
                 GerekliAyar(yapilandirma["TenantSecret:WrappedIdPath"], "WrappedIdPath"));
         });
+        servisler.AddSingleton(_ => new TenantVeritabaniDataSourceOnbellegi(
+            new TenantVeritabaniDataSourceOnbellegiSecenekleri(
+                yapilandirma.GetValue("TenantDataSourceCache:Capacity", 100),
+                yapilandirma.GetValue("TenantDataSourceCache:MaxLifetime", TimeSpan.FromHours(1)),
+                yapilandirma.GetValue("TenantDataSourceCache:IdleLifetime", TimeSpan.FromMinutes(10)),
+                yapilandirma.GetValue("TenantDataSourceCache:SweepInterval", TimeSpan.FromMinutes(1)),
+                yapilandirma.GetValue("TenantDataSourceCache:ConnectionValidationTimeout", TimeSpan.FromSeconds(5)))));
+        servisler.AddScoped<ITenantVeritabaniParolaOkuyucu, DenetimliTenantVeritabaniParolaOkuyucu>();
+        servisler.AddScoped<TenantBaglantiCozucusu>();
         servisler.AddScoped<TenantSecretOkumaYolu>();
         return servisler;
     }
