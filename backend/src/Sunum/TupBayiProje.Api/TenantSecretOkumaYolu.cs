@@ -73,6 +73,7 @@ internal static class TenantSecretOkumaYoluKaydi
             saglayici.GetRequiredService<TenantVeritabaniDataSourceOnbellegi>(),
             yapilandirma.GetValue("TenantDataSourceCache:MaxPoolSize", 10)));
         servisler.AddScoped<TenantSecretOkumaYolu>();
+        servisler.AddScoped<TenantVeritabaniBootstrapper>();
         return servisler;
     }
 
