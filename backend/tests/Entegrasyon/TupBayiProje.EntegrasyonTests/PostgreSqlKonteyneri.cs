@@ -25,6 +25,8 @@ public sealed class PostgreSqlKonteyneri : IAsyncLifetime
     private readonly string _yanlisParola = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     private readonly PostgreSqlContainer _konteyner = new PostgreSqlBuilder("postgres:18.0-alpine")
         .WithPassword(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)))
+        // Test basina ayri veritabani ve Npgsql havuzu birikir; varsayilan max_connections=100 yetmez.
+        .WithCommand("-c", "max_connections=500")
         .Build();
 
     public async Task InitializeAsync()

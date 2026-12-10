@@ -4,7 +4,8 @@ using TupBayiProje.Moduller.Tenancy.Domain;
 namespace TupBayiProje.Moduller.Tenancy.Altyapi;
 
 // Master DB baglami. Kapsam docs/mimari/Master-DB-Sema-Sozlesmesi.md whitelist'iyle sinirlidir;
-// TBP-59 yalniz Tenant ve TenantVeritabani'ni esler; TBP-60 TenantVeritabani'na baglanti metadata'si ekler. Tum tablolar ve migration gecmisi master semasindadir.
+// TBP-59 yalniz Tenant ve TenantVeritabani'ni esler; TBP-60 TenantVeritabani'na baglanti metadata'si ekler;
+// TBP-61 TenantProvisioningIsi durum makinesini ekler. Tum tablolar ve migration gecmisi master semasindadir.
 public sealed class MasterVeritabaniBaglami : DbContext
 {
     public const string Sema = "master";
@@ -67,6 +68,44 @@ public sealed class MasterVeritabaniBaglami : DbContext
                 .WithOne()
                 .HasForeignKey<TenantVeritabani>(veritabani => veritabani.TenantId)
                 .HasConstraintName("fk_tenant_veritabani_tenant")
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<TenantProvisioningIsi>(varlik =>
+        {
+            // TBP-61 / SM-TEN-001: durum kolonu kapali kume zorlar (check kisiti); gecersiz enum adi DB'de de tutunamaz.
+            // tenant_id tekil anahtari ayni tenant icin ikinci is acilmasini atomik olarak engeller
+            // (check-then-act yerine unique claim). xmin optimistic concurrency tasir.
+            varlik.ToTable("tenant_provisioning_isi", tablo =>
+            {
+                tablo.HasCheckConstraint(
+                    "ck_tenant_provisioning_isi_durum",
+                    "durum IN ('Kuyrukta', 'Calisiyor', 'Hatali', 'Tamamlandi', 'Basarisiz', 'IptalEdildi')");
+                tablo.HasCheckConstraint("ck_tenant_provisioning_isi_deneme_sayisi", "deneme_sayisi >= 0");
+                tablo.HasCheckConstraint(
+                    "ck_tenant_provisioning_isi_son_hata_kodu",
+                    "son_hata_kodu IS NULL OR length(btrim(son_hata_kodu)) > 0");
+            });
+            varlik.HasKey(isi => isi.Id).HasName("pk_tenant_provisioning_isi");
+            varlik.Property(isi => isi.Id).HasColumnName("id").ValueGeneratedNever();
+            varlik.Property(isi => isi.TenantId).HasColumnName("tenant_id");
+            varlik.Property(isi => isi.Durum)
+                .HasColumnName("durum")
+                .HasConversion<string>()
+                .HasMaxLength(16);
+            varlik.Property(isi => isi.DenemeSayisi).HasColumnName("deneme_sayisi");
+            varlik.Property(isi => isi.SonHataKodu).HasColumnName("son_hata_kodu").HasMaxLength(128);
+            varlik.Property(isi => isi.OlusturmaZamani).HasColumnName("olusturma_zamani");
+            varlik.Property(isi => isi.GuncellemeZamani).HasColumnName("guncelleme_zamani");
+            varlik.Property<uint>("xmin").HasColumnName("xmin").IsRowVersion();
+            varlik.HasIndex(isi => isi.TenantId)
+                .IsUnique()
+                .HasDatabaseName("ix_tenant_provisioning_isi_tenant_id");
+            varlik.HasIndex(isi => isi.Durum).HasDatabaseName("ix_tenant_provisioning_isi_durum");
+            varlik.HasOne<Tenant>()
+                .WithMany()
+                .HasForeignKey(isi => isi.TenantId)
+                .HasConstraintName("fk_tenant_provisioning_isi_tenant")
                 .OnDelete(DeleteBehavior.Restrict);
         });
     }

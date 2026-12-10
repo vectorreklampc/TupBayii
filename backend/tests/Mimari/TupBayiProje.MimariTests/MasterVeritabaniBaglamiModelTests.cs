@@ -6,15 +6,15 @@ using Xunit;
 namespace TupBayiProje.MimariTests;
 
 // TBP-59: TBP-58 whitelist oracle'i fixture yerine gercek MasterVeritabaniBaglami.Model uzerinde calisir.
-// TBP-59 kapsami tam olarak Tenant ve TenantVeritabani'dir; modele eklenen her baska tip testi kirar.
+// TBP-59 kapsami Tenant ve TenantVeritabani; TBP-61 TenantProvisioningIsi ekler. Modele eklenen her baska tip testi kirar.
 public sealed class MasterVeritabaniBaglamiModelTests
 {
     private const string MasterSemasi = "master";
 
-    private static readonly Type[] BeklenenTipler = [typeof(Tenant), typeof(TenantVeritabani)];
+    private static readonly Type[] BeklenenTipler = [typeof(Tenant), typeof(TenantProvisioningIsi), typeof(TenantVeritabani)];
 
     [Fact]
-    public void Model_GercekMasterModeli_TamOlarakTenantVeTenantVeritabaniTipleriniIcerir()
+    public void Model_GercekMasterModeli_TamOlarakWhitelistTipleriniIcerir()
     {
         using var baglam = BaglamOlustur();
 
@@ -37,6 +37,7 @@ public sealed class MasterVeritabaniBaglamiModelTests
 
     [Theory]
     [InlineData(typeof(Tenant), "tenant")]
+    [InlineData(typeof(TenantProvisioningIsi), "tenant_provisioning_isi")]
     [InlineData(typeof(TenantVeritabani), "tenant_veritabani")]
     public void Model_GercekMasterModeli_TabloyuMasterSemasindaBeklenenAdaEsler(Type tip, string beklenenTablo)
     {
