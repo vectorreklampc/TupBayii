@@ -64,6 +64,23 @@ const CALISTIRMA_KIMLIGI = "github-actions:18000000001:1";
 const RISK_ICINDE = "2026-10-10";
 const RISK_SON_GUNU_ONCESI = "2026-11-06";
 const RISK_SURESI_DOLDU = "2026-11-07";
+// Kanonik risk dosyasindan bagimsiz sentetik istisna; kapinin tarih ve sema
+// davranisi gercek kayit defteri icerigine bagli olmadan sinanir.
+const RISK_ORNEGI = {
+  kimlik: "GHSA-vfj7-8cjw-p6xm",
+  paket: "braces",
+  bilesen: "admin-web",
+  kapsam: "GELISTIRME_BAGIMLILIGI",
+  durum: RISK_ISTISNASI_DURUMU,
+  duzeltildi: false,
+  gerekce: "Upstream yama yoktur; etkilenen braces yalniz repo-kontrollu glob kullanan lint/shadcn gelistirme araclarindadir.",
+  telafiEdiciKontrol: "Admin Web uretim agaci CI'da npm audit --omit=dev --audit-level=high ile bloklanir.",
+  kaynak: "TBP-19",
+  sonGecerlilik: "2026-11-07",
+};
+function riskliIstisnalar() {
+  return { surum: 1, riskler: [structuredClone(RISK_ORNEGI)] };
+}
 // Kayit defterinden bagimsiz beklenti: kayit defteri ve manifest ayni anda
 // gevsetilse bile bu tablo drift'i yakalar.
 const BEKLENEN_CRITICAL = new Set([
@@ -587,29 +604,27 @@ describe("semantik kural ve ornekler", () => {
 });
 
 describe("kayit defteri/uygunluk modu", () => {
-  test("kanonik kaynaklar risk suresi icinde ACCEPTED ve riski duzeltilmemis olarak raporlar", () => {
+  test("kanonik kaynaklar acik risk istisnasi olmadan ACCEPTED raporlar", () => {
     const sonuc = uygunluguDogrula(kaynaklar(), RISK_ICINDE);
 
     assert.deepEqual(sonuc, {
       sonuc: "ACCEPTED",
       bulgular: [],
-      kabulEdilmisRiskler: [{
-        kimlik: "GHSA-vfj7-8cjw-p6xm",
-        paket: "braces",
-        bilesen: "admin-web",
-        kapsam: "GELISTIRME_BAGIMLILIGI",
-        durum: RISK_ISTISNASI_DURUMU,
-        duzeltildi: false,
-        sonGecerlilik: "2026-11-07",
-      }],
+      kabulEdilmisRiskler: [],
     });
     assert.equal(RISK_ISTISNASI_DURUMU, "KABUL_EDILMIS_RISK");
     assert.equal(uygunluguDogrula(kaynaklar(), RISK_SON_GUNU_ONCESI).sonuc, "ACCEPTED");
   });
 
-  test("admin-web braces/GHSA istisnasi 2026-11-07 ve sonrasinda BLOCKED olur", () => {
+  test("risk istisnasi son gecerlilik gununde ve sonrasinda BLOCKED olur", () => {
+    const riskliKaynaklar = { ...kaynaklar(), riskIstisnalari: riskliIstisnalar() };
+
+    const icinde = uygunluguDogrula(riskliKaynaklar, RISK_ICINDE);
+    assert.equal(icinde.sonuc, "ACCEPTED");
+    assert.equal(icinde.kabulEdilmisRiskler[0].kimlik, "GHSA-vfj7-8cjw-p6xm");
+
     for (const bugun of [RISK_SURESI_DOLDU, "2026-11-08", "2027-01-01"]) {
-      const sonuc = uygunluguDogrula(kaynaklar(), bugun);
+      const sonuc = uygunluguDogrula(riskliKaynaklar, bugun);
       assert.equal(sonuc.sonuc, "BLOCKED", bugun);
       assert.deepEqual(sonuc.bulgular.map(({ nedenKodu }) => nedenKodu), ["RISK_ISTISNASI_SURESI_DOLDU"], bugun);
       assert.match(sonuc.bulgular[0].ayrinti, /GHSA-vfj7-8cjw-p6xm/);
@@ -642,7 +657,7 @@ describe("kayit defteri/uygunluk modu", () => {
 
   for (const [ad, bozucu] of RISK_BOZUCULARI) {
     test(`risk istisnasi ${ad} ise BLOCKED olur`, () => {
-      const riskIstisnalari = kopya(kaynaklar().riskIstisnalari);
+      const riskIstisnalari = riskliIstisnalar();
       bozucu(riskIstisnalari.riskler[0]);
 
       const sonuc = uygunluguDogrula({ ...kaynaklar(), riskIstisnalari }, RISK_ICINDE);
@@ -653,7 +668,7 @@ describe("kayit defteri/uygunluk modu", () => {
   }
 
   test("risk istisna dosyasinin kok semasi strict ve own-property'dir", () => {
-    const temel = kaynaklar().riskIstisnalari;
+    const temel = riskliIstisnalar();
     for (const bozuk of [
       { ...kopya(temel), ek: 1 },
       { surum: 0, riskler: kopya(temel.riskler) },

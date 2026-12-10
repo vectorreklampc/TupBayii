@@ -51,3 +51,6 @@ Thumbs.db
 *.tmp
 *.bak
 
+# Worktree calisma dizinleri
+/.worktrees/
+
