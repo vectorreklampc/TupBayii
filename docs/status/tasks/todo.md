@@ -26,14 +26,14 @@
 | TBP-248 | Pilot matris | PR #29 |
 | TBP-249 | Pilot auth: session, tenant çözümleme, Flutter login | PR #35 (127 entegrasyon testi ✓) |
 | TBP-60 | Tenant metadata secret: OpenBao + operator + tup_auth | PR #37 (523 entegrasyon testi ✓) |
+| TBP-61 | Tenant provisioning state machine (SOT-PRV-001) | PR #38 (532 entegrasyon testi ✓) |
 
 ## Sıradaki iş sırası
 
 | Sıra | TBP | İş | Bağımlılık |
 |---|---|---|---|
-| 1 | TBP-61 | Tenant provisioning state machine | P04 temeli var |
-| 2 | TBP-62 | Server-side TenantConnectionResolver | TBP-60/61 |
-| 3 | TBP-63 | Bounded NpgsqlDataSource cache | TBP-62 |
+| 1 | TBP-62 | Server-side TenantConnectionResolver | TBP-60/61 ✓ |
+| 2 | TBP-63 | Bounded NpgsqlDataSource cache | TBP-62 |
 | 4 | TBP-65…68 | Tenant DB bootstrap + migration registry/queue/recovery | TBP-63 |
 | 5 | TBP-69…70 | Provisioning service + API contract + yaşam döngüsü | TBP-65 |
 | 6 | TBP-71 | 100+ tenant connection PoC | TBP-63…68 → **P04-GATE** |

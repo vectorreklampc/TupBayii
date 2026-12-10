@@ -39,3 +39,23 @@
 - Kapsam: main koruması kaldırıldı (VectorPos modeli), CI güvenlik kapıları
   onarıldı (braces istisnası + undici + next 16.5.1), PR #36 merge
 - Kayıt: bu status dosya seti oluşturuldu (driver/todo/handoff/review)
+
+### WORK_DONE | TBP-61 | 2026-12-10
+- Dal/commit: `feature/tbp-61-tenant-provisioning` → PR #38 merge
+- Kapsam: `TenantProvisioningIsi` aggregate'i (SOT-PRV-001 / SM-TEN-001) —
+  kapali `ProvisioningDurumu` enum'u, tanimli gecis grafigi
+  (Kuyrukta→Calisiyor→Tamamlandi/Hatali/Basarisiz, Hatali→Kuyrukta retry,
+  Kuyrukta→IptalEdildi; terminallerden cikis yok), gecersiz geciste
+  `PRV_GECIS_GECERSIZ` fail-closed. `tenant_provisioning_isi` tablosu:
+  durum kapali-kume check kisiti, `tenant_id` unique (atomik idempotent
+  claim), deneme sayisi, son hata kodu, `xmin` optimistic concurrency.
+  Down migration'i satir varken `object_not_in_prerequisite_state` redder.
+- Acceptance kaniti: BirimTests 55/55 (TenantProvisioningIsiTests — tam
+  gecis grafigi + terminal/uygunsuz gecis reddi), MimariTests 67/67,
+  EntegrasyonTests 532/532 (pg_catalog sema oracle'i, unique/FK/check
+  kisitlari, eszamanli guncelleme concurrency ret'i, korumali Down)
+- Dogrulamalar: `dotnet build` Release 0/0, `dotnet format --verify` PASS
+- Ek duzeltme: testcontainer postgres `max_connections=500` (530+ testin
+  Npgsql havuzu varsayilan 100 limitini asip 53300 uretiyordu)
+- Acik riskler: worker/orchestrator tarafi yok — isi kuyruga alip
+  calistiran bilesen sonraki ticket'in kapsami (ADR-016 devami)
