@@ -23,6 +23,7 @@ import type {
   ListProducts200Response,
   ListStock200Response,
   ListStockMovements200Response,
+  MevcutOturum,
   Musteri,
   MusteriGuncellemeIstegi,
   MusteriOlusturmaIstegi,
@@ -57,6 +58,8 @@ import {
   ListStock200ResponseToJSON,
   ListStockMovements200ResponseFromJSON,
   ListStockMovements200ResponseToJSON,
+  MevcutOturumFromJSON,
+  MevcutOturumToJSON,
   MusteriFromJSON,
   MusteriToJSON,
   MusteriGuncellemeIstegiFromJSON,
@@ -606,6 +609,54 @@ export class DefaultApi extends runtime.BaseAPI {
       requestParameters,
       initOverrides,
     );
+    return await response.value();
+  }
+
+  /**
+   * Salt-okunur. Istemcide kayitli oturum yalniz bu yanitla gecerli sayilir; iptal edilmis, suresi dolmus veya tenant kaydi bulunmayan oturum genel 401 doner. Token, tenant kimligi ve sir dondurulmez.
+   * Mevcut oturumu dogrula (TBP-249)
+   */
+  async getCurrentSessionRaw(
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<MevcutOturum>> {
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/oturumlar/mevcut`;
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "GET",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      MevcutOturumFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Salt-okunur. Istemcide kayitli oturum yalniz bu yanitla gecerli sayilir; iptal edilmis, suresi dolmus veya tenant kaydi bulunmayan oturum genel 401 doner. Token, tenant kimligi ve sir dondurulmez.
+   * Mevcut oturumu dogrula (TBP-249)
+   */
+  async getCurrentSession(
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<MevcutOturum> {
+    const response = await this.getCurrentSessionRaw(initOverrides);
     return await response.value();
   }
 
