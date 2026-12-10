@@ -78,3 +78,20 @@ Kanitlar: PR #39; build 0 hata/0 uyari; format PASS; Birim 55/55; Mimari 67/67;
 Entegrasyon 537/537 (5 yeni: SQL ile current_database/current_user dogrulamasi,
 iki-tenant fiziksel izolasyon, KayitYok fail-closed, onbellek yeniden kiralama,
 ADR-015 bayrak matrisi).
+
+## WORK_DONE — TBP-63 (2026-12-11)
+
+Bounded NpgsqlDataSource cache parametreleri olcumle belirlendi (ADR-015 devir isi):
+- TenantBaglantiCozucusu MaxPoolSize'i baglanti dizesinde zorlar; ctor pozitif
+  dogrular. DI: TenantDataSourceCache:MaxPoolSize (vars. 10).
+- Client-side baglanti butcesi = kapasite x MaxPoolSize; server-side butce
+  PgBouncer'da ayri yonetilir (docs/mimari/Tenant-Veritabani-Onbellek-Parametreleri.md).
+- TenantBaglantiOnbellekOlcumTests (2 yeni): 10 tenant / kapasite 4 / havuz 4
+  karsisinda pg_stat_activity <= butce (16) ve tahliye sonrasi <= kapasite (4);
+  hit/miss/tahliye/olusturma sayaclari MeterListener ile deterministik okunur.
+- Ara degerler (Capacity 100, MaxPoolSize 10, MaxLifetime 1h, IdleLifetime 10m,
+  SweepInterval 1m, ConnectionValidationTimeout 5s) ve TBP-71 yeniden dogrulama
+  kriterleri parametre belgesinde kayitli.
+
+Kanitlar: PR #40; build 0 hata/0 uyari; format PASS; Birim 55/55; Mimari 67/67;
+Entegrasyon 539/539.

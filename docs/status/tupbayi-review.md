@@ -49,3 +49,11 @@ secimi server-side'dir ve secret yanit/log'a cikmaz. Parola okuma Api kompozisyo
 TenantSecretAuditKapisi uzerinden audit'lenir (INV-AUD uyumu). ADR-015 havuz matrisi
 BaglantiDizesiKur'da zorlanir ve testle sabitlenmistir. Kapilar: build/format/birim/
 mimari/entegrasyon tumu yesil.
+
+## ACCEPTED — TBP-63 (2026-12-11)
+
+Bounded cache'in davranisi TBP-60/62 kanitlarinda zaten sabitlenmisti; bu is ADR-015'in
+eksik kalan parametre kararini olcum kanitiyla kapatti. MaxPoolSize'in connstring'de
+acik zorlanmasi kapasite x havuz butcesini gercek yapar. Parametre belgesi ara
+degerleri ve TBP-71 yeniden dogrulama kriterlerini acikca isaretler; nihai deger
+iddiasi yoktur. Kapilar yesil.
