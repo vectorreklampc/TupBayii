@@ -41,9 +41,33 @@ namespace TupBayiProje.Moduller.Tenancy.Altyapi.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("KullaniciAdi")
+                        .HasMaxLength(63)
+                        .HasColumnType("character varying(63)")
+                        .HasColumnName("kullanici_adi");
+
+                    b.Property<int?>("Port")
+                        .HasColumnType("integer")
+                        .HasColumnName("port");
+
+                    b.Property<string>("SecretReferansi")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("secret_referansi");
+
+                    b.Property<string>("Sunucu")
+                        .HasMaxLength(253)
+                        .HasColumnType("character varying(253)")
+                        .HasColumnName("sunucu");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
+
+                    b.Property<string>("VeritabaniAdi")
+                        .HasMaxLength(63)
+                        .HasColumnType("character varying(63)")
+                        .HasColumnName("veritabani_adi");
 
                     b.HasKey("Id")
                         .HasName("pk_tenant_veritabani");
@@ -52,7 +76,24 @@ namespace TupBayiProje.Moduller.Tenancy.Altyapi.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_tenant_veritabani_tenant_id");
 
-                    b.ToTable("tenant_veritabani", "master");
+                    b.HasIndex("Sunucu", "Port", "VeritabaniAdi")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tenant_veritabani_sunucu_port_veritabani_adi");
+
+                    b.ToTable("tenant_veritabani", "master", t =>
+                        {
+                            t.HasCheckConstraint("ck_tenant_veritabani_kullanici_adi", "kullanici_adi ~ '^[a-z_][a-z0-9_]*$'");
+
+                            t.HasCheckConstraint("ck_tenant_veritabani_metadata_butunlugu", "num_nulls(sunucu, port, veritabani_adi, kullanici_adi, secret_referansi) IN (0, 5)");
+
+                            t.HasCheckConstraint("ck_tenant_veritabani_port", "port >= 1 AND port <= 65535");
+
+                            t.HasCheckConstraint("ck_tenant_veritabani_secret_referansi", "secret_referansi = 'tenants/' || tenant_id::text || '/db'");
+
+                            t.HasCheckConstraint("ck_tenant_veritabani_sunucu", "sunucu !~ '^[[:space:]]*$' AND sunucu !~ '[[:cntrl:]]'");
+
+                            t.HasCheckConstraint("ck_tenant_veritabani_veritabani_adi", "veritabani_adi ~ '^[a-z_][a-z0-9_]*$'");
+                        });
                 });
 
             modelBuilder.Entity("TupBayiProje.Moduller.Tenancy.Domain.TenantVeritabani", b =>

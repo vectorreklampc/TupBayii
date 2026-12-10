@@ -1,0 +1,11 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0.302 AS build
+WORKDIR /src
+COPY infrastructure/local/operator ./operator
+RUN dotnet restore operator/TupBayiProje.Operator.csproj
+RUN dotnet publish operator/TupBayiProje.Operator.csproj -c Release -o /out --no-restore
+
+FROM mcr.microsoft.com/dotnet/runtime:10.0.10 AS runtime
+WORKDIR /app
+COPY --from=build /out ./
+USER 2000:2000
+ENTRYPOINT ["dotnet", "TupBayiProje.Operator.dll"]

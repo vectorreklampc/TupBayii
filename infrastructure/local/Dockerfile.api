@@ -1,0 +1,11 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0.302 AS build
+WORKDIR /src
+COPY backend ./backend
+RUN dotnet restore backend/src/Sunum/TupBayiProje.Api/TupBayiProje.Api.csproj
+RUN dotnet publish backend/src/Sunum/TupBayiProje.Api/TupBayiProje.Api.csproj -c Release -o /out --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.10 AS runtime
+WORKDIR /app
+COPY --from=build /out ./
+USER 1654:1654
+ENTRYPOINT ["dotnet", "TupBayiProje.Api.dll"]
