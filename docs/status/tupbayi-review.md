@@ -57,3 +57,10 @@ eksik kalan parametre kararini olcum kanitiyla kapatti. MaxPoolSize'in connstrin
 acik zorlanmasi kapasite x havuz butcesini gercek yapar. Parametre belgesi ara
 degerleri ve TBP-71 yeniden dogrulama kriterlerini acikca isaretler; nihai deger
 iddiasi yoktur. Kapilar yesil.
+
+## ACCEPTED — TBP-65 (2026-12-11)
+
+Akis idempotent ve fail-closed; claim state makinesi uzerinden xmin concurrency ile
+korunur, fiziksel taraf transaction disi oldugu icin varlik kontrolu + duplicate
+toleransi dogru desen. `tup` sema adi ara karar olarak kaydedildi — TBP-69 API
+sozlesmesinde kesinlesirse uyumlandirilir. Kapilar yesil.

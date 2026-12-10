@@ -95,3 +95,24 @@ Bounded NpgsqlDataSource cache parametreleri olcumle belirlendi (ADR-015 devir i
 
 Kanitlar: PR #40; build 0 hata/0 uyari; format PASS; Birim 55/55; Mimari 67/67;
 Entegrasyon 539/539.
+
+## WORK_DONE — TBP-65 (2026-12-11)
+
+Tenant DB bootstrap akisi (`TenantVeritabaniBootstrapper`, Tenancy.Altyapi):
+Kuyruktaki TenantProvisioningIsi claim'lenir (Kuyrukta->Calisiyor; Hatali icin
+TekrarKuyrugaAl->CalistirmayaAl), yonetim hattinda (ADR-015: PgBouncer bypass)
+fiziksel CREATE DATABASE + kanonik `tup` semasi idempotent kurulur,
+Tamamlandi/Hatali state makinesine yazilir.
+
+- Idempotent: pg_database kontrolu + duplicate_database (42P04) toleransi;
+  CREATE SCHEMA IF NOT EXISTS; Tamamlandi is ikinci cagrida no-op.
+- Crash-resume: DB kurulup Tamamlandi yazilamamissa tekrar cagri semayi tamamlar.
+- Fail-closed: PRV_IS_YOK / PRV_IS_TERMINAL / PRV_METADATA_YOK / PRV_VERITABANI_HATASI.
+- Karar kaydi: kanonik tenant business semasi `tup` olarak secildi; tenant business
+  tablolari henuz tanimli degil (P06+), bu yuzden bootstrap yalniz DB+sema kurar —
+  insan onayina acik ara karar.
+- DI: scoped TenantVeritabaniBootstrapper (MasterVeritabaniBaglami + TimeProvider).
+
+Kanitlar: PR #41; build 0 hata/0 uyari; format PASS; Birim 55/55; Mimari 67/67;
+Entegrasyon 547/547 (8 yeni: DB+sema fiziksel kanit, idempotent ikinci cagri,
+crash-resume, Hatali resume, terminal/is-yok/metadata-yok ret, sunucu hatasi).

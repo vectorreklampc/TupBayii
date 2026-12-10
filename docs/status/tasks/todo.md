@@ -30,6 +30,7 @@
 | TBP-62 | Server-side TenantConnectionResolver (ADR-015) | PR #39 (537 ✓) |
 | TBP-63 | Bounded cache parametreleri ölçümle belirlendi | PR #40 (539 ✓) |
 | TBP-64 | PgBouncer uyumluluk PoC | TBP-60 dalıyla geldi; 9/9 test yeşil (2026-12-11 doğrulandı) |
+| TBP-65 | Tenant DB bootstrap akışı | PR #41 (547 entegrasyon testi ✓) |
 
 ## Sıradaki iş sırası
 
@@ -37,7 +38,7 @@
 |---|---|---|---|
 | 1 | TBP-62 | Server-side TenantConnectionResolver — **DONE** (PR #39) | TBP-60/61 ✓ |
 | 2 | TBP-63 | Bounded NpgsqlDataSource cache — **DONE** (PR #40) | TBP-62 |
-| 4 | TBP-65…68 | Tenant DB bootstrap + migration registry/queue/recovery — **TBP-65 IN_PROGRESS** (`feature/tbp-65-tenant-db-bootstrap`) | TBP-63 |
+| 4 | TBP-65…68 | Tenant DB bootstrap + migration registry/queue/recovery — **TBP-65 DONE (PR #41)**; TBP-66 sirada | TBP-63 |
 | 5 | TBP-69…70 | Provisioning service + API contract + yaşam döngüsü | TBP-65 |
 | 6 | TBP-71 | 100+ tenant connection PoC | TBP-63…68 → **P04-GATE** |
 | 7 | P04-GATE sonrası | P05 Identity/Security → P06 Tenant Core | GATE |
