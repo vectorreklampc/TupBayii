@@ -108,5 +108,34 @@ public sealed class MasterVeritabaniBaglami : DbContext
                 .HasConstraintName("fk_tenant_provisioning_isi_tenant")
                 .OnDelete(DeleteBehavior.Restrict);
         });
+
+        modelBuilder.Entity<TenantMigrationSurumu>(varlik =>
+        {
+            // TBP-66 / ADR-016: tenant basina tek registry satiri (unique tenant_id atomik claim);
+            // surum_id kapali degildir ama bos olamaz ve kolon siniri DB'de de zorlanir.
+            // tenant_id'ye gore is sorgusu ve surum'e gore batch sorgusu icin iki indeks.
+            varlik.ToTable("tenant_migration_surumu", tablo =>
+            {
+                tablo.HasCheckConstraint(
+                    "ck_tenant_migration_surumu_surum_id",
+                    "length(btrim(surum_id)) > 0");
+            });
+            varlik.HasKey(surum => surum.Id).HasName("pk_tenant_migration_surumu");
+            varlik.Property(surum => surum.Id).HasColumnName("id").ValueGeneratedNever();
+            varlik.Property(surum => surum.TenantId).HasColumnName("tenant_id");
+            varlik.Property(surum => surum.SurumId).HasColumnName("surum_id").HasMaxLength(128);
+            varlik.Property(surum => surum.OlusturmaZamani).HasColumnName("olusturma_zamani");
+            varlik.Property(surum => surum.GuncellemeZamani).HasColumnName("guncelleme_zamani");
+            varlik.Property<uint>("xmin").HasColumnName("xmin").IsRowVersion();
+            varlik.HasIndex(surum => surum.TenantId)
+                .IsUnique()
+                .HasDatabaseName("ix_tenant_migration_surumu_tenant_id");
+            varlik.HasIndex(surum => surum.SurumId).HasDatabaseName("ix_tenant_migration_surumu_surum_id");
+            varlik.HasOne<Tenant>()
+                .WithMany()
+                .HasForeignKey(surum => surum.TenantId)
+                .HasConstraintName("fk_tenant_migration_surumu_tenant")
+                .OnDelete(DeleteBehavior.Restrict);
+        });
     }
 }
