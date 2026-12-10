@@ -19,7 +19,7 @@ public sealed class TenantBaglantiCozucusuTests(PostgreSqlKonteyneri postgreSql)
     {
         var kurulum = await KurulumAsync(tenantSayisi: 1);
         await using var onbellek = kurulum.Onbellek;
-        var cozucu = new TenantBaglantiCozucusu(kurulum.Metadata, kurulum.ParolaOkuyucu, onbellek);
+        var cozucu = new TenantBaglantiCozucusu(kurulum.Metadata, kurulum.ParolaOkuyucu, onbellek, 4);
 
         await using var kiralama = await cozucu.CozAsync(kurulum.Baglamlar[0]);
         await using var baglanti = await kiralama.OpenConnectionAsync();
@@ -33,7 +33,7 @@ public sealed class TenantBaglantiCozucusuTests(PostgreSqlKonteyneri postgreSql)
     {
         var kurulum = await KurulumAsync(tenantSayisi: 2);
         await using var onbellek = kurulum.Onbellek;
-        var cozucu = new TenantBaglantiCozucusu(kurulum.Metadata, kurulum.ParolaOkuyucu, onbellek);
+        var cozucu = new TenantBaglantiCozucusu(kurulum.Metadata, kurulum.ParolaOkuyucu, onbellek, 4);
 
         await using var kiralama1 = await cozucu.CozAsync(kurulum.Baglamlar[0]);
         await using var kiralama2 = await cozucu.CozAsync(kurulum.Baglamlar[1]);
@@ -50,7 +50,7 @@ public sealed class TenantBaglantiCozucusuTests(PostgreSqlKonteyneri postgreSql)
     {
         var kurulum = await KurulumAsync(tenantSayisi: 0);
         await using var onbellek = kurulum.Onbellek;
-        var cozucu = new TenantBaglantiCozucusu(kurulum.Metadata, kurulum.ParolaOkuyucu, onbellek);
+        var cozucu = new TenantBaglantiCozucusu(kurulum.Metadata, kurulum.ParolaOkuyucu, onbellek, 4);
         var tenant = Tenant.Olustur();
         await KomutCalistirAsync(kurulum.MasterDizesi, $"INSERT INTO master.tenant (id) VALUES ('{tenant.Id}')");
 
@@ -66,7 +66,7 @@ public sealed class TenantBaglantiCozucusuTests(PostgreSqlKonteyneri postgreSql)
     {
         var kurulum = await KurulumAsync(tenantSayisi: 1);
         await using var onbellek = kurulum.Onbellek;
-        var cozucu = new TenantBaglantiCozucusu(kurulum.Metadata, kurulum.ParolaOkuyucu, onbellek);
+        var cozucu = new TenantBaglantiCozucusu(kurulum.Metadata, kurulum.ParolaOkuyucu, onbellek, 4);
 
         await using var kiralama1 = await cozucu.CozAsync(kurulum.Baglamlar[0]);
         await using var kiralama2 = await cozucu.CozAsync(kurulum.Baglamlar[0]);
@@ -84,7 +84,7 @@ public sealed class TenantBaglantiCozucusuTests(PostgreSqlKonteyneri postgreSql)
             tenantId, "pg-tenant-01.test.invalid", 5433, "tenant_db_01", "tenant_kullanici_01", $"tenants/{tenantId}/db");
 
         var dize = new NpgsqlConnectionStringBuilder(
-            TenantBaglantiCozucusu.BaglantiDizesiKur(metadata, new TenantVeritabaniParolasi("gizli-parola")));
+            TenantBaglantiCozucusu.BaglantiDizesiKur(metadata, new TenantVeritabaniParolasi("gizli-parola"), 7));
 
         Assert.Equal("pg-tenant-01.test.invalid", dize.Host);
         Assert.Equal(5433, dize.Port);
@@ -92,6 +92,7 @@ public sealed class TenantBaglantiCozucusuTests(PostgreSqlKonteyneri postgreSql)
         Assert.Equal("tenant_kullanici_01", dize.Username);
         Assert.Equal("gizli-parola", dize.Password);
         Assert.True(dize.Pooling);
+        Assert.Equal(7, dize.MaxPoolSize);
         Assert.True(dize.NoResetOnClose);
         Assert.False(dize.Multiplexing);
         Assert.False(dize.IncludeErrorDetail);
