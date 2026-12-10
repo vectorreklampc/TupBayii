@@ -67,7 +67,11 @@ internal static class TenantSecretOkumaYoluKaydi
                 yapilandirma.GetValue("TenantDataSourceCache:SweepInterval", TimeSpan.FromMinutes(1)),
                 yapilandirma.GetValue("TenantDataSourceCache:ConnectionValidationTimeout", TimeSpan.FromSeconds(5)))));
         servisler.AddScoped<ITenantVeritabaniParolaOkuyucu, DenetimliTenantVeritabaniParolaOkuyucu>();
-        servisler.AddScoped<TenantBaglantiCozucusu>();
+        servisler.AddScoped(saglayici => new TenantBaglantiCozucusu(
+            saglayici.GetRequiredService<TenantVeritabaniMetadataSaglayicisi>(),
+            saglayici.GetRequiredService<ITenantVeritabaniParolaOkuyucu>(),
+            saglayici.GetRequiredService<TenantVeritabaniDataSourceOnbellegi>(),
+            yapilandirma.GetValue("TenantDataSourceCache:MaxPoolSize", 10)));
         servisler.AddScoped<TenantSecretOkumaYolu>();
         return servisler;
     }
