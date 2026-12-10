@@ -77,7 +77,7 @@ namespace TupBayiProje.Moduller.Tenancy.Altyapi.Migrations
 
                     b.ToTable("tenant_migration_surumu", "master", t =>
                         {
-                            t.HasCheckConstraint("ck_tenant_migration_surumu_surum_id", "length(btrim(surum_id)) > 0");
+                            t.HasCheckConstraint("ck_tenant_migration_surumu_surum_id", "surum_id ~ '^[0-9]{14}_[A-Za-z][A-Za-z0-9_]*$'");
                         });
                 });
 

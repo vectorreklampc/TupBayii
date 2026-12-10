@@ -26,7 +26,7 @@ namespace TupBayiProje.Moduller.Tenancy.Altyapi.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_tenant_migration_surumu", x => x.id);
-                    table.CheckConstraint("ck_tenant_migration_surumu_surum_id", "length(btrim(surum_id)) > 0");
+                    table.CheckConstraint("ck_tenant_migration_surumu_surum_id", "surum_id ~ '^[0-9]{14}_[A-Za-z][A-Za-z0-9_]*$'");
                     table.ForeignKey(
                         name: "fk_tenant_migration_surumu_tenant",
                         column: x => x.tenant_id,

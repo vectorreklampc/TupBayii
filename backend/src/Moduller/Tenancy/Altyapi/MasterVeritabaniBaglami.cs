@@ -118,7 +118,7 @@ public sealed class MasterVeritabaniBaglami : DbContext
             {
                 tablo.HasCheckConstraint(
                     "ck_tenant_migration_surumu_surum_id",
-                    "length(btrim(surum_id)) > 0");
+                    "surum_id ~ '^[0-9]{14}_[A-Za-z][A-Za-z0-9_]*$'");
             });
             varlik.HasKey(surum => surum.Id).HasName("pk_tenant_migration_surumu");
             varlik.Property(surum => surum.Id).HasColumnName("id").ValueGeneratedNever();

@@ -113,7 +113,7 @@ public sealed class MasterVeritabaniEntegrasyonTests(PostgreSqlKonteyneri postgr
             "tenant_provisioning_isi.ck_tenant_provisioning_isi_son_hata_kodu:CHECK (((son_hata_kodu IS NULL) OR (length(btrim((son_hata_kodu)::text)) > 0)))",
             "tenant_provisioning_isi.fk_tenant_provisioning_isi_tenant:FOREIGN KEY (tenant_id) REFERENCES master.tenant(id) ON DELETE RESTRICT",
             "tenant_provisioning_isi.pk_tenant_provisioning_isi:PRIMARY KEY (id)",
-            "tenant_migration_surumu.ck_tenant_migration_surumu_surum_id:CHECK ((length(btrim((surum_id)::text)) > 0))",
+            "tenant_migration_surumu.ck_tenant_migration_surumu_surum_id:CHECK (((surum_id)::text ~ '^[0-9]{14}_[A-Za-z][A-Za-z0-9_]*$'::text))",
             "tenant_migration_surumu.fk_tenant_migration_surumu_tenant:FOREIGN KEY (tenant_id) REFERENCES master.tenant(id) ON DELETE RESTRICT",
             "tenant_migration_surumu.pk_tenant_migration_surumu:PRIMARY KEY (id)",
             "tenant_veritabani.ck_tenant_veritabani_veritabani_adi:CHECK (((veritabani_adi)::text ~ '^[a-z_][a-z0-9_]*$'::text))",

@@ -49,6 +49,25 @@ public sealed class TenantMigrationSurumuTests
             TenantMigrationSurumu.Olustur(Guid.CreateVersion7(), uzun, Simdi));
     }
 
+    // Kanonik EF migration kimligi (yyyyMMddHHmmss_Ad) disi bicimler ordinal karsilastirmayi
+    // anlamsiz kilar; tamami olusturma ve yukseltme sinirinda reddedilir.
+    [Theory]
+    [InlineData("Taban")]                    // on ek yok
+    [InlineData("2026_Surum")]               // kisa zaman damgasi
+    [InlineData("2026121100000X_Ad")]        // rakam disi on ek
+    [InlineData("20261211000000_")]          // ad kismi bos
+    [InlineData("20261211000000_9Ile")]      // ad rakamla basliyor
+    [InlineData("20261211000000_Ad Soyad")]  // ad bosluk iceriyor
+    public void SurumId_BicimDisiKimlik_OlusturVeYukseltReddeder(string surumId)
+    {
+        Assert.ThrowsAny<ArgumentException>(() =>
+            TenantMigrationSurumu.Olustur(Guid.CreateVersion7(), surumId, Simdi));
+
+        var surum = TenantMigrationSurumu.Olustur(Guid.CreateVersion7(), "20261211000000_Taban", Simdi);
+        Assert.ThrowsAny<ArgumentException>(() => surum.SurumYukselt(surumId, Simdi));
+        Assert.Equal("20261211000000_Taban", surum.SurumId);
+    }
+
     [Fact]
     public void SurumYukselt_IleriSurum_KaydederVeZamaniGunceller()
     {
