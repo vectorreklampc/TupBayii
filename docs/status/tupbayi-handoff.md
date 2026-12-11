@@ -758,3 +758,38 @@ alanı -> 400 VALIDATION_FAILED.
 Kanit: 61/61 odaklı koşu (backfill regresyonu dahil), tam suit
 265+69+733 (bir flaky tekrarda yeşil), format temiz, codex tur-2 temiz,
 CI 6/6, squash merge 3a3af55.
+
+## QUESTION — P07-GATE insan onayı (TBP-104 / TBP-94 epic)
+
+P07 Müşteri, fiyatlandırma ve cari çekirdeği tamamlandı. Onay istenen kapsam:
+
+- **SOT sahipliği**: `docs/mimari/Musteri-Pricing-Cari-SOT-ve-Sahiplik-Sozlesmesi.md`
+  (TBP-95, PR #66) — SOT-CUS-001/002, SOT-PRI-001, SOT-ACC-001 sahiplik
+  sınırları ve defer tablosu.
+- **Customers**: `tup.musteri` + `MusteriTuru` kapalı kümesi (PR #67),
+  `tup.musteri_adresi` + tek aktif birincil + bileşik FK (PR #68),
+  kanonik telefon (10-15 rakam) + `ux_musteri_isletme_telefon` kısmi
+  unique + backfill (PR #69).
+- **Pricing**: `tup.urun_fiyat_kaydi` + `tup.musteri_ozel_fiyat_kaydi`
+  append-only defterler, UPDATE/DELETE/TRUNCATE engelli tetikler (PR #70).
+- **Accounting cari**: `tup.cari_hareket` ledger + reversal
+  (`ux_cari_ters_tek` tek reversal, PR #71); `tup.musteri_kredi_sarti`
+  (tek satır/müşteri), `vade_tarihi`, aging dilimleri, `ck_cari_vade_borc`
+  (PR #72); `ck_kredi_vade >=1` düzeltmesi + pesin backfill (PR #74).
+- **API**: 12 uç TenantOturumu altında — müşteri CRUD/liste/ara, adres
+  CRUD, cari özet/hareket/posting/ters, kredi şartı (PR #73).
+  Idempotency-Key zorunlu + atomik claim + replay; posting'ler müşteri
+  advisory lock ile bakiye+limit tek transaction'da (INV-FIN-003);
+  optimistic `versiyon`; strict JSON (bilinmeyen alan -> 400).
+  Breaking-change human gate uygulandı: createCustomer zorunlu `turu`
+  (etki+geçiş planı + farklı hesap onayı).
+- **Negatif kanıtlar**: ~15 yeni DB-kısıt testi FK/CK/unique/trigger
+  ihlallerini kanıtlıyor (PR #74); append-only ve reversal teklikleri
+  regresyon korumalı.
+- **Defer'ler**: SOT-ACC-002 (kasa/vardiya/gider) sonraki faza; CYL-003
+  Cylinders'a; tenant business audit hedefi TBP-202; fiyat çözümleme/
+  satış snapshot'ı Sales fazına.
+- **Kanıt**: tam süit 265 Birim + 69 Mimari + 733 Entegrasyon yeşil;
+  her PR'da codex diff review (tur-1 bulguları düzeltildi) + CI 6/6.
+
+Soru: P07-GATE onaylanıyor mu? Onayla P08 açılır.
