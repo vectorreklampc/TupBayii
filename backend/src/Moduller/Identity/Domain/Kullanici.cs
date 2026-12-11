@@ -34,6 +34,9 @@ public sealed partial class Kullanici
 
     public DateTimeOffset? GirisKilidiBitisZamani { get; private set; }
 
+    // TBP-79: kullanici pasifleştirilince acik tum oturumlari dogrulamada reddedilir; ilk zaman korunur.
+    public DateTimeOffset? PasiflestirmeZamani { get; private set; }
+
     public static Kullanici Olustur(Guid tenantId, string kullaniciAdi, string parola)
     {
         if (tenantId == Guid.Empty)
@@ -67,6 +70,9 @@ public sealed partial class Kullanici
         BasarisizGirisSayisi = 0;
         GirisKilidiBitisZamani = null;
     }
+
+    // Idempotent: ilk pasif zamani korunur.
+    public void Pasiflestir(DateTimeOffset simdi) => PasiflestirmeZamani ??= simdi.ToUniversalTime();
 
     // DB check constraint ck_kullanici_kullanici_adi ayni deseni uygular.
     [GeneratedRegex("^[a-z0-9._-]{3,64}$", RegexOptions.CultureInvariant)]

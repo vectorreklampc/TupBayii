@@ -49,6 +49,10 @@ namespace TupBayiProje.Moduller.Identity.Altyapi.Migrations
                         .HasColumnType("character varying(256)")
                         .HasColumnName("parola_ozeti");
 
+                    b.Property<DateTimeOffset?>("PasiflestirmeZamani")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pasiflestirme_zamani");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");

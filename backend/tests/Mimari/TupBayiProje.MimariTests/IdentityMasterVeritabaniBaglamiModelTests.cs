@@ -62,7 +62,12 @@ public sealed class IdentityMasterVeritabaniBaglamiModelTests
 
         Assert.False(baglam.Database.HasPendingModelChanges());
         Assert.Equal(
-            ["20261011113507_IdentityIlkSema", "20261011115028_IdentityGirisKilidi", "20261211092333_IdentitySaaSOperatoru"],
+            [
+                "20261011113507_IdentityIlkSema",
+                "20261011115028_IdentityGirisKilidi",
+                "20261211092333_IdentitySaaSOperatoru",
+                "20261211094932_IdentityKullaniciPasiflestirme",
+            ],
             baglam.Database.GetMigrations());
     }
 
