@@ -11,6 +11,7 @@ public static class TenantOperationsMigrationAdimlari
     public const string IsletmeVeSubeSurumu = "20261212000000_IsletmeVeSubeIlkSema";
     public const string DepoSurumu = "20261212010000_DepoSema";
     public const string KullaniciAtamaSurumu = "20261212020000_KullaniciAtamaSema";
+    public const string UrunSurumu = "20261212030000_UrunSema";
 
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
@@ -123,6 +124,32 @@ public static class TenantOperationsMigrationAdimlari
 
                 "CREATE INDEX IF NOT EXISTS ix_atama_kullanici_id " +
                 "ON tup.kullanici_sube_atamasi (kullanici_id)",
+            ]),
+
+        // TBP-89 / SOT-OPS-004: urun katalog temeli. Yalniz ad + kapali tur kumesi
+        // tasir; fiyat Pricing'in, stok Inventory'nin, tup turu registry'si
+        // Cylinders'in konusudur — bu tabloda o alanlar yoktur.
+        new TenantMigrationAdimi(
+            UrunSurumu,
+            [
+                "CREATE TABLE IF NOT EXISTS tup.urun (" +
+                "id uuid PRIMARY KEY, " +
+                "isletme_id uuid NOT NULL, " +
+                "ad varchar(120) NOT NULL, " +
+                "turu varchar(16) NOT NULL, " +
+                "olusturma_zamani timestamptz NOT NULL, " +
+                "guncelleme_zamani timestamptz NOT NULL, " +
+                "pasiflestirme_zamani timestamptz, " +
+                "CONSTRAINT ck_urun_id_v7 CHECK (uuid_extract_version(id) = 7), " +
+                "CONSTRAINT ck_urun_ad CHECK (char_length(btrim(ad)) BETWEEN 1 AND 120), " +
+                "CONSTRAINT ck_urun_turu CHECK (turu IN ('Tup', 'Diger')), " +
+                "CONSTRAINT ck_urun_pasif " +
+                "CHECK (pasiflestirme_zamani IS NULL OR pasiflestirme_zamani >= olusturma_zamani), " +
+                "CONSTRAINT fk_urun_isletme FOREIGN KEY (isletme_id) REFERENCES tup.isletme(id))",
+
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_urun_isletme_ad ON tup.urun (isletme_id, ad)",
+
+                "CREATE INDEX IF NOT EXISTS ix_urun_turu ON tup.urun (turu)",
             ]),
     ];
 }

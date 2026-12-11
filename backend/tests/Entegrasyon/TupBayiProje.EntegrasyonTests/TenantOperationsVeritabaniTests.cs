@@ -429,6 +429,92 @@ public sealed class TenantOperationsVeritabaniTests(PostgreSqlKonteyneri postgre
         Assert.Equal("23503", hata.SqlState);
     }
 
+    [Fact]
+    public async Task UygulaAsync_UrunSurumu_TablosuVeDortGecmisKaydiniKurar()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
+
+        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.UrunSurumu);
+
+        Assert.True(await TabloVarMiAsync(dize, "urun"));
+        Assert.Equal(
+            "4", await TekDegerSorAsync(
+                dize, $"SELECT count(*) FROM tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
+    }
+
+    [Fact]
+    public async Task Baglam_Urun_TuruVeAdiylaKaliciOlur()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
+        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.UrunSurumu);
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+
+        var isletme = Isletme.Olustur("Bayii", Simdi);
+        var urun = Urun.Olustur(isletme.Id, "12kg Mutfak Tupu", UrunTuru.Tup, Simdi);
+
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.Isletmeler.Add(isletme);
+            baglam.Urunler.Add(urun);
+            await baglam.SaveChangesAsync();
+        }
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        var okunan = await oku.Urunler.AsNoTracking().SingleAsync(u => u.Id == urun.Id);
+        Assert.Equal(UrunTuru.Tup, okunan.Turu);
+        Assert.Equal("Tup", await TekDegerSorAsync(dize, $"SELECT turu FROM tup.urun WHERE id = '{urun.Id}'"));
+    }
+
+    [Fact]
+    public async Task Baglam_AyniAdliIkinciUrun_UniqueKisitiReddeder()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
+        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.UrunSurumu);
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+
+        var isletme = Isletme.Olustur("Bayii", Simdi);
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.Isletmeler.Add(isletme);
+            baglam.Urunler.Add(Urun.Olustur(isletme.Id, "12kg Mutfak Tupu", UrunTuru.Tup, Simdi));
+            await baglam.SaveChangesAsync();
+        }
+
+        // ux_urun_isletme_ad: ayni isletmede urun adi tekil.
+        var hata = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                $"INSERT INTO tup.urun (id, isletme_id, ad, turu, olusturma_zamani, guncelleme_zamani) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', '12kg Mutfak Tupu', 'Diger', now(), now())"));
+        Assert.Equal("23505", hata.SqlState);
+    }
+
+    [Fact]
+    public async Task Baglam_GecersizUrunTuru_DbKisitiReddeder()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
+        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.UrunSurumu);
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+
+        var isletme = Isletme.Olustur("Bayii", Simdi);
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.Isletmeler.Add(isletme);
+            await baglam.SaveChangesAsync();
+        }
+
+        var hata = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                $"INSERT INTO tup.urun (id, isletme_id, ad, turu, olusturma_zamani, guncelleme_zamani) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', 'Urun', 'BilinmeyenTur', now(), now())"));
+        Assert.Equal("23514", hata.SqlState);
+    }
+
     private static TenantOperationsTenantVeritabaniBaglami BaglamOlustur(
         string baglantiDizesi, TupBayiProje.Moduller.Tenancy.Sozlesmeler.DogrulanmisTenantBaglami tenantBaglami) =>
         new(new DbContextOptionsBuilder<TenantOperationsTenantVeritabaniBaglami>()

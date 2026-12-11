@@ -29,6 +29,8 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
 
     public DbSet<KullaniciSubeAtamasi> KullaniciSubeAtamalari => Set<KullaniciSubeAtamasi>();
 
+    public DbSet<Urun> Urunler => Set<Urun>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Sema);
@@ -174,6 +176,43 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
                 .HasForeignKey(atama => new { atama.IsletmeId, atama.SubeId })
                 .HasPrincipalKey(sube => new { sube.IsletmeId, sube.Id })
                 .HasConstraintName("fk_atama_sube")
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Urun>(varlik =>
+        {
+            varlik.ToTable("urun", tablo =>
+            {
+                tablo.HasCheckConstraint("ck_urun_id_v7", "uuid_extract_version(id) = 7");
+                tablo.HasCheckConstraint(
+                    "ck_urun_ad",
+                    $"char_length(btrim(ad)) BETWEEN 1 AND {Urun.AdAzamiUzunlugu}");
+                // SOT-OPS-004 / TBP-89: kapali kume; gecersiz enum adi DB'de tutunamaz.
+                tablo.HasCheckConstraint("ck_urun_turu", "turu IN ('Tup', 'Diger')");
+                tablo.HasCheckConstraint(
+                    "ck_urun_pasif",
+                    "pasiflestirme_zamani IS NULL OR pasiflestirme_zamani >= olusturma_zamani");
+            });
+            varlik.HasKey(urun => urun.Id).HasName("pk_urun");
+            varlik.Property(urun => urun.Id).HasColumnName("id").ValueGeneratedNever();
+            varlik.Property(urun => urun.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(urun => urun.Ad).HasColumnName("ad").HasMaxLength(Urun.AdAzamiUzunlugu);
+            varlik.Property(urun => urun.Turu)
+                .HasColumnName("turu")
+                .HasConversion<string>()
+                .HasMaxLength(16);
+            varlik.Property(urun => urun.OlusturmaZamani).HasColumnName("olusturma_zamani");
+            varlik.Property(urun => urun.GuncellemeZamani).HasColumnName("guncelleme_zamani");
+            varlik.Property(urun => urun.PasiflestirmeZamani).HasColumnName("pasiflestirme_zamani");
+            // Ayni isletmede urun adi tekil; ad guncellemesi baska urunle cakisamaz.
+            varlik.HasIndex(urun => new { urun.IsletmeId, urun.Ad })
+                .IsUnique()
+                .HasDatabaseName("ux_urun_isletme_ad");
+            varlik.HasIndex(urun => urun.Turu).HasDatabaseName("ix_urun_turu");
+            varlik.HasOne<Isletme>()
+                .WithMany()
+                .HasForeignKey(urun => urun.IsletmeId)
+                .HasConstraintName("fk_urun_isletme")
                 .OnDelete(DeleteBehavior.Restrict);
         });
     }
