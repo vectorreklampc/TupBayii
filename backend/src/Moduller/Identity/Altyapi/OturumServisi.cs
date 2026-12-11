@@ -46,12 +46,15 @@ public sealed class OturumServisi(
 
         // Dogrulamalar beklerken es zamanli hatali denemeler kilit kurmus olabilir. Sifirlama yalniz hesap hala
         // kilitsizse ya da kilit bu girisin kendi son hakkiysa yapilir; aksi halde kilit korunur, oturum acilmaz.
+        // Parola ozeti de kosuldur: dogrulama beklerken parola degistiyse eski parolayla oturum acilmaz.
         // Kosullu UPDATE satiri kilitler; sifirlama ve oturum kaydi ayni islemde birlikte commit edilir.
         var kendiKilidi = hak.Value.KurulanKilit;
+        var dogrulananOzet = kullanici.ParolaOzeti;
         await using var islem = await baglam.Database.BeginTransactionAsync(cancellationToken);
         var sifirlanan = await baglam.Set<Kullanici>()
             .Where(k => k.Id == kullanici.Id
                 && k.PasiflestirmeZamani == null
+                && k.ParolaOzeti == dogrulananOzet
                 && (k.GirisKilidiBitisZamani == null
                     || k.GirisKilidiBitisZamani <= simdi
                     || (kendiKilidi != null && k.GirisKilidiBitisZamani == kendiKilidi)))
@@ -146,7 +149,9 @@ public sealed class OturumServisi(
 
     // Mevcut parola dogrulanmadan degisiklik yapilmaz; hatali mevcut parola da oturum sahibine null doner
     // (hesap zaten kimliyi dogrulanmis olsa da eski parola bilmeyen ele gecirilmis oturum degisiklik yapamaz).
-    // Basarili degisiklik cagiran oturum haric kullanicinin tum acik oturumlarini tek islemde iptal eder.
+    // TBP-80 abuse: mevcut parola dogrulamasi GirisYapAsync ile ayni atomik deneme hakkini tuketir; calinmis
+    // oturumla parola sozlugu denenirse hesap AzamiBasarisizGiris'te kilitlenir (sayac login ile ortak).
+    // Basarili degisiklik sayac/kilidi sifirlayip cagiran oturum haric tum acik oturumlari tek islemde iptal eder.
     public async Task<DateTimeOffset?> ParolaDegistirAsync(
         DogrulanmisOturum cagiran, string mevcutParola, string yeniParola, CancellationToken cancellationToken)
     {
@@ -154,13 +159,39 @@ public sealed class OturumServisi(
 
         var kullanici = await baglam.Set<Kullanici>()
             .SingleOrDefaultAsync(k => k.Id == cagiran.KullaniciId, cancellationToken);
-        if (kullanici is null || !kullanici.ParolaDogrula(mevcutParola))
+        var simdi = saat.GetUtcNow();
+        var hak = kullanici is null || kullanici.PasiflestirmeZamani is not null
+            ? null
+            : await DenemeHakkiAyirAsync(kullanici.Id, simdi, cancellationToken);
+        if (hak is null || !kullanici!.ParolaDogrula(mevcutParola))
         {
             return null;
         }
 
-        var simdi = saat.GetUtcNow();
+        // GirisYapAsync ile ayni kosullu sifirlama + parola ozeti korumasi: dogrulama beklerken es zamanli
+        // denemeler kilidi kurmussa kilit korunur ve degisiklik reddedilir; baska bir istek parolayi once
+        // degistirdiyse ozet eslesmez ve bu istek eski parolayla ikinci kez degisiklik yapamaz.
+        // Pasifleştirme yarisi da degisikligi durdurur.
+        var kendiKilidi = hak.Value.KurulanKilit;
+        var dogrulananOzet = kullanici.ParolaOzeti;
         await using var islem = await baglam.Database.BeginTransactionAsync(cancellationToken);
+        var sifirlanan = await baglam.Set<Kullanici>()
+            .Where(k => k.Id == kullanici.Id
+                && k.PasiflestirmeZamani == null
+                && k.ParolaOzeti == dogrulananOzet
+                && (k.GirisKilidiBitisZamani == null
+                    || k.GirisKilidiBitisZamani <= simdi
+                    || (kendiKilidi != null && k.GirisKilidiBitisZamani == kendiKilidi)))
+            .ExecuteUpdateAsync(
+                ayar => ayar
+                    .SetProperty(k => k.BasarisizGirisSayisi, 0)
+                    .SetProperty(k => k.GirisKilidiBitisZamani, (DateTimeOffset?)null),
+                cancellationToken);
+        if (sifirlanan != 1)
+        {
+            return null;
+        }
+
         kullanici.ParolaDegistir(yeniParola);
         await baglam.Set<KullaniciOturumu>()
             .Where(o => o.KullaniciId == kullanici.Id
