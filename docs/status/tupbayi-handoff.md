@@ -629,3 +629,16 @@ Soru: P06-GATE onaylanıyor mu? Onayla P07 (sonraki faz) açılır.
   (MimariKuralMotoru ihlali bu şekilde çözüldü).
 - Kanıt: 10 birim + 4 entegrasyon; tam süit 207 + 69 + 676 yeşil;
   codex "no actionable defect"; CI 6/6.
+
+## WORK_DONE — TBP-97 Müşteri çoklu adres + teslimat notu (PR #68)
+
+SOT-CUS-002 implemente edildi: `MusteriAdresi` domain entitysi ve
+`tup.musteri_adresi` tablosu (`MusteriAdresSurumu` migration adimi).
+Musteri basina tek aktif birincil adres `ux_adres_musteri_birincil` kismi
+unique indeksiyle; adres yalnizca ayni isletmeye ait musteriye baglanabilir
+(`ux_musteri_isletme_id` + bilesik FK — depo->sube kalibi). SOT doc defer
+kaydi kapatildi.
+
+Kanıt: Birim 7/7 (MusteriAdresiTests), Entegrasyon 8/8 (CustomersVeritabaniTests —
+EF round-trip, kismi unique 23505, bilesik FK 23503), tam suit 214+69+680,
+codex temiz, CI 6/6, squash merge cade066.

@@ -260,3 +260,10 @@ SOT kayıtlarıyla bire bir kapsam; INV-FIN ve tenant-sınır kurallarındoğru 
 SOT-CUS-001 kapsamı dar ve doğru; modül sınırı kuralı DDL-FK çözümüyle
 korunmuş, migration kataloğu zincire uyumlu, kapalı tür/pasif kısıtları
 DB testleriyle kanıtlı.
+
+## ACCEPTED — TBP-97 (PR #68)
+
+SOT-CUS-002 kapsamiyla birebir: coklu adres, teslimat notu ve musteri
+basina tek aktif birincil. Bilesik FK ile adres-isletme/musteri tutarliligi
+DDL ve EF tarafinda tutarli kurulmus; pasif adres birincil sayilmiyor.
+Kapilar: 214+69+680, codex temiz, CI 6/6.
