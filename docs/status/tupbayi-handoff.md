@@ -417,3 +417,30 @@ P05 yüzeyinin kalan negatif kanıtları 5 testle tamamlandı (test-only):
 
 Kapılar: odaklı 92/92 + 17/17; tam süit Birim 136, Mimari 69, Entegrasyon
 635; format temiz; codex 2 tur → "no actionable defect"; CI 6/6.
+
+## QUESTION — TBP-83 P05-GATE insan onayı paketi (2026-12-11)
+
+P05 Identity/Security kapsamı TBP-74…82 ile tamamlandı (TBP-78 → P06'ya
+ertelendi). GATE onayı için kanıt özeti:
+
+| TBP | Teslim | Kanıt |
+| --- | --- | --- |
+| TBP-74 | Identity SOT + tenant çözümleme contract'ı | PR #50, docs |
+| TBP-75 | auth primitives: login/logout, parola değişimi, oturum listesi, revoke | PR #51, openapi + generated client'lar |
+| TBP-76 | DogrulanmisTenantBaglami türetme ve erişici | PR #52 |
+| TBP-77 | SaaS operatör kimliği + operatör oturumu + TenantOturumu/SaaSOperatoru politikaları + zarflı 403 | PR #53, migration + whitelist |
+| TBP-79 | kullanıcı pasifleştirme → açık oturumların fiziksel iptali | PR #54 |
+| TBP-80 | login abuse koruması: parola değişimi deneme hakkı + login/parola yarış fixleri | PR #55 |
+| TBP-81 | Flutter auth shell: parolaDegistir + oturumlariListele (serileştirilmiş, fail-closed) | PR #56 |
+| TBP-82 | negatif test paketi: tenant-beyan manipülasyonu, expired/revoked token, çift yön 403 | PR #57 |
+
+Ölçümler: Birim 136, Mimari 69, Entegrasyon 635, tup_auth 114; CI 6 gate.
+Codex review her PR'da temiz son tur.
+
+Açık kalanlar (P05 dışı kabul edildi): TBP-78 tenant kullanıcı rol/şube
+ataması → P06; cihaz revoke → P08; 18 pilot endpoint implementasyonu →
+P05 sonrası sıraya alınabilir (operatör authz modeli artık mevcut);
+tenant business audit hedefi → normatif karar bekliyor.
+
+Karar istenen: P05-GATE ONAYLANDI mı? Onay → P06 Tenant Operasyon
+Çekirdeği (TBP-84+) açılır ve pilot endpoint'ler sıraya alınır.
