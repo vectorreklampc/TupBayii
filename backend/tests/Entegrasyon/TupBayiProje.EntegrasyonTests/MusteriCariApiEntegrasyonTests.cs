@@ -268,6 +268,12 @@ public sealed class MusteriCariApiEntegrasyonTests(PostgreSqlKonteyneri postgreS
         using var cakisma = await ortam.CariHareketAsync(belirtec, musteriId, "BORC", "200.00", "anahtar-1");
         await HataDogrulaAsync(cakisma, HttpStatusCode.Conflict, "IDEMPOTENCY_CONFLICT");
 
+        // Ayni key + ayni tur/tutar ama baska musteri: kayit baska musteriye
+        // ait oldugundan replay sayilmaz -> conflict (veri sizintisi yok).
+        var digerMusteriId = await ortam.MusteriOlusturAsync(belirtec, "Diger Market", "03125554455");
+        using var baskaMusteri = await ortam.CariHareketAsync(belirtec, digerMusteriId, "BORC", "100.00", "anahtar-1");
+        await HataDogrulaAsync(baskaMusteri, HttpStatusCode.Conflict, "IDEMPOTENCY_CONFLICT");
+
         using var hareketler = await ortam.IstekAsync(
             HttpMethod.Get, $"{MusterilerYolu}/{musteriId}/cari-hareketler", belirtec);
         Assert.Single((await GovdeAsync(hareketler)).GetProperty("data").EnumerateArray());

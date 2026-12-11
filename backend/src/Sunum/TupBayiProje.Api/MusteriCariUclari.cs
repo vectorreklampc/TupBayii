@@ -511,7 +511,10 @@ internal static class MusteriCariUclari
         catch (DbUpdateException ex) when (TekilIhlaliMi(ex, "ux_cari_idempotency"))
         {
             return await IdempotentYanitAsync(
-                baglam, cariDb, saat, anahtar, h => h.Turu == hareket.Turu && h.Tutar == hareket.Tutar);
+                baglam, cariDb, saat, anahtar,
+                h => h.MusteriId == hareket.MusteriId && h.Turu == hareket.Turu &&
+                    h.Tutar == hareket.Tutar && h.BelgeNo == hareket.BelgeNo &&
+                    h.Aciklama == hareket.Aciklama);
         }
 
         return Results.Json(
