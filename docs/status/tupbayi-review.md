@@ -225,3 +225,9 @@ codex exec review 2 tur: (1) btrim boşluk dışı beyaz karakter kırpmadığı
 için tab-only ad DB kısıtından geçiyordu -> tüm ad kısıtları btrim
 charlist'li hale getirildi + regresyon testi; tur-2 "no actionable defect".
 Tam süit: Birim 176, Mimari 69, Entegrasyon 659. CI 6/6, PR #62 merged.
+
+## ACCEPTED — TBP-90 (PR #63, merge 580cfc7)
+
+Kapsam `SOT-OPS-001` genişletmesiyle sınırlı; Figma kapalı politika
+listesiyle bire bir eşleşen alanlar, EF/DDL tutarlı, idempotent migration
+adımı sıra sonuna eklendi, unique/FK kısıtları DB testleriyle kanıtlı.

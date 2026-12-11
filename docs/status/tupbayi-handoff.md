@@ -540,3 +540,18 @@ endpoint). Kod değişikliği yok — TBP-74 kalıbı. Codex review temiz, CI 6/
   testi.
 - Kanıt: Birim +8 test, Entegrasyon +5 test; tam süit 176 + 69 + 659
   yeşil; codex tur-2 "no actionable defect"; CI 6/6.
+
+## WORK_DONE — TBP-90 Tenant operasyon ayarları (PR #63)
+
+- `Domain`: `IsletmeOperasyonAyarlari` — işletme başına tek kayıt;
+  politika kümesi Figma 'Ayarlar / İşletme ve Operasyon' ekranının kapalı
+  listesi (negatif stok izni, fiyat değişikliği / kredi limit aşımı
+  yönetici onayı, sayım farkı gerekçesi, farklı marka değişimi, gün sonu
+  fark onayı). Kısıtlı varsayılanlar: izinler kapalı, onay/gerekçe zorunlu.
+- `Altyapi`: `tup.isletme_operasyon_ayarlari` — `OperasyonAyarSurumu`
+  (20261212040000_OperasyonAyarSema); `ck_ayar_id_v7`, `fk_ayar_isletme`,
+  `ux_ayar_isletme` (işletme başına tek satır).
+- Farklı marka değişim eşleşme tablosu SOT-CYL-002'ye defer; burada yalnız
+  izin bayrağı tutulur. SOT sözleşmesi §2.2 + defer tablosu güncellendi.
+- Kanıt: Birim +3 test, Entegrasyon +3 test; tam süit 179 + 69 + 662
+  yeşil; codex "no actionable defect"; CI 6/6.
