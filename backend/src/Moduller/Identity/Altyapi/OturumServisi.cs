@@ -154,9 +154,11 @@ public sealed class OturumServisi(
             .Where(o => o.KullaniciId == cagiran.KullaniciId && o.IptalZamani == null && o.SonaErmeZamani > simdi);
 
         var toplam = await sorgu.CountAsync(cancellationToken);
+        // int.MaxValue yakininda sayfa: offset tasma uretmesin, bos sayfa doner.
+        var atlama = (int)Math.Min(int.MaxValue, (long)(sayfa - 1) * sayfaBoyutu);
         var kayitlar = await sorgu
             .OrderByDescending(o => o.BaslangicZamani)
-            .Skip((sayfa - 1) * sayfaBoyutu)
+            .Skip(atlama)
             .Take(sayfaBoyutu)
             .Select(o => new OturumOzeti(o.Id, o.BaslangicZamani, o.SonaErmeZamani, o.Id == cagiran.OturumId))
             .ToListAsync(cancellationToken);

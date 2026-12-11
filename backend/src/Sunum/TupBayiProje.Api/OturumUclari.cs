@@ -166,8 +166,9 @@ internal static class OturumUclari
             return HataYaniti.Dogrulama(baglam);
         }
 
-        if (istek is null || istek.MevcutParola.Length == 0
-            || istek.YeniParola.Length is < ParolaOzetleyici.AsgariParolaUzunlugu
+        if (istek is null || istek.MevcutParola is not { Length: > 0 }
+            || istek.YeniParola is not { } yeniParola
+            || yeniParola.Length is < ParolaOzetleyici.AsgariParolaUzunlugu
                 or > ParolaOzetleyici.AzamiParolaUzunlugu)
         {
             return HataYaniti.Dogrulama(baglam);
@@ -175,7 +176,7 @@ internal static class OturumUclari
 
         var cagiran = OturumKimlikDogrulamaIsleyicisi.Oturum(baglam);
         var zaman = await oturumServisi.ParolaDegistirAsync(
-            cagiran, istek.MevcutParola, istek.YeniParola, baglam.RequestAborted);
+            cagiran, istek.MevcutParola, yeniParola, baglam.RequestAborted);
         if (zaman is null)
         {
             return HataYaniti.KimlikDogrulanamadi(baglam);

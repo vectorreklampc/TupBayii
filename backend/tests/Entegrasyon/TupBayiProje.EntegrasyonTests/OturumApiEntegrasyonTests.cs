@@ -701,6 +701,30 @@ public sealed class OturumApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
     }
 
     [Fact]
+    public async Task ParolaDegistir_NullAlanliGovde_400VeParolaDegismez()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        await ortam.KullaniciEkleAsync("bayi", await ortam.TenantEkleAsync());
+        var (_, belirtec) = await ortam.OturumAcAsync("bayi");
+
+        foreach (var json in new[]
+        {
+            """{"mevcutParola":null,"yeniParola":"yeni-at-pil-zimba"}""",
+            """{"mevcutParola":"dogru-at-pil-zimba","yeniParola":null}""",
+        })
+        {
+            using var istek = new HttpRequestMessage(HttpMethod.Post, ParolaYolu);
+            istek.Headers.Authorization = new AuthenticationHeaderValue("Bearer", belirtec);
+            istek.Content = new StringContent(json, Encoding.UTF8, "application/json");
+            using var yanit = await ortam.Istemci.SendAsync(istek);
+            Assert.Equal(HttpStatusCode.BadRequest, yanit.StatusCode);
+        }
+
+        using var eskiGiris = await ortam.GirisAsync("bayi", Parola);
+        Assert.Equal(HttpStatusCode.Created, eskiGiris.StatusCode);
+    }
+
+    [Fact]
     public async Task ParolaDegistir_Basarili_DigerOturumlarIptalMevcutYasarEskiParolaKapanir()
     {
         await using var ortam = await OrtamOlusturAsync();
@@ -785,6 +809,11 @@ public sealed class OturumApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
             using var kotu = await ortam.IstekAsync(HttpMethod.Get, yol, belirtec);
             Assert.Equal(HttpStatusCode.BadRequest, kotu.StatusCode);
         }
+
+        // int.MaxValue yakininda sayfa: offset tasmaz, bos sayfa doner.
+        using var devasaSayfa = await ortam.IstekAsync(HttpMethod.Get, $"{OturumlarYolu}?page=2147483647", belirtec);
+        Assert.Equal(HttpStatusCode.OK, devasaSayfa.StatusCode);
+        Assert.Empty((await GovdeAsync(devasaSayfa)).GetProperty("data").EnumerateArray());
     }
 
     [Fact]
