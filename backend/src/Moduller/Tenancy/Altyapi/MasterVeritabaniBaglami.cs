@@ -137,5 +137,56 @@ public sealed class MasterVeritabaniBaglami : DbContext
                 .HasConstraintName("fk_tenant_migration_surumu_tenant")
                 .OnDelete(DeleteBehavior.Restrict);
         });
+
+        modelBuilder.Entity<TenantMigrationIsi>(varlik =>
+        {
+            // TBP-67 / ADR-016: (tenant_id, hedef_surum_id) unique atomik kuyruk kaydi;
+            // kismi unique indeks tenant basina en fazla bir canli is garanti eder
+            // (ayni tenant'a paralel migration kosamaz). Kapali durum kumesi ve kanonik
+            // hedef surum bicimi DB'de check kisitlariyla zorlanir.
+            varlik.ToTable("tenant_migration_isi", tablo =>
+            {
+                tablo.HasCheckConstraint(
+                    "ck_tenant_migration_isi_durum",
+                    "durum in ('Kuyrukta','Calisiyor','Hatali','Tamamlandi','Basarisiz','IptalEdildi')");
+                tablo.HasCheckConstraint(
+                    "ck_tenant_migration_isi_deneme_sayisi",
+                    "deneme_sayisi >= 0");
+                tablo.HasCheckConstraint(
+                    "ck_tenant_migration_isi_son_hata_kodu",
+                    "son_hata_kodu is null or length(btrim(son_hata_kodu)) > 0");
+                tablo.HasCheckConstraint(
+                    "ck_tenant_migration_isi_hedef_surum_id",
+                    "hedef_surum_id ~ '^[0-9]{14}_[A-Za-z][A-Za-z0-9_]*$'");
+            });
+            varlik.HasKey(isi => isi.Id).HasName("pk_tenant_migration_isi");
+            varlik.Property(isi => isi.Id).HasColumnName("id").ValueGeneratedNever();
+            varlik.Property(isi => isi.TenantId).HasColumnName("tenant_id");
+            varlik.Property(isi => isi.HedefSurumId).HasColumnName("hedef_surum_id").HasMaxLength(128);
+            varlik.Property(isi => isi.Durum)
+                .HasColumnName("durum")
+                .HasConversion<string>()
+                .HasMaxLength(16);
+            varlik.Property(isi => isi.DenemeSayisi).HasColumnName("deneme_sayisi");
+            varlik.Property(isi => isi.SonHataKodu).HasColumnName("son_hata_kodu").HasMaxLength(128);
+            varlik.Property(isi => isi.OlusturmaZamani).HasColumnName("olusturma_zamani");
+            varlik.Property(isi => isi.GuncellemeZamani).HasColumnName("guncelleme_zamani");
+            varlik.Property<uint>("xmin").HasColumnName("xmin").IsRowVersion();
+            varlik.HasIndex(isi => new { isi.TenantId, isi.HedefSurumId })
+                .IsUnique()
+                .HasDatabaseName("ix_tenant_migration_isi_tenant_hedef");
+            // Kuyruk cekimi durum+olusturma zamani siralidir; canli tek is tenant'a kisitlidir.
+            varlik.HasIndex(isi => new { isi.Durum, isi.OlusturmaZamani })
+                .HasDatabaseName("ix_tenant_migration_isi_kuyruk");
+            varlik.HasIndex(isi => isi.TenantId)
+                .IsUnique()
+                .HasDatabaseName("ix_tenant_migration_isi_tenant_canli")
+                .HasFilter("durum in ('Kuyrukta','Calisiyor','Hatali')");
+            varlik.HasOne<Tenant>()
+                .WithMany()
+                .HasForeignKey(isi => isi.TenantId)
+                .HasConstraintName("fk_tenant_migration_isi_tenant")
+                .OnDelete(DeleteBehavior.Restrict);
+        });
     }
 }

@@ -35,6 +35,78 @@ namespace TupBayiProje.Moduller.Tenancy.Altyapi.Migrations
                     b.ToTable("tenant", "master");
                 });
 
+            modelBuilder.Entity("TupBayiProje.Moduller.Tenancy.Domain.TenantMigrationIsi", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("DenemeSayisi")
+                        .HasColumnType("integer")
+                        .HasColumnName("deneme_sayisi");
+
+                    b.Property<string>("Durum")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("durum");
+
+                    b.Property<DateTimeOffset>("GuncellemeZamani")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("guncelleme_zamani");
+
+                    b.Property<string>("HedefSurumId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("hedef_surum_id");
+
+                    b.Property<DateTimeOffset>("OlusturmaZamani")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("olusturma_zamani");
+
+                    b.Property<string>("SonHataKodu")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("son_hata_kodu");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tenant_migration_isi");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tenant_migration_isi_tenant_canli")
+                        .HasFilter("durum in ('Kuyrukta','Calisiyor','Hatali')");
+
+                    b.HasIndex("Durum", "OlusturmaZamani")
+                        .HasDatabaseName("ix_tenant_migration_isi_kuyruk");
+
+                    b.HasIndex("TenantId", "HedefSurumId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tenant_migration_isi_tenant_hedef");
+
+                    b.ToTable("tenant_migration_isi", "master", t =>
+                        {
+                            t.HasCheckConstraint("ck_tenant_migration_isi_deneme_sayisi", "deneme_sayisi >= 0");
+
+                            t.HasCheckConstraint("ck_tenant_migration_isi_durum", "durum in ('Kuyrukta','Calisiyor','Hatali','Tamamlandi','Basarisiz','IptalEdildi')");
+
+                            t.HasCheckConstraint("ck_tenant_migration_isi_hedef_surum_id", "hedef_surum_id ~ '^[0-9]{14}_[A-Za-z][A-Za-z0-9_]*$'");
+
+                            t.HasCheckConstraint("ck_tenant_migration_isi_son_hata_kodu", "son_hata_kodu is null or length(btrim(son_hata_kodu)) > 0");
+                        });
+                });
+
             modelBuilder.Entity("TupBayiProje.Moduller.Tenancy.Domain.TenantMigrationSurumu", b =>
                 {
                     b.Property<Guid>("Id")
@@ -199,6 +271,16 @@ namespace TupBayiProje.Moduller.Tenancy.Altyapi.Migrations
 
                             t.HasCheckConstraint("ck_tenant_veritabani_veritabani_adi", "veritabani_adi ~ '^[a-z_][a-z0-9_]*$'");
                         });
+                });
+
+            modelBuilder.Entity("TupBayiProje.Moduller.Tenancy.Domain.TenantMigrationIsi", b =>
+                {
+                    b.HasOne("TupBayiProje.Moduller.Tenancy.Domain.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_tenant_migration_isi_tenant");
                 });
 
             modelBuilder.Entity("TupBayiProje.Moduller.Tenancy.Domain.TenantMigrationSurumu", b =>
