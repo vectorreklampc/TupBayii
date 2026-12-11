@@ -42,7 +42,7 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
                 tablo.HasCheckConstraint("ck_isletme_id_v7", "uuid_extract_version(id) = 7");
                 tablo.HasCheckConstraint(
                     "ck_isletme_unvan",
-                    $"char_length(btrim(unvan)) BETWEEN 1 AND {Isletme.UnvanAzamiUzunlugu}");
+                    $"char_length(btrim(unvan, E' \t\n\r\f\v')) BETWEEN 1 AND {Isletme.UnvanAzamiUzunlugu}");
             });
             varlik.HasKey(isletme => isletme.Id).HasName("pk_isletme");
             varlik.Property(isletme => isletme.Id).HasColumnName("id").ValueGeneratedNever();
@@ -63,7 +63,7 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
                 tablo.HasCheckConstraint("ck_sube_id_v7", "uuid_extract_version(id) = 7");
                 tablo.HasCheckConstraint(
                     "ck_sube_ad",
-                    $"char_length(btrim(ad)) BETWEEN 1 AND {Sube.AdAzamiUzunlugu}");
+                    $"char_length(btrim(ad, E' \t\n\r\f\v')) BETWEEN 1 AND {Sube.AdAzamiUzunlugu}");
                 tablo.HasCheckConstraint(
                     "ck_sube_pasif",
                     "pasiflestirme_zamani IS NULL OR pasiflestirme_zamani >= olusturma_zamani");
@@ -99,7 +99,7 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
                 tablo.HasCheckConstraint("ck_depo_id_v7", "uuid_extract_version(id) = 7");
                 tablo.HasCheckConstraint(
                     "ck_depo_ad",
-                    $"char_length(btrim(ad)) BETWEEN 1 AND {Depo.AdAzamiUzunlugu}");
+                    $"char_length(btrim(ad, E' \t\n\r\f\v')) BETWEEN 1 AND {Depo.AdAzamiUzunlugu}");
                 // TBP-87 / SOT-OPS-002: tur kolonu kapali kume zorlar; gecersiz enum
                 // adi DB'de de tutunamaz (TenantProvisioningIsi.Durum ile ayni kalip).
                 tablo.HasCheckConstraint(
@@ -186,7 +186,7 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
                 tablo.HasCheckConstraint("ck_urun_id_v7", "uuid_extract_version(id) = 7");
                 tablo.HasCheckConstraint(
                     "ck_urun_ad",
-                    $"char_length(btrim(ad)) BETWEEN 1 AND {Urun.AdAzamiUzunlugu}");
+                    $"char_length(btrim(ad, E' \t\n\r\f\v')) BETWEEN 1 AND {Urun.AdAzamiUzunlugu}");
                 // SOT-OPS-004 / TBP-89: kapali kume; gecersiz enum adi DB'de tutunamaz.
                 tablo.HasCheckConstraint("ck_urun_turu", "turu IN ('Tup', 'Diger')");
                 tablo.HasCheckConstraint(

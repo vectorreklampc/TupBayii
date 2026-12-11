@@ -1,0 +1,407 @@
+diff --git a/backend/src/Moduller/TenantOperations/Altyapi/TenantOperationsMigrationAdimlari.cs b/backend/src/Moduller/TenantOperations/Altyapi/TenantOperationsMigrationAdimlari.cs
+index 29b4b5b..083feb0 100644
+--- a/backend/src/Moduller/TenantOperations/Altyapi/TenantOperationsMigrationAdimlari.cs
++++ b/backend/src/Moduller/TenantOperations/Altyapi/TenantOperationsMigrationAdimlari.cs
+@@ -11,6 +11,7 @@ public static class TenantOperationsMigrationAdimlari
+     public const string IsletmeVeSubeSurumu = "20261212000000_IsletmeVeSubeIlkSema";
+     public const string DepoSurumu = "20261212010000_DepoSema";
+     public const string KullaniciAtamaSurumu = "20261212020000_KullaniciAtamaSema";
++    public const string UrunSurumu = "20261212030000_UrunSema";
+ 
+     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
+     [
+@@ -124,5 +125,31 @@ public static class TenantOperationsMigrationAdimlari
+                 "CREATE INDEX IF NOT EXISTS ix_atama_kullanici_id " +
+                 "ON tup.kullanici_sube_atamasi (kullanici_id)",
+             ]),
++
++        // TBP-89 / SOT-OPS-004: urun katalog temeli. Yalniz ad + kapali tur kumesi
++        // tasir; fiyat Pricing'in, stok Inventory'nin, tup turu registry'si
++        // Cylinders'in konusudur — bu tabloda o alanlar yoktur.
++        new TenantMigrationAdimi(
++            UrunSurumu,
++            [
++                "CREATE TABLE IF NOT EXISTS tup.urun (" +
++                "id uuid PRIMARY KEY, " +
++                "isletme_id uuid NOT NULL, " +
++                "ad varchar(120) NOT NULL, " +
++                "turu varchar(16) NOT NULL, " +
++                "olusturma_zamani timestamptz NOT NULL, " +
++                "guncelleme_zamani timestamptz NOT NULL, " +
++                "pasiflestirme_zamani timestamptz, " +
++                "CONSTRAINT ck_urun_id_v7 CHECK (uuid_extract_version(id) = 7), " +
++                "CONSTRAINT ck_urun_ad CHECK (char_length(btrim(ad)) BETWEEN 1 AND 120), " +
++                "CONSTRAINT ck_urun_turu CHECK (turu IN ('Tup', 'Diger')), " +
++                "CONSTRAINT ck_urun_pasif " +
++                "CHECK (pasiflestirme_zamani IS NULL OR pasiflestirme_zamani >= olusturma_zamani), " +
++                "CONSTRAINT fk_urun_isletme FOREIGN KEY (isletme_id) REFERENCES tup.isletme(id))",
++
++                "CREATE UNIQUE INDEX IF NOT EXISTS ux_urun_isletme_ad ON tup.urun (isletme_id, ad)",
++
++                "CREATE INDEX IF NOT EXISTS ix_urun_turu ON tup.urun (turu)",
++            ]),
+     ];
+ }
+diff --git a/backend/src/Moduller/TenantOperations/Altyapi/TenantOperationsTenantVeritabaniBaglami.cs b/backend/src/Moduller/TenantOperations/Altyapi/TenantOperationsTenantVeritabaniBaglami.cs
+index a61812e..525ffc9 100644
+--- a/backend/src/Moduller/TenantOperations/Altyapi/TenantOperationsTenantVeritabaniBaglami.cs
++++ b/backend/src/Moduller/TenantOperations/Altyapi/TenantOperationsTenantVeritabaniBaglami.cs
+@@ -29,6 +29,8 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
+ 
+     public DbSet<KullaniciSubeAtamasi> KullaniciSubeAtamalari => Set<KullaniciSubeAtamasi>();
+ 
++    public DbSet<Urun> Urunler => Set<Urun>();
++
+     protected override void OnModelCreating(ModelBuilder modelBuilder)
+     {
+         modelBuilder.HasDefaultSchema(Sema);
+@@ -176,6 +178,43 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
+                 .HasConstraintName("fk_atama_sube")
+                 .OnDelete(DeleteBehavior.Restrict);
+         });
++
++        modelBuilder.Entity<Urun>(varlik =>
++        {
++            varlik.ToTable("urun", tablo =>
++            {
++                tablo.HasCheckConstraint("ck_urun_id_v7", "uuid_extract_version(id) = 7");
++                tablo.HasCheckConstraint(
++                    "ck_urun_ad",
++                    $"char_length(btrim(ad)) BETWEEN 1 AND {Urun.AdAzamiUzunlugu}");
++                // SOT-OPS-004 / TBP-89: kapali kume; gecersiz enum adi DB'de tutunamaz.
++                tablo.HasCheckConstraint("ck_urun_turu", "turu IN ('Tup', 'Diger')");
++                tablo.HasCheckConstraint(
++                    "ck_urun_pasif",
++                    "pasiflestirme_zamani IS NULL OR pasiflestirme_zamani >= olusturma_zamani");
++            });
++            varlik.HasKey(urun => urun.Id).HasName("pk_urun");
++            varlik.Property(urun => urun.Id).HasColumnName("id").ValueGeneratedNever();
++            varlik.Property(urun => urun.IsletmeId).HasColumnName("isletme_id");
++            varlik.Property(urun => urun.Ad).HasColumnName("ad").HasMaxLength(Urun.AdAzamiUzunlugu);
++            varlik.Property(urun => urun.Turu)
++                .HasColumnName("turu")
++                .HasConversion<string>()
++                .HasMaxLength(16);
++            varlik.Property(urun => urun.OlusturmaZamani).HasColumnName("olusturma_zamani");
++            varlik.Property(urun => urun.GuncellemeZamani).HasColumnName("guncelleme_zamani");
++            varlik.Property(urun => urun.PasiflestirmeZamani).HasColumnName("pasiflestirme_zamani");
++            // Ayni isletmede urun adi tekil; ad guncellemesi baska urunle cakisamaz.
++            varlik.HasIndex(urun => new { urun.IsletmeId, urun.Ad })
++                .IsUnique()
++                .HasDatabaseName("ux_urun_isletme_ad");
++            varlik.HasIndex(urun => urun.Turu).HasDatabaseName("ix_urun_turu");
++            varlik.HasOne<Isletme>()
++                .WithMany()
++                .HasForeignKey(urun => urun.IsletmeId)
++                .HasConstraintName("fk_urun_isletme")
++                .OnDelete(DeleteBehavior.Restrict);
++        });
+     }
+ 
+ }
+diff --git a/backend/src/Moduller/TenantOperations/Domain/Urun.cs b/backend/src/Moduller/TenantOperations/Domain/Urun.cs
+new file mode 100644
+index 0000000..e05aff8
+--- /dev/null
++++ b/backend/src/Moduller/TenantOperations/Domain/Urun.cs
+@@ -0,0 +1,77 @@
++namespace TupBayiProje.Moduller.TenantOperations.Domain;
++
++// SOT-OPS-004: urun katalog kaydi. Yalniz temel bilgileri tasir (ad, tur);
++// fiyat Pricing'in, stok/lokasyon Inventory'nin, tup turu registry'si
++// Cylinders'in sahipligindedir — bu sinif o kayitlara referans tasimaz.
++// Diger domainler urunu kimligiyle referanslar.
++public sealed class Urun
++{
++    public const int AdAzamiUzunlugu = 120;
++
++    private Urun(Guid id, Guid isletmeId, string ad, UrunTuru turu)
++    {
++        Id = id;
++        IsletmeId = isletmeId;
++        Ad = ad;
++        Turu = turu;
++    }
++
++    public Guid Id { get; private set; }
++
++    public Guid IsletmeId { get; private set; }
++
++    public string Ad { get; private set; }
++
++    public UrunTuru Turu { get; private set; }
++
++    public DateTimeOffset OlusturmaZamani { get; private set; }
++
++    public DateTimeOffset GuncellemeZamani { get; private set; }
++
++    public DateTimeOffset? PasiflestirmeZamani { get; private set; }
++
++    public static Urun Olustur(Guid isletmeId, string ad, UrunTuru turu, DateTimeOffset simdi)
++    {
++        if (isletmeId == Guid.Empty)
++        {
++            throw new ArgumentException("Isletme kimligi bos olamaz.", nameof(isletmeId));
++        }
++
++        if (!Enum.IsDefined(turu))
++        {
++            throw new ArgumentOutOfRangeException(nameof(turu), "Bilinmeyen urun turu.");
++        }
++
++        var urun = new Urun(Guid.CreateVersion7(), isletmeId, AdNormallestir(ad), turu);
++        urun.OlusturmaZamani = urun.GuncellemeZamani = simdi.ToUniversalTime();
++        return urun;
++    }
++
++    public void Guncelle(string ad, UrunTuru turu, DateTimeOffset simdi)
++    {
++        if (!Enum.IsDefined(turu))
++        {
++            throw new ArgumentOutOfRangeException(nameof(turu), "Bilinmeyen urun turu.");
++        }
++
++        Ad = AdNormallestir(ad);
++        Turu = turu;
++        GuncellemeZamani = simdi.ToUniversalTime();
++    }
++
++    public void Pasiflestir(DateTimeOffset simdi) => PasiflestirmeZamani ??= simdi.ToUniversalTime();
++
++    private static string AdNormallestir(string ad)
++    {
++        ArgumentNullException.ThrowIfNull(ad);
++
++        var normal = ad.Trim();
++        if (normal.Length is 0 || normal.Length > AdAzamiUzunlugu)
++        {
++            throw new ArgumentException(
++                $"Urun adi 1-{AdAzamiUzunlugu} karakter olmalidir.", nameof(ad));
++        }
++
++        return normal;
++    }
++}
+diff --git a/backend/src/Moduller/TenantOperations/Domain/UrunTuru.cs b/backend/src/Moduller/TenantOperations/Domain/UrunTuru.cs
+new file mode 100644
+index 0000000..150aa5c
+--- /dev/null
++++ b/backend/src/Moduller/TenantOperations/Domain/UrunTuru.cs
+@@ -0,0 +1,14 @@
++namespace TupBayiProje.Moduller.TenantOperations.Domain;
++
++// SOT-OPS-004 / TBP-89: urun turu kapali kumedir; DB'de enum adi varchar olarak
++// tutulur (DepoTuru kalibi). Tup turunde urun tup urunudur ve SOT-CYL-001'in
++// sahibi oldugu tup turu kaydina ileride mantiksal referans baglar — silindir
++// turu registry'si henuz tanimli degil (TBP-106+), bu yuzden referans alani
++// bu surumde tasimiyor.
++public enum UrunTuru
++{
++    // Tup urunu (FULL/EMPTY ayrimi Inventory'nin konusudur; bu kayit katalogdur).
++    Tup,
++    // Tup disi satis kalemi (aksesuar, malzeme vb.).
++    Diger,
++}
+diff --git a/backend/tests/Birim/TupBayiProje.BirimTests/TenantOperations/UrunTests.cs b/backend/tests/Birim/TupBayiProje.BirimTests/TenantOperations/UrunTests.cs
+new file mode 100644
+index 0000000..6887727
+--- /dev/null
++++ b/backend/tests/Birim/TupBayiProje.BirimTests/TenantOperations/UrunTests.cs
+@@ -0,0 +1,76 @@
++using TupBayiProje.Moduller.TenantOperations.Domain;
++using Xunit;
++
++namespace TupBayiProje.BirimTests.TenantOperations;
++
++// TBP-89 / SOT-OPS-004: urun katalog temeli ve kapali urun turu kumesi.
++public sealed class UrunTests
++{
++    private static readonly DateTimeOffset Simdi = new(2026, 12, 12, 15, 0, 0, TimeSpan.Zero);
++    private static readonly Guid IsletmeId = Guid.CreateVersion7();
++
++    [Fact]
++    public void Olustur_V7KimlikVeAlanlariAtar()
++    {
++        var urun = Urun.Olustur(IsletmeId, "  12kg Mutfak Tupu  ", UrunTuru.Tup, Simdi);
++
++        Assert.NotEqual(Guid.Empty, urun.Id);
++        Assert.Equal(7, urun.Id.Version);
++        Assert.Equal(IsletmeId, urun.IsletmeId);
++        Assert.Equal("12kg Mutfak Tupu", urun.Ad);
++        Assert.Equal(UrunTuru.Tup, urun.Turu);
++        Assert.Equal(Simdi, urun.OlusturmaZamani);
++        Assert.Equal(Simdi, urun.GuncellemeZamani);
++        Assert.Null(urun.PasiflestirmeZamani);
++    }
++
++    [Fact]
++    public void Olustur_BosIsletmeKimligi_Reddeder() =>
++        Assert.Throws<ArgumentException>(
++            () => Urun.Olustur(Guid.Empty, "Urun", UrunTuru.Tup, Simdi));
++
++    [Fact]
++    public void Olustur_BilinmeyenTuru_Reddeder() =>
++        Assert.Throws<ArgumentOutOfRangeException>(
++            () => Urun.Olustur(IsletmeId, "Urun", (UrunTuru)99, Simdi));
++
++    [Theory]
++    [InlineData("")]
++    [InlineData("   ")]
++    public void Olustur_BosAd_Reddeder(string ad) =>
++        Assert.Throws<ArgumentException>(() => Urun.Olustur(IsletmeId, ad, UrunTuru.Diger, Simdi));
++
++    [Fact]
++    public void Guncelle_AdVeTuru_Degistirir()
++    {
++        var urun = Urun.Olustur(IsletmeId, "Urun", UrunTuru.Tup, Simdi);
++        var sonra = Simdi.AddMinutes(5);
++
++        urun.Guncelle("Yeni Ad", UrunTuru.Diger, sonra);
++
++        Assert.Equal("Yeni Ad", urun.Ad);
++        Assert.Equal(UrunTuru.Diger, urun.Turu);
++        Assert.Equal(sonra, urun.GuncellemeZamani);
++    }
++
++    [Fact]
++    public void Guncelle_BilinmeyenTuru_Reddeder()
++    {
++        var urun = Urun.Olustur(IsletmeId, "Urun", UrunTuru.Tup, Simdi);
++        Assert.Throws<ArgumentOutOfRangeException>(
++            () => urun.Guncelle("Ad", (UrunTuru)99, Simdi));
++    }
++
++    [Fact]
++    public void Pasiflestir_TekrarCagri_IlkZamaniKorur()
++    {
++        var urun = Urun.Olustur(IsletmeId, "Urun", UrunTuru.Diger, Simdi);
++        var ilk = Simdi.AddMinutes(1);
++        var ikinci = Simdi.AddMinutes(2);
++
++        urun.Pasiflestir(ilk);
++        urun.Pasiflestir(ikinci);
++
++        Assert.Equal(ilk, urun.PasiflestirmeZamani);
++    }
++}
+diff --git a/backend/tests/Entegrasyon/TupBayiProje.EntegrasyonTests/TenantOperationsVeritabaniTests.cs b/backend/tests/Entegrasyon/TupBayiProje.EntegrasyonTests/TenantOperationsVeritabaniTests.cs
+index c42dfb1..2a5e953 100644
+--- a/backend/tests/Entegrasyon/TupBayiProje.EntegrasyonTests/TenantOperationsVeritabaniTests.cs
++++ b/backend/tests/Entegrasyon/TupBayiProje.EntegrasyonTests/TenantOperationsVeritabaniTests.cs
+@@ -429,6 +429,92 @@ public sealed class TenantOperationsVeritabaniTests(PostgreSqlKonteyneri postgre
+         Assert.Equal("23503", hata.SqlState);
+     }
+ 
++    [Fact]
++    public async Task UygulaAsync_UrunSurumu_TablosuVeDortGecmisKaydiniKurar()
++    {
++        var dize = await postgreSql.BosVeritabaniOlusturAsync();
++        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
++
++        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.UrunSurumu);
++
++        Assert.True(await TabloVarMiAsync(dize, "urun"));
++        Assert.Equal(
++            "4", await TekDegerSorAsync(
++                dize, $"SELECT count(*) FROM tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
++    }
++
++    [Fact]
++    public async Task Baglam_Urun_TuruVeAdiylaKaliciOlur()
++    {
++        var dize = await postgreSql.BosVeritabaniOlusturAsync();
++        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
++        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.UrunSurumu);
++        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
++
++        var isletme = Isletme.Olustur("Bayii", Simdi);
++        var urun = Urun.Olustur(isletme.Id, "12kg Mutfak Tupu", UrunTuru.Tup, Simdi);
++
++        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
++        {
++            baglam.Isletmeler.Add(isletme);
++            baglam.Urunler.Add(urun);
++            await baglam.SaveChangesAsync();
++        }
++
++        await using var oku = BaglamOlustur(dize, tenantBaglami);
++        var okunan = await oku.Urunler.AsNoTracking().SingleAsync(u => u.Id == urun.Id);
++        Assert.Equal(UrunTuru.Tup, okunan.Turu);
++        Assert.Equal("Tup", await TekDegerSorAsync(dize, $"SELECT turu FROM tup.urun WHERE id = '{urun.Id}'"));
++    }
++
++    [Fact]
++    public async Task Baglam_AyniAdliIkinciUrun_UniqueKisitiReddeder()
++    {
++        var dize = await postgreSql.BosVeritabaniOlusturAsync();
++        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
++        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.UrunSurumu);
++        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
++
++        var isletme = Isletme.Olustur("Bayii", Simdi);
++        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
++        {
++            baglam.Isletmeler.Add(isletme);
++            baglam.Urunler.Add(Urun.Olustur(isletme.Id, "12kg Mutfak Tupu", UrunTuru.Tup, Simdi));
++            await baglam.SaveChangesAsync();
++        }
++
++        // ux_urun_isletme_ad: ayni isletmede urun adi tekil.
++        var hata = await Assert.ThrowsAsync<PostgresException>(
++            () => KomutCalistirAsync(
++                dize,
++                $"INSERT INTO tup.urun (id, isletme_id, ad, turu, olusturma_zamani, guncelleme_zamani) " +
++                $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', '12kg Mutfak Tupu', 'Diger', now(), now())"));
++        Assert.Equal("23505", hata.SqlState);
++    }
++
++    [Fact]
++    public async Task Baglam_GecersizUrunTuru_DbKisitiReddeder()
++    {
++        var dize = await postgreSql.BosVeritabaniOlusturAsync();
++        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
++        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.UrunSurumu);
++        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
++
++        var isletme = Isletme.Olustur("Bayii", Simdi);
++        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
++        {
++            baglam.Isletmeler.Add(isletme);
++            await baglam.SaveChangesAsync();
++        }
++
++        var hata = await Assert.ThrowsAsync<PostgresException>(
++            () => KomutCalistirAsync(
++                dize,
++                $"INSERT INTO tup.urun (id, isletme_id, ad, turu, olusturma_zamani, guncelleme_zamani) " +
++                $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', 'Urun', 'BilinmeyenTur', now(), now())"));
++        Assert.Equal("23514", hata.SqlState);
++    }
++
+     private static TenantOperationsTenantVeritabaniBaglami BaglamOlustur(
+         string baglantiDizesi, TupBayiProje.Moduller.Tenancy.Sozlesmeler.DogrulanmisTenantBaglami tenantBaglami) =>
+         new(new DbContextOptionsBuilder<TenantOperationsTenantVeritabaniBaglami>()
+diff --git a/docs/mimari/Tenant-Operasyon-SOT-ve-Sahiplik-Sozlesmesi.md b/docs/mimari/Tenant-Operasyon-SOT-ve-Sahiplik-Sozlesmesi.md
+index 4206134..7370390 100644
+--- a/docs/mimari/Tenant-Operasyon-SOT-ve-Sahiplik-Sozlesmesi.md
++++ b/docs/mimari/Tenant-Operasyon-SOT-ve-Sahiplik-Sozlesmesi.md
+@@ -40,8 +40,8 @@ kaynağı değildir.
+ 2. Tenant DB'de business tablolar `tup` şemasında kurulur
+    (`TenantVeritabaniBootstrapper.TenantSemaAdi`; TBP-65 ara kararı, TBP-69
+    provisioning contract'ıyla uyumlu — TBP-86'da `tup.isletme` ve `tup.sube`,
+-   TBP-87'de `tup.depo`, TBP-88'de `tup.kullanici_sube_atamasi` ile teyit
+-   edildi). Migration geçmişi `tup.__tenant_migration_gecmisi`
++   TBP-87'de `tup.depo`, TBP-88'de `tup.kullanici_sube_atamasi`,
++   TBP-89'da `tup.urun` ile teyit edildi). Migration geçmişi `tup.__tenant_migration_gecmisi`
+    tablosundadır; DDL adımları `TenantMigrationAdimi` contract'ıyla modüllerden
+    gelir ve `SqlTenantMigrationUygulayici` forward-only ve idempotent uygular.
+ 3. Tenant DB ile Master DB arasında **fiziksel bütünlük (FK) yoktur**.
+@@ -91,7 +91,7 @@ kaynağı değildir.
+ | Tenant kullanıcı–şube atama modeli | TBP-88'de implemente edildi | `tup.kullanici_sube_atamasi`; `kullanici_id` FK'siz Identity referansı |
+ | Tenant kullanıcı rol ve şube/depo scope authorization | TBP-78 | Rol modeli ayrı contract; atama kaydı TBP-88'de hazır |
+ | Depo türü çeşitleri ve lokasyon şeması | TBP-87 | `SOT-OPS-002` implementasyonu |
+-| Ürün/tüp ürün kataloğu entity'leri | TBP-89 | `SOT-OPS-004` implementasyonu |
++| Ürün/tüp ürün kataloğu entity'leri | TBP-89'da implemente edildi | `tup.urun`; fiyat Pricing'e, stok Inventory'ye, tüp türü registry'si Cylinders'e ait |
+ | Operasyon ayarları yüzeyi | TBP-90 | `SOT-OPS-001` genişletmesi |
+ | Belge numaralandırma kuralları | TBP-91 | Ayrı contract |
+ | Sınır negatif testleri | TBP-92 | Şube/depo/ürün/kullanıcı sınırı kanıtları |

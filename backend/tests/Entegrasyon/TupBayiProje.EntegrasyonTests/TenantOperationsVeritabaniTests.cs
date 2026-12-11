@@ -515,6 +515,31 @@ public sealed class TenantOperationsVeritabaniTests(PostgreSqlKonteyneri postgre
         Assert.Equal("23514", hata.SqlState);
     }
 
+    [Fact]
+    public async Task Baglam_SadeceBoslukDisiBeyazKarakterliAd_DbKisitiReddeder()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
+        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.UrunSurumu);
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+
+        var isletme = Isletme.Olustur("Bayii", Simdi);
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.Isletmeler.Add(isletme);
+            await baglam.SaveChangesAsync();
+        }
+
+        // Domain string.Trim sekme/satir sonu kirpar; DB kisiti ayni kapsami
+        // btrim charlist ile zorlar — sekmeden olusan ad tutunamaz.
+        var hata = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                $"INSERT INTO tup.urun (id, isletme_id, ad, turu, olusturma_zamani, guncelleme_zamani) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', E'\\t\\t', 'Tup', now(), now())"));
+        Assert.Equal("23514", hata.SqlState);
+    }
+
     private static TenantOperationsTenantVeritabaniBaglami BaglamOlustur(
         string baglantiDizesi, TupBayiProje.Moduller.Tenancy.Sozlesmeler.DogrulanmisTenantBaglami tenantBaglami) =>
         new(new DbContextOptionsBuilder<TenantOperationsTenantVeritabaniBaglami>()

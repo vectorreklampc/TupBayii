@@ -26,7 +26,7 @@ public static class TenantOperationsMigrationAdimlari
                 "olusturma_zamani timestamptz NOT NULL, " +
                 "guncelleme_zamani timestamptz NOT NULL, " +
                 "CONSTRAINT ck_isletme_id_v7 CHECK (uuid_extract_version(id) = 7), " +
-                "CONSTRAINT ck_isletme_unvan CHECK (char_length(btrim(unvan)) BETWEEN 1 AND 200), " +
+                "CONSTRAINT ck_isletme_unvan CHECK (char_length(btrim(unvan, E' \t\n\r\f\v')) BETWEEN 1 AND 200), " +
                 "CONSTRAINT ck_isletme_tek CHECK (tek_kayit))",
 
                 "CREATE UNIQUE INDEX IF NOT EXISTS ux_isletme_tek ON tup.isletme (tek_kayit)",
@@ -39,7 +39,7 @@ public static class TenantOperationsMigrationAdimlari
                 "guncelleme_zamani timestamptz NOT NULL, " +
                 "pasiflestirme_zamani timestamptz, " +
                 "CONSTRAINT ck_sube_id_v7 CHECK (uuid_extract_version(id) = 7), " +
-                "CONSTRAINT ck_sube_ad CHECK (char_length(btrim(ad)) BETWEEN 1 AND 120), " +
+                "CONSTRAINT ck_sube_ad CHECK (char_length(btrim(ad, E' \t\n\r\f\v')) BETWEEN 1 AND 120), " +
                 "CONSTRAINT ck_sube_pasif " +
                 "CHECK (pasiflestirme_zamani IS NULL OR pasiflestirme_zamani >= olusturma_zamani))",
 
@@ -73,7 +73,7 @@ public static class TenantOperationsMigrationAdimlari
                 "guncelleme_zamani timestamptz NOT NULL, " +
                 "pasiflestirme_zamani timestamptz, " +
                 "CONSTRAINT ck_depo_id_v7 CHECK (uuid_extract_version(id) = 7), " +
-                "CONSTRAINT ck_depo_ad CHECK (char_length(btrim(ad)) BETWEEN 1 AND 120), " +
+                "CONSTRAINT ck_depo_ad CHECK (char_length(btrim(ad, E' \t\n\r\f\v')) BETWEEN 1 AND 120), " +
                 "CONSTRAINT ck_depo_turu CHECK (turu IN ('AnaDepo', 'SubeDepo', 'AracDepo')), " +
                 "CONSTRAINT ck_depo_sube_turu " +
                 "CHECK ((turu = 'SubeDepo') = (sube_id IS NOT NULL)), " +
@@ -141,7 +141,7 @@ public static class TenantOperationsMigrationAdimlari
                 "guncelleme_zamani timestamptz NOT NULL, " +
                 "pasiflestirme_zamani timestamptz, " +
                 "CONSTRAINT ck_urun_id_v7 CHECK (uuid_extract_version(id) = 7), " +
-                "CONSTRAINT ck_urun_ad CHECK (char_length(btrim(ad)) BETWEEN 1 AND 120), " +
+                "CONSTRAINT ck_urun_ad CHECK (char_length(btrim(ad, E' \t\n\r\f\v')) BETWEEN 1 AND 120), " +
                 "CONSTRAINT ck_urun_turu CHECK (turu IN ('Tup', 'Diger')), " +
                 "CONSTRAINT ck_urun_pasif " +
                 "CHECK (pasiflestirme_zamani IS NULL OR pasiflestirme_zamani >= olusturma_zamani), " +
