@@ -9,6 +9,53 @@ asamalarini `src/teslimat-hatti.mjs` uzerinden orkestre eder. Immutable artifact
 deployment lock, migration/backup/rollback kaniti, smoke/telemetry kapilari ve
 append-only release audit ayrintilari `TESLIMAT_HATTI.md` dosyasindadir.
 
+## TBP-269 kanitli deneyim hafizasi
+
+`src/deneyim-hafizasi.mjs`, TBP-38 dongusunden cikan bir dersi kanit
+referansiyla saklar ve sonraki is icin deterministik olarak geri getirir.
+Diger factory depolari gibi SQLite dosya yolunu kurucudan alir; ayni
+`factory.sqlite` dosyasi `deneyim_kayitlari` tablosuyla paylasilabilir.
+
+- `kaydet`: 40 karakterlik commit, `PASS` test kimlikleri ve Codex `APPROVE`
+  review kimligi ister; kayit yine de yalniz `KANIT_DOGRULANMADI` olur. Test
+  kosusu ve Codex review icin authoritative bir kanit kaynagi yoktur; cagiranin
+  beyani dogrulama degildir. Modul `DOGRULANDI` durumu veya uygulanabilir
+  `ONERI` uretmez. AC-1 ve AC-7 bu nedenle aciktir; kaynak TBP-38 ve ayri Jira
+  karariyla gelmeden kapanmaz.
+- Hassas veri siniri TBP-239 `izinListesiDisiAlaniBul` alan allowlist'i ve
+  serbest harf tasimayan degerlerdir. Bicim kontrolu ve depoda/commit'te bulunma
+  bir degerin sir olmadigini kanitlamaz (ornek: `GIZLIPAROLA`); bu nedenle hata,
+  kok neden, cozum ve kosul kodlari ile `INV-*`/`SOT-*` kimlikleri modul icindeki
+  sonlu, kod review'u ile denetlenen sozlukten gelir. Deneyim, review ve test
+  kimlikleri yalniz `TBP-<n>` ve rakamdan olusur. Sozluk disi deger kayitta ve
+  sorguda fail-closed reddedilir; hata mesaji girdi degeri tasimaz. Sozluge yeni
+  deger ayri Jira kaydiyla eklenir.
+- Acik risk: dosya yollari bayatlik kontrolu icin depo ici goreli yol olarak
+  saklanir ve ciktiya doner. Yolun kayitli commit agacinda bulunmasi yalniz
+  dogruluk kontroludur, gizlilik guvencesi degildir; yol adlari sir tasimamalidir.
+- TBP-239 telemetry `sonucKodu` sozlesmesi degismez; sonlu sozluk yalniz deneyim
+  kaydina uygulanir.
+- `geriCagir`: yalniz tam ayni hata kodu, INV/SOT kimligi, depo ici dosya yolu
+  veya acik Jira baglantisi eslesir; serbest metin girdi kabul edilmez. Adaylar
+  eslesme sayisi ve kimlige gore siralanir; eslesme yoksa `KAYIT_YOK` doner.
+- Bayatlik: `git diff <commit>..HEAD -- <kayitli yollar>` degisiklik gosterirse
+  `YENIDEN_DOGRULANMALI` olur. Erisilemeyen commit, depo koku olmayan dizin veya
+  git hatasi `GUNCELLIK_DOGRULANAMADI` olur. Git shell olmadan, sabit alt
+  komutlar ve dogrulanmis argumanlarla calisir.
+- Cagiran canli Jira/AGENTS.md/CLAUDE.md/ADR/invariant celiskisini
+  `celiskiler` ile bildirir; celiskili veya `gecersizKil` ile gecersiz kilinmis
+  kayit `UYGULANAMAZ` olur. Modul kural terfisi yapmaz.
+- Modul Jira'ya veya kural dosyalarina erismez; yalniz aday ve kanit referansi
+  saglar. Cagiran bu is icin JIRA, AGENTS_MD, CLAUDE_MD, ADR ve INVARIANT
+  kaynaklarinin tamamini son 15 dakika icinde kontrol ettigini
+  `ustKuralKontrolu` ile bildirmedikce aday `UST_KURAL_KONTROLU_GEREKLI` olur;
+  bos `celiskiler` kontrol yapildigi anlamina gelmez.
+
+`ustKuralKontrolu` bildirimi taze Jira/ADR/invariant okumasini authoritative
+olarak kanitlamaz. Hicbir aday yeni is icin PASS veya APPROVE degildir; yeni
+isin kendi testleri ve review'u `kaliteKapisiniDegerlendir` uzerinden ayrica
+gecmelidir.
+
 ## SM-FACTORY-001 durum makinesi
 
 `TBP-29` kapsamindaki yazilim fabrikasi is yasam dongusunun tek sahibi

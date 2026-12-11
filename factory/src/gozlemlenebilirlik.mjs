@@ -45,6 +45,17 @@ const INVARIANT_KIMLIGI = /^INV-[A-Z0-9][A-Z0-9-]*$/;
 const MAKINE_KIMLIGI = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
 const OLAY_ADI = /^[a-z][a-z0-9_]*$/;
 const SONUC_KODU = /^[A-Z][A-Z0-9_]*$/;
+
+// Hassas veri siniri serbest metni maskelemek yerine alan ve deger allowlist'idir.
+// Diger factory kayitlari (TBP-269) ikinci bir maskeleme semantigi kurmadan ayni
+// allowlist'i kullanir. Harf tasiyan bicimler degerin sir olmadigini kanitlamaz;
+// bu nedenle yalniz rakamli Jira kimligi paylasilir, serbest harfli kodlari kalici
+// kayit kendi sonlu sozluguyle sinirlar.
+export const GUVENLI_DEGER_BICIMLERI = Object.freeze({ JIRA_KIMLIGI });
+
+export function izinListesiDisiAlaniBul(girdi, izinliAlanlar) {
+  return Object.keys(girdi).find((alan) => !izinliAlanlar.has(alan));
+}
 const TRIAGE_ALANLARI = new Set([
   "paketKimligi",
   "ozet",
@@ -480,7 +491,7 @@ function telemetryDogrula(girdi) {
   if (!nesneMi(girdi)) {
     throw new GozlemlenebilirlikHatasi("TELEMETRY_FIELD_INVALID", "Telemetry kaydi nesne olmalidir.");
   }
-  const bilinmeyenAlan = Object.keys(girdi).find((alan) => !TELEMETRY_ALANLARI.has(alan));
+  const bilinmeyenAlan = izinListesiDisiAlaniBul(girdi, TELEMETRY_ALANLARI);
   if (bilinmeyenAlan) {
     throw new GozlemlenebilirlikHatasi(
       "TELEMETRY_FIELD_NOT_ALLOWED",
@@ -539,7 +550,7 @@ function telemetryDogrula(girdi) {
 function triageDogrula(girdi) {
   try {
     if (!nesneMi(girdi)) throw new TypeError("triage nesne olmalidir.");
-    const bilinmeyenAlan = Object.keys(girdi).find((alan) => !TRIAGE_ALANLARI.has(alan));
+    const bilinmeyenAlan = izinListesiDisiAlaniBul(girdi, TRIAGE_ALANLARI);
     if (bilinmeyenAlan) throw new TypeError(`${bilinmeyenAlan} triage alan listesinde bulunmuyor.`);
     doluMetinDogrula(girdi.paketKimligi, "paketKimligi");
     doluMetinDogrula(girdi.ozet, "ozet", 160);
