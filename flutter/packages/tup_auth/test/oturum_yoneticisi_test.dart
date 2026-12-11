@@ -922,6 +922,53 @@ void main() {
     setUp(() => kur({}));
 
     test(
+      'parolaDegistir beklerken baslayan oturumlariListele siraya girer',
+      () async {
+        kur(aktifKayit());
+        final parolaGeldi = Completer<void>();
+        final parolaYaniti = Completer<ResponseBody>();
+        sunucu.yanitla = (istek) {
+          if (istek.method == 'POST') {
+            parolaGeldi.complete();
+            return parolaYaniti.future;
+          }
+          return _json(200, {
+            'data': <Object>[],
+            'pagination': {
+              'page': 1,
+              'pageSize': 20,
+              'totalItems': 0,
+              'totalPages': 0,
+            },
+          });
+        };
+
+        final degistir = yonetici.parolaDegistir(
+          mevcutParola: _parola,
+          yeniParola: 'yeni-at-pil-zimba',
+        );
+        await parolaGeldi.future;
+        final listele = yonetici.oturumlariListele();
+        await Future<void>.delayed(Duration.zero);
+        // Listele parola yanitini beklemeden istek atmaz.
+        expect(istekSirasi(), ['POST /api/v1/oturumlar/mevcut/parola']);
+
+        parolaYaniti.complete(
+          _json(200, {
+            'degistirmeZamaniUtc': DateTime.now().toUtc().toIso8601String(),
+          }),
+        );
+
+        await degistir;
+        await listele;
+        expect(istekSirasi(), [
+          'POST /api/v1/oturumlar/mevcut/parola',
+          'GET /api/v1/oturumlar',
+        ]);
+      },
+    );
+
+    test(
       'login beklerken baslayan logout yeni tokeni geri diriltmez',
       () async {
         final loginGeldi = Completer<void>();
