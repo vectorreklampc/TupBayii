@@ -33,6 +33,8 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
 
     public DbSet<IsletmeOperasyonAyarlari> IsletmeOperasyonAyarlari => Set<IsletmeOperasyonAyarlari>();
 
+    public DbSet<BelgeNumaraSayaci> BelgeNumaraSayaclari => Set<BelgeNumaraSayaci>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Sema);
@@ -243,6 +245,40 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
                 .WithMany()
                 .HasForeignKey(ayar => ayar.IsletmeId)
                 .HasConstraintName("fk_ayar_isletme")
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<BelgeNumaraSayaci>(varlik =>
+        {
+            varlik.ToTable("belge_numara_sayaci", tablo =>
+            {
+                tablo.HasCheckConstraint("ck_belge_sayac_id_v7", "uuid_extract_version(id) = 7");
+                // Kapali tur kumesi; prefix degeri tutulur.
+                tablo.HasCheckConstraint(
+                    "ck_belge_sayac_turu",
+                    "turu IN ('SAT', 'ORD', 'TAH', 'IA', 'DUZ')");
+                tablo.HasCheckConstraint("ck_belge_sayac_sira", "son_sira > 0");
+            });
+            varlik.HasKey(sayac => sayac.Id).HasName("pk_belge_numara_sayaci");
+            varlik.Property(sayac => sayac.Id).HasColumnName("id").ValueGeneratedNever();
+            varlik.Property(sayac => sayac.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(sayac => sayac.Turu)
+                .HasColumnName("turu")
+                .HasConversion(
+                    tur => tur.Onek(),
+                    onek => BelgeTuruUzantilari.OnektenTure(onek))
+                .HasMaxLength(4);
+            varlik.Property(sayac => sayac.Yil).HasColumnName("yil");
+            varlik.Property(sayac => sayac.SonSira).HasColumnName("son_sira");
+            varlik.Property(sayac => sayac.OlusturmaZamani).HasColumnName("olusturma_zamani");
+            // Isletme + tur + yil basina tek sayac; ON CONFLICT hedefi.
+            varlik.HasIndex(sayac => new { sayac.IsletmeId, sayac.Turu, sayac.Yil })
+                .IsUnique()
+                .HasDatabaseName("ux_belge_sayac");
+            varlik.HasOne<Isletme>()
+                .WithMany()
+                .HasForeignKey(sayac => sayac.IsletmeId)
+                .HasConstraintName("fk_belge_sayac_isletme")
                 .OnDelete(DeleteBehavior.Restrict);
         });
     }
