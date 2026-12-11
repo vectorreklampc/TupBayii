@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tupbayiproje.local/event-contracts/tenant-provisioning-state-changed/revision-1",
+  "title": "TenantProvisioningStateChanged",
+  "x-schema-revision": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "messageId",
+    "correlationId",
+    "causationId",
+    "kaynakId",
+    "kaynakVersion",
+    "olustuguZamanUtc",
+    "tenantId",
+    "isId",
+    "oncekiDurum",
+    "yeniDurum",
+    "denemeSayisi"
+  ],
+  "properties": {
+    "messageId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "correlationId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "causationId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kaynakId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Kaynak aggregate kimligi = tenant_provisioning_isi.id"
+    },
+    "kaynakVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Isin gecis sirasi; ilk durum Kuyrukta icin 1, her transition +1."
+    },
+    "olustuguZamanUtc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "tenantId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "isId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "oncekiDurum": {
+      "type": "string",
+      "enum": ["Kuyrukta", "Calisiyor", "Hatali", "Tamamlandi", "Basarisiz", "IptalEdildi"]
+    },
+    "yeniDurum": {
+      "type": "string",
+      "enum": ["Kuyrukta", "Calisiyor", "Hatali", "Tamamlandi", "Basarisiz", "IptalEdildi"]
+    },
+    "sonHataKodu": {
+      "type": ["string", "null"],
+      "maxLength": 128,
+      "description": "Kararli hata kodu (PRV_*/MIG_*); basarili gecislerde null."
+    },
+    "denemeSayisi": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

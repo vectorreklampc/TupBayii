@@ -1,0 +1,14 @@
+{
+  "messageId": "msg-tps-001",
+  "correlationId": "corr-prov-001",
+  "causationId": "cmd-prov-retry-001",
+  "kaynakId": "job-prov-001",
+  "kaynakVersion": 4,
+  "olustuguZamanUtc": "2026-12-11T10:00:00Z",
+  "tenantId": "019a8f3e-7c2d-7b1a-9e4f-5a6b7c8d9e0f",
+  "isId": "019a8f3e-7c2e-7f2b-8d1c-4b3a2c1d0e9f",
+  "oncekiDurum": "Hatali",
+  "yeniDurum": "Kuyrukta",
+  "sonHataKodu": "PRV_VERITABANI_HATASI",
+  "denemeSayisi": 1
+}

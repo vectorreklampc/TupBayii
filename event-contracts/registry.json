@@ -29,6 +29,12 @@
       "SchemaRevision": 1,
       "schema": "schemas/CollectionPosted.schema.json",
       "example": "examples/CollectionPosted.json"
+    },
+    {
+      "name": "TenantProvisioningStateChanged",
+      "SchemaRevision": 1,
+      "schema": "schemas/TenantProvisioningStateChanged.schema.json",
+      "example": "examples/TenantProvisioningStateChanged.json"
     }
   ]
 }
