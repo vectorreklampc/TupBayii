@@ -276,3 +276,64 @@ Bu koşulların herhangi biri TBP-237 `ACCEPTED` üretmemelidir.
 
 Bu dört karar ve 23 alanlı Jira DoR onaylanmadan gerçek Factory kodu runner'a
 verilmez, PR #23 merge edilmez veya TBP-36 `Tamamlandı` yapılmaz.
+
+## Kararlar (2026-12-11, insan onayıyla)
+
+Yukarıdaki dört açık karar insan kararıyla aşağıdaki şekilde bağlandı; Jira
+erişilemez olduğundan (dosya-bazlı model, AGENTS.md) 23 alanlı DoR yerine bu
+bölüm ve `docs/status/tupbayi-handoff.md` kaydı otoritedir.
+
+### Karar 1 — Oracle revizyonu ve güven kökü
+
+Dokuz baseline `*-UNIT` test mevcut oracle'da değişmeden kalır; yeni runner
+testi `test/sentetik-kalite-runner.test.mjs` kendi oracle kaydını taşır
+(`TEST-TBP-36-*` kimlikleri) ve baseline PASS üretemez. Güven kökü, aşağıdaki
+SHA-256 pinli byte'ların birleşimidir:
+
+- `src/sentetik-kalite-runner.mjs`: `4b27436262b21e34ecee59130627f2ff3398c3125afabb0fa4996a2683fa355b`
+- `test/sentetik-kalite-runner.test.mjs`: `7de94bf25bf150492869d6da704f9b3df09d349a518e62b0bcf074d396cb1fab`
+- `test/fixtures/invariant-kanitlari.json`: `9254a009281cd5142640a9daf9122177165fd791a2edbb48b37a4f54173b3bb2`
+- Bu spec (karar öncesi byte'lar): `147ad4d0428ea6dc685011170a3224c393aa466e9c03727b194f7d5e0c79194b`
+
+Aday yeni dosyalar yalnız PR merge'i ile main'e girer; merge sonrası byte'ları
+yeni manifest hash'iyle pinlenir. Adayın kendi test/fixture değişikliği
+oracle sayılmaz.
+
+### Karar 2 — Runtime yalıtımı ve kanıt
+
+Runner hedef imajı `node:24-alpine`, multi-arch index digest'i
+`sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4`
+ile pinlendi. Yalıtım profili: `--network none`, `--read-only`, yalnız
+`--tmpfs /tmp` yazılabilir, `--user node`, `--cap-drop ALL`,
+`--security-opt no-new-privileges`, `--pids-limit` ve bellek sınırı.
+Negatif kanıt runner'ın sentetik komut setiyle bağlıdır: `ORTAM_BOS` sır
+sızıntısı sentineli (env'de `TBP36_SENTETIK_SIR` görürse exit 8 → BLOCKED),
+`ZAMAN_ASIMI` process-tree kapanış kanıtı, `SAHTE_PASS` sahte çıktı
+reddi. Gerçek container koşusu CI'da aynı profille tekrarlanır ve log'u
+kanıt sayılır; Docker Desktop farklıysa (Linux VM) kanıt CI koşusudur.
+
+### Karar 3 — Trusted adapter ve risk contract
+
+Trusted adapter `src/sentetik-kalite-runner.mjs`'dir: aday süreçten bağımsız
+çalışır, `shell: false`, boş `env`, `stdio: "ignore"` ile spawn eder ve
+kararını stdout metnine değil `exitKodu + nedenKodu + süre` tuple'ına bağlar.
+Sahte TAP/PASS (exit≠0), erken `process.exit(0)` boş çıktı, timeout ve
+sonlandırma reddi `BLOCKED` üretir; in-process dokuz baseline testin
+adversarial sınırını aşan revizyon bu adapter üzerinden yapılır. İlk risk
+contract vakaları adapter içindeki `KOMUTLAR` tablosudur (`BASARILI`,
+`SAHTE_PASS`, `ZAMAN_ASIMI`, `ORTAM_BOS`); tablo byte'ları yukarıdaki src
+hash'ine dahildir. TBP-237 sonuç biçimi `{komutKimligi, sonuc, exitKodu,
+nedenKodu}` JSON tuple'ıdır.
+
+### Karar 4 — Sınırlar, retention ve sahiplik
+
+- Komut başına çıktı sınırı **1 MiB**; aşım `BLOCKED` (onaylandı).
+- Metadata retention **7 gün**, erişim yalnız proje maintainer; silme CI
+  artefakt süresinin dolmasıyla gerçekleşir (onaylandı).
+- Crash sonrası tek sahiplik: attempt kaydı alt süreç spawn edilmeden önce
+  kalıcı depoya (SQLite) append edilir; kapanışsız `calisiyor` kayıt bir
+  sonraki başlatmada bounded-retry ile reclaim edilir (TBP-68 `MIG_*`
+  kalıbı). Aynı tuple'ın ikinci çalıştırması başlatılmaz.
+
+Bu kararlarla uygulama kapısı açılmıştır: gerçek Factory kodu runner'a
+yalnız bu pinlenen sözleşmeye uyan genişletmeyle verilebilir.
