@@ -23,11 +23,11 @@ internal static class OturumUclari
     {
         var grup = uclar.MapGroup("/api/v1/oturumlar");
         grup.MapPost(string.Empty, GirisAsync).AllowAnonymous().RequireRateLimiting(GirisHizSiniri.Politika);
-        grup.MapGet(string.Empty, OturumlariListeleAsync).RequireAuthorization();
-        grup.MapGet("/mevcut", MevcutOturum).RequireAuthorization();
-        grup.MapDelete("/mevcut", CikisAsync).RequireAuthorization();
-        grup.MapDelete("/{oturumId}", IptalAsync).RequireAuthorization();
-        grup.MapPost("/mevcut/parola", ParolaDegistirAsync).RequireAuthorization();
+        grup.MapGet(string.Empty, OturumlariListeleAsync).RequireAuthorization(OturumKimlikDogrulamaIsleyicisi.TenantOturumuPolitikasi);
+        grup.MapGet("/mevcut", MevcutOturum).RequireAuthorization(OturumKimlikDogrulamaIsleyicisi.TenantOturumuPolitikasi);
+        grup.MapDelete("/mevcut", CikisAsync).RequireAuthorization(OturumKimlikDogrulamaIsleyicisi.TenantOturumuPolitikasi);
+        grup.MapDelete("/{oturumId}", IptalAsync).RequireAuthorization(OturumKimlikDogrulamaIsleyicisi.TenantOturumuPolitikasi);
+        grup.MapPost("/mevcut/parola", ParolaDegistirAsync).RequireAuthorization(OturumKimlikDogrulamaIsleyicisi.TenantOturumuPolitikasi);
     }
 
     private static async Task<IResult> GirisAsync(HttpContext baglam, OturumServisi oturumServisi)

@@ -24,6 +24,7 @@ import type {
   ListSessions200Response,
   ListStock200Response,
   ListStockMovements200Response,
+  MevcutOperatorOturumu,
   MevcutOturum,
   Musteri,
   MusteriGuncellemeIstegi,
@@ -65,6 +66,8 @@ import {
   ListStock200ResponseToJSON,
   ListStockMovements200ResponseFromJSON,
   ListStockMovements200ResponseToJSON,
+  MevcutOperatorOturumuFromJSON,
+  MevcutOperatorOturumuToJSON,
   MevcutOturumFromJSON,
   MevcutOturumToJSON,
   MusteriFromJSON,
@@ -178,6 +181,10 @@ export interface LoginRequest {
 export interface OpenCashDayRequest {
   idempotencyKey: string;
   kasaAcilisIstegi: KasaAcilisIstegi;
+}
+
+export interface OperatorLoginRequest {
+  oturumAcmaIstegi: OturumAcmaIstegi;
 }
 
 export interface RetryTenantProvisioningRequest {
@@ -715,6 +722,54 @@ export class DefaultApi extends runtime.BaseAPI {
       requestParameters,
       initOverrides,
     );
+    return await response.value();
+  }
+
+  /**
+   * Salt-okunur. Token, operator disi alan ve sir dondurulmez.
+   * Mevcut operator oturumunu dogrula (TBP-77)
+   */
+  async getCurrentOperatorSessionRaw(
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<MevcutOperatorOturumu>> {
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/operator-oturumlar/mevcut`;
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "GET",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      MevcutOperatorOturumuFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Salt-okunur. Token, operator disi alan ve sir dondurulmez.
+   * Mevcut operator oturumunu dogrula (TBP-77)
+   */
+  async getCurrentOperatorSession(
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<MevcutOperatorOturumu> {
+    const response = await this.getCurrentOperatorSessionRaw(initOverrides);
     return await response.value();
   }
 
@@ -1378,6 +1433,106 @@ export class DefaultApi extends runtime.BaseAPI {
       requestParameters,
       initOverrides,
     );
+    return await response.value();
+  }
+
+  /**
+   * Control-plane operator girisi; tenant baglami uretmez ve tenant uclari bu token ile acilmaz.
+   * Operator oturumu ac (TBP-77)
+   */
+  async operatorLoginRaw(
+    requestParameters: OperatorLoginRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<OturumYaniti>> {
+    if (requestParameters["oturumAcmaIstegi"] == null) {
+      throw new runtime.RequiredError(
+        "oturumAcmaIstegi",
+        'Required parameter "oturumAcmaIstegi" was null or undefined when calling operatorLogin().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    headerParameters["Content-Type"] = "application/json";
+
+    let urlPath = `/api/v1/operator-oturumlar`;
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "POST",
+        headers: headerParameters,
+        query: queryParameters,
+        body: OturumAcmaIstegiToJSON(requestParameters["oturumAcmaIstegi"]),
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      OturumYanitiFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Control-plane operator girisi; tenant baglami uretmez ve tenant uclari bu token ile acilmaz.
+   * Operator oturumu ac (TBP-77)
+   */
+  async operatorLogin(
+    requestParameters: OperatorLoginRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<OturumYaniti> {
+    const response = await this.operatorLoginRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
+   * Mevcut operator oturumunu kapat (TBP-77)
+   */
+  async operatorLogoutRaw(
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<OturumSonlandirmaSonucu>> {
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/operator-oturumlar/mevcut`;
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "DELETE",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      OturumSonlandirmaSonucuFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Mevcut operator oturumunu kapat (TBP-77)
+   */
+  async operatorLogout(
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<OturumSonlandirmaSonucu> {
+    const response = await this.operatorLogoutRaw(initOverrides);
     return await response.value();
   }
 

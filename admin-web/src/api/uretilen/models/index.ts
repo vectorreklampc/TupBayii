@@ -12,6 +12,7 @@ export * from "./ListProducts200Response";
 export * from "./ListSessions200Response";
 export * from "./ListStock200Response";
 export * from "./ListStockMovements200Response";
+export * from "./MevcutOperatorOturumu";
 export * from "./MevcutOturum";
 export * from "./Musteri";
 export * from "./MusteriGuncellemeIstegi";

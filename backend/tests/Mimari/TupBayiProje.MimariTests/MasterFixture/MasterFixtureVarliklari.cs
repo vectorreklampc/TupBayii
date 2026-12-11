@@ -50,6 +50,10 @@ public sealed class OdemeSaglayiciOlayi { public Guid Id { get; set; } }
 
 public sealed class DenetimKaydi { public Guid Id { get; set; } }
 
+public sealed class SaaSOperatoru { public Guid Id { get; set; } }
+
+public sealed class SaaSOperatoruOturumu { public Guid Id { get; set; } }
+
 // Negatif ornekler.
 public sealed class Bilinmeyen { public Guid Id { get; set; } }
 

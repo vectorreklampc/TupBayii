@@ -17,6 +17,8 @@ public sealed class MasterVeritabaniBeyazListesiTests
     [
         new("Kullanici", "kullanici", "Identity", "SOT-IDN-001"),
         new("KullaniciOturumu", "kullanici_oturumu", "Identity", "SOT-IDN-001"),
+        new("SaaSOperatoru", "saas_operatoru", "Identity", "SOT-IDN-001"),
+        new("SaaSOperatoruOturumu", "saas_operatoru_oturumu", "Identity", "SOT-IDN-001"),
         new("Tenant", "tenant", "Tenancy", "SOT-TEN-001"),
         new("TenantVeritabani", "tenant_veritabani", "Tenancy", "SOT-TEN-001"),
         new("TenantMigrationSurumu", "tenant_migration_surumu", "Tenancy", "SOT-TEN-001"),
@@ -32,7 +34,7 @@ public sealed class MasterVeritabaniBeyazListesiTests
     ];
 
     [Fact]
-    public void Kayitlar_SozlesmedekiOndortKaydaBirebirEsittir() =>
+    public void Kayitlar_SozlesmedekiOnaltiKaydaBirebirEsittir() =>
         Assert.Equal(SozlesmeKayitlari, MasterVeritabaniBeyazListesi.Kayitlar);
 
     [Fact]
@@ -40,7 +42,7 @@ public sealed class MasterVeritabaniBeyazListesiTests
     {
         using var baglam = new WhitelistBaglami();
 
-        Assert.Equal(14, baglam.Model.GetEntityTypes().Count());
+        Assert.Equal(16, baglam.Model.GetEntityTypes().Count());
         Assert.Empty(MasterVeritabaniBeyazListesi.ModeliDogrula(baglam.Model, FixtureTipleri));
     }
 
@@ -92,7 +94,7 @@ public sealed class MasterVeritabaniBeyazListesiTests
     {
         using var baglam = new YabanciNamespaceBaglami();
 
-        Assert.Equal(14, baglam.Model.GetEntityTypes().Count());
+        Assert.Equal(16, baglam.Model.GetEntityTypes().Count());
         var ihlal = Assert.Single(MasterVeritabaniBeyazListesi.ModeliDogrula(baglam.Model, FixtureTipleri));
         Assert.Contains(typeof(TupBayiProje.MimariTests.MasterFixture.Yabanci.Kullanici).FullName!, ihlal, StringComparison.Ordinal);
     }
@@ -105,7 +107,7 @@ public sealed class MasterVeritabaniBeyazListesiTests
 
         Assert.Equal(typeof(Kullanici).FullName, yabanciTip.FullName);
         Assert.NotEqual(typeof(Kullanici).Assembly, yabanciTip.Assembly);
-        Assert.Equal(14, baglam.Model.GetEntityTypes().Count());
+        Assert.Equal(16, baglam.Model.GetEntityTypes().Count());
         // EF tam ada gore arar: izinli Kullanici adi altinda modelde yabanci assembly tipi durur.
         var varlik = baglam.Model.FindEntityType(typeof(Kullanici))!;
         Assert.Same(yabanciTip, varlik.ClrType);

@@ -7,7 +7,7 @@ using Xunit;
 
 namespace TupBayiProje.EntegrasyonTests;
 
-// TBP-249: Identity kullanici/oturum semasi gercek PostgreSQL'de fail-closed kisitlarla kurulur.
+// TBP-249 + TBP-77: Identity kullanici/oturum ve operator/oturum semasi gercek PostgreSQL'de fail-closed kisitlarla kurulur.
 [Collection(PostgreSqlKoleksiyonu.Ad)]
 public sealed class IdentityVeritabaniEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
 {
@@ -25,8 +25,8 @@ public sealed class IdentityVeritabaniEntegrasyonTests(PostgreSqlKonteyneri post
         var migrator = identity.GetService<IMigrator>();
 
         await migrator.MigrateAsync();
-        Assert.Equal(2, await IdentityTabloSayisiAsync(baglantiDizesi));
-        Assert.Equal(2L, await SkalerAsync<long>(baglantiDizesi, "SELECT count(*) FROM master.\"__IdentityEFMigrationsHistory\""));
+        Assert.Equal(4, await IdentityTabloSayisiAsync(baglantiDizesi));
+        Assert.Equal(3L, await SkalerAsync<long>(baglantiDizesi, "SELECT count(*) FROM master.\"__IdentityEFMigrationsHistory\""));
 
         await migrator.MigrateAsync(Migration.InitialDatabase);
         Assert.Equal(0, await IdentityTabloSayisiAsync(baglantiDizesi));
@@ -35,7 +35,7 @@ public sealed class IdentityVeritabaniEntegrasyonTests(PostgreSqlKonteyneri post
             "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'master' AND tablename = 'tenant'"));
 
         await migrator.MigrateAsync();
-        Assert.Equal(2, await IdentityTabloSayisiAsync(baglantiDizesi));
+        Assert.Equal(4, await IdentityTabloSayisiAsync(baglantiDizesi));
     }
 
     [Fact]
@@ -202,7 +202,7 @@ public sealed class IdentityVeritabaniEntegrasyonTests(PostgreSqlKonteyneri post
         SkalerAsync<long>(
             baglantiDizesi,
             "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'master' " +
-            "AND tablename IN ('kullanici', 'kullanici_oturumu')");
+            "AND tablename IN ('kullanici', 'kullanici_oturumu', 'saas_operatoru', 'saas_operatoru_oturumu')");
 
     private static async Task<T> SkalerAsync<T>(string baglantiDizesi, string sql, params object?[] parametreler)
     {

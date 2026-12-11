@@ -31,12 +31,23 @@ builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ITenantKaydiDogrulayici, TenantKaydiDogrulayici>();
 builder.Services.AddScoped<OturumTenantBaglamiCozucusu>();
 builder.Services.AddScoped<OturumServisi>();
+builder.Services.AddScoped<OperatorOturumServisi>();
 builder.Services.AddTenantSecretOkumaYolu(builder.Configuration);
 if (builder.Configuration.GetValue<bool>("TenantSecret:DeliveryEnabled"))
     builder.Services.AddHostedService<OperatorWrappedSecretTeslimDinleyicisi>();
 builder.Services.AddAuthentication(OturumKimlikDogrulamaIsleyicisi.Sema)
     .AddScheme<AuthenticationSchemeOptions, OturumKimlikDogrulamaIsleyicisi>(OturumKimlikDogrulamaIsleyicisi.Sema, null);
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(secenekler =>
+{
+    secenekler.AddPolicy(
+        OturumKimlikDogrulamaIsleyicisi.TenantOturumuPolitikasi,
+        politika => politika.RequireClaim(OturumKimlikDogrulamaIsleyicisi.OturumTipiClaim, "tenant"));
+    secenekler.AddPolicy(
+        OturumKimlikDogrulamaIsleyicisi.OperatorOturumuPolitikasi,
+        politika => politika.RequireClaim(OturumKimlikDogrulamaIsleyicisi.OturumTipiClaim, "operator"));
+});
+// Politika retleri de HATA_ZARFI eneline girer (or. operator token'i tenant ucunda 403 + traceId).
+builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationMiddlewareResultHandler, HataZarfliYetkilendirmeSonuclandirici>();
 builder.Services.AddGirisHizSiniri();
 
 var app = builder.Build();
@@ -57,6 +68,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
 app.MapOturumUclari();
+app.MapOperatorOturumUclari();
 
 app.Run();
 

@@ -72,7 +72,27 @@ HTTP Bearer belirteci
 - Pilot kapsamında yalnız çağıranın kendi oturumu sonlandırılabilir; başka
   kullanıcı/tenant oturumlarına erişim yoktur.
 
-## 4. Login abuse koruması
+## 4. SaaS operatör oturumu (TBP-77)
+
+- Control-plane kimliği `SaaSOperatoru` + `SaaSOperatoruOturumu`'dur; tenant
+  `Kullanici` tablosundan ayrıdır ve hiçbir tenant bağlantı alanı taşımaz
+  (2026-12-11 insan kararı — ayrı operatör kimliği).
+- Giriş `POST /api/v1/operator-oturumlar` (`operatorLogin`, `security: []`);
+  mevcut oturum `GET`/`DELETE /api/v1/operator-oturumlar/mevcut`. Login abuse
+  kuralları kullanıcı oturumuyla aynıdır (atomik hak ayırma, sahte özet,
+  5 deneme/15 dk kilit).
+- Bearer zinciri: handler önce tenant oturumunu, bulamazsa operatör oturumunu
+  dener; `DogrulanmisOperator` `HttpContext.Features`'a yazılır ve
+  `OturumKimlikDogrulamaIsleyicisi.Operator(HttpContext)` fail-fast erişicisiyle
+  okunur. Principal `oturum_tipi` claim'i taşır (`tenant` | `operator`).
+- Politika ayrımı: tenant uçları `TenantOturumu`, control-plane uçları
+  `OperatorOturumu` politikası ister; yanlış token tipi 401 değil `403
+  FORBIDDEN` zarfı üretir. Operatör token'ı `DogrulanmisTenantBaglami`
+  üretemez — özelliklerin hiçbiri yazılmaz, INV-TEN hava geçirmez kalır.
+- Pasifleştirilen operatörün oturumları `DogrulaAsync`'te reddedilir;
+  pasifleştirme tüm oturumları kapatır.
+
+## 5. Login abuse koruması
 
 - Ardışık `AzamiBasarisizGiris` (5) hatalı denemeden sonra `GirisKilidiSuresi`
   (15 dk) kilit; eşzamanlı hatalı denemeler kilidi korur — sıfırlama yalnız
@@ -85,9 +105,9 @@ HTTP Bearer belirteci
 | Konu | Durum | Gerekçe |
 |---|---|---|
 | Çoklu kullanıcı–tenant üyeliği | Kapalı | R0.1 pilotta tek `tenant_id`; SOT §Identity ve Tenancy notu TBP-62'nin tam üyelik kapsamını tamamlanmış saymaz |
-| Rol/permission modeli | TBP-77 | Bu contract'ta role claim'i yok; authorization sözleşmesi ayrı |
+| Tenant tarafı kullanıcı–rol–şube ataması | Tenant Ops (P06) | `SOT-OPS-003`; tenant tarafı rol modeli ayrı contract'tır |
 | Şube/depo scope | TBP-78 | Ayrı contract |
-| SaaS operatör rolü (control-plane authz) | P05 içinde, TBP-69 kararı | Provisioning endpoint'lerinin yetki modeli; `bearerAuth` tenant oturumuyla karışmaz |
+| Operatör yetkilendirme grupları (okuma/yazma ayrımı) | TBP-69 devamı | Pilot: tek operatör rolü; provisioning uçları contract'ta bekliyor |
 | Cihaz bağlama/revoke yayılımı | TBP-79/81 | Session revoke Identity'dedir; cihaz Licensing'dedir |
 | Desktop/mobile secure storage | TBP-81 | İstemci tarafı |
 

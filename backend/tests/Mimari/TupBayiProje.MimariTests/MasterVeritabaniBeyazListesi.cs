@@ -13,6 +13,8 @@ public static class MasterVeritabaniBeyazListesi
     [
         new("Kullanici", "kullanici", "Identity", "SOT-IDN-001"),
         new("KullaniciOturumu", "kullanici_oturumu", "Identity", "SOT-IDN-001"),
+        new("SaaSOperatoru", "saas_operatoru", "Identity", "SOT-IDN-001"),
+        new("SaaSOperatoruOturumu", "saas_operatoru_oturumu", "Identity", "SOT-IDN-001"),
         new("Tenant", "tenant", "Tenancy", "SOT-TEN-001"),
         new("TenantVeritabani", "tenant_veritabani", "Tenancy", "SOT-TEN-001"),
         new("TenantMigrationSurumu", "tenant_migration_surumu", "Tenancy", "SOT-TEN-001"),

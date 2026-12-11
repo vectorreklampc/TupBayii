@@ -6,18 +6,23 @@ using Xunit;
 
 namespace TupBayiProje.MimariTests;
 
-// TBP-249: Identity modeli yalniz SOT-IDN-001 whitelist kayitlarini master semasinda esler.
+// TBP-249 + TBP-77: Identity modeli yalniz SOT-IDN-001 whitelist kayitlarini master semasinda esler.
 public sealed class IdentityMasterVeritabaniBaglamiModelTests
 {
+    private static readonly Type[] BeklenenEntityler =
+    [
+        typeof(Kullanici), typeof(KullaniciOturumu), typeof(SaaSOperatoru), typeof(SaaSOperatoruOturumu),
+    ];
+
     [Fact]
-    public void ModeliDogrula_GercekIdentityModeli_YalnizKullaniciVeOturumIleIhlalUretmez()
+    public void ModeliDogrula_GercekIdentityModeli_YalnizWhitelistEntityleriIleIhlalUretmez()
     {
         using var baglam = BaglamOlustur();
 
         Assert.Equal(
-            [typeof(Kullanici), typeof(KullaniciOturumu)],
+            BeklenenEntityler,
             baglam.Model.GetEntityTypes().Select(varlik => varlik.ClrType).OrderBy(tip => tip.Name, StringComparer.Ordinal));
-        Assert.Empty(MasterVeritabaniBeyazListesi.ModeliDogrula(baglam.Model, [typeof(Kullanici), typeof(KullaniciOturumu)]));
+        Assert.Empty(MasterVeritabaniBeyazListesi.ModeliDogrula(baglam.Model, BeklenenEntityler));
     }
 
     [Fact]
@@ -40,6 +45,14 @@ public sealed class IdentityMasterVeritabaniBaglamiModelTests
         var fk = Assert.Single(baglam.Model.FindEntityType(typeof(KullaniciOturumu))!.GetForeignKeys());
         Assert.Equal(typeof(Kullanici), fk.PrincipalEntityType.ClrType);
         Assert.Equal(DeleteBehavior.Restrict, fk.DeleteBehavior);
+
+        // Operator kimligi tenant baglami uretmez; modelde tenant alani tasiyan hicbir operator entity'si yoktur.
+        var operatoru = baglam.Model.FindEntityType(typeof(SaaSOperatoru))!;
+        Assert.Empty(operatoru.GetForeignKeys());
+        Assert.DoesNotContain(operatoru.GetProperties(), p => p.Name.Contains("Tenant"));
+        var operatorFk = Assert.Single(baglam.Model.FindEntityType(typeof(SaaSOperatoruOturumu))!.GetForeignKeys());
+        Assert.Equal(typeof(SaaSOperatoru), operatorFk.PrincipalEntityType.ClrType);
+        Assert.Equal(DeleteBehavior.Restrict, operatorFk.DeleteBehavior);
     }
 
     [Fact]
@@ -49,7 +62,7 @@ public sealed class IdentityMasterVeritabaniBaglamiModelTests
 
         Assert.False(baglam.Database.HasPendingModelChanges());
         Assert.Equal(
-            ["20261011113507_IdentityIlkSema", "20261011115028_IdentityGirisKilidi"],
+            ["20261011113507_IdentityIlkSema", "20261011115028_IdentityGirisKilidi", "20261211092333_IdentitySaaSOperatoru"],
             baglam.Database.GetMigrations());
     }
 

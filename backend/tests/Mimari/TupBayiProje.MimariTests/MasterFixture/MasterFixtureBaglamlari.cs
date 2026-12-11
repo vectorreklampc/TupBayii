@@ -6,10 +6,11 @@ namespace TupBayiProje.MimariTests.MasterFixture;
 // Her senaryo ayri baglam tipidir; EF model onbellegi baglam tipine gore tutulur.
 public class WhitelistBaglami : DbContext
 {
-    // Fixture'in beklenen 14 CLR tipi; gercek Master entity tipleri TBP-59'dadir.
+    // Fixture'in beklenen 16 CLR tipi; gercek Master entity tipleri TBP-59'dadir.
     public static IReadOnlyList<Type> BeklenenTipler { get; } =
     [
-        typeof(Kullanici), typeof(KullaniciOturumu), typeof(Tenant), typeof(TenantVeritabani),
+        typeof(Kullanici), typeof(KullaniciOturumu), typeof(SaaSOperatoru), typeof(SaaSOperatoruOturumu),
+        typeof(Tenant), typeof(TenantVeritabani),
         typeof(TenantMigrationSurumu), typeof(TenantProvisioningIsi), typeof(TenantMigrationIsi),
         typeof(Abonelik), typeof(Lisans), typeof(Cihaz), typeof(OdemeNiyeti), typeof(OdemeDenemesi),
         typeof(OdemeSaglayiciOlayi), typeof(DenetimKaydi),
