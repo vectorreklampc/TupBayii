@@ -315,3 +315,13 @@ gerçek kısıt ihlallerini doğruluyor (check-then-act yok; raw INSERT/UPDATE
 ile domain bypass). ck_kredi_vade tutarsızlığı hem şema hem EF tanımında
 giderildi; backfill ile mevcut pesin (0) verisi NULL'a güvenli taşınıyor.
 Kapılar: 265+69+733, codex tur-2 temiz, CI 6/6.
+
+## ACCEPTED — TBP-104 P07-GATE (insan onayı, 2026-12-14)
+
+P07 Müşteri, fiyatlandırma ve cari çekirdeği insan onayıyla kapatıldı:
+SOT sahiplik sözleşmesi + Customers/Pricing/Accounting üç modül +
+append-only fiyat defterleri + reversal'lı cari ledger + kredi/vade/
+aging + 12 uçluk API (idempotency, advisory-lock posting, optimistic
+versiyon) + breaking-change human gate + sınır negatif kanıtları tamam.
+Defer listesi SOT dokümanında kayıtlı; sonraki faz (P08 Tüp Hareket
+Defteri ve Envanter) açıldı.
