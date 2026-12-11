@@ -809,3 +809,21 @@ Soru: P07-GATE onaylanıyor mu? Onayla P08 açılır.
   bağlayıcı, outbox koreografisi ayrı Sales kararı; projection drift
   reconciliation'ı Inventory sahipliğinde ve görünür kayıtlı.
 - Kanıt: doc-only; codex tur-3 temiz; CI 6/6; squash merge 0cc7d69.
+
+## WORK_DONE — TBP-107 Cylinders modülü: tup_turu + HareketTuru (PR #76)
+
+- Yeni `Cylinders` modülü 3 katmanlı kuruldu (Domain / Sozlesmeler /
+  Altyapi); slnx, Api csproj+Program.cs, her iki test csproj'una bağlandı.
+- `tup.tup_turu` katalog tablosu (CylindersMigrationAdimlari): ad 1-80,
+  marka 1-60, kapasite_kg numeric(6,2); işletme başına aktif tekil ad
+  (kısmi unique), bileşik isletme FK, whitespace CHECK (btrim kalıbı).
+- `HareketTuru` kapalı enum `Cylinders.Sozlesmeler`'de — Inventory
+  movement türlerini bu sözlükten tüketir (SOT-CYL-001).
+- Codex P2'leri düzeltildi: kapasite domain doğrulaması numeric(6,2)
+  aralık+2 ondalık hizalı; Guncelle validate-then-assign (kısmi
+  mutasyon yok). Tur-3 temiz.
+- SOT sözleşmesi §5 defer satırı "TBP-107'de implemente edildi" olarak
+  kapatıldı.
+- Kanıt: 15 Birim + 5 Entegrasyon odaklı; tam süit 278 Birim + 69
+  Mimari + 738 Entegrasyon (tek düşen bilinen flaky
+  TenantBaglantiPocTests, izole 1/1 yeşil); CI 6/6; squash 3440481.

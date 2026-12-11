@@ -333,3 +333,12 @@ kapsam; INV-STK-001..005 doğru bağlanmış. İncelemede yakalanan üç bulanı
 (ilişki vs fiziksel bakiye, atomiklik sınırı, drift işletimi) sözleşme
 düzeyinde netleştirildi; defer tablosu TBP-107..115 ile uyumlu. Codex tur-3
 temiz, CI 6/6.
+
+## ACCEPTED — TBP-107 (PR #76)
+
+SOT-CYL-001 kapsamı birebir: tüp türü kataloğu Cylinders sahipliğinde,
+canonical movement sözlüğü `Cylinders.Sozlesmeler`'de kapalı enum —
+Inventory'nin yerel tür üretmesi BLOCKED kuralıyla uyumlu. Kod tarafı
+modül sınırı ve migration zincirine temiz oturuyor; codex'in yakaladığı
+iki P2 (kapasite doğrulama boşluğu, Guncelle kısmi mutasyonu) giderildi.
+Tam süit yeşil, CI 6/6.
