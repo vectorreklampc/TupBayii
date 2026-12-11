@@ -33,6 +33,8 @@ export * from "./SistemSaglik";
 export * from "./StokDuzeltmeIstegi";
 export * from "./StokHareketi";
 export * from "./StokKalemi";
+export * from "./TenantProvisioningBaslatmaIstegi";
+export * from "./TenantProvisioningDurum";
 export * from "./TupDurumu";
 export * from "./Urun";
 export * from "./UrunFiyati";

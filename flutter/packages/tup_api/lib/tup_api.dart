@@ -44,6 +44,8 @@ export 'package:tup_api/src/generated/model/sistem_saglik.dart';
 export 'package:tup_api/src/generated/model/stok_duzeltme_istegi.dart';
 export 'package:tup_api/src/generated/model/stok_hareketi.dart';
 export 'package:tup_api/src/generated/model/stok_kalemi.dart';
+export 'package:tup_api/src/generated/model/tenant_provisioning_baslatma_istegi.dart';
+export 'package:tup_api/src/generated/model/tenant_provisioning_durum.dart';
 export 'package:tup_api/src/generated/model/tup_durumu.dart';
 export 'package:tup_api/src/generated/model/urun.dart';
 export 'package:tup_api/src/generated/model/urun_fiyati.dart';
