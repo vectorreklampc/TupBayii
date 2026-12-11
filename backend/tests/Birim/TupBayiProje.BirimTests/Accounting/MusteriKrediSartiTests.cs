@@ -119,6 +119,16 @@ public sealed class MusteriKrediSartiTests
     }
 
     [Fact]
+    public void CariHareket_AlacaktaVadeTarihi_Reddeder()
+    {
+        // Tahsilat aging'e vade ile girmez; vade yalniz borc kaydininidir.
+        Assert.Throws<ArgumentException>(
+            () => CariHareket.Olustur(
+                IsletmeId, MusteriId, CariHareketTuru.Alacak, 100m, null, null, "k-2", Simdi,
+                new DateOnly(2027, 1, 13)));
+    }
+
+    [Fact]
     public void CariHareket_TersKayit_VadeTasimaz()
     {
         var orijinal = CariHareket.Olustur(

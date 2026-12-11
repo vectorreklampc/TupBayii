@@ -1,0 +1,593 @@
+diff --git a/backend/src/Moduller/Accounting/Altyapi/AccountingMigrationAdimlari.cs b/backend/src/Moduller/Accounting/Altyapi/AccountingMigrationAdimlari.cs
+index 80af97f..e9221c5 100644
+--- a/backend/src/Moduller/Accounting/Altyapi/AccountingMigrationAdimlari.cs
++++ b/backend/src/Moduller/Accounting/Altyapi/AccountingMigrationAdimlari.cs
+@@ -11,6 +11,8 @@ public static class AccountingMigrationAdimlari
+ {
+     public const string CariSurumu = "20261213130000_CariSema";
+ 
++    public const string KrediSurumu = "20261213140000_KrediSema";
++
+     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
+     [
+         // TBP-100 / SOT-ACC-001: cari ledger cekirdegi — append-only hareket
+@@ -70,5 +72,34 @@ public static class AccountingMigrationAdimlari
+                 "CREATE TRIGGER trg_cari_truncate BEFORE TRUNCATE " +
+                 "ON tup.cari_hareket FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
+             ]),
++
++        // TBP-101 / SOT-ACC-001: kredi limiti, vade ve aging — vade_tarihi
++        // aging'in dayanagi olarak borc posting'ine yazilir; kredi sarti
++        // musteri basina tek kayitlik ayar tablosudur (ledger degil).
++        new TenantMigrationAdimi(
++            KrediSurumu,
++            [
++                "ALTER TABLE tup.cari_hareket " +
++                "ADD COLUMN IF NOT EXISTS vade_tarihi date",
++
++                // Aging sorgusu: vadesi gelmis borclarin dilimlere dagilimi.
++                "CREATE INDEX IF NOT EXISTS ix_cari_vade " +
++                "ON tup.cari_hareket (isletme_id, musteri_id, vade_tarihi) " +
++                "WHERE vade_tarihi IS NOT NULL",
++
++                "CREATE TABLE IF NOT EXISTS tup.musteri_kredi_sarti (" +
++                "isletme_id uuid NOT NULL, " +
++                "musteri_id uuid NOT NULL, " +
++                "kredi_limiti numeric(19,4), " +
++                "vade_gunu integer, " +
++                "olusturma_zamani timestamptz NOT NULL, " +
++                "guncelleme_zamani timestamptz NOT NULL, " +
++                "CONSTRAINT pk_musteri_kredi_sarti PRIMARY KEY (isletme_id, musteri_id), " +
++                "CONSTRAINT ck_kredi_limit CHECK (kredi_limiti IS NULL OR kredi_limiti >= 0), " +
++                "CONSTRAINT ck_kredi_vade CHECK (vade_gunu IS NULL OR (vade_gunu >= 0 AND vade_gunu <= 3650)), " +
++                // Bilesik FK: sart ancak ayni isletmeye ait musteriye yazilir.
++                "CONSTRAINT fk_kredi_musteri FOREIGN KEY (isletme_id, musteri_id) " +
++                "REFERENCES tup.musteri (isletme_id, id))",
++            ]),
+     ];
+ }
+diff --git a/backend/src/Moduller/Accounting/Altyapi/AccountingTenantVeritabaniBaglami.cs b/backend/src/Moduller/Accounting/Altyapi/AccountingTenantVeritabaniBaglami.cs
+index a0ba1ab..cab9955 100644
+--- a/backend/src/Moduller/Accounting/Altyapi/AccountingTenantVeritabaniBaglami.cs
++++ b/backend/src/Moduller/Accounting/Altyapi/AccountingTenantVeritabaniBaglami.cs
+@@ -24,6 +24,8 @@ public sealed class AccountingTenantVeritabaniBaglami : DbContext
+ 
+     public DbSet<CariHareket> CariHareketler => Set<CariHareket>();
+ 
++    public DbSet<MusteriKrediSarti> MusteriKrediSartlari => Set<MusteriKrediSarti>();
++
+     protected override void OnModelCreating(ModelBuilder modelBuilder)
+     {
+         modelBuilder.HasDefaultSchema(Sema);
+@@ -57,15 +59,36 @@ public sealed class AccountingTenantVeritabaniBaglami : DbContext
+                 .HasMaxLength(CariHareket.IdempotencyAnahtariAzamiUzunlugu)
+                 .IsRequired();
+             varlik.Property(kayit => kayit.TersKayitId).HasColumnName("ters_kayit_id");
++            varlik.Property(kayit => kayit.VadeTarihi).HasColumnName("vade_tarihi");
+             varlik.Property(kayit => kayit.KayitZamani).HasColumnName("kayit_zamani");
+ 
+             varlik.Ignore(kayit => kayit.TersKayitMi);
+             varlik.HasIndex(kayit => new { kayit.IsletmeId, kayit.MusteriId, kayit.KayitZamani })
+                 .HasDatabaseName("ix_cari_musteri_zaman");
+-            // ux_cari_idempotency, ux_cari_isletme_id, fk_cari_musteri ve
+-            // fk_cari_ters yalniz DDL'de: modul sinirini asmamak icin EF
+-            // tarafinda baska modul entity'sine iliski kurulmaz; append-only
+-            // kurali trigger'larla zorlanir.
++            // ux_cari_idempotency, ux_cari_isletme_id, ux_cari_ters_tek,
++            // fk_cari_musteri ve fk_cari_ters yalniz DDL'de: modul sinirini
++            // asmamak icin EF tarafinda baska modul entity'sine iliski
++            // kurulmaz; append-only kurali trigger'larla zorlanir.
++        });
++
++        modelBuilder.Entity<MusteriKrediSarti>(varlik =>
++        {
++            varlik.ToTable("musteri_kredi_sarti", tablo =>
++            {
++                tablo.HasCheckConstraint("ck_kredi_limit", "kredi_limiti IS NULL OR kredi_limiti >= 0");
++                tablo.HasCheckConstraint("ck_kredi_vade", "vade_gunu IS NULL OR (vade_gunu >= 0 AND vade_gunu <= 3650)");
++            });
++            varlik.HasKey(sart => new { sart.IsletmeId, sart.MusteriId }).HasName("pk_musteri_kredi_sarti");
++
++            varlik.Property(sart => sart.IsletmeId).HasColumnName("isletme_id");
++            varlik.Property(sart => sart.MusteriId).HasColumnName("musteri_id");
++            varlik.Property(sart => sart.KrediLimiti).HasColumnName("kredi_limiti").HasColumnType("numeric(19,4)");
++            varlik.Property(sart => sart.VadeGunu).HasColumnName("vade_gunu");
++            varlik.Property(sart => sart.OlusturmaZamani).HasColumnName("olusturma_zamani");
++            varlik.Property(sart => sart.GuncellemeZamani).HasColumnName("guncelleme_zamani");
++
++            // fk_kredi_musteri bilesik FK'si yalniz DDL'de (modul sinirini
++            // asmamak icin EF iliskisi kurulmaz).
+         });
+     }
+ }
+diff --git a/backend/src/Moduller/Accounting/Domain/CariHareket.cs b/backend/src/Moduller/Accounting/Domain/CariHareket.cs
+index 1d325d1..aa680d8 100644
+--- a/backend/src/Moduller/Accounting/Domain/CariHareket.cs
++++ b/backend/src/Moduller/Accounting/Domain/CariHareket.cs
+@@ -13,7 +13,8 @@ public sealed class CariHareket
+ 
+     private CariHareket(
+         Guid id, Guid isletmeId, Guid musteriId, CariHareketTuru turu, decimal tutar,
+-        string? belgeNo, string? aciklama, string idempotencyAnahtari, Guid? tersKayitId)
++        string? belgeNo, string? aciklama, string idempotencyAnahtari, Guid? tersKayitId,
++        DateOnly? vadeTarihi)
+     {
+         Id = id;
+         IsletmeId = isletmeId;
+@@ -24,6 +25,7 @@ public sealed class CariHareket
+         Aciklama = aciklama;
+         IdempotencyAnahtari = idempotencyAnahtari;
+         TersKayitId = tersKayitId;
++        VadeTarihi = vadeTarihi;
+     }
+ 
+     public Guid Id { get; private set; }
+@@ -51,6 +53,11 @@ public sealed class CariHareket
+     // INV-FIN-002: bu kayit bir duzeltme ise tersledigi kaydin kimligi.
+     public Guid? TersKayitId { get; private set; }
+ 
++    // TBP-101: borc kaydinin odeme vadesi; musteri kredi sartindaki vade
++    // gununden posting aninda hesaplanir. null = vadesiz (pesin). Aging
++    // dilimi bu tarihe gore turetilir (VadeAsimi.Dilim).
++    public DateOnly? VadeTarihi { get; private set; }
++
+     public bool TersKayitMi => TersKayitId is not null;
+ 
+     public DateTimeOffset KayitZamani { get; private set; }
+@@ -63,14 +70,15 @@ public sealed class CariHareket
+         string? belgeNo,
+         string? aciklama,
+         string idempotencyAnahtari,
+-        DateTimeOffset simdi)
++        DateTimeOffset simdi,
++        DateOnly? vadeTarihi = null)
+     {
+         OrtakDogrula(isletmeId, musteriId, turu, tutar, belgeNo, aciklama, idempotencyAnahtari);
+         var kayit = new CariHareket(
+             Guid.CreateVersion7(), isletmeId, musteriId, turu, tutar,
+             SerbestAlan(belgeNo, BelgeNoAzamiUzunlugu, nameof(belgeNo)),
+             SerbestAlan(aciklama, AciklamaAzamiUzunlugu, nameof(aciklama)),
+-            idempotencyAnahtari.Trim(), null);
++            idempotencyAnahtari.Trim(), null, vadeTarihi);
+         kayit.KayitZamani = simdi.ToUniversalTime();
+         return kayit;
+     }
+@@ -96,7 +104,8 @@ public sealed class CariHareket
+             orijinal.BelgeNo,
+             orijinal.Aciklama,
+             ZorunluAlan(idempotencyAnahtari, IdempotencyAnahtariAzamiUzunlugu, nameof(idempotencyAnahtari)),
+-            orijinal.Id);
++            orijinal.Id,
++            null);
+         kayit.KayitZamani = simdi.ToUniversalTime();
+         return kayit;
+     }
+diff --git a/backend/src/Moduller/Accounting/Domain/KrediDurumu.cs b/backend/src/Moduller/Accounting/Domain/KrediDurumu.cs
+new file mode 100644
+index 0000000..e0c7097
+--- /dev/null
++++ b/backend/src/Moduller/Accounting/Domain/KrediDurumu.cs
+@@ -0,0 +1,11 @@
++namespace TupBayiProje.Moduller.Accounting.Domain;
++
++// TBP-101: acik bakiyenin musteri kredi limitine gore durumu.
++// LimitTanimliDegil = kredi limiti yok (limitsiz kabul); posting katmani
++// LimitAsiminda durumunda Tenant Operations'in onay politikasina bakar.
++public enum KrediDurumu
++{
++    LimitTanimliDegil = 0,
++    LimitDahilinde = 1,
++    LimitAsiminda = 2,
++}
+diff --git a/backend/src/Moduller/Accounting/Domain/MusteriKrediSarti.cs b/backend/src/Moduller/Accounting/Domain/MusteriKrediSarti.cs
+new file mode 100644
+index 0000000..15f0a6c
+--- /dev/null
++++ b/backend/src/Moduller/Accounting/Domain/MusteriKrediSarti.cs
+@@ -0,0 +1,101 @@
++namespace TupBayiProje.Moduller.Accounting.Domain;
++
++// SOT-ACC-001 / TBP-101: musterinin kredi limiti ve vade sarti — musteri
++// basina tek kayitlik ayar (ledger degil; degisiklik yerinde guncellenir).
++// Kredi limiti null = limitsiz, vade gunu null = vadesiz (pesin). Kredi
++// asiminda ne yapilacagi Tenant Operations'in
++// KrediLimitAsimiYoneticiOnayiZorunlu politikasina ve posting katmanina ait;
++// bu kayit yalniz sinir degerlerini tasir ve degerlendirme kuralini verir.
++public sealed class MusteriKrediSarti
++{
++    private MusteriKrediSarti(Guid isletmeId, Guid musteriId, decimal? krediLimiti, int? vadeGunu)
++    {
++        IsletmeId = isletmeId;
++        MusteriId = musteriId;
++        KrediLimiti = krediLimiti;
++        VadeGunu = vadeGunu;
++    }
++
++    public Guid IsletmeId { get; private set; }
++
++    // Customers'in musteri kimligine referans; fiziksel FK yalniz DDL'de
++    // (modul sinirini asmamak icin EF iliskisi kurulmaz).
++    public Guid MusteriId { get; private set; }
++
++    // null = kredi limiti tanimli degil (limitsiz).
++    public decimal? KrediLimiti { get; private set; }
++
++    // null = vade tanimli degil (pesin); 0..3650 gun.
++    public int? VadeGunu { get; private set; }
++
++    public DateTimeOffset OlusturmaZamani { get; private set; }
++
++    public DateTimeOffset GuncellemeZamani { get; private set; }
++
++    public static MusteriKrediSarti Olustur(
++        Guid isletmeId, Guid musteriId, decimal? krediLimiti, int? vadeGunu, DateTimeOffset simdi)
++    {
++        Dogrula(isletmeId, musteriId, krediLimiti, vadeGunu);
++        var sart = new MusteriKrediSarti(isletmeId, musteriId, krediLimiti, vadeGunu);
++        sart.OlusturmaZamani = simdi.ToUniversalTime();
++        sart.GuncellemeZamani = sart.OlusturmaZamani;
++        return sart;
++    }
++
++    public void Guncelle(decimal? krediLimiti, int? vadeGunu, DateTimeOffset simdi)
++    {
++        Dogrula(IsletmeId, MusteriId, krediLimiti, vadeGunu);
++        KrediLimiti = krediLimiti;
++        VadeGunu = vadeGunu;
++        GuncellemeZamani = simdi.ToUniversalTime();
++    }
++
++    // Acik bakiye kredi limitiyle karsilastirilir; bakiyenin kendisi
++    // cari_hareket defterinden turetilir (INV-FIN-001) — burada saklanmaz.
++    public KrediDurumu KrediDurumunuDegerlendir(decimal acikBakiye)
++    {
++        if (KrediLimiti is null)
++        {
++            return KrediDurumu.LimitTanimliDegil;
++        }
++
++        return acikBakiye > KrediLimiti.Value
++            ? KrediDurumu.LimitAsiminda
++            : KrediDurumu.LimitDahilinde;
++    }
++
++    // Vade gunu verilen posting zamanina eklenerek vade tarihi uretilir;
++    // vade tanimli degilse null doner (pesin kayit).
++    public DateOnly? VadeTarihiHesapla(DateTimeOffset kayitZamani) =>
++        VadeGunu is null
++            ? null
++            : DateOnly.FromDateTime(kayitZamani.UtcDateTime).AddDays(VadeGunu.Value);
++
++    private static void Dogrula(Guid isletmeId, Guid musteriId, decimal? krediLimiti, int? vadeGunu)
++    {
++        if (isletmeId == Guid.Empty)
++        {
++            throw new ArgumentException("Isletme kimligi bos olamaz.", nameof(isletmeId));
++        }
++
++        if (musteriId == Guid.Empty)
++        {
++            throw new ArgumentException("Musteri kimligi bos olamaz.", nameof(musteriId));
++        }
++
++        if (krediLimiti < 0)
++        {
++            throw new ArgumentException("Kredi limiti negatif olamaz.", nameof(krediLimiti));
++        }
++
++        if (krediLimiti is not null && decimal.Round(krediLimiti.Value, 4) != krediLimiti.Value)
++        {
++            throw new ArgumentException("Kredi limiti en fazla 4 ondalik hane tasiyabilir.", nameof(krediLimiti));
++        }
++
++        if (vadeGunu < 0 || vadeGunu > 3650)
++        {
++            throw new ArgumentOutOfRangeException(nameof(vadeGunu), vadeGunu, "Vade gunu 0-3650 araliginda olmalidir.");
++        }
++    }
++}
+diff --git a/backend/src/Moduller/Accounting/Domain/VadeAsimDilimi.cs b/backend/src/Moduller/Accounting/Domain/VadeAsimDilimi.cs
+new file mode 100644
+index 0000000..797674c
+--- /dev/null
++++ b/backend/src/Moduller/Accounting/Domain/VadeAsimDilimi.cs
+@@ -0,0 +1,31 @@
++namespace TupBayiProje.Moduller.Accounting.Domain;
++
++// TBP-101 / SOT-ACC-001: aging dilimleri — kapali kume; dilim sinirlari
++// cari raporlamanin kanonik parcalanmasidir, baska modulde kopyalanmaz.
++public enum VadeAsimDilimi
++{
++    VadesiGelmemis = 0,
++    Gecikme1Ve30 = 1,
++    Gecikme31Ve60 = 2,
++    Gecikme61Ve90 = 3,
++    Gecikme90Uzeri = 4,
++}
++
++public static class VadeAsimi
++{
++    // Gecikme gunu = bugun - vadeTarihi; vadesi gelmemis veya gunu bugun
++    // olan kayit ilk dilimdedir. vade_tarihi olmayan kayit aging'e girmez
++    // (cagiran filtreler).
++    public static VadeAsimDilimi Dilim(DateOnly vadeTarihi, DateOnly bugun)
++    {
++        var gecikmeGunu = bugun.DayNumber - vadeTarihi.DayNumber;
++        return gecikmeGunu switch
++        {
++            <= 0 => VadeAsimDilimi.VadesiGelmemis,
++            <= 30 => VadeAsimDilimi.Gecikme1Ve30,
++            <= 60 => VadeAsimDilimi.Gecikme31Ve60,
++            <= 90 => VadeAsimDilimi.Gecikme61Ve90,
++            _ => VadeAsimDilimi.Gecikme90Uzeri,
++        };
++    }
++}
+diff --git a/backend/tests/Birim/TupBayiProje.BirimTests/Accounting/MusteriKrediSartiTests.cs b/backend/tests/Birim/TupBayiProje.BirimTests/Accounting/MusteriKrediSartiTests.cs
+new file mode 100644
+index 0000000..f774e63
+--- /dev/null
++++ b/backend/tests/Birim/TupBayiProje.BirimTests/Accounting/MusteriKrediSartiTests.cs
+@@ -0,0 +1,133 @@
++using TupBayiProje.Moduller.Accounting.Domain;
++using Xunit;
++
++namespace TupBayiProje.BirimTests.Accounting;
++
++// TBP-101 / SOT-ACC-001: musteri kredi limiti + vade sarti — tek kayitlik
++// ayar; null limit = limitsiz, null vade = pesin; asim degerlendirmesi ve
++// vade tarihi turetimi domain kuralidir.
++public sealed class MusteriKrediSartiTests
++{
++    private static readonly DateTimeOffset Simdi = new(2026, 12, 14, 14, 0, 0, TimeSpan.Zero);
++    private static readonly Guid IsletmeId = Guid.CreateVersion7();
++    private static readonly Guid MusteriId = Guid.CreateVersion7();
++
++    [Fact]
++    public void Olustur_AlanlariVeZamanDamgalariniAtar()
++    {
++        var sart = MusteriKrediSarti.Olustur(IsletmeId, MusteriId, 5000m, 30, Simdi);
++
++        Assert.Equal(IsletmeId, sart.IsletmeId);
++        Assert.Equal(MusteriId, sart.MusteriId);
++        Assert.Equal(5000m, sart.KrediLimiti);
++        Assert.Equal(30, sart.VadeGunu);
++        Assert.Equal(Simdi, sart.OlusturmaZamani);
++        Assert.Equal(Simdi, sart.GuncellemeZamani);
++    }
++
++    [Fact]
++    public void Olustur_NullDegerler_LimitsizVeVadesizAnlaminaGelir()
++    {
++        var sart = MusteriKrediSarti.Olustur(IsletmeId, MusteriId, null, null, Simdi);
++
++        Assert.Equal(KrediDurumu.LimitTanimliDegil, sart.KrediDurumunuDegerlendir(9_999_999m));
++        Assert.Null(sart.VadeTarihiHesapla(Simdi));
++    }
++
++    [Fact]
++    public void Olustur_NegatifLimitVeyaGecersizVade_Reddeder()
++    {
++        Assert.Throws<ArgumentException>(
++            () => MusteriKrediSarti.Olustur(IsletmeId, MusteriId, -1m, null, Simdi));
++        Assert.Throws<ArgumentException>(
++            () => MusteriKrediSarti.Olustur(IsletmeId, MusteriId, 1.00001m, null, Simdi));
++        Assert.Throws<ArgumentOutOfRangeException>(
++            () => MusteriKrediSarti.Olustur(IsletmeId, MusteriId, null, -1, Simdi));
++        Assert.Throws<ArgumentOutOfRangeException>(
++            () => MusteriKrediSarti.Olustur(IsletmeId, MusteriId, null, 3651, Simdi));
++    }
++
++    [Fact]
++    public void Guncelle_YeniDegerleriVeZamanDamgasiniYeniler()
++    {
++        var sart = MusteriKrediSarti.Olustur(IsletmeId, MusteriId, 1000m, 15, Simdi);
++
++        sart.Guncelle(2000m, 45, Simdi.AddDays(1));
++
++        Assert.Equal(2000m, sart.KrediLimiti);
++        Assert.Equal(45, sart.VadeGunu);
++        Assert.Equal(Simdi, sart.OlusturmaZamani);
++        Assert.Equal(Simdi.AddDays(1), sart.GuncellemeZamani);
++    }
++
++    [Theory]
++    [InlineData(4000, KrediDurumu.LimitDahilinde)]
++    [InlineData(5000, KrediDurumu.LimitDahilinde)]
++    [InlineData(5000.0001, KrediDurumu.LimitAsiminda)]
++    [InlineData(9000, KrediDurumu.LimitAsiminda)]
++    public void KrediDurumunuDegerlendir_AcikBakiyeyiLimitleKarsilastirir(
++        double bakiye, KrediDurumu beklenen)
++    {
++        var sart = MusteriKrediSarti.Olustur(IsletmeId, MusteriId, 5000m, null, Simdi);
++
++        Assert.Equal(beklenen, sart.KrediDurumunuDegerlendir((decimal)bakiye));
++    }
++
++    [Fact]
++    public void VadeTarihiHesapla_KayitZamaninaVadeGununuEkler()
++    {
++        var sart = MusteriKrediSarti.Olustur(IsletmeId, MusteriId, null, 30, Simdi);
++
++        Assert.Equal(new DateOnly(2027, 1, 13), sart.VadeTarihiHesapla(Simdi));
++    }
++
++    [Fact]
++    public void VadeTarihiHesapla_SifirGun_PesinVadeKayitGunuyleAyni()
++    {
++        var sart = MusteriKrediSarti.Olustur(IsletmeId, MusteriId, null, 0, Simdi);
++
++        Assert.Equal(DateOnly.FromDateTime(Simdi.UtcDateTime), sart.VadeTarihiHesapla(Simdi));
++    }
++
++    [Theory]
++    [InlineData(-5, VadeAsimDilimi.VadesiGelmemis)]
++    [InlineData(0, VadeAsimDilimi.VadesiGelmemis)]
++    [InlineData(1, VadeAsimDilimi.Gecikme1Ve30)]
++    [InlineData(30, VadeAsimDilimi.Gecikme1Ve30)]
++    [InlineData(31, VadeAsimDilimi.Gecikme31Ve60)]
++    [InlineData(60, VadeAsimDilimi.Gecikme31Ve60)]
++    [InlineData(61, VadeAsimDilimi.Gecikme61Ve90)]
++    [InlineData(90, VadeAsimDilimi.Gecikme61Ve90)]
++    [InlineData(91, VadeAsimDilimi.Gecikme90Uzeri)]
++    [InlineData(400, VadeAsimDilimi.Gecikme90Uzeri)]
++    public void VadeAsimiDilim_GecikmeGununuKapaliKumeyeEsler(int gecikmeGunu, VadeAsimDilimi beklenen)
++    {
++        var bugun = new DateOnly(2027, 1, 15);
++        var vade = bugun.AddDays(-gecikmeGunu);
++
++        Assert.Equal(beklenen, VadeAsimi.Dilim(vade, bugun));
++    }
++
++    [Fact]
++    public void CariHareket_VadeTarihi_PostingAnindaTasinir()
++    {
++        var vade = new DateOnly(2027, 1, 13);
++        var kayit = CariHareket.Olustur(
++            IsletmeId, MusteriId, CariHareketTuru.Borc, 100m, null, null, "k-1", Simdi, vade);
++
++        Assert.Equal(vade, kayit.VadeTarihi);
++    }
++
++    [Fact]
++    public void CariHareket_TersKayit_VadeTasimaz()
++    {
++        var orijinal = CariHareket.Olustur(
++            IsletmeId, MusteriId, CariHareketTuru.Borc, 100m, null, null, "k-1", Simdi,
++            new DateOnly(2027, 1, 13));
++
++        var ters = CariHareket.TersKayitOlustur(orijinal, "ters-1", Simdi.AddMinutes(5));
++
++        // Ters kayit duzeltmedir, vadeli borc degildir.
++        Assert.Null(ters.VadeTarihi);
++    }
++}
+diff --git a/backend/tests/Entegrasyon/TupBayiProje.EntegrasyonTests/AccountingVeritabaniTests.cs b/backend/tests/Entegrasyon/TupBayiProje.EntegrasyonTests/AccountingVeritabaniTests.cs
+index fc6b440..5bf311f 100644
+--- a/backend/tests/Entegrasyon/TupBayiProje.EntegrasyonTests/AccountingVeritabaniTests.cs
++++ b/backend/tests/Entegrasyon/TupBayiProje.EntegrasyonTests/AccountingVeritabaniTests.cs
+@@ -43,6 +43,102 @@ public sealed class AccountingVeritabaniTests(PostgreSqlKonteyneri postgreSql)
+         Assert.Equal(12, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
+     }
+ 
++    [Fact]
++    public async Task UygulaAsync_KrediSurumu_SartTablosunuVeVadeKolonunuKurar()
++    {
++        var dize = await postgreSql.BosVeritabaniOlusturAsync();
++        var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
++
++        await uygulayici.UygulaAsync(dize, AccountingMigrationAdimlari.KrediSurumu);
++
++        Assert.True(await TabloVarMiAsync(dize, "musteri_kredi_sarti"));
++        // vade_tarihi kolonu cari_hareket'e eklendi.
++        var kolon = await TekDegerSorAsync(
++            dize,
++            "SELECT 1 FROM information_schema.columns " +
++            "WHERE table_schema = 'tup' AND table_name = 'cari_hareket' AND column_name = 'vade_tarihi'");
++        Assert.Equal("1", kolon);
++        Assert.Equal(13, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
++    }
++
++    [Fact]
++    public async Task Baglam_KrediSarti_AlanlariylaKaliciOlur()
++    {
++        var dize = await BosTenantVeritabaniAsync();
++        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
++        var musteri = await IsletmeVeMusteriKurAsync(dize, tenantBaglami);
++        var sart = MusteriKrediSarti.Olustur(musteri.IsletmeId, musteri.Id, 7500.25m, 30, Simdi);
++
++        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
++        {
++            baglam.MusteriKrediSartlari.Add(sart);
++            await baglam.SaveChangesAsync();
++        }
++
++        await using var oku = BaglamOlustur(dize, tenantBaglami);
++        var okunan = await oku.MusteriKrediSartlari.AsNoTracking()
++            .SingleAsync(k => k.MusteriId == musteri.Id);
++        Assert.Equal(7500.25m, okunan.KrediLimiti);
++        Assert.Equal(30, okunan.VadeGunu);
++    }
++
++    [Fact]
++    public async Task Baglam_VadeTarihiHareketeYazilir()
++    {
++        var dize = await BosTenantVeritabaniAsync();
++        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
++        var musteri = await IsletmeVeMusteriKurAsync(dize, tenantBaglami);
++        var sart = MusteriKrediSarti.Olustur(musteri.IsletmeId, musteri.Id, null, 30, Simdi);
++        var vade = sart.VadeTarihiHesapla(Simdi);
++        var kayit = CariHareket.Olustur(
++            musteri.IsletmeId, musteri.Id, CariHareketTuru.Borc, 100m, null, null, "post-1", Simdi, vade);
++
++        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
++        {
++            baglam.MusteriKrediSartlari.Add(sart);
++            baglam.CariHareketler.Add(kayit);
++            await baglam.SaveChangesAsync();
++        }
++
++        var okunan = await TekDegerSorAsync(
++            dize, $"SELECT vade_tarihi::text FROM tup.cari_hareket WHERE id = '{kayit.Id}'");
++        Assert.Equal("2027-01-12", okunan);
++    }
++
++    [Fact]
++    public async Task Baglam_GecersizKrediSarti_KisitlariReddeder()
++    {
++        var dize = await BosTenantVeritabaniAsync();
++        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
++        var musteri = await IsletmeVeMusteriKurAsync(dize, tenantBaglami);
++
++        // ck_kredi_limit: negatif limit; ck_kredi_vade: 3650 ustu vade;
++        // pk: ayni musteri icin ikinci sart satiri.
++        foreach (var sql in new[]
++        {
++            "INSERT INTO tup.musteri_kredi_sarti (isletme_id, musteri_id, kredi_limiti, olusturma_zamani, guncelleme_zamani) " +
++            $"VALUES ('{musteri.IsletmeId}', '{musteri.Id}', -1, now(), now())",
++            "INSERT INTO tup.musteri_kredi_sarti (isletme_id, musteri_id, vade_gunu, olusturma_zamani, guncelleme_zamani) " +
++            $"VALUES ('{musteri.IsletmeId}', '{musteri.Id}', 3651, now(), now())",
++        })
++        {
++            var hata = await Assert.ThrowsAsync<PostgresException>(() => KomutCalistirAsync(dize, sql));
++            Assert.Equal("23514", hata.SqlState);
++        }
++
++        await KomutCalistirAsync(
++            dize,
++            "INSERT INTO tup.musteri_kredi_sarti (isletme_id, musteri_id, olusturma_zamani, guncelleme_zamani) " +
++            $"VALUES ('{musteri.IsletmeId}', '{musteri.Id}', now(), now())");
++        var hata2 = await Assert.ThrowsAsync<PostgresException>(
++            () => KomutCalistirAsync(
++                dize,
++                "INSERT INTO tup.musteri_kredi_sarti (isletme_id, musteri_id, olusturma_zamani, guncelleme_zamani) " +
++                $"VALUES ('{musteri.IsletmeId}', '{musteri.Id}', now(), now())"));
++        Assert.Equal("23505", hata2.SqlState);
++    }
++
++
+     [Fact]
+     public async Task Baglam_CariHareket_AlanlariylaKaliciOlur()
+     {
+@@ -189,7 +285,7 @@ public sealed class AccountingVeritabaniTests(PostgreSqlKonteyneri postgreSql)
+     {
+         var dize = await postgreSql.BosVeritabaniOlusturAsync();
+         await new SqlTenantMigrationUygulayici(TumAdimlar)
+-            .UygulaAsync(dize, AccountingMigrationAdimlari.CariSurumu);
++            .UygulaAsync(dize, AccountingMigrationAdimlari.KrediSurumu);
+         return dize;
+     }
+ 
+diff --git a/docs/mimari/Musteri-Pricing-Cari-SOT-ve-Sahiplik-Sozlesmesi.md b/docs/mimari/Musteri-Pricing-Cari-SOT-ve-Sahiplik-Sozlesmesi.md
+index 8e8d521..841daa0 100644
+--- a/docs/mimari/Musteri-Pricing-Cari-SOT-ve-Sahiplik-Sozlesmesi.md
++++ b/docs/mimari/Musteri-Pricing-Cari-SOT-ve-Sahiplik-Sozlesmesi.md
+@@ -91,7 +91,7 @@ authoritative kaynağı değildir.
+ | Telefonla arama + duplicate policy | TBP-98'de implemente edildi | Kanonik telefon = yalnız rakam (10–15); `ux_musteri_isletme_telefon` kısmi unique — aynı işletmede iki aktif müşteri aynı telefonu taşıyamaz, pasif kayıt numarayı serbest bırakır |
+ | Fiyat geçmişi ve müşteri özel fiyat | TBP-99'da implemente edildi | `tup.urun_fiyat_kaydi` + `tup.musteri_ozel_fiyat_kaydi` (append-only, `tutar>0` numeric(19,4)); bileşik FK `urun`/`musteri` (TBP-99 `ux_urun_isletme_id`) |
+ | Cari ledger çekirdeği | TBP-100'de implemente edildi | `tup.cari_hareket` append-only defter (Borc/Alacak, `tutar>0`); bakiye türetilir; reversal `ters_kayit_id` bağlı; `ux_cari_idempotency` tekil anahtar (INV-FIN-001/002/004) |
+-| Kredi limiti, vade, aging | TBP-101 | `SOT-ACC-001` genişletmesi |
++| Kredi limiti, vade, aging | TBP-101'de implemente edildi | `tup.musteri_kredi_sarti` (müşteri başına tek satır; null limit = limitsiz, null vade = peşin); `cari_hareket.vade_tarihi` posting'de yazılır; `VadeAsimDilimi` kapalı kümesi (0/1-30/31-60/61-90/90+) ve `KrediDurumu` değerlendiricisi domain kuralı — aging/raporlama bunlardan türetilir |
+ | Müşteri/cari API + authorization | TBP-102 | Query/command contract yüzeyi |
+ | Bütünlük negatif testleri | TBP-103 | Ledger/snapshot kanıtları |
+ | `SOT-ACC-002` kasa/vardiya/tahsilat/gider | Sonraki faz | Ayrı epic |

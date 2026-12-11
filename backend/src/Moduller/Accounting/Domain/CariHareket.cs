@@ -74,6 +74,11 @@ public sealed class CariHareket
         DateOnly? vadeTarihi = null)
     {
         OrtakDogrula(isletmeId, musteriId, turu, tutar, belgeNo, aciklama, idempotencyAnahtari);
+        if (vadeTarihi is not null && turu != CariHareketTuru.Borc)
+        {
+            throw new ArgumentException("Vade tarihi yalniz borc kaydina yazilabilir.", nameof(vadeTarihi));
+        }
+
         var kayit = new CariHareket(
             Guid.CreateVersion7(), isletmeId, musteriId, turu, tutar,
             SerbestAlan(belgeNo, BelgeNoAzamiUzunlugu, nameof(belgeNo)),

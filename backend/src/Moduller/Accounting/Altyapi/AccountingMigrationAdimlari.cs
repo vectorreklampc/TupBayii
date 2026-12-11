@@ -82,6 +82,11 @@ public static class AccountingMigrationAdimlari
                 "ALTER TABLE tup.cari_hareket " +
                 "ADD COLUMN IF NOT EXISTS vade_tarihi date",
 
+                // Vade yalniz borc kaydininidir; tahsilat aging'e vadeyle girmez.
+                "ALTER TABLE tup.cari_hareket DROP CONSTRAINT IF EXISTS ck_cari_vade_borc",
+                "ALTER TABLE tup.cari_hareket ADD CONSTRAINT ck_cari_vade_borc " +
+                "CHECK (vade_tarihi IS NULL OR turu = 'Borc')",
+
                 // Aging sorgusu: vadesi gelmis borclarin dilimlere dagilimi.
                 "CREATE INDEX IF NOT EXISTS ix_cari_vade " +
                 "ON tup.cari_hareket (isletme_id, musteri_id, vade_tarihi) " +
