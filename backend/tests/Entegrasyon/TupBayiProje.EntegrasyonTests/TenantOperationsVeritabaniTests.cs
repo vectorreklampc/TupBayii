@@ -540,6 +540,74 @@ public sealed class TenantOperationsVeritabaniTests(PostgreSqlKonteyneri postgre
         Assert.Equal("23514", hata.SqlState);
     }
 
+    [Fact]
+    public async Task SonSurum_IsletmeOperasyonAyarlariTablosunuKurar()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
+        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.OperasyonAyarSurumu);
+
+        Assert.True(await TabloVarMiAsync(dize, "isletme_operasyon_ayarlari"));
+    }
+
+    [Fact]
+    public async Task Baglam_IsletmeOperasyonAyarlari_EfIleKaydedipOkur()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
+        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.OperasyonAyarSurumu);
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+
+        var isletme = Isletme.Olustur("Bayii", Simdi);
+        var ayarlar = IsletmeOperasyonAyarlari.Olustur(isletme.Id, Simdi);
+        ayarlar.Guncelle(true, false, false, false, true, false, Simdi.AddMinutes(10));
+
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.Isletmeler.Add(isletme);
+            baglam.IsletmeOperasyonAyarlari.Add(ayarlar);
+            await baglam.SaveChangesAsync();
+        }
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        var okunan = await oku.IsletmeOperasyonAyarlari.AsNoTracking()
+            .SingleAsync(a => a.IsletmeId == isletme.Id);
+        Assert.True(okunan.NegatifStokIzinli);
+        Assert.False(okunan.FiyatDegisikligiYoneticiOnayiZorunlu);
+        Assert.False(okunan.KrediLimitAsimiYoneticiOnayiZorunlu);
+        Assert.False(okunan.SayimFarkiGerekceZorunlu);
+        Assert.True(okunan.FarkliMarkaDegisimiIzinli);
+        Assert.False(okunan.GunSonuFarkOnayiZorunlu);
+    }
+
+    [Fact]
+    public async Task Baglam_AyniIsletmeIcinIkinciAyarKaydi_UniqueKisitiReddeder()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
+        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.OperasyonAyarSurumu);
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+
+        var isletme = Isletme.Olustur("Bayii", Simdi);
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.Isletmeler.Add(isletme);
+            baglam.IsletmeOperasyonAyarlari.Add(IsletmeOperasyonAyarlari.Olustur(isletme.Id, Simdi));
+            await baglam.SaveChangesAsync();
+        }
+
+        // ux_ayar_isletme: isletme basina tek ayar kaydi.
+        var hata = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                "INSERT INTO tup.isletme_operasyon_ayarlari " +
+                "(id, isletme_id, negatif_stok_izinli, fiyat_degisikligi_yonetici_onayi_zorunlu, " +
+                "kredi_limit_asimi_yonetici_onayi_zorunlu, sayim_farki_gerekce_zorunlu, " +
+                "farkli_marka_degisimi_izinli, gun_sonu_fark_onayi_zorunlu, olusturma_zamani, guncelleme_zamani) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', false, true, true, true, false, true, now(), now())"));
+        Assert.Equal("23505", hata.SqlState);
+    }
+
     private static TenantOperationsTenantVeritabaniBaglami BaglamOlustur(
         string baglantiDizesi, TupBayiProje.Moduller.Tenancy.Sozlesmeler.DogrulanmisTenantBaglami tenantBaglami) =>
         new(new DbContextOptionsBuilder<TenantOperationsTenantVeritabaniBaglami>()

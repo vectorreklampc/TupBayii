@@ -31,6 +31,8 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
 
     public DbSet<Urun> Urunler => Set<Urun>();
 
+    public DbSet<IsletmeOperasyonAyarlari> IsletmeOperasyonAyarlari => Set<IsletmeOperasyonAyarlari>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Sema);
@@ -213,6 +215,34 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
                 .WithMany()
                 .HasForeignKey(urun => urun.IsletmeId)
                 .HasConstraintName("fk_urun_isletme")
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<IsletmeOperasyonAyarlari>(varlik =>
+        {
+            varlik.ToTable("isletme_operasyon_ayarlari", tablo =>
+            {
+                tablo.HasCheckConstraint("ck_ayar_id_v7", "uuid_extract_version(id) = 7");
+            });
+            varlik.HasKey(ayar => ayar.Id).HasName("pk_isletme_operasyon_ayarlari");
+            varlik.Property(ayar => ayar.Id).HasColumnName("id").ValueGeneratedNever();
+            varlik.Property(ayar => ayar.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(ayar => ayar.NegatifStokIzinli).HasColumnName("negatif_stok_izinli");
+            varlik.Property(ayar => ayar.FiyatDegisikligiYoneticiOnayiZorunlu)
+                .HasColumnName("fiyat_degisikligi_yonetici_onayi_zorunlu");
+            varlik.Property(ayar => ayar.KrediLimitAsimiYoneticiOnayiZorunlu)
+                .HasColumnName("kredi_limit_asimi_yonetici_onayi_zorunlu");
+            varlik.Property(ayar => ayar.SayimFarkiGerekceZorunlu).HasColumnName("sayim_farki_gerekce_zorunlu");
+            varlik.Property(ayar => ayar.FarkliMarkaDegisimiIzinli).HasColumnName("farkli_marka_degisimi_izinli");
+            varlik.Property(ayar => ayar.GunSonuFarkOnayiZorunlu).HasColumnName("gun_sonu_fark_onayi_zorunlu");
+            varlik.Property(ayar => ayar.OlusturmaZamani).HasColumnName("olusturma_zamani");
+            varlik.Property(ayar => ayar.GuncellemeZamani).HasColumnName("guncelleme_zamani");
+            // Isletme basina tek ayar kaydi (ck'li unique index DDL'de de kurulur).
+            varlik.HasIndex(ayar => ayar.IsletmeId).IsUnique().HasDatabaseName("ux_ayar_isletme");
+            varlik.HasOne<Isletme>()
+                .WithMany()
+                .HasForeignKey(ayar => ayar.IsletmeId)
+                .HasConstraintName("fk_ayar_isletme")
                 .OnDelete(DeleteBehavior.Restrict);
         });
     }
