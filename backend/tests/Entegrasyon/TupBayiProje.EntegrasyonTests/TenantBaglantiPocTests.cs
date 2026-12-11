@@ -199,13 +199,30 @@ public sealed class TenantBaglantiPocTests(PostgreSqlKonteyneri postgreSql, ITes
             }
         });
 
+        // Her tenant'ta baglanti alan ilk `maxHavuz` gorev bariyerde bekler: havuz
+        // doyuma ulasmadan hicbir baglanti iade edilmez; zamanlamaya bagli doyum
+        // yerine deterministik saturasyon kanitlanir.
         var gorevler = kurulum.Baglamlar.SelectMany(baglam =>
-            Enumerable.Range(0, eszamanliIstek).Select(_ => Task.Run(async () =>
+        {
+            var bariyer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var gelen = 0;
+            return Enumerable.Range(0, eszamanliIstek).Select(_ => Task.Run(async () =>
             {
                 await using var kiralama = await cozucu.CozAsync(baglam);
                 await using var baglanti = await kiralama.OpenConnectionAsync();
+                if (Interlocked.Increment(ref gelen) == maxHavuz)
+                {
+                    bariyer.SetResult();
+                }
+
+                if (Volatile.Read(ref gelen) <= maxHavuz)
+                {
+                    await bariyer.Task;
+                }
+
                 await SorguCalistirAsync(baglanti, "SELECT pg_sleep(0.15)");
-            }))).ToArray();
+            }));
+        }).ToArray();
 
         try
         {
