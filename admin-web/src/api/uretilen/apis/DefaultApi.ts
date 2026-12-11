@@ -21,6 +21,7 @@ import type {
   KasaAcilisIstegi,
   KasaAcilisi,
   ListProducts200Response,
+  ListSessions200Response,
   ListStock200Response,
   ListStockMovements200Response,
   MevcutOturum,
@@ -31,6 +32,8 @@ import type {
   OturumAcmaIstegi,
   OturumSonlandirmaSonucu,
   OturumYaniti,
+  ParolaDegistirmeIstegi,
+  ParolaDegistirmeYaniti,
   Satis,
   SatisIptalIstegi,
   SatisTamamlamaIstegi,
@@ -56,6 +59,8 @@ import {
   KasaAcilisiToJSON,
   ListProducts200ResponseFromJSON,
   ListProducts200ResponseToJSON,
+  ListSessions200ResponseFromJSON,
+  ListSessions200ResponseToJSON,
   ListStock200ResponseFromJSON,
   ListStock200ResponseToJSON,
   ListStockMovements200ResponseFromJSON,
@@ -76,6 +81,10 @@ import {
   OturumSonlandirmaSonucuToJSON,
   OturumYanitiFromJSON,
   OturumYanitiToJSON,
+  ParolaDegistirmeIstegiFromJSON,
+  ParolaDegistirmeIstegiToJSON,
+  ParolaDegistirmeYanitiFromJSON,
+  ParolaDegistirmeYanitiToJSON,
   SatisFromJSON,
   SatisToJSON,
   SatisIptalIstegiFromJSON,
@@ -104,6 +113,10 @@ export interface CancelSaleRequest {
 
 export interface CancelTenantProvisioningRequest {
   tenantId: string;
+}
+
+export interface ChangePasswordRequest {
+  parolaDegistirmeIstegi: ParolaDegistirmeIstegi;
 }
 
 export interface CompleteSaleRequest {
@@ -138,6 +151,11 @@ export interface GetTenantProvisioningDurumRequest {
 }
 
 export interface ListProductsRequest {
+  page?: number;
+  pageSize?: number;
+}
+
+export interface ListSessionsRequest {
   page?: number;
   pageSize?: number;
 }
@@ -338,6 +356,71 @@ export class DefaultApi extends runtime.BaseAPI {
     initOverrides?: RequestInit | runtime.InitOverrideFunction,
   ): Promise<TenantProvisioningDurum> {
     const response = await this.cancelTenantProvisioningRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
+   * Mevcut parola dogrulanmadan degisiklik yapilmaz. Basarili degisiklik cagiran oturum haric kullanicinin tum acik oturumlarini tek islemde iptal eder.
+   * Kendi parolasini degistir (TBP-75)
+   */
+  async changePasswordRaw(
+    requestParameters: ChangePasswordRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<ParolaDegistirmeYaniti>> {
+    if (requestParameters["parolaDegistirmeIstegi"] == null) {
+      throw new runtime.RequiredError(
+        "parolaDegistirmeIstegi",
+        'Required parameter "parolaDegistirmeIstegi" was null or undefined when calling changePassword().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    headerParameters["Content-Type"] = "application/json";
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/oturumlar/mevcut/parola`;
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "POST",
+        headers: headerParameters,
+        query: queryParameters,
+        body: ParolaDegistirmeIstegiToJSON(
+          requestParameters["parolaDegistirmeIstegi"],
+        ),
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      ParolaDegistirmeYanitiFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Mevcut parola dogrulanmadan degisiklik yapilmaz. Basarili degisiklik cagiran oturum haric kullanicinin tum acik oturumlarini tek islemde iptal eder.
+   * Kendi parolasini degistir (TBP-75)
+   */
+  async changePassword(
+    requestParameters: ChangePasswordRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<ParolaDegistirmeYaniti> {
+    const response = await this.changePasswordRaw(
       requestParameters,
       initOverrides,
     );
@@ -937,6 +1020,67 @@ export class DefaultApi extends runtime.BaseAPI {
     initOverrides?: RequestInit | runtime.InitOverrideFunction,
   ): Promise<ListProducts200Response> {
     const response = await this.listProductsRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
+   * Salt-okunur. Cagiranin iptal edilmemis ve suresi dolmamis oturumlari; mevcutMu ile cagiran oturum isaretlenir. DELETE /oturumlar/{oturumId} ile iptal edilebilecek kimlikleri saglar.
+   * Kendi acik oturumlarini listele (TBP-75)
+   */
+  async listSessionsRaw(
+    requestParameters: ListSessionsRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<ListSessions200Response>> {
+    const queryParameters: any = {};
+
+    if (requestParameters["page"] != null) {
+      queryParameters["page"] = requestParameters["page"];
+    }
+
+    if (requestParameters["pageSize"] != null) {
+      queryParameters["pageSize"] = requestParameters["pageSize"];
+    }
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/oturumlar`;
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "GET",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      ListSessions200ResponseFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Salt-okunur. Cagiranin iptal edilmemis ve suresi dolmamis oturumlari; mevcutMu ile cagiran oturum isaretlenir. DELETE /oturumlar/{oturumId} ile iptal edilebilecek kimlikleri saglar.
+   * Kendi acik oturumlarini listele (TBP-75)
+   */
+  async listSessions(
+    requestParameters: ListSessionsRequest = {},
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<ListSessions200Response> {
+    const response = await this.listSessionsRaw(
       requestParameters,
       initOverrides,
     );

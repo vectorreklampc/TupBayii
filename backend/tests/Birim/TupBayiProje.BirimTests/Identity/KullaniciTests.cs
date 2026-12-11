@@ -6,6 +6,7 @@ namespace TupBayiProje.BirimTests.Identity;
 public sealed class KullaniciTests
 {
     private const string Parola = "dogru-at-pil-zimba";
+    private const string YeniParola = "yeni-at-pil-zimba";
 
     [Fact]
     public void Olustur_TenantBaginiVeYalnizParolaOzetiniTutar()
@@ -43,5 +44,37 @@ public sealed class KullaniciTests
     public void Olustur_AzamiUzunlukUstuKullaniciAdi_Reddeder()
     {
         Assert.Throws<ArgumentException>(() => Kullanici.Olustur(Guid.CreateVersion7(), new string('a', 65), Parola));
+    }
+
+    [Fact]
+    public void ParolaDegistir_OzetiDondururVeKilidiSifirlar()
+    {
+        var kullanici = Kullanici.Olustur(Guid.CreateVersion7(), "bayi", Parola);
+        typeof(Kullanici).GetProperty(nameof(Kullanici.BasarisizGirisSayisi))!
+            .SetValue(kullanici, 3);
+        typeof(Kullanici).GetProperty(nameof(Kullanici.GirisKilidiBitisZamani))!
+            .SetValue(kullanici, DateTimeOffset.UtcNow.AddMinutes(5));
+        var eskiOzet = kullanici.ParolaOzeti;
+
+        kullanici.ParolaDegistir(YeniParola);
+
+        Assert.NotEqual(eskiOzet, kullanici.ParolaOzeti);
+        Assert.False(kullanici.ParolaDogrula(Parola));
+        Assert.True(kullanici.ParolaDogrula(YeniParola));
+        Assert.Equal(0, kullanici.BasarisizGirisSayisi);
+        Assert.Null(kullanici.GirisKilidiBitisZamani);
+    }
+
+    [Theory]
+    [InlineData(11)]
+    [InlineData(257)]
+    public void ParolaDegistir_SozlesmeDisiUzunluk_Reddeder(int uzunluk)
+    {
+        var kullanici = Kullanici.Olustur(Guid.CreateVersion7(), "bayi", Parola);
+        var eskiOzet = kullanici.ParolaOzeti;
+
+        Assert.Throws<ArgumentException>(() => kullanici.ParolaDegistir(new string('a', uzunluk)));
+
+        Assert.Equal(eskiOzet, kullanici.ParolaOzeti);
     }
 }

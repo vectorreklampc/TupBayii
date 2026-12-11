@@ -29,6 +29,7 @@ public sealed class OturumApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
     private const string Parola = "dogru-at-pil-zimba";
     private const string OturumlarYolu = "/api/v1/oturumlar";
     private const string MevcutOturumYolu = "/api/v1/oturumlar/mevcut";
+    private const string ParolaYolu = "/api/v1/oturumlar/mevcut/parola";
 
     [Fact]
     public async Task Login_DogruKimlik_201VeIstemciyeYalnizBelirtecVerilirSunucudaOzetSaklanir()
@@ -655,6 +656,176 @@ public sealed class OturumApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         Assert.DoesNotContain("bayi", hataMetni, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task ParolaDegistir_Kimliksiz_401()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Post, ParolaYolu, belirtec: null, new { mevcutParola = Parola, yeniParola = "yeni-at-pil-zimba" });
+
+        await GenelKimlikHatasiDogrulaAsync(yanit);
+    }
+
+    [Fact]
+    public async Task ParolaDegistir_YanlisMevcutParola_Genel401VeParolaDegismez()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        await ortam.KullaniciEkleAsync("bayi", await ortam.TenantEkleAsync());
+        var (_, belirtec) = await ortam.OturumAcAsync("bayi");
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Post, ParolaYolu, belirtec, new { mevcutParola = "yanlis-eski-parola", yeniParola = "yeni-at-pil-zimba" });
+
+        await GenelKimlikHatasiDogrulaAsync(yanit);
+        using var eskiGiris = await ortam.GirisAsync("bayi", Parola);
+        Assert.Equal(HttpStatusCode.Created, eskiGiris.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("kisa12345")]
+    [InlineData("")]
+    public async Task ParolaDegistir_GecersizYeniParola_400VeParolaDegismez(string yeniParola)
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        await ortam.KullaniciEkleAsync("bayi", await ortam.TenantEkleAsync());
+        var (_, belirtec) = await ortam.OturumAcAsync("bayi");
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Post, ParolaYolu, belirtec, new { mevcutParola = Parola, yeniParola });
+
+        await HataDogrulaAsync(yanit);
+        Assert.Equal(HttpStatusCode.BadRequest, yanit.StatusCode);
+        using var eskiGiris = await ortam.GirisAsync("bayi", Parola);
+        Assert.Equal(HttpStatusCode.Created, eskiGiris.StatusCode);
+    }
+
+    [Fact]
+    public async Task ParolaDegistir_NullAlanliGovde_400VeParolaDegismez()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        await ortam.KullaniciEkleAsync("bayi", await ortam.TenantEkleAsync());
+        var (_, belirtec) = await ortam.OturumAcAsync("bayi");
+
+        foreach (var json in new[]
+        {
+            """{"mevcutParola":null,"yeniParola":"yeni-at-pil-zimba"}""",
+            """{"mevcutParola":"dogru-at-pil-zimba","yeniParola":null}""",
+        })
+        {
+            using var istek = new HttpRequestMessage(HttpMethod.Post, ParolaYolu);
+            istek.Headers.Authorization = new AuthenticationHeaderValue("Bearer", belirtec);
+            istek.Content = new StringContent(json, Encoding.UTF8, "application/json");
+            using var yanit = await ortam.Istemci.SendAsync(istek);
+            Assert.Equal(HttpStatusCode.BadRequest, yanit.StatusCode);
+        }
+
+        using var eskiGiris = await ortam.GirisAsync("bayi", Parola);
+        Assert.Equal(HttpStatusCode.Created, eskiGiris.StatusCode);
+    }
+
+    [Fact]
+    public async Task ParolaDegistir_Basarili_DigerOturumlarIptalMevcutYasarEskiParolaKapanir()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        await ortam.KullaniciEkleAsync("bayi", await ortam.TenantEkleAsync());
+        var (oturumA, belirtecA) = await ortam.OturumAcAsync("bayi");
+        var (oturumB, belirtecB) = await ortam.OturumAcAsync("bayi");
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Post, ParolaYolu, belirtecA, new { mevcutParola = Parola, yeniParola = "yeni-at-pil-zimba" });
+
+        Assert.Equal(HttpStatusCode.OK, yanit.StatusCode);
+        Assert.True(yanit.Headers.CacheControl?.NoStore);
+        var govde = await GovdeAsync(yanit);
+        Assert.Equal(["degistirmeZamaniUtc"], AlanAdlari(govde));
+        Assert.Equal(ortam.Saat.GetUtcNow(), govde.GetProperty("degistirmeZamaniUtc").GetDateTimeOffset());
+
+        // Cagiran oturum yasar; digeri iptal edildi.
+        Assert.Null(await IptalZamaniAsync(ortam.BaglantiDizesi, oturumA));
+        Assert.NotNull(await IptalZamaniAsync(ortam.BaglantiDizesi, oturumB));
+        using var iptalEdilen = await ortam.IstekAsync(HttpMethod.Get, MevcutOturumYolu, belirtecB);
+        await GenelKimlikHatasiDogrulaAsync(iptalEdilen);
+        using var yasayan = await ortam.IstekAsync(HttpMethod.Get, MevcutOturumYolu, belirtecA);
+        Assert.Equal(HttpStatusCode.OK, yasayan.StatusCode);
+
+        using var eskiGiris = await ortam.GirisAsync("bayi", Parola);
+        await GenelKimlikHatasiDogrulaAsync(eskiGiris);
+        using var yeniGiris = await ortam.GirisAsync("bayi", "yeni-at-pil-zimba");
+        Assert.Equal(HttpStatusCode.Created, yeniGiris.StatusCode);
+    }
+
+    [Fact]
+    public async Task OturumlariListele_YalnizKendiAcikOturumlariMevcutIsaretli()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var tenantA = await ortam.TenantEkleAsync();
+        await ortam.KullaniciEkleAsync("bayi.a", tenantA);
+        await ortam.KullaniciEkleAsync("bayi.b", await ortam.TenantEkleAsync());
+        var (oturumA1, belirtecA1) = await ortam.OturumAcAsync("bayi.a");
+        ortam.Saat.Ilerlet(TimeSpan.FromMinutes(1));
+        var (oturumA2, _) = await ortam.OturumAcAsync("bayi.a");
+        await ortam.OturumAcAsync("bayi.b");
+
+        using var yanit = await ortam.IstekAsync(HttpMethod.Get, OturumlarYolu, belirtecA1);
+
+        Assert.Equal(HttpStatusCode.OK, yanit.StatusCode);
+        Assert.True(yanit.Headers.CacheControl?.NoStore);
+        var govde = await GovdeAsync(yanit);
+        Assert.Equal(["data", "pagination"], AlanAdlari(govde));
+        var data = govde.GetProperty("data").EnumerateArray().ToArray();
+        Assert.Equal(2, data.Length);
+        Assert.Equal(oturumA2, data[0].GetProperty("oturumId").GetGuid());
+        Assert.False(data[0].GetProperty("mevcutMu").GetBoolean());
+        Assert.Equal(oturumA1, data[1].GetProperty("oturumId").GetGuid());
+        Assert.True(data[1].GetProperty("mevcutMu").GetBoolean());
+        var pagination = govde.GetProperty("pagination");
+        Assert.Equal(1, pagination.GetProperty("page").GetInt32());
+        Assert.Equal(2, pagination.GetProperty("totalItems").GetInt32());
+        Assert.Equal(1, pagination.GetProperty("totalPages").GetInt32());
+    }
+
+    [Fact]
+    public async Task OturumlariListele_IkinciSayfaVeBoyutSinirlari()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        await ortam.KullaniciEkleAsync("bayi", await ortam.TenantEkleAsync());
+        var (_, belirtec) = await ortam.OturumAcAsync("bayi");
+        for (var i = 0; i < 2; i++)
+        {
+            await ortam.OturumAcAsync("bayi");
+        }
+
+        using var sayfa2 = await ortam.IstekAsync(HttpMethod.Get, $"{OturumlarYolu}?page=2&pageSize=2", belirtec);
+        Assert.Equal(HttpStatusCode.OK, sayfa2.StatusCode);
+        var govde = await GovdeAsync(sayfa2);
+        Assert.Single(govde.GetProperty("data").EnumerateArray());
+        var pagination = govde.GetProperty("pagination");
+        Assert.Equal(2, pagination.GetProperty("page").GetInt32());
+        Assert.Equal(2, pagination.GetProperty("totalPages").GetInt32());
+
+        foreach (var yol in new[] { $"{OturumlarYolu}?page=0", $"{OturumlarYolu}?pageSize=0", $"{OturumlarYolu}?pageSize=101" })
+        {
+            using var kotu = await ortam.IstekAsync(HttpMethod.Get, yol, belirtec);
+            Assert.Equal(HttpStatusCode.BadRequest, kotu.StatusCode);
+        }
+
+        // int.MaxValue yakininda sayfa: offset tasmaz, bos sayfa doner.
+        using var devasaSayfa = await ortam.IstekAsync(HttpMethod.Get, $"{OturumlarYolu}?page=2147483647", belirtec);
+        Assert.Equal(HttpStatusCode.OK, devasaSayfa.StatusCode);
+        Assert.Empty((await GovdeAsync(devasaSayfa)).GetProperty("data").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task OturumlariListele_Kimliksiz_401()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+
+        using var yanit = await ortam.IstekAsync(HttpMethod.Get, OturumlarYolu, belirtec: null);
+
+        await GenelKimlikHatasiDogrulaAsync(yanit);
+    }
+
     private static async Task GenelKimlikHatasiDogrulaAsync(HttpResponseMessage yanit)
     {
         Assert.Equal(HttpStatusCode.Unauthorized, yanit.StatusCode);
@@ -874,10 +1045,20 @@ public sealed class OturumApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
                     new TenantKaydiDogrulayici(sp.GetRequiredService<MasterVeritabaniBaglami>()), gozlem));
             })).CreateClient();
 
-        public async Task<HttpResponseMessage> IstekAsync(HttpMethod yontem, string yol, string belirtec)
+        public async Task<HttpResponseMessage> IstekAsync(
+            HttpMethod yontem, string yol, string? belirtec, object? govde = null)
         {
             using var istek = new HttpRequestMessage(yontem, yol);
-            istek.Headers.Authorization = new AuthenticationHeaderValue("Bearer", belirtec);
+            if (belirtec is not null)
+            {
+                istek.Headers.Authorization = new AuthenticationHeaderValue("Bearer", belirtec);
+            }
+
+            if (govde is not null)
+            {
+                istek.Content = JsonContent.Create(govde);
+            }
+
             return await Istemci.SendAsync(istek);
         }
 

@@ -59,6 +59,15 @@ public sealed partial class Kullanici
 
     public bool ParolaDogrula(string parola) => ParolaOzetleyici.Dogrula(parola, ParolaOzeti);
 
+    // Yeni ozet yazilirken kilit/sayac da sifirlanir: degisiklik hesap ele gecirme suphesiyle kilitli
+    // hesabi kurtarmanin da yolu oldugundan kilit degisiklikle birlikte tek adimda kalkar.
+    public void ParolaDegistir(string yeniParola)
+    {
+        ParolaOzeti = ParolaOzetleyici.Ozetle(yeniParola);
+        BasarisizGirisSayisi = 0;
+        GirisKilidiBitisZamani = null;
+    }
+
     // DB check constraint ck_kullanici_kullanici_adi ayni deseni uygular.
     [GeneratedRegex("^[a-z0-9._-]{3,64}$", RegexOptions.CultureInvariant)]
     private static partial Regex KullaniciAdiDeseni();

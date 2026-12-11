@@ -16,6 +16,7 @@ import 'package:tup_api/src/generated/model/hata.dart';
 import 'package:tup_api/src/generated/model/kasa_acilis_istegi.dart';
 import 'package:tup_api/src/generated/model/kasa_acilisi.dart';
 import 'package:tup_api/src/generated/model/list_products200_response.dart';
+import 'package:tup_api/src/generated/model/list_sessions200_response.dart';
 import 'package:tup_api/src/generated/model/list_stock200_response.dart';
 import 'package:tup_api/src/generated/model/list_stock_movements200_response.dart';
 import 'package:tup_api/src/generated/model/mevcut_oturum.dart';
@@ -26,6 +27,8 @@ import 'package:tup_api/src/generated/model/musteri_pasiflestirme_istegi.dart';
 import 'package:tup_api/src/generated/model/oturum_acma_istegi.dart';
 import 'package:tup_api/src/generated/model/oturum_sonlandirma_sonucu.dart';
 import 'package:tup_api/src/generated/model/oturum_yaniti.dart';
+import 'package:tup_api/src/generated/model/parola_degistirme_istegi.dart';
+import 'package:tup_api/src/generated/model/parola_degistirme_yaniti.dart';
 import 'package:tup_api/src/generated/model/satis.dart';
 import 'package:tup_api/src/generated/model/satis_iptal_istegi.dart';
 import 'package:tup_api/src/generated/model/satis_tamamlama_istegi.dart';
@@ -212,6 +215,98 @@ class DefaultApi {
     }
 
     return Response<TenantProvisioningDurum>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
+  /// Kendi parolasini degistir (TBP-75)
+  /// Mevcut parola dogrulanmadan degisiklik yapilmaz. Basarili degisiklik cagiran oturum haric kullanicinin tum acik oturumlarini tek islemde iptal eder.
+  ///
+  /// Parameters:
+  /// * [parolaDegistirmeIstegi]
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [ParolaDegistirmeYaniti] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<ParolaDegistirmeYaniti>> changePassword({
+    required ParolaDegistirmeIstegi parolaDegistirmeIstegi,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/api/v1/oturumlar/mevcut/parola';
+    final _options = Options(
+      method: r'POST',
+      headers: <String, dynamic>{...?headers},
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      contentType: 'application/json',
+      validateStatus: validateStatus,
+    );
+
+    dynamic _bodyData;
+
+    try {
+      _bodyData = jsonEncode(parolaDegistirmeIstegi);
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _options.compose(_dio.options, _path),
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    final _response = await _dio.request<Object>(
+      _path,
+      data: _bodyData,
+      options: _options,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    ParolaDegistirmeYaniti? _responseData;
+
+    try {
+      final rawData = _response.data;
+      _responseData = rawData == null
+          ? null
+          : deserialize<ParolaDegistirmeYaniti, ParolaDegistirmeYaniti>(
+              rawData,
+              'ParolaDegistirmeYaniti',
+              growable: true,
+            );
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<ParolaDegistirmeYaniti>(
       data: _responseData,
       headers: _response.headers,
       isRedirect: _response.isRedirect,
@@ -991,6 +1086,91 @@ class DefaultApi {
     }
 
     return Response<ListProducts200Response>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
+  /// Kendi acik oturumlarini listele (TBP-75)
+  /// Salt-okunur. Cagiranin iptal edilmemis ve suresi dolmamis oturumlari; mevcutMu ile cagiran oturum isaretlenir. DELETE /oturumlar/{oturumId} ile iptal edilebilecek kimlikleri saglar.
+  ///
+  /// Parameters:
+  /// * [page] - Bir tabanli sayfa numarasi.
+  /// * [pageSize] - Sunucunun sinirladigi sayfa boyutu.
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [ListSessions200Response] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<ListSessions200Response>> listSessions({
+    int? page,
+    int? pageSize,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/api/v1/oturumlar';
+    final _options = Options(
+      method: r'GET',
+      headers: <String, dynamic>{...?headers},
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      validateStatus: validateStatus,
+    );
+
+    final _queryParameters = <String, dynamic>{
+      if (page != null) r'page': page,
+      if (pageSize != null) r'pageSize': pageSize,
+    };
+
+    final _response = await _dio.request<Object>(
+      _path,
+      options: _options,
+      queryParameters: _queryParameters,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    ListSessions200Response? _responseData;
+
+    try {
+      final rawData = _response.data;
+      _responseData = rawData == null
+          ? null
+          : deserialize<ListSessions200Response, ListSessions200Response>(
+              rawData,
+              'ListSessions200Response',
+              growable: true,
+            );
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<ListSessions200Response>(
       data: _responseData,
       headers: _response.headers,
       isRedirect: _response.isRedirect,

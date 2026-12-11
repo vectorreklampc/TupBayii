@@ -9,6 +9,8 @@ namespace TupBayiProje.Moduller.Identity.Altyapi;
 
 public sealed record AcilanOturum(Guid OturumId, string Belirtec, DateTimeOffset SonaErmeZamani);
 
+public sealed record OturumOzeti(Guid OturumId, DateTimeOffset BaslangicZamani, DateTimeOffset SonaErmeZamani, bool MevcutMu);
+
 // SOT-IDN-001 R0.1 pilot login/logout/revoke. Her ret nedeni cagirana ayni null sonucla doner;
 // parola, belirtec veya kullanici adi loglanmaz ve hata mesajina konmaz.
 public sealed class OturumServisi(
@@ -108,6 +110,60 @@ public sealed class OturumServisi(
                 cancellationToken);
 
         return await hedef.Select(o => o.IptalZamani).SingleOrDefaultAsync(cancellationToken);
+    }
+
+    // Mevcut parola dogrulanmadan degisiklik yapilmaz; hatali mevcut parola da oturum sahibine null doner
+    // (hesap zaten kimliyi dogrulanmis olsa da eski parola bilmeyen ele gecirilmis oturum degisiklik yapamaz).
+    // Basarili degisiklik cagiran oturum haric kullanicinin tum acik oturumlarini tek islemde iptal eder.
+    public async Task<DateTimeOffset?> ParolaDegistirAsync(
+        DogrulanmisOturum cagiran, string mevcutParola, string yeniParola, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(cagiran);
+
+        var kullanici = await baglam.Set<Kullanici>()
+            .SingleOrDefaultAsync(k => k.Id == cagiran.KullaniciId, cancellationToken);
+        if (kullanici is null || !kullanici.ParolaDogrula(mevcutParola))
+        {
+            return null;
+        }
+
+        var simdi = saat.GetUtcNow();
+        await using var islem = await baglam.Database.BeginTransactionAsync(cancellationToken);
+        kullanici.ParolaDegistir(yeniParola);
+        await baglam.Set<KullaniciOturumu>()
+            .Where(o => o.KullaniciId == kullanici.Id
+                && o.Id != cagiran.OturumId
+                && o.IptalZamani == null
+                && o.SonaErmeZamani > simdi)
+            .ExecuteUpdateAsync(ayar => ayar.SetProperty(o => o.IptalZamani, simdi), cancellationToken);
+        await baglam.SaveChangesAsync(cancellationToken);
+        await islem.CommitAsync(cancellationToken);
+
+        return simdi;
+    }
+
+    // Cagiranin acik (iptal edilmemis, suresi dolmamis) oturumlari; DELETE {oturumId} bu listeyle anlam kazanir.
+    public async Task<(IReadOnlyList<OturumOzeti> Kayitlar, int ToplamKayit)> OturumlariListeleAsync(
+        DogrulanmisOturum cagiran, int sayfa, int sayfaBoyutu, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(cagiran);
+
+        var simdi = saat.GetUtcNow();
+        var sorgu = baglam.Set<KullaniciOturumu>()
+            .AsNoTracking()
+            .Where(o => o.KullaniciId == cagiran.KullaniciId && o.IptalZamani == null && o.SonaErmeZamani > simdi);
+
+        var toplam = await sorgu.CountAsync(cancellationToken);
+        // int.MaxValue yakininda sayfa: offset tasma uretmesin, bos sayfa doner.
+        var atlama = (int)Math.Min(int.MaxValue, (long)(sayfa - 1) * sayfaBoyutu);
+        var kayitlar = await sorgu
+            .OrderByDescending(o => o.BaslangicZamani)
+            .Skip(atlama)
+            .Take(sayfaBoyutu)
+            .Select(o => new OturumOzeti(o.Id, o.BaslangicZamani, o.SonaErmeZamani, o.Id == cagiran.OturumId))
+            .ToListAsync(cancellationToken);
+
+        return (kayitlar, toplam);
     }
 
     private async Task<Kullanici?> KullaniciBulAsync(string kullaniciAdi, CancellationToken cancellationToken)
