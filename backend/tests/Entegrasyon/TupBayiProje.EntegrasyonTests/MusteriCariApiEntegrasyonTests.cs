@@ -293,6 +293,42 @@ public sealed class MusteriCariApiEntegrasyonTests(PostgreSqlKonteyneri postgreS
     }
 
     [Fact]
+    public async Task CariHareket_SifirTutarVeGecersizTuru_400()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("saha.gorev");
+        var musteriId = await ortam.MusteriOlusturAsync(belirtec, "Kara Market", "03125554433");
+
+        // tutar > 0 zorunlu (ck_cari_tutar'in API karsiligi); turu kapali kume.
+        foreach (var govde in new object[]
+        {
+            new { turu = "BORC", tutar = new { tutar = "0", paraBirimi = "TRY" } },
+            new { turu = "BORC", tutar = new { tutar = "-5", paraBirimi = "TRY" } },
+            new { turu = "KREDI", tutar = new { tutar = "10", paraBirimi = "TRY" } },
+            new { turu = "BORC", tutar = new { tutar = "10", paraBirimi = "USD" } },
+        })
+        {
+            using var yanit = await ortam.IstekAsync(
+                HttpMethod.Post, $"{MusterilerYolu}/{musteriId}/cari-hareketler", belirtec,
+                govde, Guid.NewGuid().ToString("N"));
+            await HataDogrulaAsync(yanit, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+        }
+    }
+
+    [Fact]
+    public async Task MusteriOlusturma_BilinmeyenAlan_400()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("saha.gorev");
+
+        // Strict deserializer: contract disi alan sessizce yutulmaz.
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Post, MusterilerYolu, belirtec,
+            new { turu = "BIREYSEL", ad = "Kara Market", telefon = "03125554433", bilinmeyenAlan = 1 });
+        await HataDogrulaAsync(yanit, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+    }
+
+    [Fact]
     public async Task KrediSarti_VadeGunu_BorcPostingineVadeTarihiYazar()
     {
         await using var ortam = await OrtamOlusturAsync();

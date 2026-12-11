@@ -188,6 +188,55 @@ public sealed class PricingVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         Assert.Equal("P0001", kes.SqlState);
     }
 
+    [Fact]
+    public async Task Baglam_OzelFiyatGecersizAlanlar_CheckKisitlariReddeder()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, urun) = await IsletmeVeUrunKurAsync(dize, tenantBaglami);
+        var musteri = await MusteriKurAsync(dize, tenantBaglami, isletme);
+
+        // ck_ozel_fiyat_tutar: 0/negatif; ck_ozel_fiyat_id_v7: v7 disi uuid.
+        foreach (var sql in new[]
+        {
+            $"INSERT INTO tup.musteri_ozel_fiyat_kaydi (id, isletme_id, musteri_id, urun_id, tutar, kayit_zamani) " +
+            $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', '{musteri.Id}', '{urun.Id}', 0, now())",
+            $"INSERT INTO tup.musteri_ozel_fiyat_kaydi (id, isletme_id, musteri_id, urun_id, tutar, kayit_zamani) " +
+            $"VALUES ('{Guid.NewGuid()}', '{isletme.Id}', '{musteri.Id}', '{urun.Id}', 10, now())",
+        })
+        {
+            var hata = await Assert.ThrowsAsync<PostgresException>(() => KomutCalistirAsync(dize, sql));
+            Assert.Equal("23514", hata.SqlState);
+        }
+    }
+
+    [Fact]
+    public async Task Baglam_OzelFiyatAppendOnly_UpdateDeleteVeTruncateEngellenir()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, urun) = await IsletmeVeUrunKurAsync(dize, tenantBaglami);
+        var musteri = await MusteriKurAsync(dize, tenantBaglami, isletme);
+        var kayit = MusteriOzelFiyatKaydi.Olustur(isletme.Id, musteri.Id, urun.Id, 99.90m, Simdi);
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.MusteriOzelFiyatKayitlari.Add(kayit);
+            await baglam.SaveChangesAsync();
+        }
+
+        // Ozel fiyat defteri de append-only: duzeltme yeni kayitla yapilir.
+        foreach (var sql in new[]
+        {
+            $"UPDATE tup.musteri_ozel_fiyat_kaydi SET tutar = 50 WHERE id = '{kayit.Id}'",
+            $"DELETE FROM tup.musteri_ozel_fiyat_kaydi WHERE id = '{kayit.Id}'",
+            "TRUNCATE tup.musteri_ozel_fiyat_kaydi",
+        })
+        {
+            var hata = await Assert.ThrowsAsync<PostgresException>(() => KomutCalistirAsync(dize, sql));
+            Assert.Equal("P0001", hata.SqlState);
+        }
+    }
+
     private async Task<string> BosTenantVeritabaniAsync()
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();

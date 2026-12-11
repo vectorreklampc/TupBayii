@@ -13,6 +13,8 @@ public static class AccountingMigrationAdimlari
 
     public const string KrediSurumu = "20261213140000_KrediSema";
 
+    public const string KrediVadeSinirSurumu = "20261215060000_KrediVadeSinir";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // TBP-100 / SOT-ACC-001: cari ledger cekirdegi — append-only hareket
@@ -105,6 +107,20 @@ public static class AccountingMigrationAdimlari
                 // Bilesik FK: sart ancak ayni isletmeye ait musteriye yazilir.
                 "CONSTRAINT fk_kredi_musteri FOREIGN KEY (isletme_id, musteri_id) " +
                 "REFERENCES tup.musteri (isletme_id, id))",
+            ]),
+
+        // TBP-103 / contract minimum:1: KrediSurumu'ndaki ck_kredi_vade 0'a
+        // izin veriyordu; domain (1-3650) ve openapi minimum:1 ile uyum icin
+        // kisit sikilastirildi. pesin = NULL.
+        new TenantMigrationAdimi(
+            KrediVadeSinirSurumu,
+            [
+                // Eski semantikte 0 = pesin; yeni modelde pesin NULL'dur.
+                // Sifir satirlari anlam korunarak NULL'a normalize edilir.
+                "UPDATE tup.musteri_kredi_sarti SET vade_gunu = NULL WHERE vade_gunu = 0",
+                "ALTER TABLE tup.musteri_kredi_sarti DROP CONSTRAINT IF EXISTS ck_kredi_vade",
+                "ALTER TABLE tup.musteri_kredi_sarti ADD CONSTRAINT ck_kredi_vade " +
+                "CHECK (vade_gunu IS NULL OR (vade_gunu >= 1 AND vade_gunu <= 3650))",
             ]),
     ];
 }
