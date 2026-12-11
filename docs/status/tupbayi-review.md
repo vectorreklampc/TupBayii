@@ -237,3 +237,9 @@ adımı sıra sonuna eklendi, unique/FK kısıtları DB testleriyle kanıtlı.
 Belge numarası sözlüğü Tenant Operations'da tek ve kapalı; atomik sayaç
 artışı eşzamanlılık testiyle kanıtlı (tekrar/atlama yok); format Figma
 kalıbıyla uyumlu, tür/yıl izolasyonu ve DB kısıtları testli.
+
+## ACCEPTED — TBP-92 (PR #65)
+
+Her DB kısıtının reddeden yüzü testli; SQLSTATE'ler DDL ile eşleşiyor,
+hiçbir test vacuous geçmiyor (codex). P06 kapsamındaki tüm tenant
+sınırları kanıtlandı.

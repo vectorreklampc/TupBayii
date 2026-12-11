@@ -569,3 +569,16 @@ endpoint). Kod değişikliği yok — TBP-74 kalıbı. Codex review temiz, CI 6/
   DDL PK adı EF eşlemesiyle eşlendi.
 - Kanıt: 18 birim + 3 entegrasyon (eşzamanlı 8 istek → tekrarsız 1..8);
   tam süit yeşil; codex tur-2 temiz; CI 6/6.
+
+## WORK_DONE — TBP-92 Sınır negatif testleri (PR #65)
+
+- `TenantOperationsVeritabaniTests`'e 7 DB-kısıt negatif testi:
+  - FK 23503: `tup.sube`, `tup.urun`, `tup.isletme_operasyon_ayarlari`
+    var olmayan işletmeye bağlanamaz.
+  - ck 23514: `ck_depo_sube_turu` ters yön (AnaDepo + sube_id),
+    `ck_depo_pasif`/`ck_atama_pasif` (pasif < oluşturma),
+    `ck_belge_sayac_sira` (son_sira ≤ 0).
+- Kapsam notu: tenant DB `ux_isletme_tek` gereği tek işletme tutar;
+  çapraz-işletme negatifleri şema gereği imkânsız.
+- Kanıt: dosya 37/37 yeşil; tam süit 197 + 69 + 672 (2 bilinen flaky
+  test izole koşuda yeşil); codex "no actionable defect"; CI 6/6.
