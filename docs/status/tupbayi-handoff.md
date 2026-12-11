@@ -232,3 +232,30 @@ Modul DOGRULANDI/ONERI uretmez; AC-1 ve AC-7 acik birakildi (authoritative
 test/review kanit kaynagi yok — TBP-38 ve ayri Jira karari gerek).
 Kanit: factory npm test 341/341, npm run check PASS; Codex review temiz.
 PR #49.
+
+## QUESTION — P04-GATE (TBP-72) kapi paketi (2026-12-11)
+
+P04 kapsami (TBP-58…71) tamamlandi; GATE insan kararidir (INV-GOV). Kanit ozeti:
+
+- TBP-58/59/246 Master DB sahipligi + DbContext + audit kanitlari: PR #25/26/28
+- TBP-60 secret altyapisi (OpenBao + operator + tup_auth): PR #37
+- TBP-61 provisioning durum makinesi (SOT-PRV-001): PR #38
+- TBP-62 TenantConnectionResolver (ADR-015): PR #39
+- TBP-63 bounded cache + olcum: PR #40
+- TBP-64 PgBouncer uyumluluk PoC: 9/9 test
+- TBP-65 bootstrap akisi: PR #41; codex fix'leri PR #42
+- TBP-66/67/68 migration registry/queue/recovery: PR #43/44/45
+- TBP-69 provisioning servis + contract: PR #46 (operator authz QUESTION)
+- TBP-70 yasam dongusu event contract'i: PR #47
+- TBP-71 100+ tenant PoC + nihai parametreler: PR #48
+- TBP-269 factory deneyim hafizasi (bagimsiz): PR #49
+
+Son durum: Birim 121, Mimari 69, Entegrasyon 596; tum kapilar yesil;
+her PR codex-review'lu. GATE karari insana ait — onaylarsa P05/P06 acilir.
+
+AciK insan kararlari (todo.md 'Acik sorular' + bu kayit):
+1. P04-GATE onayi (bu paket).
+2. TBP-69 SaaS operator authz modeli (provisioning endpoint'lerinin yetki modeli).
+3. TBP-36 PR #23 merge'i (spec 4 karar + 23 alanli Jira DoR onayi istiyor).
+4. TBP-269 AC-1/AC-7 (authoritative kanit kaynagi + TBP-38/Jira karari).
+5. P03 Figma kapsami; TBP-37…45 durumu; 18 pilot endpoint'in zamanlamasi.

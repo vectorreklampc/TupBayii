@@ -15,7 +15,7 @@
 | P01 | Platform temeli (TBP-14…26) | ✅ DONE — monorepo, iskeletler, CI, OpenAPI + mock, generated client'lar |
 | P02 | Factory MVP (TBP-29…45) | 🟡 KISMİ — 15 modül + 323 test; TBP-36 runner PR'ı açık (#23), TBP-37…45 durumu belirsiz |
 | P03 | Figma Core (TBP-47…56) | ❓ BELİRSİZ — tasarım Figma'da, repo'dan ölçülemez |
-| P04 | Multi-Tenant Core (TBP-58…71) | 🟡 KISMİ — TBP-58/59/64/246 yapıldı; **TBP-60/61/62/63 DONE (PR #37–40)** |
+| P04 | Multi-Tenant Core (TBP-58…71) | ✅ KAPSAM TAMAM — TBP-58…71 done (PR #25–49); **P04-GATE insan onayı bekliyor (QUESTION)** |
 | P05–P17 | İş domainleri | ⬜ BACKLOG — başlanmadı |
 
 ## Tamamlanan son işler
