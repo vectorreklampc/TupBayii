@@ -24,5 +24,6 @@
     <ProjectReference Include="..\..\..\src\Moduller\Identity\Altyapi\TupBayiProje.Moduller.Identity.Altyapi.csproj" />
     <ProjectReference Include="..\..\..\src\Moduller\Tenancy\Altyapi\TupBayiProje.Moduller.Tenancy.Altyapi.csproj" />
     <ProjectReference Include="..\..\..\src\Moduller\Tenancy\Uygulama\TupBayiProje.Moduller.Tenancy.Uygulama.csproj" />
+    <ProjectReference Include="..\..\..\src\Moduller\TenantOperations\Altyapi\TupBayiProje.Moduller.TenantOperations.Altyapi.csproj" />
   </ItemGroup>
 </Project>

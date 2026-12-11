@@ -1,0 +1,79 @@
+using Microsoft.EntityFrameworkCore;
+using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
+using TupBayiProje.Moduller.TenantOperations.Domain;
+
+namespace TupBayiProje.Moduller.TenantOperations.Altyapi;
+
+// SOT-OPS-001..004 tenant DB baglami (TBP-86). DogrulanmisTenantBaglami zorunludur:
+// baglam TenantBaglantiCozucusu'nun kiraladigi baglantiya kurulur ve istemci beyani
+// baglanti secimine girmez (ADR-015, INV-TEN-003). Tum tablolar tup semasindadir.
+public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
+{
+    public const string Sema = "tup";
+
+    public TenantOperationsTenantVeritabaniBaglami(
+        DbContextOptions<TenantOperationsTenantVeritabaniBaglami> secenekler,
+        DogrulanmisTenantBaglami tenantBaglami)
+        : base(secenekler)
+    {
+        TenantBaglami = tenantBaglami ?? throw new ArgumentNullException(nameof(tenantBaglami));
+    }
+
+    public DogrulanmisTenantBaglami TenantBaglami { get; }
+
+    public DbSet<Isletme> Isletmeler => Set<Isletme>();
+
+    public DbSet<Sube> Subeler => Set<Sube>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.HasDefaultSchema(Sema);
+
+        modelBuilder.Entity<Isletme>(varlik =>
+        {
+            varlik.ToTable("isletme", tablo =>
+            {
+                tablo.HasCheckConstraint("ck_isletme_id_v7", "uuid_extract_version(id) = 7");
+                tablo.HasCheckConstraint(
+                    "ck_isletme_unvan",
+                    $"char_length(btrim(unvan)) BETWEEN 1 AND {Isletme.UnvanAzamiUzunlugu}");
+            });
+            varlik.HasKey(isletme => isletme.Id).HasName("pk_isletme");
+            varlik.Property(isletme => isletme.Id).HasColumnName("id").ValueGeneratedNever();
+            varlik.Property(isletme => isletme.Unvan)
+                .HasColumnName("unvan")
+                .HasMaxLength(Isletme.UnvanAzamiUzunlugu);
+            varlik.Property(isletme => isletme.VergiNumarasi)
+                .HasColumnName("vergi_numarasi")
+                .HasMaxLength(Isletme.VergiNumarasiAzamiUzunlugu);
+            varlik.Property(isletme => isletme.OlusturmaZamani).HasColumnName("olusturma_zamani");
+            varlik.Property(isletme => isletme.GuncellemeZamani).HasColumnName("guncelleme_zamani");
+        });
+
+        modelBuilder.Entity<Sube>(varlik =>
+        {
+            varlik.ToTable("sube", tablo =>
+            {
+                tablo.HasCheckConstraint("ck_sube_id_v7", "uuid_extract_version(id) = 7");
+                tablo.HasCheckConstraint(
+                    "ck_sube_ad",
+                    $"char_length(btrim(ad)) BETWEEN 1 AND {Sube.AdAzamiUzunlugu}");
+                tablo.HasCheckConstraint(
+                    "ck_sube_pasif",
+                    "pasiflestirme_zamani IS NULL OR pasiflestirme_zamani >= olusturma_zamani");
+            });
+            varlik.HasKey(sube => sube.Id).HasName("pk_sube");
+            varlik.Property(sube => sube.Id).HasColumnName("id").ValueGeneratedNever();
+            varlik.Property(sube => sube.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(sube => sube.Ad).HasColumnName("ad").HasMaxLength(Sube.AdAzamiUzunlugu);
+            varlik.Property(sube => sube.OlusturmaZamani).HasColumnName("olusturma_zamani");
+            varlik.Property(sube => sube.GuncellemeZamani).HasColumnName("guncelleme_zamani");
+            varlik.Property(sube => sube.PasiflestirmeZamani).HasColumnName("pasiflestirme_zamani");
+            // Fiziksel FK yok: ayni tenant DB icinde de kayit silinmez; isletme_id yalniz kimlik tasir.
+            varlik.HasIndex(sube => new { sube.IsletmeId, sube.Ad })
+                .IsUnique()
+                .HasDatabaseName("ux_sube_isletme_ad");
+            varlik.HasIndex(sube => sube.IsletmeId).HasDatabaseName("ix_sube_isletme_id");
+        });
+    }
+}

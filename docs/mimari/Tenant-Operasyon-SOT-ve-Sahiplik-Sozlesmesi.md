@@ -39,8 +39,10 @@ kaynağı değildir.
    whitelist'i bunu zaten yasaklar.
 2. Tenant DB'de business tablolar `tup` şemasında kurulur
    (`TenantVeritabaniBootstrapper.TenantSemaAdi`; TBP-65 ara kararı, TBP-69
-   provisioning contract'ıyla uyumlu — ilk business tablo TBP-86'da düşerken
-   teyit edilir).
+   provisioning contract'ıyla uyumlu — TBP-86'da `tup.isletme` ve `tup.sube`
+   ile teyit edildi). Migration geçmişi `tup.__tenant_migration_gecmisi`
+   tablosundadır; DDL adımları `TenantMigrationAdimi` contract'ıyla modüllerden
+   gelir ve `SqlTenantMigrationUygulayici` forward-only ve idempotent uygular.
 3. Tenant DB ile Master DB arasında **fiziksel bütünlük (FK) yoktur**.
    `kullanici_id`, `operator_id` gibi kimlik referansları yalnız kimlik
    değeri taşır; doğrulama uygulama katmanındaki query'lerle yapılır
