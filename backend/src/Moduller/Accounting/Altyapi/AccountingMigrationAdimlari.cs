@@ -115,6 +115,9 @@ public static class AccountingMigrationAdimlari
         new TenantMigrationAdimi(
             KrediVadeSinirSurumu,
             [
+                // Eski semantikte 0 = pesin; yeni modelde pesin NULL'dur.
+                // Sifir satirlari anlam korunarak NULL'a normalize edilir.
+                "UPDATE tup.musteri_kredi_sarti SET vade_gunu = NULL WHERE vade_gunu = 0",
                 "ALTER TABLE tup.musteri_kredi_sarti DROP CONSTRAINT IF EXISTS ck_kredi_vade",
                 "ALTER TABLE tup.musteri_kredi_sarti ADD CONSTRAINT ck_kredi_vade " +
                 "CHECK (vade_gunu IS NULL OR (vade_gunu >= 1 AND vade_gunu <= 3650))",

@@ -78,6 +78,31 @@ public sealed class AccountingVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     }
 
     [Fact]
+    public async Task UygulaAsync_KrediVadeSinirSurumu_EskiSifirVadeleriNullYapar()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
+
+        // Eski kisit (>=0) altinda vade=0 anlami "pesin"di; yeni modelde pesin
+        // NULL — adim veriyi anlam koruyarak normalize eder.
+        await uygulayici.UygulaAsync(dize, AccountingMigrationAdimlari.KrediSurumu);
+        var isletmeId = Guid.CreateVersion7();
+        var musteriId = Guid.CreateVersion7();
+        await KomutCalistirAsync(
+            dize,
+            $"INSERT INTO tup.isletme (id, unvan, olusturma_zamani, guncelleme_zamani) VALUES ('{isletmeId}', 'Isletme', now(), now()); " +
+            $"INSERT INTO tup.musteri (id, isletme_id, turu, ad, olusturma_zamani, guncelleme_zamani) VALUES ('{musteriId}', '{isletmeId}', 'Bireysel', 'Ad', now(), now()); " +
+            $"INSERT INTO tup.musteri_kredi_sarti (isletme_id, musteri_id, vade_gunu, olusturma_zamani, guncelleme_zamani) VALUES ('{isletmeId}', '{musteriId}', 0, now(), now())");
+
+        await uygulayici.UygulaAsync(dize, AccountingMigrationAdimlari.KrediVadeSinirSurumu);
+
+        var vade = await TekDegerSorAsync(
+            dize,
+            $"SELECT coalesce(vade_gunu::text, 'NULL') FROM tup.musteri_kredi_sarti WHERE musteri_id = '{musteriId}'");
+        Assert.Equal("NULL", vade);
+    }
+
+    [Fact]
     public async Task Baglam_KrediSarti_AlanlariylaKaliciOlur()
     {
         var dize = await BosTenantVeritabaniAsync();

@@ -76,7 +76,7 @@ public sealed class AccountingTenantVeritabaniBaglami : DbContext
             varlik.ToTable("musteri_kredi_sarti", tablo =>
             {
                 tablo.HasCheckConstraint("ck_kredi_limit", "kredi_limiti IS NULL OR kredi_limiti >= 0");
-                tablo.HasCheckConstraint("ck_kredi_vade", "vade_gunu IS NULL OR (vade_gunu >= 0 AND vade_gunu <= 3650)");
+                tablo.HasCheckConstraint("ck_kredi_vade", "vade_gunu IS NULL OR (vade_gunu >= 1 AND vade_gunu <= 3650)");
             });
             varlik.HasKey(sart => new { sart.IsletmeId, sart.MusteriId }).HasName("pk_musteri_kredi_sarti");
 
