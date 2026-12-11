@@ -582,3 +582,23 @@ endpoint). Kod değişikliği yok — TBP-74 kalıbı. Codex review temiz, CI 6/
   çapraz-işletme negatifleri şema gereği imkânsız.
 - Kanıt: dosya 37/37 yeşil; tam süit 197 + 69 + 672 (2 bilinen flaky
   test izole koşuda yeşil); codex "no actionable defect"; CI 6/6.
+
+## QUESTION — P06-GATE insan onayı (TBP-93 / TBP-84 epic)
+
+P06 Tenant Operasyon çekirdeği tamamlandı. Onay istenen kapsam:
+
+- **SOT sahipliği**: `Tenant-Operasyon-SOT-ve-Sahiplik-Sozlesmesi.md`
+  (TBP-85, PR #58) — SOT-OPS-001..004 sahiplik sınırları, defer tablosu.
+- **Şema**: `tup.isletme` + `tup.sube` (PR #59), `tup.depo` + bileşik
+  FK (PR #60), `tup.kullanici_sube_atamasi` (PR #61), `tup.urun` (PR #62),
+  `tup.isletme_operasyon_ayarlari` (PR #63), `tup.belge_numara_sayaci`
+  (PR #64). Migration kataloğu forward-only + idempotent, 5 adım.
+- **Negatif kanıtlar**: 37 DB-kısıt testi; FK/CK/unique ihlalleri
+  (PR #65). Tenant DB tek işletme kısıtlı (`ux_isletme_tek`).
+- **Defer'ler**: fiyat→Pricing, stok→Inventory, tüp türü/marka değişim
+  eşleşmeleri→Cylinders (SOT-CYL-002), rol modeli→TBP-78, business
+  audit hedefi→TBP-202, 18 pilot endpoint→P06 sonrası.
+- **Kanıt**: tam süit 197 Birim + 69 Mimari + 672 Entegrasyon yeşil;
+  her PR'da codex diff review + CI 6/6.
+
+Soru: P06-GATE onaylanıyor mu? Onayla P07 (sonraki faz) açılır.
