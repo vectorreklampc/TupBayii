@@ -25,6 +25,8 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
 
     public DbSet<Sube> Subeler => Set<Sube>();
 
+    public DbSet<Depo> Depolar => Set<Depo>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Sema);
@@ -74,6 +76,66 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
                 .IsUnique()
                 .HasDatabaseName("ux_sube_isletme_ad");
             varlik.HasIndex(sube => sube.IsletmeId).HasDatabaseName("ix_sube_isletme_id");
+            // Ayni tenant DB icindeki FK'ler TBP-87'de eklendi (fk_sube_isletme); iliski
+            // EF'e de beyan edilir ki ekleme sirasi fiziksel butunlugu korur.
+            varlik.HasOne<Isletme>()
+                .WithMany()
+                .HasForeignKey(sube => sube.IsletmeId)
+                .HasConstraintName("fk_sube_isletme")
+                .OnDelete(DeleteBehavior.Restrict);
+            // Bilesik FK hedefi: depo (isletme_id, sube_id) -> sube (isletme_id, id).
+            varlik.HasAlternateKey(sube => new { sube.IsletmeId, sube.Id })
+                .HasName("ux_sube_isletme_id");
+        });
+
+        modelBuilder.Entity<Depo>(varlik =>
+        {
+            varlik.ToTable("depo", tablo =>
+            {
+                tablo.HasCheckConstraint("ck_depo_id_v7", "uuid_extract_version(id) = 7");
+                tablo.HasCheckConstraint(
+                    "ck_depo_ad",
+                    $"char_length(btrim(ad)) BETWEEN 1 AND {Depo.AdAzamiUzunlugu}");
+                // TBP-87 / SOT-OPS-002: tur kolonu kapali kume zorlar; gecersiz enum
+                // adi DB'de de tutunamaz (TenantProvisioningIsi.Durum ile ayni kalip).
+                tablo.HasCheckConstraint(
+                    "ck_depo_turu",
+                    "turu IN ('AnaDepo', 'SubeDepo', 'AracDepo')");
+                // SubeDepo sube_id zorunlu; diger turlerde null.
+                tablo.HasCheckConstraint(
+                    "ck_depo_sube_turu",
+                    "(turu = 'SubeDepo') = (sube_id IS NOT NULL)");
+                tablo.HasCheckConstraint(
+                    "ck_depo_pasif",
+                    "pasiflestirme_zamani IS NULL OR pasiflestirme_zamani >= olusturma_zamani");
+            });
+            varlik.HasKey(depo => depo.Id).HasName("pk_depo");
+            varlik.Property(depo => depo.Id).HasColumnName("id").ValueGeneratedNever();
+            varlik.Property(depo => depo.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(depo => depo.SubeId).HasColumnName("sube_id");
+            varlik.Property(depo => depo.Ad).HasColumnName("ad").HasMaxLength(Depo.AdAzamiUzunlugu);
+            varlik.Property(depo => depo.Turu)
+                .HasColumnName("turu")
+                .HasConversion<string>()
+                .HasMaxLength(16);
+            varlik.Property(depo => depo.OlusturmaZamani).HasColumnName("olusturma_zamani");
+            varlik.Property(depo => depo.GuncellemeZamani).HasColumnName("guncelleme_zamani");
+            varlik.Property(depo => depo.PasiflestirmeZamani).HasColumnName("pasiflestirme_zamani");
+            varlik.HasIndex(depo => depo.IsletmeId).HasDatabaseName("ix_depo_isletme_id");
+            varlik.HasIndex(depo => depo.SubeId).HasDatabaseName("ix_depo_sube_id");
+            varlik.HasIndex(depo => depo.Turu).HasDatabaseName("ix_depo_turu");
+            varlik.HasOne<Isletme>()
+                .WithMany()
+                .HasForeignKey(depo => depo.IsletmeId)
+                .HasConstraintName("fk_depo_isletme")
+                .OnDelete(DeleteBehavior.Restrict);
+            varlik.HasOne<Sube>()
+                .WithMany()
+                .HasForeignKey(depo => new { depo.IsletmeId, depo.SubeId })
+                .HasPrincipalKey(sube => new { sube.IsletmeId, sube.Id })
+                .HasConstraintName("fk_depo_sube")
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
+
 }

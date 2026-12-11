@@ -9,6 +9,7 @@ namespace TupBayiProje.Moduller.TenantOperations.Altyapi;
 public static class TenantOperationsMigrationAdimlari
 {
     public const string IsletmeVeSubeSurumu = "20261212000000_IsletmeVeSubeIlkSema";
+    public const string DepoSurumu = "20261212010000_DepoSema";
 
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
@@ -43,6 +44,50 @@ public static class TenantOperationsMigrationAdimlari
                 "CREATE UNIQUE INDEX IF NOT EXISTS ux_sube_isletme_ad ON tup.sube (isletme_id, ad)",
 
                 "CREATE INDEX IF NOT EXISTS ix_sube_isletme_id ON tup.sube (isletme_id)",
+            ]),
+
+        // TBP-87 / SOT-OPS-002: depo tanimi ve depo turu. turu kapali kume varchar'tir;
+        // SubeDepo sube_id zorunlu kilar, diger turlerde sube_id NULL olur (ck_depo_sube_turu).
+        // FK'ler yalniz ayni tenant DB icindedir (cross-DB FK yasagi korunur).
+        new TenantMigrationAdimi(
+            DepoSurumu,
+            [
+                // TBP-86'da sube.isletme_id FK'siz kalmisti; bu adimda fiziksel butunluk
+                // ayni tenant DB icinde tamamlanir (cross-DB FK yasagi korunur).
+                "ALTER TABLE tup.sube " +
+                "ADD CONSTRAINT fk_sube_isletme FOREIGN KEY (isletme_id) REFERENCES tup.isletme(id)",
+
+                // Bilesik FK hedefi: depo (isletme_id, sube_id) -> sube (isletme_id, id).
+                // Unique index FK referansi icin yeterlidir ve IF NOT EXISTS idempotent kalir.
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_sube_isletme_id ON tup.sube (isletme_id, id)",
+
+                "CREATE TABLE IF NOT EXISTS tup.depo (" +
+                "id uuid PRIMARY KEY, " +
+                "isletme_id uuid NOT NULL, " +
+                "sube_id uuid, " +
+                "ad varchar(120) NOT NULL, " +
+                "turu varchar(16) NOT NULL, " +
+                "olusturma_zamani timestamptz NOT NULL, " +
+                "guncelleme_zamani timestamptz NOT NULL, " +
+                "pasiflestirme_zamani timestamptz, " +
+                "CONSTRAINT ck_depo_id_v7 CHECK (uuid_extract_version(id) = 7), " +
+                "CONSTRAINT ck_depo_ad CHECK (char_length(btrim(ad)) BETWEEN 1 AND 120), " +
+                "CONSTRAINT ck_depo_turu CHECK (turu IN ('AnaDepo', 'SubeDepo', 'AracDepo')), " +
+                "CONSTRAINT ck_depo_sube_turu " +
+                "CHECK ((turu = 'SubeDepo') = (sube_id IS NOT NULL)), " +
+                "CONSTRAINT ck_depo_pasif " +
+                "CHECK (pasiflestirme_zamani IS NULL OR pasiflestirme_zamani >= olusturma_zamani), " +
+                "CONSTRAINT fk_depo_isletme FOREIGN KEY (isletme_id) REFERENCES tup.isletme(id), " +
+                // Bilesik FK: deponun sube referansi ancak ayni isletmeye ait bir
+                // subeye isaret edebilir; ayri FK'ler tutarsiz eslesmeye izin verirdi.
+                "CONSTRAINT fk_depo_sube FOREIGN KEY (isletme_id, sube_id) " +
+                "REFERENCES tup.sube (isletme_id, id))",
+
+                "CREATE INDEX IF NOT EXISTS ix_depo_isletme_id ON tup.depo (isletme_id)",
+
+                "CREATE INDEX IF NOT EXISTS ix_depo_sube_id ON tup.depo (sube_id)",
+
+                "CREATE INDEX IF NOT EXISTS ix_depo_turu ON tup.depo (turu)",
             ]),
     ];
 }

@@ -175,6 +175,125 @@ public sealed class TenantOperationsVeritabaniTests(PostgreSqlKonteyneri postgre
         await Assert.ThrowsAsync<DbUpdateException>(() => baglam.SaveChangesAsync());
     }
 
+    [Fact]
+    public async Task UygulaAsync_DepoSurumu_DepoTablosunuVeIkiGecmisKaydiniKurar()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
+
+        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.DepoSurumu);
+
+        Assert.True(await TabloVarMiAsync(dize, "depo"));
+        Assert.Equal(
+            "2", await TekDegerSorAsync(
+                dize, $"SELECT count(*) FROM tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
+    }
+
+    [Fact]
+    public async Task Baglam_Depo_TuruVeReferanslariylaKaliciOlur()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
+        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.DepoSurumu);
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+
+        var isletme = Isletme.Olustur("Bayii", Simdi);
+        var sube = Sube.Olustur(isletme.Id, "Merkez Sube", Simdi);
+        var depo = Depo.Olustur(isletme.Id, sube.Id, "Sube Deposu", DepoTuru.SubeDepo, Simdi);
+        var aracDepo = Depo.Olustur(isletme.Id, null, "Arac Deposu", DepoTuru.AracDepo, Simdi);
+
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.Isletmeler.Add(isletme);
+            baglam.Subeler.Add(sube);
+            baglam.Depolar.Add(depo);
+            baglam.Depolar.Add(aracDepo);
+            await baglam.SaveChangesAsync();
+        }
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        var okunan = await oku.Depolar.AsNoTracking().SingleAsync(d => d.Id == depo.Id);
+        Assert.Equal(DepoTuru.SubeDepo, okunan.Turu);
+        Assert.Equal(sube.Id, okunan.SubeId);
+
+        // turu kolonu kapali kume varchar olarak tutulur (durum kalibiyla ayni).
+        Assert.Equal(
+            "SubeDepo",
+            await TekDegerSorAsync(dize, $"SELECT turu FROM tup.depo WHERE id = '{depo.Id}'"));
+    }
+
+    [Fact]
+    public async Task Baglam_SubeDepoSubesiz_DbKisitiReddeder()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
+        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.DepoSurumu);
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+
+        var isletme = Isletme.Olustur("Bayii", Simdi);
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.Isletmeler.Add(isletme);
+            await baglam.SaveChangesAsync();
+        }
+
+        // Domain kurali bypass edilse bile ck_depo_sube_turu ham SQL'i reddeder.
+        var hata = await Assert.ThrowsAsync<Npgsql.PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                $"INSERT INTO tup.depo (id, isletme_id, ad, turu, olusturma_zamani, guncelleme_zamani) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', 'Depo', 'SubeDepo', now(), now())"));
+        Assert.Equal("23514", hata.SqlState);
+    }
+
+    [Fact]
+    public async Task Baglam_OlmayanSubeyeReferans_FkKisitiReddeder()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
+        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.DepoSurumu);
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+
+        var isletme = Isletme.Olustur("Bayii", Simdi);
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.Isletmeler.Add(isletme);
+            await baglam.SaveChangesAsync();
+        }
+
+        // fk_depo_sube: olmayan subeye referans FK ihlalidir (ayni tenant DB icinde fiziksel butunluk).
+        var hata = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                $"INSERT INTO tup.depo (id, isletme_id, sube_id, ad, turu, olusturma_zamani, guncelleme_zamani) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', '{Guid.CreateVersion7()}', " +
+                "'Depo', 'SubeDepo', now(), now())"));
+        Assert.Equal("23503", hata.SqlState);
+    }
+
+    [Fact]
+    public async Task Baglam_GecersizDepoTuru_DbKisitiReddeder()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
+        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.DepoSurumu);
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+
+        var isletme = Isletme.Olustur("Bayii", Simdi);
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.Isletmeler.Add(isletme);
+            await baglam.SaveChangesAsync();
+        }
+
+        var hata = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                $"INSERT INTO tup.depo (id, isletme_id, ad, turu, olusturma_zamani, guncelleme_zamani) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', 'Depo', 'BilinmeyenTur', now(), now())"));
+        Assert.Equal("23514", hata.SqlState);
+    }
+
     private static TenantOperationsTenantVeritabaniBaglami BaglamOlustur(
         string baglantiDizesi, TupBayiProje.Moduller.Tenancy.Sozlesmeler.DogrulanmisTenantBaglami tenantBaglami) =>
         new(new DbContextOptionsBuilder<TenantOperationsTenantVeritabaniBaglami>()
