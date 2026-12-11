@@ -1,12 +1,12 @@
 # Tenant Veritabanı Data Source Önbellek Parametreleri
 
 **Jira:** `TBP-63`
-**Durum:** Geçici değerler — `TBP-71` (100+ tenant PoC) ölçümüyle kesinleşir
+**Durum:** Kesinleşmiş — `TBP-71` PoC ölçümüyle doğrulandı (2026-12-11)
 **Normatif dayanaklar:** ADR-015, `INV-TEN-003`, `INV-TEN-004`
 
 Bu belge `TenantVeritabaniDataSourceOnbellegi` ve `TenantBaglantiCozucusu` için
 seçilen ara parametreleri, bağlantı bütçesi matematiğini ve ölçüm kanıtını kaydeder.
-ADR-015'in `TBP-63`'e devrettiği parametre kararının yeridir; nihai değerler `TBP-71`'dir.
+ADR-015'in `TBP-63`'e devrettiği parametre kararının yeridir; `TBP-71` PoC ölçümüyle nihai durum §5'tedir.
 
 ## 1. Bağlantı bütçesi
 
@@ -56,3 +56,37 @@ pozitif olarak zorlanır.
 - `IdleLifetime`/`MaxLifetime`'ın sıcak-tenant dağılımına uyumu;
 - `MaxPoolSize`'ın PgBouncer `default_pool_size` ile ilişkisi;
 - tek instance ötesinde toplam bütçe (instance sayısı × çarpım).
+
+## 5. TBP-71 PoC ölçüm sonucu (2026-12-11)
+
+`TenantBaglantiPocTests.YuzUstuTenant_ButceBellekVeIzolasyonKorunur`
+(testcontainer postgres, üretim varsayılanları: kapasite 100, `MaxPoolSize` 10):
+
+```
+tenant=120  kapasite=100  havuz=10
+sunucu-baglanti=100  butce=1000
+bellek-farki=14.060.224 bayt (~13,4 MB / ~117 KB data source başına)
+sure=6674 ms (120 cozumle+acilis+sorgu, ~56 ms/tenant)
+hit=0  miss=120  tahliye=20  olusturma=120  baglanti-hatasi=0
+```
+
+Gözlemler ve §4'teki açık maddelerin kapanışı:
+
+- **Bağlantı bütçesi:** 120 tenant'a karşı `pg_stat_activity`'de canlı bağlantı
+  100'de sabitlendi (= kapasite; ardışık erişimde data source başına 1 bağlantı).
+  Üst sınır `kapasite × MaxPoolSize` = 1000 hiç aşılmadı; tahliye sayısı 20
+  (120 − 100) beklendiği gibi.
+- **Bellek:** 120 data source için ~13,4 MB yönetilen bellek farkı
+  (~117 KB/data source). Kapasite 100'de ~12 MB — kabul edilebilir; test 512 MB
+  sert üst sınırıyla korunuyor.
+- **İzolasyon:** 120/120 kiralamada `current_database()` kendi tenant DB'sini,
+  `current_user` beklenen rolü döndürdü — INV-TEN-004 PoC ölçeğinde kanıtlı.
+- **IdleLifetime/MaxLifetime:** PoC sıralı sentetik erişimle çalıştı; sıcak-tenant
+  dağılımı gerçek trafikte farklıdır. Değerler değiştirilmedi; üretim metrikleriyle
+  (`tbp.tenancy.datasource.*`) yeniden değerlendirme açık bırakıldı.
+- **MaxPoolSize ↔ PgBouncer:** client-side tavan 1000 bağlantı/instance;
+  PgBouncer `default_pool_size`/`max_client_conn` ile server-side'ı ayrı sınırlar.
+  Ortam başına eşleştirme dağıtım kararıdır (bu belgeyle kapatılmaz).
+- **Instance ötesi bütçe:** toplam client-side tavan =
+  `instance_sayısı × 100 × 10`. Tek instance'da 1000; PgBouncer arkasında
+  server-side maliyeti pool_mode'a göre çok daha düşük kalır.
