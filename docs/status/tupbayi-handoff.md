@@ -614,3 +614,18 @@ Soru: P06-GATE onaylanıyor mu? Onayla P07 (sonraki faz) açılır.
 - Defer: SOT-ACC-002 (kasa/vardiya) sonraki faza; CYL-003 Cylinders'a;
   TBP-96…103 paketleri defer tablosunda.
 - Kanıt: doc-only; CI 6/6.
+
+## WORK_DONE — TBP-96 Müşteri domaini ve Customers modülü (PR #67)
+
+- Yeni `Customers` modülü (Domain + Altyapi): `Musteri` entity +
+  `MusteriTuru` kapalı kümesi (Bireysel/Ticari) — SOT-CUS-001 kapsamı
+  (kimlik, iletişim, durum). Pasiflestirme kalıbı idempotent.
+- `CustomersTenantVeritabaniBaglami` + `CustomersMigrationAdimlari`
+  (`20261212060000_MusteriSema`): `tup.musteri` — ck tur/ad/pasif,
+  `ix_telefon` (TBP-98 aramasının fiziksel dayanağı; tekil değil,
+  duplicate policy bağlı değil).
+- Modül sınırı kararı: `fk_musteri_isletme` yalnız DDL'de —
+  Customers.Altyapi, TenantOperations.Domain'e referans vermez
+  (MimariKuralMotoru ihlali bu şekilde çözüldü).
+- Kanıt: 10 birim + 4 entegrasyon; tam süit 207 + 69 + 676 yeşil;
+  codex "no actionable defect"; CI 6/6.

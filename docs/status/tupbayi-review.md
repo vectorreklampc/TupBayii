@@ -254,3 +254,9 @@ dokümanında kayıtlı; sonraki faz açıldı.
 ## ACCEPTED — TBP-95 (PR #66)
 
 SOT kayıtlarıyla bire bir kapsam; INV-FIN ve tenant-sınır kurallarındoğru bağlanmış; defer tablosu Jira sırasıyla uyumlu.
+
+## ACCEPTED — TBP-96 (PR #67)
+
+SOT-CUS-001 kapsamı dar ve doğru; modül sınırı kuralı DDL-FK çözümüyle
+korunmuş, migration kataloğu zincire uyumlu, kapalı tür/pasif kısıtları
+DB testleriyle kanıtlı.
