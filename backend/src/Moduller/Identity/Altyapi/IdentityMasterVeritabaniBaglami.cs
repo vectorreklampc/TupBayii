@@ -45,6 +45,7 @@ public sealed class IdentityMasterVeritabaniBaglami : DbContext
                 .HasMaxLength(256);
             varlik.Property(kullanici => kullanici.BasarisizGirisSayisi).HasColumnName("basarisiz_giris_sayisi");
             varlik.Property(kullanici => kullanici.GirisKilidiBitisZamani).HasColumnName("giris_kilidi_bitis_zamani");
+            varlik.Property(kullanici => kullanici.PasiflestirmeZamani).HasColumnName("pasiflestirme_zamani");
             varlik.HasIndex(kullanici => kullanici.KullaniciAdi)
                 .IsUnique()
                 .HasDatabaseName("ux_kullanici_kullanici_adi");

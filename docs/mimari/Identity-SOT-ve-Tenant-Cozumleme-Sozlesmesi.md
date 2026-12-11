@@ -22,6 +22,7 @@ bağlar.
 | R0.1 kullanıcı–tenant bağı | `Kullanici.TenantId` | `kullanici.tenant_id` | Tek tenant bağı; çoklu üyelik entity'si yok (§5) |
 | Session/revoke state | `KullaniciOturumu` | `kullanici_oturumu` | Belirteç yalnız özet olarak; iptal ilk zamanı korur |
 | Login koruması | `Kullanici` kilit alanları | `kullanici` | `AzamiBasarisizGiris` = 5, `GirisKilidiSuresi` = 15 dk |
+| Kullanıcı revoke | `Kullanici.PasiflestirmeZamani` | `kullanici` | İlk zaman korunur; pasifleştirme tüm açık oturumları kapatır (TBP-79) |
 
 Identity dışında hiçbir modül session oluşturamaz, iptal edemez veya revoke state
 yazamaz (SOT §son: "Identity dışından session/revoke state değiştirmek" yasak).
@@ -71,6 +72,12 @@ HTTP Bearer belirteci
   `null` döner — ayırt edici hata kodu istemciye dönmez.
 - Pilot kapsamında yalnız çağıranın kendi oturumu sonlandırılabilir; başka
   kullanıcı/tenant oturumlarına erişim yoktur.
+- Kullanıcı revoke yayılımı (TBP-79): `OturumServisi.KullaniciPasiflestirAsync`
+  pasifleştirme ve açık tüm oturumların fiziksel iptalini tek işlemde yapar;
+  `DogrulaAsync` ayrıca `pasiflestirme_zamani` filtresi taşır — eşzamanlı
+  açılmış oturumlar da reddedilir. Pasif kullanıcı login'de genel 401 alır.
+  Cihaz revoke yarısı Licensing `Cihaz` entity'si ve oturum–cihaz bağı
+  gerektirir; TBP-81 + P08'e ertelidir.
 
 ## 4. SaaS operatör oturumu (TBP-77)
 

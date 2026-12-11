@@ -77,4 +77,16 @@ public sealed class KullaniciTests
 
         Assert.Equal(eskiOzet, kullanici.ParolaOzeti);
     }
+
+    [Fact]
+    public void Pasiflestir_IlkZamaniKorur()
+    {
+        var kullanici = Kullanici.Olustur(Guid.CreateVersion7(), "bayi", Parola);
+        var ilk = new DateTimeOffset(2026, 10, 11, 12, 0, 0, TimeSpan.Zero);
+
+        kullanici.Pasiflestir(ilk);
+        kullanici.Pasiflestir(ilk.AddDays(1));
+
+        Assert.Equal(ilk, kullanici.PasiflestirmeZamani);
+    }
 }

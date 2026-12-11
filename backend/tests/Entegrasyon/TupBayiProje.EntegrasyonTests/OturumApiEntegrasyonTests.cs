@@ -447,6 +447,77 @@ public sealed class OturumApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         Assert.Equal(0, gozlem.TenantKaydiSorgusu);
     }
 
+    // TBP-79 kullanici revoke yayilimi: pasif kullanici giris yapamaz; pasifleştirme acik tum
+    // oturumlari tek islemde fiziksel iptal eder ve DogrulaAsync'in pasif filtresi es zamanli
+    // oturumlari da yakalar. Cihaz revoke kaynagi Licensing'in Cihaz entity'sidir; entity ve
+    // oturum-cihaz bagi yoktur, o yari TBP-81 + P08'e ertelidir.
+    [Fact]
+    public async Task Login_PasifKullanici_Genel401VeOturumAcilmaz()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var kullaniciId = await ortam.KullaniciEkleAsync("bayi", await ortam.TenantEkleAsync());
+        await ortam.KullaniciPasiflestirAsync(kullaniciId);
+
+        using var yanit = await ortam.GirisAsync("bayi", Parola);
+
+        await GenelKimlikHatasiDogrulaAsync(yanit);
+        Assert.Equal(0L, await OturumSayisiAsync(ortam.BaglantiDizesi));
+    }
+
+    [Fact]
+    public async Task Pasiflestirme_AcikTumOturumlariFizikselIptalEderVeGirisKapanir()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var kullaniciId = await ortam.KullaniciEkleAsync("bayi", await ortam.TenantEkleAsync());
+        var (oturumA, belirtecA) = await ortam.OturumAcAsync("bayi");
+        var (oturumB, belirtecB) = await ortam.OturumAcAsync("bayi");
+
+        var pasif = await ortam.KullaniciPasiflestirAsync(kullaniciId);
+
+        Assert.Equal(ortam.Saat.GetUtcNow(), pasif);
+        Assert.NotNull(await IptalZamaniAsync(ortam.BaglantiDizesi, oturumA));
+        Assert.NotNull(await IptalZamaniAsync(ortam.BaglantiDizesi, oturumB));
+
+        using var yanit = await ortam.IstekAsync(HttpMethod.Get, MevcutOturumYolu, belirtecA);
+        await GenelKimlikHatasiDogrulaAsync(yanit);
+        using var giris = await ortam.GirisAsync("bayi", Parola);
+        await GenelKimlikHatasiDogrulaAsync(giris);
+        _ = belirtecB;
+    }
+
+    [Fact]
+    public async Task Pasiflestirme_IkinciCagri_IlkZamaniKorurVeEkIptalUretmez()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var kullaniciId = await ortam.KullaniciEkleAsync("bayi", await ortam.TenantEkleAsync());
+        var (oturumId, _) = await ortam.OturumAcAsync("bayi");
+        var ilk = await ortam.KullaniciPasiflestirAsync(kullaniciId);
+        var ilkIptal = await IptalZamaniAsync(ortam.BaglantiDizesi, oturumId);
+        ortam.Saat.Ilerlet(TimeSpan.FromMinutes(5));
+
+        var ikinci = await ortam.KullaniciPasiflestirAsync(kullaniciId);
+
+        Assert.Equal(ilk, ikinci);
+        Assert.Equal(ilkIptal, await IptalZamaniAsync(ortam.BaglantiDizesi, oturumId));
+    }
+
+    [Fact]
+    public async Task Pasiflestirme_BaskaKullanicininOturumunaDokunmaz()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var tenantId = await ortam.TenantEkleAsync();
+        var kullaniciA = await ortam.KullaniciEkleAsync("bayi.a", tenantId);
+        await ortam.KullaniciEkleAsync("bayi.b", tenantId);
+        var (oturumA, _) = await ortam.OturumAcAsync("bayi.a");
+        var (_, belirtecB) = await ortam.OturumAcAsync("bayi.b");
+
+        await ortam.KullaniciPasiflestirAsync(kullaniciA);
+
+        Assert.NotNull(await IptalZamaniAsync(ortam.BaglantiDizesi, oturumA));
+        using var yanit = await ortam.IstekAsync(HttpMethod.Get, MevcutOturumYolu, belirtecB);
+        Assert.Equal(HttpStatusCode.OK, yanit.StatusCode);
+    }
+
     public enum TenantBagiSonu
     {
         TenantYok,
@@ -1071,11 +1142,21 @@ public sealed class OturumApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
             return tenant.Id;
         }
 
-        public async Task KullaniciEkleAsync(string kullaniciAdi, Guid tenantId)
+        public async Task<Guid> KullaniciEkleAsync(string kullaniciAdi, Guid tenantId)
         {
             await using var baglam = PostgreSqlKonteyneri.IdentityBaglamiOlustur(BaglantiDizesi);
-            baglam.Add(Kullanici.Olustur(tenantId, kullaniciAdi, Parola));
+            var kullanici = Kullanici.Olustur(tenantId, kullaniciAdi, Parola);
+            baglam.Add(kullanici);
             await baglam.SaveChangesAsync();
+            return kullanici.Id;
+        }
+
+        // TBP-79: revoke yayilim primitifi gercek DI kapsamindan cagrilir (endpoint henuz yok).
+        public async Task<DateTimeOffset?> KullaniciPasiflestirAsync(Guid kullaniciId)
+        {
+            await using var kapsam = Fabrika.Services.CreateAsyncScope();
+            var servis = kapsam.ServiceProvider.GetRequiredService<OturumServisi>();
+            return await servis.KullaniciPasiflestirAsync(kullaniciId, CancellationToken.None);
         }
 
         public Task<HttpResponseMessage> GirisAsync(string kullaniciAdi, string parola) =>

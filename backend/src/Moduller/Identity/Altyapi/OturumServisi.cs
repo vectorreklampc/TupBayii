@@ -32,7 +32,7 @@ public sealed class OturumServisi(
         var kullanici = await KullaniciBulAsync(kullaniciAdi, cancellationToken);
         var simdi = saat.GetUtcNow();
         var hak = kullanici is null ? null : await DenemeHakkiAyirAsync(kullanici.Id, simdi, cancellationToken);
-        if (kullanici is null || hak is null)
+        if (kullanici is null || hak is null || kullanici.PasiflestirmeZamani is not null)
         {
             ParolaOzetleyici.Dogrula(parola, SahteParolaOzeti.Value);
             return null;
@@ -88,7 +88,38 @@ public sealed class OturumServisi(
                 from o in baglam.Set<KullaniciOturumu>()
                 join k in baglam.Set<Kullanici>() on o.KullaniciId equals k.Id
                 where o.BelirtecOzeti == ozet && o.IptalZamani == null && o.SonaErmeZamani > simdi
+                    && k.PasiflestirmeZamani == null
                 select new DogrulanmisOturum(o.Id, k.Id, k.TenantId, o.SonaErmeZamani))
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
+    // TBP-79 kullanici revoke yayilimi: pasifleştirme ve acik tum oturumlarin iptali tek islemde.
+    // IptalZamani denetlenebilir kalsin diye oturumlar DogrulaAsync filtresine değil fiziksel iptale
+    // dayanir; DogrulaAsync'teki pasif kontrolu es zamanli acilmis oturumlari da yakalar.
+    public async Task<DateTimeOffset?> KullaniciPasiflestirAsync(Guid kullaniciId, CancellationToken cancellationToken)
+    {
+        if (kullaniciId == Guid.Empty)
+        {
+            throw new ArgumentException("Kullanici kimligi bos olamaz.", nameof(kullaniciId));
+        }
+
+        var simdi = saat.GetUtcNow();
+        await using var islem = await baglam.Database.BeginTransactionAsync(cancellationToken);
+        await baglam.Set<Kullanici>()
+            .Where(k => k.Id == kullaniciId && k.PasiflestirmeZamani == null)
+            .ExecuteUpdateAsync(ayar => ayar.SetProperty(k => k.PasiflestirmeZamani, simdi), cancellationToken);
+        await baglam.Set<KullaniciOturumu>()
+            .Where(o => o.KullaniciId == kullaniciId && o.IptalZamani == null)
+            .ExecuteUpdateAsync(
+                ayar => ayar.SetProperty(
+                    o => o.IptalZamani,
+                    o => o.BaslangicZamani > simdi ? o.BaslangicZamani : simdi),
+                cancellationToken);
+        await islem.CommitAsync(cancellationToken);
+
+        return await baglam.Set<Kullanici>()
+            .Where(k => k.Id == kullaniciId)
+            .Select(k => k.PasiflestirmeZamani)
             .SingleOrDefaultAsync(cancellationToken);
     }
 
