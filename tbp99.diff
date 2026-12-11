@@ -1,0 +1,756 @@
+diff --git a/backend/TupBayiProje.slnx b/backend/TupBayiProje.slnx
+index f920c5d..a30d8c5 100644
+--- a/backend/TupBayiProje.slnx
++++ b/backend/TupBayiProje.slnx
+@@ -17,6 +17,10 @@
+     <Project Path="src/Moduller/Customers/Altyapi/TupBayiProje.Moduller.Customers.Altyapi.csproj" />
+     <Project Path="src/Moduller/Customers/Domain/TupBayiProje.Moduller.Customers.Domain.csproj" />
+   </Folder>
++  <Folder Name="/src/Moduller/Pricing/">
++    <Project Path="src/Moduller/Pricing/Altyapi/TupBayiProje.Moduller.Pricing.Altyapi.csproj" />
++    <Project Path="src/Moduller/Pricing/Domain/TupBayiProje.Moduller.Pricing.Domain.csproj" />
++  </Folder>
+   <Folder Name="/src/Moduller/TenantOperations/">
+     <Project Path="src/Moduller/TenantOperations/Altyapi/TupBayiProje.Moduller.TenantOperations.Altyapi.csproj" />
+     <Project Path="src/Moduller/TenantOperations/Domain/TupBayiProje.Moduller.TenantOperations.Domain.csproj" />
+diff --git a/backend/src/Moduller/Pricing/Altyapi/PricingMigrationAdimlari.cs b/backend/src/Moduller/Pricing/Altyapi/PricingMigrationAdimlari.cs
+new file mode 100644
+index 0000000..858bd31
+--- /dev/null
++++ b/backend/src/Moduller/Pricing/Altyapi/PricingMigrationAdimlari.cs
+@@ -0,0 +1,58 @@
++using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
++
++namespace TupBayiProje.Moduller.Pricing.Altyapi;
++
++// TBP-99 / ADR-016: Pricing'in tup semasi DDL adimlari — Tenant Operations ve
++// Customers kataloglariyla ayni kalip; SqlTenantMigrationUygulayici forward-only
++// ve idempotent uygular. Bilesik FK'ler moduller arasi tablolara fiziksel
++// butunluk kurar (sahiplik kurali yalniz yazma yetkisini sinirlar): fiyat kaydi
++// ancak ayni isletmeye ait urun/musteriye baglanabilir.
++public static class PricingMigrationAdimlari
++{
++    public const string FiyatSurumu = "20261213120000_FiyatSema";
++
++    public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
++    [
++        // TBP-99 / SOT-PRI-001: aktif fiyat + fiyat gecmisi (append-only) ve
++        // musteri ozel fiyat. ux_urun_isletme_id ve ux_musteri_isletme_id
++        // kendi kataloglarinda daha erken surumlerle kurulur; bu adim onlara
++        // bilesik FK ile referanslar.
++        new TenantMigrationAdimi(
++            FiyatSurumu,
++            [
++                "CREATE TABLE IF NOT EXISTS tup.urun_fiyat_kaydi (" +
++                "id uuid CONSTRAINT pk_urun_fiyat_kaydi PRIMARY KEY, " +
++                "isletme_id uuid NOT NULL, " +
++                "urun_id uuid NOT NULL, " +
++                "tutar numeric(19,4) NOT NULL, " +
++                "kayit_zamani timestamptz NOT NULL, " +
++                "CONSTRAINT ck_fiyat_id_v7 CHECK (uuid_extract_version(id) = 7), " +
++                "CONSTRAINT ck_fiyat_tutar CHECK (tutar > 0), " +
++                // Bilesik FK: fiyat ancak ayni isletmeye ait urune yazilabilir.
++                "CONSTRAINT fk_fiyat_urun FOREIGN KEY (isletme_id, urun_id) " +
++                "REFERENCES tup.urun (isletme_id, id))",
++
++                // Aktif fiyat = isletme+urun icin en son kayit (siralamali indeks).
++                "CREATE INDEX IF NOT EXISTS ix_fiyat_urun_zaman " +
++                "ON tup.urun_fiyat_kaydi (isletme_id, urun_id, kayit_zamani DESC)",
++
++                "CREATE TABLE IF NOT EXISTS tup.musteri_ozel_fiyat_kaydi (" +
++                "id uuid CONSTRAINT pk_musteri_ozel_fiyat_kaydi PRIMARY KEY, " +
++                "isletme_id uuid NOT NULL, " +
++                "musteri_id uuid NOT NULL, " +
++                "urun_id uuid NOT NULL, " +
++                "tutar numeric(19,4) NOT NULL, " +
++                "kayit_zamani timestamptz NOT NULL, " +
++                "CONSTRAINT ck_ozel_fiyat_id_v7 CHECK (uuid_extract_version(id) = 7), " +
++                "CONSTRAINT ck_ozel_fiyat_tutar CHECK (tutar > 0), " +
++                "CONSTRAINT fk_ozel_musteri FOREIGN KEY (isletme_id, musteri_id) " +
++                "REFERENCES tup.musteri (isletme_id, id), " +
++                "CONSTRAINT fk_ozel_urun FOREIGN KEY (isletme_id, urun_id) " +
++                "REFERENCES tup.urun (isletme_id, id))",
++
++                // Ozel fiyat cozumu: isletme+musteri+urun icin en son kayit.
++                "CREATE INDEX IF NOT EXISTS ix_ozel_fiyat_zaman " +
++                "ON tup.musteri_ozel_fiyat_kaydi (isletme_id, musteri_id, urun_id, kayit_zamani DESC)",
++            ]),
++    ];
++}
+diff --git a/backend/src/Moduller/Pricing/Altyapi/PricingTenantVeritabaniBaglami.cs b/backend/src/Moduller/Pricing/Altyapi/PricingTenantVeritabaniBaglami.cs
+new file mode 100644
+index 0000000..dabb8e8
+--- /dev/null
++++ b/backend/src/Moduller/Pricing/Altyapi/PricingTenantVeritabaniBaglami.cs
+@@ -0,0 +1,79 @@
++using Microsoft.EntityFrameworkCore;
++using TupBayiProje.Moduller.Pricing.Domain;
++using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
++
++namespace TupBayiProje.Moduller.Pricing.Altyapi;
++
++// SOT-PRI-001 tenant DB baglami (TBP-99). DogrulanmisTenantBaglami zorunludur —
++// istemci beyani baglanti secimine girmez (ADR-015, INV-TEN-003). Tum tablolar
++// tup semasindadir. urun ve musteri referanslari Tenant Operations ve
++// Customers'in tablolarina fiziksel FK tasir; Pricing onlari yalniz okur.
++public sealed class PricingTenantVeritabaniBaglami : DbContext
++{
++    public const string Sema = "tup";
++
++    public PricingTenantVeritabaniBaglami(
++        DbContextOptions<PricingTenantVeritabaniBaglami> secenekler,
++        DogrulanmisTenantBaglami tenantBaglami)
++        : base(secenekler)
++    {
++        TenantBaglami = tenantBaglami ?? throw new ArgumentNullException(nameof(tenantBaglami));
++    }
++
++    public DogrulanmisTenantBaglami TenantBaglami { get; }
++
++    public DbSet<UrunFiyatKaydi> UrunFiyatKayitlari => Set<UrunFiyatKaydi>();
++
++    public DbSet<MusteriOzelFiyatKaydi> MusteriOzelFiyatKayitlari => Set<MusteriOzelFiyatKaydi>();
++
++    protected override void OnModelCreating(ModelBuilder modelBuilder)
++    {
++        modelBuilder.HasDefaultSchema(Sema);
++
++        modelBuilder.Entity<UrunFiyatKaydi>(varlik =>
++        {
++            varlik.ToTable("urun_fiyat_kaydi", tablo =>
++            {
++                tablo.HasCheckConstraint("ck_fiyat_id_v7", "uuid_extract_version(id) = 7");
++                tablo.HasCheckConstraint("ck_fiyat_tutar", "tutar > 0");
++            });
++            varlik.HasKey(kayit => kayit.Id).HasName("pk_urun_fiyat_kaydi");
++
++            varlik.Property(kayit => kayit.Id).HasColumnName("id");
++            varlik.Property(kayit => kayit.IsletmeId).HasColumnName("isletme_id");
++            varlik.Property(kayit => kayit.UrunId).HasColumnName("urun_id");
++            varlik.Property(kayit => kayit.Tutar).HasColumnName("tutar").HasColumnType("numeric(19,4)");
++            varlik.Property(kayit => kayit.KayitZamani).HasColumnName("kayit_zamani");
++
++            varlik.HasIndex(kayit => new { kayit.IsletmeId, kayit.UrunId, kayit.KayitZamani })
++                .IsDescending(false, false, true)
++                .HasDatabaseName("ix_fiyat_urun_zaman");
++            // fk_fiyat_urun yalniz DDL'de: modul sinirini asmamak icin EF
++            // tarafinda Tenant Operations entity'sine iliski kurulmaz.
++        });
++
++        modelBuilder.Entity<MusteriOzelFiyatKaydi>(varlik =>
++        {
++            varlik.ToTable("musteri_ozel_fiyat_kaydi", tablo =>
++            {
++                tablo.HasCheckConstraint("ck_ozel_fiyat_id_v7", "uuid_extract_version(id) = 7");
++                tablo.HasCheckConstraint("ck_ozel_fiyat_tutar", "tutar > 0");
++            });
++            varlik.HasKey(kayit => kayit.Id).HasName("pk_musteri_ozel_fiyat_kaydi");
++
++            varlik.Property(kayit => kayit.Id).HasColumnName("id");
++            varlik.Property(kayit => kayit.IsletmeId).HasColumnName("isletme_id");
++            varlik.Property(kayit => kayit.MusteriId).HasColumnName("musteri_id");
++            varlik.Property(kayit => kayit.UrunId).HasColumnName("urun_id");
++            varlik.Property(kayit => kayit.Tutar).HasColumnName("tutar").HasColumnType("numeric(19,4)");
++            varlik.Property(kayit => kayit.KayitZamani).HasColumnName("kayit_zamani");
++
++            varlik.HasIndex(kayit => new { kayit.IsletmeId, kayit.MusteriId, kayit.UrunId, kayit.KayitZamani })
++                .IsDescending(false, false, false, true)
++                .HasDatabaseName("ix_ozel_fiyat_zaman");
++            // fk_ozel_musteri ve fk_ozel_urun yalniz DDL'de: modul sinirini
++            // asmamak icin EF tarafinda baska modul entity'sine iliski
++            // kurulmaz.
++        });
++    }
++}
+diff --git a/backend/src/Moduller/Pricing/Altyapi/TupBayiProje.Moduller.Pricing.Altyapi.csproj b/backend/src/Moduller/Pricing/Altyapi/TupBayiProje.Moduller.Pricing.Altyapi.csproj
+new file mode 100644
+index 0000000..2331ffb
+--- /dev/null
++++ b/backend/src/Moduller/Pricing/Altyapi/TupBayiProje.Moduller.Pricing.Altyapi.csproj
+@@ -0,0 +1,18 @@
++<Project Sdk="Microsoft.NET.Sdk">
++  <PropertyGroup>
++    <RootNamespace>TupBayiProje.Moduller.Pricing.Altyapi</RootNamespace>
++    <TupBayiVeritabaniSiniri>Tenant</TupBayiVeritabaniSiniri>
++    <TupBayiTenantBasinaFizikselVeritabani>true</TupBayiTenantBasinaFizikselVeritabani>
++  </PropertyGroup>
++
++  <ItemGroup>
++    <PackageReference Include="Microsoft.EntityFrameworkCore" />
++    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
++    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
++  </ItemGroup>
++
++  <ItemGroup>
++    <ProjectReference Include="../Domain/TupBayiProje.Moduller.Pricing.Domain.csproj" />
++    <ProjectReference Include="../../Tenancy/Sozlesmeler/TupBayiProje.Moduller.Tenancy.Sozlesmeler.csproj" />
++  </ItemGroup>
++</Project>
+diff --git a/backend/src/Moduller/Pricing/Domain/MusteriOzelFiyatKaydi.cs b/backend/src/Moduller/Pricing/Domain/MusteriOzelFiyatKaydi.cs
+new file mode 100644
+index 0000000..eeb7f81
+--- /dev/null
++++ b/backend/src/Moduller/Pricing/Domain/MusteriOzelFiyatKaydi.cs
+@@ -0,0 +1,55 @@
++namespace TupBayiProje.Moduller.Pricing.Domain;
++
++// SOT-PRI-001 / TBP-99: musteriye ozel urun fiyat kaydi. UrunFiyatKaydi
++// ile ayni append-only gecmisi izler; fiyat cozumleme sirasi (musteri
++// ozel -> aktif liste) Pricing'in kurali ve cozumleme contract'inin
++// konusudur — bu kayit yalniz authoritative veridir.
++public sealed class MusteriOzelFiyatKaydi
++{
++    private MusteriOzelFiyatKaydi(Guid id, Guid isletmeId, Guid musteriId, Guid urunId, decimal tutar)
++    {
++        Id = id;
++        IsletmeId = isletmeId;
++        MusteriId = musteriId;
++        UrunId = urunId;
++        Tutar = tutar;
++    }
++
++    public Guid Id { get; private set; }
++
++    public Guid IsletmeId { get; private set; }
++
++    // Customers'in musteri kimligine referans; fiziksel FK yalniz DDL'de
++    // (modul sinirini asmamak icin EF iliskisi kurulmaz).
++    public Guid MusteriId { get; private set; }
++
++    public Guid UrunId { get; private set; }
++
++    public decimal Tutar { get; private set; }
++
++    public DateTimeOffset KayitZamani { get; private set; }
++
++    public static MusteriOzelFiyatKaydi Olustur(
++        Guid isletmeId, Guid musteriId, Guid urunId, decimal tutar, DateTimeOffset simdi)
++    {
++        if (isletmeId == Guid.Empty)
++        {
++            throw new ArgumentException("Isletme kimligi bos olamaz.", nameof(isletmeId));
++        }
++
++        if (musteriId == Guid.Empty)
++        {
++            throw new ArgumentException("Musteri kimligi bos olamaz.", nameof(musteriId));
++        }
++
++        if (urunId == Guid.Empty)
++        {
++            throw new ArgumentException("Urun kimligi bos olamaz.", nameof(urunId));
++        }
++
++        var kayit = new MusteriOzelFiyatKaydi(
++            Guid.CreateVersion7(), isletmeId, musteriId, urunId, UrunFiyatKaydi.TutarDogrula(tutar));
++        kayit.KayitZamani = simdi.ToUniversalTime();
++        return kayit;
++    }
++}
+diff --git a/backend/src/Moduller/Pricing/Domain/TupBayiProje.Moduller.Pricing.Domain.csproj b/backend/src/Moduller/Pricing/Domain/TupBayiProje.Moduller.Pricing.Domain.csproj
+new file mode 100644
+index 0000000..c5f2c5f
+--- /dev/null
++++ b/backend/src/Moduller/Pricing/Domain/TupBayiProje.Moduller.Pricing.Domain.csproj
+@@ -0,0 +1,5 @@
++<Project Sdk="Microsoft.NET.Sdk">
++  <PropertyGroup>
++    <RootNamespace>TupBayiProje.Moduller.Pricing.Domain</RootNamespace>
++  </PropertyGroup>
++</Project>
+diff --git a/backend/src/Moduller/Pricing/Domain/UrunFiyatKaydi.cs b/backend/src/Moduller/Pricing/Domain/UrunFiyatKaydi.cs
+new file mode 100644
+index 0000000..88a6012
+--- /dev/null
++++ b/backend/src/Moduller/Pricing/Domain/UrunFiyatKaydi.cs
+@@ -0,0 +1,59 @@
++namespace TupBayiProje.Moduller.Pricing.Domain;
++
++// SOT-PRI-001 / TBP-99: isletme geneli urun fiyat kaydi. Fiyat gecmisi
++// append-only'dir — aktif fiyat en son kayittir; duzeltme geriye donuk
++// update/delete ile degil yeni kayitla yapilir (kayitlar immutable).
++public sealed class UrunFiyatKaydi
++{
++    private UrunFiyatKaydi(Guid id, Guid isletmeId, Guid urunId, decimal tutar)
++    {
++        Id = id;
++        IsletmeId = isletmeId;
++        UrunId = urunId;
++        Tutar = tutar;
++    }
++
++    public Guid Id { get; private set; }
++
++    public Guid IsletmeId { get; private set; }
++
++    public Guid UrunId { get; private set; }
++
++    public decimal Tutar { get; private set; }
++
++    public DateTimeOffset KayitZamani { get; private set; }
++
++    public static UrunFiyatKaydi Olustur(
++        Guid isletmeId, Guid urunId, decimal tutar, DateTimeOffset simdi)
++    {
++        if (isletmeId == Guid.Empty)
++        {
++            throw new ArgumentException("Isletme kimligi bos olamaz.", nameof(isletmeId));
++        }
++
++        if (urunId == Guid.Empty)
++        {
++            throw new ArgumentException("Urun kimligi bos olamaz.", nameof(urunId));
++        }
++
++        var kayit = new UrunFiyatKaydi(
++            Guid.CreateVersion7(), isletmeId, urunId, TutarDogrula(tutar));
++        kayit.KayitZamani = simdi.ToUniversalTime();
++        return kayit;
++    }
++
++    internal static decimal TutarDogrula(decimal tutar)
++    {
++        if (tutar <= 0)
++        {
++            throw new ArgumentException("Fiyat tutari sifirdan buyuk olmalidir.", nameof(tutar));
++        }
++
++        if (decimal.Round(tutar, 4) != tutar)
++        {
++            throw new ArgumentException("Fiyat tutari en fazla 4 ondalik hane tasiyabilir.", nameof(tutar));
++        }
++
++        return tutar;
++    }
++}
+diff --git a/backend/src/Moduller/TenantOperations/Altyapi/TenantOperationsMigrationAdimlari.cs b/backend/src/Moduller/TenantOperations/Altyapi/TenantOperationsMigrationAdimlari.cs
+index dd0a397..8198a1e 100644
+--- a/backend/src/Moduller/TenantOperations/Altyapi/TenantOperationsMigrationAdimlari.cs
++++ b/backend/src/Moduller/TenantOperations/Altyapi/TenantOperationsMigrationAdimlari.cs
+@@ -17,6 +17,8 @@ public static class TenantOperationsMigrationAdimlari
+ 
+     public const string BelgeNumaraSurumu = "20261212050000_BelgeNumaraSema";
+ 
++    public const string UrunBilesikAnahtarSurumu = "20261213110000_UrunBilesikAnahtar";
++
+     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
+     [
+         new TenantMigrationAdimi(
+@@ -202,5 +204,15 @@ public static class TenantOperationsMigrationAdimlari
+                 "CREATE UNIQUE INDEX IF NOT EXISTS ux_belge_sayac " +
+                 "ON tup.belge_numara_sayaci (isletme_id, turu, yil)",
+             ]),
++
++        // TBP-99: fiyat kayitlari urunu (isletme_id, id) bilesik anahtariyla
++        // referanslar — baska isletmenin urunune fiyat yazilamaz (depo->sube
++        // kalibi). Indeks olarak kurulur (ALTER if-not-exists yerine).
++        new TenantMigrationAdimi(
++            UrunBilesikAnahtarSurumu,
++            [
++                "CREATE UNIQUE INDEX IF NOT EXISTS ux_urun_isletme_id " +
++                "ON tup.urun (isletme_id, id)",
++            ]),
+     ];
+ }
+diff --git a/backend/src/Moduller/TenantOperations/Altyapi/TenantOperationsTenantVeritabaniBaglami.cs b/backend/src/Moduller/TenantOperations/Altyapi/TenantOperationsTenantVeritabaniBaglami.cs
+index 2928d02..83e9e9c 100644
+--- a/backend/src/Moduller/TenantOperations/Altyapi/TenantOperationsTenantVeritabaniBaglami.cs
++++ b/backend/src/Moduller/TenantOperations/Altyapi/TenantOperationsTenantVeritabaniBaglami.cs
+@@ -209,6 +209,10 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
+             varlik.Property(urun => urun.GuncellemeZamani).HasColumnName("guncelleme_zamani");
+             varlik.Property(urun => urun.PasiflestirmeZamani).HasColumnName("pasiflestirme_zamani");
+             // Ayni isletmede urun adi tekil; ad guncellemesi baska urunle cakisamaz.
++            // Bilesik anahtar: fiyat kayitlari urunu (isletme_id, id) ile
++            // referanslar; ux_urun_isletme_id DDL'de de kurulur (TBP-99).
++            varlik.HasAlternateKey(urun => new { urun.IsletmeId, urun.Id })
++                .HasName("ux_urun_isletme_id");
+             varlik.HasIndex(urun => new { urun.IsletmeId, urun.Ad })
+                 .IsUnique()
+                 .HasDatabaseName("ux_urun_isletme_ad");
+diff --git a/backend/src/Sunum/TupBayiProje.Api/Program.cs b/backend/src/Sunum/TupBayiProje.Api/Program.cs
+index 7e45114..664873f 100644
+--- a/backend/src/Sunum/TupBayiProje.Api/Program.cs
++++ b/backend/src/Sunum/TupBayiProje.Api/Program.cs
+@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
+ using TupBayiProje.Api;
+ using TupBayiProje.Moduller.Customers.Altyapi;
+ using TupBayiProje.Moduller.Identity.Altyapi;
++using TupBayiProje.Moduller.Pricing.Altyapi;
+ using TupBayiProje.Moduller.Tenancy.Altyapi;
+ using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
+ using TupBayiProje.Moduller.TenantOperations.Altyapi;
+@@ -36,7 +37,10 @@ builder.Services.AddScoped<OturumServisi>();
+ builder.Services.AddScoped<OperatorOturumServisi>();
+ // TBP-86: tenant migration isleyicisinin SQL uygulayicisi; DDL icerigi Tenant Operations katalogu.
+ builder.Services.AddSingleton<ITenantMigrationUygulayici>(
+-    new SqlTenantMigrationUygulayici([.. TenantOperationsMigrationAdimlari.Adimlar, .. CustomersMigrationAdimlari.Adimlar]));
++    new SqlTenantMigrationUygulayici(
++        [.. TenantOperationsMigrationAdimlari.Adimlar,
++         .. CustomersMigrationAdimlari.Adimlar,
++         .. PricingMigrationAdimlari.Adimlar]));
+ builder.Services.AddTenantSecretOkumaYolu(builder.Configuration);
+ if (builder.Configuration.GetValue<bool>("TenantSecret:DeliveryEnabled"))
+     builder.Services.AddHostedService<OperatorWrappedSecretTeslimDinleyicisi>();
+diff --git a/backend/src/Sunum/TupBayiProje.Api/TupBayiProje.Api.csproj b/backend/src/Sunum/TupBayiProje.Api/TupBayiProje.Api.csproj
+index 9ba262d..4493859 100644
+--- a/backend/src/Sunum/TupBayiProje.Api/TupBayiProje.Api.csproj
++++ b/backend/src/Sunum/TupBayiProje.Api/TupBayiProje.Api.csproj
+@@ -7,6 +7,7 @@
+     <ProjectReference Include="..\..\Moduller\Audit\Altyapi\TupBayiProje.Moduller.Audit.Altyapi.csproj" />
+     <ProjectReference Include="..\..\Moduller\Customers\Altyapi\TupBayiProje.Moduller.Customers.Altyapi.csproj" />
+     <ProjectReference Include="..\..\Moduller\Identity\Altyapi\TupBayiProje.Moduller.Identity.Altyapi.csproj" />
++    <ProjectReference Include="..\..\Moduller\Pricing\Altyapi\TupBayiProje.Moduller.Pricing.Altyapi.csproj" />
+     <ProjectReference Include="..\..\Moduller\Tenancy\Altyapi\TupBayiProje.Moduller.Tenancy.Altyapi.csproj" />
+     <ProjectReference Include="..\..\Moduller\TenantOperations\Altyapi\TupBayiProje.Moduller.TenantOperations.Altyapi.csproj" />
+   </ItemGroup>
+diff --git a/backend/tests/Birim/TupBayiProje.BirimTests/Pricing/UrunFiyatKaydiTests.cs b/backend/tests/Birim/TupBayiProje.BirimTests/Pricing/UrunFiyatKaydiTests.cs
+new file mode 100644
+index 0000000..9e44d3c
+--- /dev/null
++++ b/backend/tests/Birim/TupBayiProje.BirimTests/Pricing/UrunFiyatKaydiTests.cs
+@@ -0,0 +1,68 @@
++using TupBayiProje.Moduller.Pricing.Domain;
++using Xunit;
++
++namespace TupBayiProje.BirimTests.Pricing;
++
++// TBP-99 / SOT-PRI-001: append-only fiyat gecmisi — v7 kimlik, pozitif
++// tutar (en fazla 4 ondalik) ve bos referans redleri.
++public sealed class UrunFiyatKaydiTests
++{
++    private static readonly DateTimeOffset Simdi = new(2026, 12, 13, 10, 0, 0, TimeSpan.Zero);
++    private static readonly Guid IsletmeId = Guid.CreateVersion7();
++    private static readonly Guid UrunId = Guid.CreateVersion7();
++    private static readonly Guid MusteriId = Guid.CreateVersion7();
++
++    [Fact]
++    public void Olustur_V7KimlikVeAlanlariAtar()
++    {
++        var kayit = UrunFiyatKaydi.Olustur(IsletmeId, UrunId, 125.50m, Simdi);
++
++        Assert.NotEqual(Guid.Empty, kayit.Id);
++        Assert.Equal(7, kayit.Id.Version);
++        Assert.Equal(IsletmeId, kayit.IsletmeId);
++        Assert.Equal(UrunId, kayit.UrunId);
++        Assert.Equal(125.50m, kayit.Tutar);
++        Assert.Equal(Simdi, kayit.KayitZamani);
++    }
++
++    [Fact]
++    public void Olustur_BosIsletmeVeyaUrunKimligi_Reddeder()
++    {
++        Assert.Throws<ArgumentException>(
++            () => UrunFiyatKaydi.Olustur(Guid.Empty, UrunId, 10m, Simdi));
++        Assert.Throws<ArgumentException>(
++            () => UrunFiyatKaydi.Olustur(IsletmeId, Guid.Empty, 10m, Simdi));
++    }
++
++    [Theory]
++    [InlineData(0)]
++    [InlineData(-10)]
++    public void Olustur_SifirVeyaNegatifTutar_Reddeder(decimal tutar) =>
++        Assert.Throws<ArgumentException>(
++            () => UrunFiyatKaydi.Olustur(IsletmeId, UrunId, tutar, Simdi));
++
++    [Fact]
++    public void Olustur_DorttenFazlaOndalik_Reddeder() =>
++        Assert.Throws<ArgumentException>(
++            () => UrunFiyatKaydi.Olustur(IsletmeId, UrunId, 10.00001m, Simdi));
++
++    [Fact]
++    public void Olustur_OzelKayit_MusteriKimligiyleOlur()
++    {
++        var kayit = MusteriOzelFiyatKaydi.Olustur(IsletmeId, MusteriId, UrunId, 99.90m, Simdi);
++
++        Assert.Equal(MusteriId, kayit.MusteriId);
++        Assert.Equal(UrunId, kayit.UrunId);
++        Assert.Equal(99.90m, kayit.Tutar);
++    }
++
++    [Fact]
++    public void Olustur_OzelKayit_BosMusteriKimligi_Reddeder() =>
++        Assert.Throws<ArgumentException>(
++            () => MusteriOzelFiyatKaydi.Olustur(IsletmeId, Guid.Empty, UrunId, 10m, Simdi));
++
++    [Fact]
++    public void Olustur_OzelKayit_SifirTutar_Reddeder() =>
++        Assert.Throws<ArgumentException>(
++            () => MusteriOzelFiyatKaydi.Olustur(IsletmeId, MusteriId, UrunId, 0m, Simdi));
++}
+diff --git a/backend/tests/Birim/TupBayiProje.BirimTests/TupBayiProje.BirimTests.csproj b/backend/tests/Birim/TupBayiProje.BirimTests/TupBayiProje.BirimTests.csproj
+index 84e3a6c..78bf6e2 100644
+--- a/backend/tests/Birim/TupBayiProje.BirimTests/TupBayiProje.BirimTests.csproj
++++ b/backend/tests/Birim/TupBayiProje.BirimTests/TupBayiProje.BirimTests.csproj
+@@ -19,6 +19,7 @@
+     <ProjectReference Include="..\..\..\src\Moduller\Identity\Domain\TupBayiProje.Moduller.Identity.Domain.csproj" />
+     <ProjectReference Include="..\..\..\src\Moduller\Tenancy\Domain\TupBayiProje.Moduller.Tenancy.Domain.csproj" />
+     <ProjectReference Include="..\..\..\src\Moduller\Customers\Domain\TupBayiProje.Moduller.Customers.Domain.csproj" />
++    <ProjectReference Include="..\..\..\src\Moduller\Pricing\Domain\TupBayiProje.Moduller.Pricing.Domain.csproj" />
+     <ProjectReference Include="..\..\..\src\Moduller\TenantOperations\Domain\TupBayiProje.Moduller.TenantOperations.Domain.csproj" />
+   </ItemGroup>
+ </Project>
+diff --git a/backend/tests/Entegrasyon/TupBayiProje.EntegrasyonTests/PricingVeritabaniTests.cs b/backend/tests/Entegrasyon/TupBayiProje.EntegrasyonTests/PricingVeritabaniTests.cs
+new file mode 100644
+index 0000000..1113416
+--- /dev/null
++++ b/backend/tests/Entegrasyon/TupBayiProje.EntegrasyonTests/PricingVeritabaniTests.cs
+@@ -0,0 +1,234 @@
++using Microsoft.EntityFrameworkCore;
++using Npgsql;
++using TupBayiProje.Moduller.Customers.Altyapi;
++using TupBayiProje.Moduller.Customers.Domain;
++using TupBayiProje.Moduller.Pricing.Altyapi;
++using TupBayiProje.Moduller.Pricing.Domain;
++using TupBayiProje.Moduller.Tenancy.Altyapi;
++using TupBayiProje.Moduller.Tenancy.Domain;
++using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
++using TupBayiProje.Moduller.Tenancy.Uygulama;
++using TupBayiProje.Moduller.TenantOperations.Altyapi;
++using TupBayiProje.Moduller.TenantOperations.Domain;
++using Xunit;
++
++namespace TupBayiProje.EntegrasyonTests;
++
++// TBP-99 / SOT-PRI-001 / ADR-016: Pricing'in fiyat tablolari diger modul
++// kataloglariyla ayni tenant DB'ye forward-only eklenir; bilesik FK'ler
++// isletme ici tutarliligi DB'de zorlar.
++[Collection(PostgreSqlKoleksiyonu.Ad)]
++public sealed class PricingVeritabaniTests(PostgreSqlKonteyneri postgreSql)
++{
++    private static readonly DateTimeOffset Simdi = new(2026, 12, 13, 10, 0, 0, TimeSpan.Zero);
++
++    private static readonly IReadOnlyList<TenantMigrationAdimi> TumAdimlar =
++    [
++        .. TenantOperationsMigrationAdimlari.Adimlar,
++        .. CustomersMigrationAdimlari.Adimlar,
++        .. PricingMigrationAdimlari.Adimlar,
++    ];
++
++    [Fact]
++    public async Task UygulaAsync_FiyatSurumu_TablolariVeGecmisKaydiniKurar()
++    {
++        var dize = await postgreSql.BosVeritabaniOlusturAsync();
++        var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
++
++        await uygulayici.UygulaAsync(dize, PricingMigrationAdimlari.FiyatSurumu);
++
++        Assert.True(await TabloVarMiAsync(dize, "urun_fiyat_kaydi"));
++        Assert.True(await TabloVarMiAsync(dize, "musteri_ozel_fiyat_kaydi"));
++        Assert.Equal(11, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
++    }
++
++    [Fact]
++    public async Task Baglam_UrunFiyatKaydi_AlanlariylaKaliciOlur()
++    {
++        var dize = await BosTenantVeritabaniAsync();
++        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
++        var (isletme, urun) = await IsletmeVeUrunKurAsync(dize, tenantBaglami);
++
++        var kayit = UrunFiyatKaydi.Olustur(isletme.Id, urun.Id, 125.50m, Simdi);
++        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
++        {
++            baglam.UrunFiyatKayitlari.Add(kayit);
++            await baglam.SaveChangesAsync();
++        }
++
++        await using var oku = BaglamOlustur(dize, tenantBaglami);
++        var okunan = await oku.UrunFiyatKayitlari.AsNoTracking().SingleAsync(k => k.Id == kayit.Id);
++        Assert.Equal(urun.Id, okunan.UrunId);
++        Assert.Equal(125.50m, okunan.Tutar);
++        Assert.Equal(Simdi, okunan.KayitZamani);
++    }
++
++    [Fact]
++    public async Task Baglam_AktifFiyat_EnSonKayittir()
++    {
++        var dize = await BosTenantVeritabaniAsync();
++        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
++        var (isletme, urun) = await IsletmeVeUrunKurAsync(dize, tenantBaglami);
++
++        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
++        {
++            baglam.UrunFiyatKayitlari.Add(UrunFiyatKaydi.Olustur(isletme.Id, urun.Id, 100m, Simdi));
++            baglam.UrunFiyatKayitlari.Add(
++                UrunFiyatKaydi.Olustur(isletme.Id, urun.Id, 140m, Simdi.AddMinutes(5)));
++            await baglam.SaveChangesAsync();
++        }
++
++        // Aktif fiyat gecmisin en son kaydidir; eski kayitlar immutable kalir.
++        await using var oku = BaglamOlustur(dize, tenantBaglami);
++        var aktif = await oku.UrunFiyatKayitlari.AsNoTracking()
++            .Where(k => k.IsletmeId == isletme.Id && k.UrunId == urun.Id)
++            .OrderByDescending(k => k.KayitZamani)
++            .FirstAsync();
++        Assert.Equal(140m, aktif.Tutar);
++        Assert.Equal(2, await oku.UrunFiyatKayitlari.CountAsync());
++    }
++
++    [Fact]
++    public async Task Baglam_MusteriOzelFiyatKaydi_AlanlariylaKaliciOlur()
++    {
++        var dize = await BosTenantVeritabaniAsync();
++        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
++        var (isletme, urun) = await IsletmeVeUrunKurAsync(dize, tenantBaglami);
++        var musteri = await MusteriKurAsync(dize, tenantBaglami, isletme);
++
++        var kayit = MusteriOzelFiyatKaydi.Olustur(isletme.Id, musteri.Id, urun.Id, 99.90m, Simdi);
++        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
++        {
++            baglam.MusteriOzelFiyatKayitlari.Add(kayit);
++            await baglam.SaveChangesAsync();
++        }
++
++        await using var oku = BaglamOlustur(dize, tenantBaglami);
++        var okunan = await oku.MusteriOzelFiyatKayitlari.AsNoTracking().SingleAsync(k => k.Id == kayit.Id);
++        Assert.Equal(musteri.Id, okunan.MusteriId);
++        Assert.Equal(99.90m, okunan.Tutar);
++    }
++
++    [Fact]
++    public async Task Baglam_BaskaIsletmeninUrununeFiyat_FkKisitiReddeder()
++    {
++        var dize = await BosTenantVeritabaniAsync();
++        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
++        var (_, urun) = await IsletmeVeUrunKurAsync(dize, tenantBaglami);
++
++        // Bilesik FK: (rastgele isletme_id, gercek urun_id) eslesmez.
++        var hata = await Assert.ThrowsAsync<PostgresException>(
++            () => KomutCalistirAsync(
++                dize,
++                "INSERT INTO tup.urun_fiyat_kaydi (id, isletme_id, urun_id, tutar, kayit_zamani) " +
++                $"VALUES ('{Guid.CreateVersion7()}', '{Guid.CreateVersion7()}', '{urun.Id}', 10, now())"));
++        Assert.Equal("23503", hata.SqlState);
++    }
++
++    [Fact]
++    public async Task Baglam_BaskaIsletmeninMusterisineOzelFiyat_FkKisitiReddeder()
++    {
++        var dize = await BosTenantVeritabaniAsync();
++        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
++        var (isletme, urun) = await IsletmeVeUrunKurAsync(dize, tenantBaglami);
++        var musteri = await MusteriKurAsync(dize, tenantBaglami, isletme);
++
++        var hata = await Assert.ThrowsAsync<PostgresException>(
++            () => KomutCalistirAsync(
++                dize,
++                "INSERT INTO tup.musteri_ozel_fiyat_kaydi " +
++                "(id, isletme_id, musteri_id, urun_id, tutar, kayit_zamani) " +
++                $"VALUES ('{Guid.CreateVersion7()}', '{Guid.CreateVersion7()}', " +
++                $"'{musteri.Id}', '{urun.Id}', 10, now())"));
++        Assert.Equal("23503", hata.SqlState);
++    }
++
++    [Fact]
++    public async Task Baglam_SifirVeyaNegatifTutar_CheckKisitiReddeder()
++    {
++        var dize = await BosTenantVeritabaniAsync();
++        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
++        var (isletme, urun) = await IsletmeVeUrunKurAsync(dize, tenantBaglami);
++
++        var hata = await Assert.ThrowsAsync<PostgresException>(
++            () => KomutCalistirAsync(
++                dize,
++                "INSERT INTO tup.urun_fiyat_kaydi (id, isletme_id, urun_id, tutar, kayit_zamani) " +
++                $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', '{urun.Id}', 0, now())"));
++        Assert.Equal("23514", hata.SqlState);
++    }
++
++    private async Task<string> BosTenantVeritabaniAsync()
++    {
++        var dize = await postgreSql.BosVeritabaniOlusturAsync();
++        await new SqlTenantMigrationUygulayici(TumAdimlar)
++            .UygulaAsync(dize, PricingMigrationAdimlari.FiyatSurumu);
++        return dize;
++    }
++
++    private static async Task<(Isletme, Urun)> IsletmeVeUrunKurAsync(
++        string dize, TupBayiProje.Moduller.Tenancy.Sozlesmeler.DogrulanmisTenantBaglami tenantBaglami)
++    {
++        var isletme = Isletme.Olustur("Bayii", Simdi);
++        var urun = Urun.Olustur(isletme.Id, "12kg Ticari Tup", UrunTuru.Tup, Simdi);
++        await using var baglam = new TenantOperationsTenantVeritabaniBaglami(
++            new DbContextOptionsBuilder<TenantOperationsTenantVeritabaniBaglami>()
++                .UseNpgsql(dize)
++                .Options,
++            tenantBaglami);
++        baglam.Isletmeler.Add(isletme);
++        baglam.Urunler.Add(urun);
++        await baglam.SaveChangesAsync();
++        return (isletme, urun);
++    }
++
++    private static async Task<Musteri> MusteriKurAsync(
++        string dize, TupBayiProje.Moduller.Tenancy.Sozlesmeler.DogrulanmisTenantBaglami tenantBaglami,
++        Isletme isletme)
++    {
++        var musteri = Musteri.Olustur(isletme.Id, MusteriTuru.Ticari, "Kara Market", null, null, Simdi);
++        await using var baglam = new CustomersTenantVeritabaniBaglami(
++            new DbContextOptionsBuilder<CustomersTenantVeritabaniBaglami>()
++                .UseNpgsql(dize)
++                .Options,
++            tenantBaglami);
++        baglam.Musteriler.Add(musteri);
++        await baglam.SaveChangesAsync();
++        return musteri;
++    }
++
++    private static PricingTenantVeritabaniBaglami BaglamOlustur(
++        string baglantiDizesi, TupBayiProje.Moduller.Tenancy.Sozlesmeler.DogrulanmisTenantBaglami tenantBaglami) =>
++        new(new DbContextOptionsBuilder<PricingTenantVeritabaniBaglami>()
++            .UseNpgsql(baglantiDizesi)
++            .Options,
++            tenantBaglami);
++
++    private static async Task<bool> TabloVarMiAsync(string dize, string tablo) =>
++        "1" == await TekDegerSorAsync(
++            dize,
++            "SELECT 1 FROM information_schema.tables " +
++            $"WHERE table_schema = '{SqlTenantMigrationUygulayici.SemaAdi}' AND table_name = '{tablo}'");
++
++    private static async Task<int> KayitSayisiAsync(string dize, string tablo) =>
++        int.Parse(
++            await TekDegerSorAsync(dize, $"SELECT count(*) FROM {tablo}"),
++            System.Globalization.CultureInfo.InvariantCulture);
++
++    private static async Task<string> TekDegerSorAsync(string dize, string sql)
++    {
++        await using var baglanti = new NpgsqlConnection(dize);
++        await baglanti.OpenAsync();
++        await using var komut = new NpgsqlCommand(sql, baglanti);
++        var deger = await komut.ExecuteScalarAsync();
++        return deger?.ToString() ?? string.Empty;
++    }
++
++    private static async Task KomutCalistirAsync(string dize, string sql)
++    {
++        await using var baglanti = new NpgsqlConnection(dize);
++        await baglanti.OpenAsync();
++        await using var komut = new NpgsqlCommand(sql, baglanti);
++        await komut.ExecuteNonQueryAsync();
++    }
++}
+diff --git a/backend/tests/Entegrasyon/TupBayiProje.EntegrasyonTests/TupBayiProje.EntegrasyonTests.csproj b/backend/tests/Entegrasyon/TupBayiProje.EntegrasyonTests/TupBayiProje.EntegrasyonTests.csproj
+index 2207b31..317a775 100644
+--- a/backend/tests/Entegrasyon/TupBayiProje.EntegrasyonTests/TupBayiProje.EntegrasyonTests.csproj
++++ b/backend/tests/Entegrasyon/TupBayiProje.EntegrasyonTests/TupBayiProje.EntegrasyonTests.csproj
+@@ -25,6 +25,7 @@
+     <ProjectReference Include="..\..\..\src\Moduller\Tenancy\Altyapi\TupBayiProje.Moduller.Tenancy.Altyapi.csproj" />
+     <ProjectReference Include="..\..\..\src\Moduller\Tenancy\Uygulama\TupBayiProje.Moduller.Tenancy.Uygulama.csproj" />
+     <ProjectReference Include="..\..\..\src\Moduller\Customers\Altyapi\TupBayiProje.Moduller.Customers.Altyapi.csproj" />
++    <ProjectReference Include="..\..\..\src\Moduller\Pricing\Altyapi\TupBayiProje.Moduller.Pricing.Altyapi.csproj" />
+     <ProjectReference Include="..\..\..\src\Moduller\TenantOperations\Altyapi\TupBayiProje.Moduller.TenantOperations.Altyapi.csproj" />
+   </ItemGroup>
+ </Project>
+diff --git a/docs/mimari/Musteri-Pricing-Cari-SOT-ve-Sahiplik-Sozlesmesi.md b/docs/mimari/Musteri-Pricing-Cari-SOT-ve-Sahiplik-Sozlesmesi.md
+index 1c209d9..fb165be 100644
+--- a/docs/mimari/Musteri-Pricing-Cari-SOT-ve-Sahiplik-Sozlesmesi.md
++++ b/docs/mimari/Musteri-Pricing-Cari-SOT-ve-Sahiplik-Sozlesmesi.md
+@@ -89,7 +89,7 @@ authoritative kaynağı değildir.
+ | Müşteri domaini (bireysel/ticari) | TBP-96'da implemente edildi | `tup.musteri` + `Customers` modülü; `fk_musteri_isletme` yalnız DDL'de (modül sınırı gereği EF ilişkisi yok) |
+ | Çoklu adres ve teslimat notu | TBP-97'de implemente edildi | `tup.musteri_adresi`; müşteri başına tek aktif birincil (kısmi unique), bileşik FK `(isletme_id, musteri_id)` |
+ | Telefonla arama + duplicate policy | TBP-98'de implemente edildi | Kanonik telefon = yalnız rakam (10–15); `ux_musteri_isletme_telefon` kısmi unique — aynı işletmede iki aktif müşteri aynı telefonu taşıyamaz, pasif kayıt numarayı serbest bırakır |
+-| Fiyat geçmişi ve müşteri özel fiyat | TBP-99 | `SOT-PRI-001` implementasyonu |
++| Fiyat geçmişi ve müşteri özel fiyat | TBP-99'da implemente edildi | `tup.urun_fiyat_kaydi` + `tup.musteri_ozel_fiyat_kaydi` (append-only, `tutar>0` numeric(19,4)); bileşik FK `urun`/`musteri` (TBP-99 `ux_urun_isletme_id`) |
+ | Cari ledger çekirdeği | TBP-100 | `SOT-ACC-001` implementasyonu |
+ | Kredi limiti, vade, aging | TBP-101 | `SOT-ACC-001` genişletmesi |
+ | Müşteri/cari API + authorization | TBP-102 | Query/command contract yüzeyi |

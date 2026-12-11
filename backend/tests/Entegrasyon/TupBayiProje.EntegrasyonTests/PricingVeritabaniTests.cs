@@ -158,6 +158,31 @@ public sealed class PricingVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         Assert.Equal("23514", hata.SqlState);
     }
 
+    [Fact]
+    public async Task Baglam_FiyatGecmisiAppendOnly_UpdateVeDeleteEngellenir()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, urun) = await IsletmeVeUrunKurAsync(dize, tenantBaglami);
+        var kayit = UrunFiyatKaydi.Olustur(isletme.Id, urun.Id, 100m, Simdi);
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.UrunFiyatKayitlari.Add(kayit);
+            await baglam.SaveChangesAsync();
+        }
+
+        // Duzeltme geriye donuk degil yeni kayitla yapilir; veri katmani zorlar.
+        var update = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize, $"UPDATE tup.urun_fiyat_kaydi SET tutar = 200 WHERE id = '{kayit.Id}'"));
+        Assert.Equal("P0001", update.SqlState);
+
+        var silme = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize, $"DELETE FROM tup.urun_fiyat_kaydi WHERE id = '{kayit.Id}'"));
+        Assert.Equal("P0001", silme.SqlState);
+    }
+
     private async Task<string> BosTenantVeritabaniAsync()
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();

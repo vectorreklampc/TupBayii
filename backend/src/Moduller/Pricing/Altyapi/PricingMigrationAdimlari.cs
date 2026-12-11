@@ -53,6 +53,22 @@ public static class PricingMigrationAdimlari
                 // Ozel fiyat cozumu: isletme+musteri+urun icin en son kayit.
                 "CREATE INDEX IF NOT EXISTS ix_ozel_fiyat_zaman " +
                 "ON tup.musteri_ozel_fiyat_kaydi (isletme_id, musteri_id, urun_id, kayit_zamani DESC)",
+
+                // Append-only gecmis kurali veri katmaninda zorlanir: fiyat
+                // kayitlari UPDATE/DELETE edilemez; duzeltme yeni kayitla
+                // yapilir (INV-FIN-002'nin fiyat gecmisi karsiligi).
+                "CREATE OR REPLACE FUNCTION tup.append_only_engelle() RETURNS trigger " +
+                "LANGUAGE plpgsql AS $$ BEGIN " +
+                "RAISE EXCEPTION '% append-only: UPDATE/DELETE engellendi', TG_TABLE_NAME; " +
+                "END $$",
+
+                "DROP TRIGGER IF EXISTS trg_urun_fiyat_append_only ON tup.urun_fiyat_kaydi",
+                "CREATE TRIGGER trg_urun_fiyat_append_only BEFORE UPDATE OR DELETE " +
+                "ON tup.urun_fiyat_kaydi FOR EACH ROW EXECUTE FUNCTION tup.append_only_engelle()",
+
+                "DROP TRIGGER IF EXISTS trg_ozel_fiyat_append_only ON tup.musteri_ozel_fiyat_kaydi",
+                "CREATE TRIGGER trg_ozel_fiyat_append_only BEFORE UPDATE OR DELETE " +
+                "ON tup.musteri_ozel_fiyat_kaydi FOR EACH ROW EXECUTE FUNCTION tup.append_only_engelle()",
             ]),
     ];
 }
