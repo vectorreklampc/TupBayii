@@ -32,3 +32,10 @@ ilerleme; `QUESTION` kaydi ac, engeli bildir ve insan kararini iste.
 ## Worktree Konum Kurali
 
 Yeni git worktree'leri yalnizca repository kokundeki `.worktrees/` dizini altinda acilir. `C:/Temp`, `Desktop` veya baska bir konuma worktree acilmaz. `.worktrees/` git tarafindan ignore edilir; worktree silindiginde dizini de birlikte kaldirilir.
+
+## Soru Sorma Kurali
+
+Kullaniciya soru sorulacagi zaman serbest metin yerine her zaman secenekli
+(multiple-choice) soru sorulur. Seceneklerden biri onerilen cevap olarak
+isaretlenir (or. "Onerilen:" etiketiyle); kullanici baska bir secenegi veya
+serbest cevabi yine secebilir.
