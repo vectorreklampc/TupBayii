@@ -41,7 +41,7 @@
 | 4 | TBP-65…68 | Tenant DB bootstrap + migration registry/queue/recovery — **DONE** (TBP-65 PR #41, TBP-66 PR #43, TBP-67 PR #44, TBP-68 PR #45) | TBP-63 |
 | 5 | TBP-69…70 | Provisioning service + API contract + yaşam döngüsü — **DONE** (TBP-69 PR #46, TBP-70 PR #47; operator authz → QUESTION) | TBP-65 |
 | 6 | TBP-71 | 100+ tenant connection PoC — **DONE** (PR #48; parametreler kesinlesti) | TBP-63…68 → **P04-GATE** |
-| 7 | P05 | Identity/Security — **İLERLİYOR**: TBP-74…81 done (PR #50-56, TBP-78→P06); sıradaki TBP-82 authz/revocation/tenant-boundary negatif testler → TBP-83 P05-GATE | P04-GATE ✓ |
+| 7 | P05 | Identity/Security — **İLERLİYOR**: TBP-74…82 done (PR #50-57, TBP-78→P06); sıradaki TBP-83 P05-GATE (insan onayı gerekir) | P04-GATE ✓ |
 | — | TBP-36 | Synthetic quality runner — **DONE** (PR #23, `ce419d4`; 4 karar spec'e işlendi) | bağımsız |
 | — | TBP-269 | Kanıtlı hafıza — **DONE** (PR #49; AC-1/AC-7 açık, TBP-38+Jira gerek) | bağımsız |
 

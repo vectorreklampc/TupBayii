@@ -398,3 +398,22 @@ tutarlı), `parolaDegistir` 401'de kaydı korur (yanlış mevcut parola ile
   "no actionable defect".
 - Kapsam notu: GirisKabugu'ne parola değişim/oturum listesi UI eklenmedi;
   bu tur yalnız manager yüzeyi. UI bağlantısı ilgili ekran paketiyle gelir.
+
+## WORK_DONE — TBP-82 authz/revocation/tenant-boundary negatif test paketi (PR #57, `df15abb`)
+
+P05 yüzeyinin kalan negatif kanıtları 5 testle tamamlandı (test-only):
+
+- `TenantBaglami_IstemciTenantBeyani_YoksayilirOturumTenantiCozulur`:
+  X-Tenant-Id header + tenantId query istemci beyanı yoksayılır; bağlam
+  oturumun tenant'ından sunucuda çözülür (INV-TEN).
+- `Bearer_SuresiDolmus_DigerUclar401VeYanEtkisiz`: süresi dolmuş belirtec
+  parola/listele/revoke'ta genel 401; parola özeti ve hedef oturum değişmez.
+- `Revoke_IptalEdilmisBelirtec_TumUclarda401`: iptal edilmiş belirtec
+  okuma/yazma/başka iptal dahil tüm uçlarda ölür.
+- `OperatorUcu_TenantTokeni_Logout403VeOperatorOturumuYasar` +
+  `TenantUclari_OperatorTokeni_TumUclar403VeYanEtkisiz`: iki yön hava
+  geçirmez; yan etki iddiası 'kayıt duruyor ve iptal edilmemiş' düzeyinde
+  (fiziksel silinme de yakalanır) — codex P2 fix'i.
+
+Kapılar: odaklı 92/92 + 17/17; tam süit Birim 136, Mimari 69, Entegrasyon
+635; format temiz; codex 2 tur → "no actionable defect"; CI 6/6.

@@ -176,3 +176,10 @@ codex exec review 2 tur: P2 yeni metotlar icin eszamanlilik regresyon testi
 eksik -> 'parolaDegistir beklerken baslayan oturumlariListele siraya girer'
 testi eklendi (kuyruk beklemesi deterministik dogrulandi). Son tur
 "no actionable defect". tup_auth 114/114, CI 6/6.
+
+## REVIEW — TBP-82 (2026-12-11) — ACCEPTED
+
+codex exec review 2 tur: P2 tum-uclar iddiasi GET/DELETE mevcut'u
+kapsamiyordu -> genisletildi; P2 yan etki kontrolu fiziksel silinmeyi
+dislamiyordu -> 'kayit duruyor ve iptal edilmemis' dogrulamasi.
+Son tur "no actionable defect". Tam suite: Birim 136, Mimari 69, Entegrasyon 635.
