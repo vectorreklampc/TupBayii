@@ -32,6 +32,8 @@ import 'package:tup_api/src/generated/model/satis_tamamlama_istegi.dart';
 import 'package:tup_api/src/generated/model/search_customers_by_phone200_response.dart';
 import 'package:tup_api/src/generated/model/stok_duzeltme_istegi.dart';
 import 'package:tup_api/src/generated/model/stok_hareketi.dart';
+import 'package:tup_api/src/generated/model/tenant_provisioning_baslatma_istegi.dart';
+import 'package:tup_api/src/generated/model/tenant_provisioning_durum.dart';
 import 'package:tup_api/src/generated/model/urun_fiyati.dart';
 
 class DefaultApi {
@@ -128,6 +130,88 @@ class DefaultApi {
     }
 
     return Response<Satis>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
+  /// Kuyruktaki provisioning isini iptal et (TBP-69)
+  /// Yalniz Kuyrukta durumundaki is iptal edilir; Calisiyor ve sonrasi durumlarda kararli PRV_GECIS_GECERSIZ ile 409 doner. Control-plane operasyonu; SaaS operator yetkilendirme modeli ayri karar konusudur (todo.md acik sorular).
+  ///
+  /// Parameters:
+  /// * [tenantId]
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [TenantProvisioningDurum] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<TenantProvisioningDurum>> cancelTenantProvisioning({
+    required String tenantId,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/api/v1/tenant-provisioning/{tenantId}/iptal'.replaceAll(
+      '{'
+      r'tenantId'
+      '}',
+      tenantId.toString(),
+    );
+    final _options = Options(
+      method: r'POST',
+      headers: <String, dynamic>{...?headers},
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      validateStatus: validateStatus,
+    );
+
+    final _response = await _dio.request<Object>(
+      _path,
+      options: _options,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    TenantProvisioningDurum? _responseData;
+
+    try {
+      final rawData = _response.data;
+      _responseData = rawData == null
+          ? null
+          : deserialize<TenantProvisioningDurum, TenantProvisioningDurum>(
+              rawData,
+              'TenantProvisioningDurum',
+              growable: true,
+            );
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<TenantProvisioningDurum>(
       data: _responseData,
       headers: _response.headers,
       isRedirect: _response.isRedirect,
@@ -751,6 +835,88 @@ class DefaultApi {
     );
   }
 
+  /// Provisioning is durumunu getir (TBP-69)
+  /// Bilinmeyen tenantId fail-closed 404 doner; varlik sizdirilmaz. Control-plane operasyonu; SaaS operator yetkilendirme modeli ayri karar konusudur (todo.md acik sorular).
+  ///
+  /// Parameters:
+  /// * [tenantId]
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [TenantProvisioningDurum] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<TenantProvisioningDurum>> getTenantProvisioningDurum({
+    required String tenantId,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/api/v1/tenant-provisioning/{tenantId}'.replaceAll(
+      '{'
+      r'tenantId'
+      '}',
+      tenantId.toString(),
+    );
+    final _options = Options(
+      method: r'GET',
+      headers: <String, dynamic>{...?headers},
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      validateStatus: validateStatus,
+    );
+
+    final _response = await _dio.request<Object>(
+      _path,
+      options: _options,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    TenantProvisioningDurum? _responseData;
+
+    try {
+      final rawData = _response.data;
+      _responseData = rawData == null
+          ? null
+          : deserialize<TenantProvisioningDurum, TenantProvisioningDurum>(
+              rawData,
+              'TenantProvisioningDurum',
+              growable: true,
+            );
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<TenantProvisioningDurum>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
   /// Urun listesi (TBP-250)
   ///
   ///
@@ -1267,6 +1433,89 @@ class DefaultApi {
     );
   }
 
+  /// Hatali provisioning isini yeniden kuyrula (TBP-69)
+  /// Yalniz Hatali durumundaki is Kuyrukta&#39;ya alinir; diger durumlarda kararli PRV_GECIS_GECERSIZ ile 409 doner. Control-plane operasyonu; SaaS operator yetkilendirme modeli ayri karar konusudur (todo.md acik sorular).
+  ///
+  /// Parameters:
+  /// * [tenantId]
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [TenantProvisioningDurum] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<TenantProvisioningDurum>> retryTenantProvisioning({
+    required String tenantId,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/api/v1/tenant-provisioning/{tenantId}/yeniden-dene'
+        .replaceAll(
+          '{'
+          r'tenantId'
+          '}',
+          tenantId.toString(),
+        );
+    final _options = Options(
+      method: r'POST',
+      headers: <String, dynamic>{...?headers},
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      validateStatus: validateStatus,
+    );
+
+    final _response = await _dio.request<Object>(
+      _path,
+      options: _options,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    TenantProvisioningDurum? _responseData;
+
+    try {
+      final rawData = _response.data;
+      _responseData = rawData == null
+          ? null
+          : deserialize<TenantProvisioningDurum, TenantProvisioningDurum>(
+              rawData,
+              'TenantProvisioningDurum',
+              growable: true,
+            );
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<TenantProvisioningDurum>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
   /// Oturumu iptal et (TBP-249)
   /// Baska tenant&#39;a ait veya bulunmayan oturum fail closed olarak 404 doner; varlik sizdirilmaz.
   ///
@@ -1425,6 +1674,103 @@ class DefaultApi {
     }
 
     return Response<SearchCustomersByPhone200Response>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
+  /// Tenant provisioning baslat (TBP-69)
+  /// Tenant kimligi, baglanti metadata&#39;si ve kuyruk isi tek transaction&#39;da yazilir. Control-plane operasyonu; SaaS operator yetkilendirme modeli ayri karar konusudur (todo.md acik sorular).
+  ///
+  /// Parameters:
+  /// * [idempotencyKey] - Ayni logical islem retry'larinda ayni kalan client anahtari; kapsam sunucuda (tenant, operasyon, anahtar) olarak cozulur. Ayni anahtar ve ayni payload kayitli sonucu ikinci etki olmadan doner. Ayni anahtar farkli payload ile 409 IDEMPOTENCY_CONFLICT doner. Ilk istek islenirken gelen kopya ikinci yurutme baslatmaz, 409 IDEMPOTENCY_IN_PROGRESS doner; client ayni anahtar ve payload ile daha sonra tekrar dener.
+  /// * [tenantProvisioningBaslatmaIstegi]
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [TenantProvisioningDurum] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<TenantProvisioningDurum>> startTenantProvisioning({
+    required String idempotencyKey,
+    required TenantProvisioningBaslatmaIstegi tenantProvisioningBaslatmaIstegi,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/api/v1/tenant-provisioning';
+    final _options = Options(
+      method: r'POST',
+      headers: <String, dynamic>{
+        r'Idempotency-Key': idempotencyKey,
+        ...?headers,
+      },
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      contentType: 'application/json',
+      validateStatus: validateStatus,
+    );
+
+    dynamic _bodyData;
+
+    try {
+      _bodyData = jsonEncode(tenantProvisioningBaslatmaIstegi);
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _options.compose(_dio.options, _path),
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    final _response = await _dio.request<Object>(
+      _path,
+      data: _bodyData,
+      options: _options,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    TenantProvisioningDurum? _responseData;
+
+    try {
+      final rawData = _response.data;
+      _responseData = rawData == null
+          ? null
+          : deserialize<TenantProvisioningDurum, TenantProvisioningDurum>(
+              rawData,
+              'TenantProvisioningDurum',
+              growable: true,
+            );
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<TenantProvisioningDurum>(
       data: _responseData,
       headers: _response.headers,
       isRedirect: _response.isRedirect,

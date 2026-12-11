@@ -74,6 +74,7 @@ internal static class TenantSecretOkumaYoluKaydi
             yapilandirma.GetValue("TenantDataSourceCache:MaxPoolSize", 10)));
         servisler.AddScoped<TenantSecretOkumaYolu>();
         servisler.AddScoped<TenantVeritabaniBootstrapper>();
+        servisler.AddScoped<TenantProvisioningServisi>();
         servisler.AddScoped<TenantMigrationIsleyici>();
         servisler.AddScoped(saglayici => new TenantMigrationToplayici(
             saglayici.GetRequiredService<MasterVeritabaniBaglami>(),

@@ -37,6 +37,8 @@ import type {
   SearchCustomersByPhone200Response,
   StokDuzeltmeIstegi,
   StokHareketi,
+  TenantProvisioningBaslatmaIstegi,
+  TenantProvisioningDurum,
   UrunFiyati,
 } from "../models/index";
 import {
@@ -86,6 +88,10 @@ import {
   StokDuzeltmeIstegiToJSON,
   StokHareketiFromJSON,
   StokHareketiToJSON,
+  TenantProvisioningBaslatmaIstegiFromJSON,
+  TenantProvisioningBaslatmaIstegiToJSON,
+  TenantProvisioningDurumFromJSON,
+  TenantProvisioningDurumToJSON,
   UrunFiyatiFromJSON,
   UrunFiyatiToJSON,
 } from "../models/index";
@@ -94,6 +100,10 @@ export interface CancelSaleRequest {
   idempotencyKey: string;
   satisId: string;
   satisIptalIstegi: SatisIptalIstegi;
+}
+
+export interface CancelTenantProvisioningRequest {
+  tenantId: string;
 }
 
 export interface CompleteSaleRequest {
@@ -123,6 +133,10 @@ export interface GetDailyCashSummaryRequest {
   tarih: Date;
 }
 
+export interface GetTenantProvisioningDurumRequest {
+  tenantId: string;
+}
+
 export interface ListProductsRequest {
   page?: number;
   pageSize?: number;
@@ -148,6 +162,10 @@ export interface OpenCashDayRequest {
   kasaAcilisIstegi: KasaAcilisIstegi;
 }
 
+export interface RetryTenantProvisioningRequest {
+  tenantId: string;
+}
+
 export interface RevokeSessionRequest {
   oturumId: string;
 }
@@ -156,6 +174,11 @@ export interface SearchCustomersByPhoneRequest {
   telefon: string;
   page?: number;
   pageSize?: number;
+}
+
+export interface StartTenantProvisioningRequest {
+  idempotencyKey: string;
+  tenantProvisioningBaslatmaIstegi: TenantProvisioningBaslatmaIstegi;
 }
 
 export interface SubmitDayEndCountRequest {
@@ -254,6 +277,70 @@ export class DefaultApi extends runtime.BaseAPI {
     initOverrides?: RequestInit | runtime.InitOverrideFunction,
   ): Promise<Satis> {
     const response = await this.cancelSaleRaw(requestParameters, initOverrides);
+    return await response.value();
+  }
+
+  /**
+   * Yalniz Kuyrukta durumundaki is iptal edilir; Calisiyor ve sonrasi durumlarda kararli PRV_GECIS_GECERSIZ ile 409 doner. Control-plane operasyonu; SaaS operator yetkilendirme modeli ayri karar konusudur (todo.md acik sorular).
+   * Kuyruktaki provisioning isini iptal et (TBP-69)
+   */
+  async cancelTenantProvisioningRaw(
+    requestParameters: CancelTenantProvisioningRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<TenantProvisioningDurum>> {
+    if (requestParameters["tenantId"] == null) {
+      throw new runtime.RequiredError(
+        "tenantId",
+        'Required parameter "tenantId" was null or undefined when calling cancelTenantProvisioning().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/tenant-provisioning/{tenantId}/iptal`;
+    urlPath = urlPath.replace(
+      `{${"tenantId"}}`,
+      encodeURIComponent(String(requestParameters["tenantId"])),
+    );
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "POST",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      TenantProvisioningDurumFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Yalniz Kuyrukta durumundaki is iptal edilir; Calisiyor ve sonrasi durumlarda kararli PRV_GECIS_GECERSIZ ile 409 doner. Control-plane operasyonu; SaaS operator yetkilendirme modeli ayri karar konusudur (todo.md acik sorular).
+   * Kuyruktaki provisioning isini iptal et (TBP-69)
+   */
+  async cancelTenantProvisioning(
+    requestParameters: CancelTenantProvisioningRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<TenantProvisioningDurum> {
+    const response = await this.cancelTenantProvisioningRaw(
+      requestParameters,
+      initOverrides,
+    );
     return await response.value();
   }
 
@@ -734,6 +821,70 @@ export class DefaultApi extends runtime.BaseAPI {
   }
 
   /**
+   * Bilinmeyen tenantId fail-closed 404 doner; varlik sizdirilmaz. Control-plane operasyonu; SaaS operator yetkilendirme modeli ayri karar konusudur (todo.md acik sorular).
+   * Provisioning is durumunu getir (TBP-69)
+   */
+  async getTenantProvisioningDurumRaw(
+    requestParameters: GetTenantProvisioningDurumRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<TenantProvisioningDurum>> {
+    if (requestParameters["tenantId"] == null) {
+      throw new runtime.RequiredError(
+        "tenantId",
+        'Required parameter "tenantId" was null or undefined when calling getTenantProvisioningDurum().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/tenant-provisioning/{tenantId}`;
+    urlPath = urlPath.replace(
+      `{${"tenantId"}}`,
+      encodeURIComponent(String(requestParameters["tenantId"])),
+    );
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "GET",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      TenantProvisioningDurumFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Bilinmeyen tenantId fail-closed 404 doner; varlik sizdirilmaz. Control-plane operasyonu; SaaS operator yetkilendirme modeli ayri karar konusudur (todo.md acik sorular).
+   * Provisioning is durumunu getir (TBP-69)
+   */
+  async getTenantProvisioningDurum(
+    requestParameters: GetTenantProvisioningDurumRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<TenantProvisioningDurum> {
+    const response = await this.getTenantProvisioningDurumRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
    * Urun listesi (TBP-250)
    */
   async listProductsRaw(
@@ -1087,6 +1238,70 @@ export class DefaultApi extends runtime.BaseAPI {
   }
 
   /**
+   * Yalniz Hatali durumundaki is Kuyrukta\'ya alinir; diger durumlarda kararli PRV_GECIS_GECERSIZ ile 409 doner. Control-plane operasyonu; SaaS operator yetkilendirme modeli ayri karar konusudur (todo.md acik sorular).
+   * Hatali provisioning isini yeniden kuyrula (TBP-69)
+   */
+  async retryTenantProvisioningRaw(
+    requestParameters: RetryTenantProvisioningRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<TenantProvisioningDurum>> {
+    if (requestParameters["tenantId"] == null) {
+      throw new runtime.RequiredError(
+        "tenantId",
+        'Required parameter "tenantId" was null or undefined when calling retryTenantProvisioning().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/tenant-provisioning/{tenantId}/yeniden-dene`;
+    urlPath = urlPath.replace(
+      `{${"tenantId"}}`,
+      encodeURIComponent(String(requestParameters["tenantId"])),
+    );
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "POST",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      TenantProvisioningDurumFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Yalniz Hatali durumundaki is Kuyrukta\'ya alinir; diger durumlarda kararli PRV_GECIS_GECERSIZ ile 409 doner. Control-plane operasyonu; SaaS operator yetkilendirme modeli ayri karar konusudur (todo.md acik sorular).
+   * Hatali provisioning isini yeniden kuyrula (TBP-69)
+   */
+  async retryTenantProvisioning(
+    requestParameters: RetryTenantProvisioningRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<TenantProvisioningDurum> {
+    const response = await this.retryTenantProvisioningRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
    * Baska tenant\'a ait veya bulunmayan oturum fail closed olarak 404 doner; varlik sizdirilmaz.
    * Oturumu iptal et (TBP-249)
    */
@@ -1214,6 +1429,84 @@ export class DefaultApi extends runtime.BaseAPI {
     initOverrides?: RequestInit | runtime.InitOverrideFunction,
   ): Promise<SearchCustomersByPhone200Response> {
     const response = await this.searchCustomersByPhoneRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
+   * Tenant kimligi, baglanti metadata\'si ve kuyruk isi tek transaction\'da yazilir. Control-plane operasyonu; SaaS operator yetkilendirme modeli ayri karar konusudur (todo.md acik sorular).
+   * Tenant provisioning baslat (TBP-69)
+   */
+  async startTenantProvisioningRaw(
+    requestParameters: StartTenantProvisioningRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<TenantProvisioningDurum>> {
+    if (requestParameters["idempotencyKey"] == null) {
+      throw new runtime.RequiredError(
+        "idempotencyKey",
+        'Required parameter "idempotencyKey" was null or undefined when calling startTenantProvisioning().',
+      );
+    }
+
+    if (requestParameters["tenantProvisioningBaslatmaIstegi"] == null) {
+      throw new runtime.RequiredError(
+        "tenantProvisioningBaslatmaIstegi",
+        'Required parameter "tenantProvisioningBaslatmaIstegi" was null or undefined when calling startTenantProvisioning().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    headerParameters["Content-Type"] = "application/json";
+
+    if (requestParameters["idempotencyKey"] != null) {
+      headerParameters["Idempotency-Key"] = String(
+        requestParameters["idempotencyKey"],
+      );
+    }
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/tenant-provisioning`;
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "POST",
+        headers: headerParameters,
+        query: queryParameters,
+        body: TenantProvisioningBaslatmaIstegiToJSON(
+          requestParameters["tenantProvisioningBaslatmaIstegi"],
+        ),
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      TenantProvisioningDurumFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Tenant kimligi, baglanti metadata\'si ve kuyruk isi tek transaction\'da yazilir. Control-plane operasyonu; SaaS operator yetkilendirme modeli ayri karar konusudur (todo.md acik sorular).
+   * Tenant provisioning baslat (TBP-69)
+   */
+  async startTenantProvisioning(
+    requestParameters: StartTenantProvisioningRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<TenantProvisioningDurum> {
+    const response = await this.startTenantProvisioningRaw(
       requestParameters,
       initOverrides,
     );

@@ -31,6 +31,8 @@ import 'package:tup_api/src/generated/model/sistem_saglik.dart';
 import 'package:tup_api/src/generated/model/stok_duzeltme_istegi.dart';
 import 'package:tup_api/src/generated/model/stok_hareketi.dart';
 import 'package:tup_api/src/generated/model/stok_kalemi.dart';
+import 'package:tup_api/src/generated/model/tenant_provisioning_baslatma_istegi.dart';
+import 'package:tup_api/src/generated/model/tenant_provisioning_durum.dart';
 import 'package:tup_api/src/generated/model/urun.dart';
 import 'package:tup_api/src/generated/model/urun_fiyati.dart';
 
@@ -145,6 +147,14 @@ ReturnType deserialize<ReturnType, BaseType>(
       return StokHareketi.fromJson(value as Map<String, dynamic>) as ReturnType;
     case 'StokKalemi':
       return StokKalemi.fromJson(value as Map<String, dynamic>) as ReturnType;
+    case 'TenantProvisioningBaslatmaIstegi':
+      return TenantProvisioningBaslatmaIstegi.fromJson(
+            value as Map<String, dynamic>,
+          )
+          as ReturnType;
+    case 'TenantProvisioningDurum':
+      return TenantProvisioningDurum.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
     case 'TupDurumu':
     case 'Urun':
       return Urun.fromJson(value as Map<String, dynamic>) as ReturnType;
