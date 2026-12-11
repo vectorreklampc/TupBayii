@@ -143,3 +143,10 @@ codex exec review 4 tur: P1 ardisik-faz butce iddiasi -> eszamanli saturasyon
 testi eklendi; P2 sessiz bekleme -> assert'li bekleme; P2 doygunluk assert'siz
 -> 8x10 sabit assert; P1 bariyer kilitlenme riski -> 30 sn zaman asimi.
 Son tur temiz. Tam suite yuku altinda 596/596.
+
+## REVIEW — TBP-36 PR #23 degerlendirmesi (2026-12-11) — HUMAN_REQUIRED
+
+CI 6/6 yesil ama PR'in kendi normatif metni (spec son paragraf) merge'i
+4 karar + 23 alanli Jira DoR insan onayina bagliyor. Sentetik runner kodu
+zararsiz ve iyi testli (8 test, fail-closed); sorun teknik degil yonetisim.
+PR acik birakildi; merge karari insana ait.

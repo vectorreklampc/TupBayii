@@ -42,7 +42,7 @@
 | 5 | TBP-69…70 | Provisioning service + API contract + yaşam döngüsü — **DONE** (TBP-69 PR #46, TBP-70 PR #47; operator authz → QUESTION) | TBP-65 |
 | 6 | TBP-71 | 100+ tenant connection PoC — **DONE** (PR #48; parametreler kesinlesti) | TBP-63…68 → **P04-GATE** |
 | 7 | P04-GATE sonrası | P05 Identity/Security → P06 Tenant Core | GATE |
-| — | TBP-36 | Synthetic quality runner (açık PR #23) | bağımsız |
+| — | TBP-36 | Synthetic quality runner (açık PR #23) — **HUMAN_REQUIRED**: spec kendi merge ini insan onayina bagliyor (QUESTION) | bağımsız |
 | — | TBP-269 | Kanıtlı hafıza (6 commit'siz dosya worktree'de) | bağımsız |
 
 ## Açık sorular (insan kararı bekleyen)

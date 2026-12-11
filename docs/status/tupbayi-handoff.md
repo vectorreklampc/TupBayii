@@ -211,3 +211,13 @@ faz, bariyer ile deterministik saturasyon); bellek ~13 MB; 120/120
 current_database izolasyonu.
 Kanit: Entegrasyon 596 (2 yeni PoC testi), Birim 121, Mimari 69;
 Codex review 4 tur -> temiz. PR #48.
+
+## QUESTION — TBP-36 PR #23 merge kapisi (2026-12-11)
+
+PR #23 (feature/tbp-36-synthetic-quality-runner) incelendi: sentetik runner +
+8 test + spec taslaği; CI 6/6 yesil. Ancak PR'in kendi spec belgesi son
+paragrafta acikca soyler: "Bu dort karar ve 23 alanli Jira DoR onaylanmadan
+gercek Factory kodu runner'a verilmez, PR #23 merge edilmez veya TBP-36
+Tamamlandi yapilmaz." Spec'in 4 acik karari (oracle revizyonu, container
+izolasyon kaniti, trusted adapter, retention) insan onayi istiyor.
+Ajan bu kendi-kapili artefaktı onaysiz merge edemez -> HUMAN_REQUIRED.
