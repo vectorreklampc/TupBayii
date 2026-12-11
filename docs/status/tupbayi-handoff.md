@@ -673,3 +673,20 @@ Kanıt: Birim 8/8 Pricing, Entegrasyon 8/8 (round-trip, aktif=en-son,
 FK 23503 x2, tutar 23514, append-only P0001 UPDATE/DELETE/TRUNCATE), tam
 suit 230+69+694, codex tur-3 temiz (P2 x2 -> trigger'lar), CI 6/6, squash
 merge.
+
+## WORK_DONE — TBP-100 (PR #71)
+
+Yeni `src/Moduller/Accounting/` modulu (SOT-ACC-001 sahibi): `CariHareket`
+append-only cari defteri — Borc/Alacak, tutar>0 (numeric 19,4, en fazla 4
+hane), zorunlu idempotency anahtari, belge_no/aciklama. Bakiye kayitlardan
+turetilir (INV-FIN-001); duzeltme TersKayitOlustur ile `ters_kayit_id` bagli
+ters hareket, tersin tersi yasak (INV-FIN-002); `ux_cari_idempotency` tekil
+anahtar (INV-FIN-004); `ux_cari_ters_tek` kismi unique — kayit basina tek
+reversal (codex P2 fix). Bilesik FK musteri'ye + self-FK ters_kayit_id;
+append-only UPDATE/DELETE/TRUNCATE trigger'lari. Katalog zinciri 11 tenant
+adimi + bootstrap = 12 gecmis kaydi.
+
+Kanit: Birim 12/12 Accounting, Entegrasyon 7/7 (round-trip, reversal
+bakiye=0, 23505 idempotency + ikinci reversal, 23503 bilesik FK, append-only
+P0001 x3), tam suit 242+69+701, codex tur-2 temiz (P2 -> ux_cari_ters_tek),
+CI 6/6, squash merge b74e15c.

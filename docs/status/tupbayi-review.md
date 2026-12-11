@@ -282,3 +282,10 @@ fiyati append-only kayit defterlerinde; cozumleme sirasi contract konusu
 olarak dogru defer edildi. Append-only veri katmaninda trigger'la zorunlu —
 UPDATE, DELETE ve TRUNCATE engelli. Kapilar: 230+69+694, codex tur-3 temiz,
 CI 6/6.
+
+## ACCEPTED — TBP-100 (PR #71)
+
+SOT-ACC-001 ile birebir: borc/alacak sonucunun tek kaynagi append-only
+cari_hareket defteri; bakiye turetilir, overwrite/hard-delete trigger'la
+engelli, reversal bagli ve kayit basina tek. Idempotency anahtari tenant
+icinde tekil. Kapilar: 242+69+701, codex tur-2 temiz, CI 6/6.
