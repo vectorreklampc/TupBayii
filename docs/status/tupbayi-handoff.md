@@ -363,3 +363,19 @@ Mimari 69. Codex review temiz.
   Codex tur-2 temiz.
 - Kapsam dışı: cihaz revoke yarısı Licensing `Cihaz` + oturum–cihaz bağı
   gerektirir → TBP-81 + P08'e ertelendi (SOT-DEV-001).
+
+## WORK_DONE — TBP-80 login abuse koruması (PR #55, `d62be59`)
+
+- `ParolaDegistirAsync` mevcut parola doğrulaması öncesi `GirisYapAsync` ile aynı
+  atomik `DenemeHakkiAyirAsync`'i tüketir — çalınmış oturumla parola sözlüğü
+  denemesi `AzamiBasarisizGiris`'te hesabı kilitler (sayaç login ile ortak;
+  kilit penceresinde doğru parola bile hak ayrılmadan genel 401, PBKDF2 çalışmaz).
+- Codex P2 ×2: hem login hem parola-değişim koşullu UPDATE'i doğrulanan
+  `ParolaOzeti` ile eşleşir — eşzamanlı değişimde eski parola ikinci kez kabul
+  edilemez; login beklerken parola değişirse eski parolayla oturum açılmaz.
+- Mevcut kontroller doğrulandı: hesap kilidi (5/15dk) atomik, sahte PBKDF2
+  (hesap varlığı sızmaz), shared rate limiter 30/dk + 4 eşzamanlı her iki login
+  ucunda, 4KB gövde sınırı, generic 401 zarfları — operator tarafı da aynı.
+- Kanıt: Birim 136, Mimari 69, Entegrasyon 630; 3 yeni deterministik test
+  (kilit kurma + süre sonu, sayaç sıfırlama, bariyerli login–parola yarışı).
+  Codex 3 tur → temiz.

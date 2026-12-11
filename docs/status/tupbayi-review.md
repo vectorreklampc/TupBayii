@@ -162,3 +162,10 @@ kapanisi TBP-38 + Jira kararina bagli.
 codex exec review 2 tur: P1 pasiflestirme–login yarisi -> kosullu UPDATE'e
 `PasiflestirmeZamani == null` sarti + bariyerli deterministik yaris testi.
 Son tur "no actionable defect". Tam suite: Birim 136, Mimari 69, Entegrasyon 626.
+
+## REVIEW — TBP-80 (2026-12-11) — ACCEPTED
+
+codex exec review 3 tur: P2 parola-degisim yarisi (eski parola ikinci kabul)
+-> kosullu UPDATE'e ParolaOzeti eslesmesi; P2 login'de ayni yaris -> ayni
+koruma GirisYapAsync'e + bariyerli deterministik test. Son tur
+"no actionable defect". Tam suite: Birim 136, Mimari 69, Entegrasyon 630.
