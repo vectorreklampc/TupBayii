@@ -90,3 +90,19 @@ Sonuc: kapilar yesil (Birim 57/57, Mimari 67/67, Entegrasyon 548/548).
 Codex review tur 1: P1 — keyfi surum kimligi ordinal karsilastirmayi bozuyordu;
 duzeltme (kanonik `yyyyMMddHHmmss_Ad` formati domain + DB check'te) sonrasi
 tur 2 temiz ("no actionable defect"). Kapilar yesil. PR #43.
+
+## ACCEPTED — TBP-67 (2026-12-11)
+
+Codex review tur 1: 2xP1 + 1xP2. Degerlendirme:
+- **P1 claim (duzeltildi)**: SELECT+SaveChanges claim'i xmin'e yaslaniyordu;
+  `UPDATE ... FOR UPDATE SKIP LOCKED RETURNING id AS "Value"` atomik claim'e
+  cevrildi + eszamanli iki calistirici testi.
+- **P1 secret (aksiyonsuz)**: `SecretReferansi` veri-yolu rolleri icindir
+  (TenantBaglantiCozucusu); migration DDL'i yonetim hattinin yetkili kanal
+  isidir — bootstrapper ile ayni kalip. Tenant rol secimi TBP-68+ kararidir.
+- **P2 Basarisiz canli indeks (aksiyonsuz)**: Basarisiz'i live index'e almak
+  tenant'i kalici kilitler; Basarisiz IS'in terminali, tenant'in degil —
+  `(tenant, hedef)` unique yeni hedefli is acar. ADR-016 'kayitli state
+  cozulur' karsilandi.
+Tur 2: `RETURNING id AS "Value"` skaler alias duzeltmesi sonrasi temiz.
+Kapilar yesil (Birim 104, Mimari 69, Entegrasyon 576). PR #44.

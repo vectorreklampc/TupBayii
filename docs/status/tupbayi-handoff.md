@@ -131,3 +131,16 @@ karsilastirma boylece monotonlukla esdeger (codex P1 bulgusuyla sikilastirildi).
 tenant_id unique atomik claim, xmin optimistic concurrency, satir varken
 reddedilen Down. Kanit: 10 birim + 7 entegrasyon testi; tam suit yesil
 (Birim 73, Mimari 68, Entegrasyon 555). PR #43.
+
+## WORK_DONE — TBP-67 Tenant migration queue + worker (2026-12-11)
+
+`TenantMigrationIsi` (provisioning ile ayni durum makinesi, hedef_surum_id kanonik
+EF biciminde) + `master.tenant_migration_isi`: (tenant_id, hedef_surum_id) unique
+idempotent kuyruk, tenant basina tek canli is icin kismi unique indeks, xmin,
+korumali Down. `TenantMigrationIsleyici`: en eski Kuyrukta isi tek UPDATE ile
+atomik claim'ler (`FOR UPDATE SKIP LOCKED` + `RETURNING id AS "Value"`), tenant
+DB'ye `ITenantMigrationUygulayici` port'u uzerinden hedef surumu uygular,
+registry satiri ve is tamamlamayi tek transaction'da yazar. Registry hedefte →
+idempotent Tamamlandi; ileride → Basarisiz (MIG_SURUM_GERI); fiziksel icerik
+uretimi TBP-68+'dir. Kanit: 31 birim + 8 worker + 7 entegrasyon testi; tam suit
+yesil (Birim 104, Mimari 69, Entegrasyon 576). PR #44.
