@@ -642,3 +642,18 @@ kaydi kapatildi.
 Kanıt: Birim 7/7 (MusteriAdresiTests), Entegrasyon 8/8 (CustomersVeritabaniTests —
 EF round-trip, kismi unique 23505, bilesik FK 23503), tam suit 214+69+680,
 codex temiz, CI 6/6, squash merge cade066.
+
+## WORK_DONE — TBP-98 Telefonla arama + duplicate policy (PR #69)
+
+SOT-CUS-001 uzantisi baglandi: telefon domain'de kanonik rakam bicimine
+normalize edilir (10-15 ASCII rakam; bicimlendirme isaretleri atilir).
+Duplicate kurali: ayni isletmede iki aktif musteri ayni telefonu tasiyamaz;
+pasif kayit numarayi serbest birakir. DB tarafinda ck_musteri_telefon_format
+(DO blogu ile idempotent) + ux_musteri_isletme_telefon kismi unique indeks.
+Backfill adim oncesi bicimli/tekrarli kayitlari guvenli gecirir (en eski
+aktif kayit numarayi tutar).
+
+Kanıt: Birim 25/25 Customers (4 bicim normalizasyon + 4 red), Entegrasyon
+14/14 (backfill regresyon + 23505 duplicate + 23514 format + pasif serbest),
+tam suit 222+69+685, codex tur-2 temiz (P1 x2 -> backfill), CI 6/6,
+squash merge 6622c29.
