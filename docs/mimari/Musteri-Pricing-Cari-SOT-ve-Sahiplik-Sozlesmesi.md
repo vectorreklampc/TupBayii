@@ -90,7 +90,7 @@ authoritative kaynağı değildir.
 | Çoklu adres ve teslimat notu | TBP-97'de implemente edildi | `tup.musteri_adresi`; müşteri başına tek aktif birincil (kısmi unique), bileşik FK `(isletme_id, musteri_id)` |
 | Telefonla arama + duplicate policy | TBP-98'de implemente edildi | Kanonik telefon = yalnız rakam (10–15); `ux_musteri_isletme_telefon` kısmi unique — aynı işletmede iki aktif müşteri aynı telefonu taşıyamaz, pasif kayıt numarayı serbest bırakır |
 | Fiyat geçmişi ve müşteri özel fiyat | TBP-99'da implemente edildi | `tup.urun_fiyat_kaydi` + `tup.musteri_ozel_fiyat_kaydi` (append-only, `tutar>0` numeric(19,4)); bileşik FK `urun`/`musteri` (TBP-99 `ux_urun_isletme_id`) |
-| Cari ledger çekirdeği | TBP-100 | `SOT-ACC-001` implementasyonu |
+| Cari ledger çekirdeği | TBP-100'de implemente edildi | `tup.cari_hareket` append-only defter (Borc/Alacak, `tutar>0`); bakiye türetilir; reversal `ters_kayit_id` bağlı; `ux_cari_idempotency` tekil anahtar (INV-FIN-001/002/004) |
 | Kredi limiti, vade, aging | TBP-101 | `SOT-ACC-001` genişletmesi |
 | Müşteri/cari API + authorization | TBP-102 | Query/command contract yüzeyi |
 | Bütünlük negatif testleri | TBP-103 | Ledger/snapshot kanıtları |
