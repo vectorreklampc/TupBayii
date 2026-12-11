@@ -21,7 +21,7 @@ public sealed class MusteriTests
         Assert.Equal(IsletmeId, musteri.IsletmeId);
         Assert.Equal(MusteriTuru.Ticari, musteri.Turu);
         Assert.Equal("Kara Market", musteri.Ad);
-        Assert.Equal("0312 555 44 33", musteri.Telefon);
+        Assert.Equal("03125554433", musteri.Telefon);
         Assert.Equal("1234567890", musteri.VergiNumarasi);
         Assert.Equal(Simdi, musteri.OlusturmaZamani);
         Assert.Equal(Simdi, musteri.GuncellemeZamani);
@@ -65,14 +65,35 @@ public sealed class MusteriTests
         var musteri = Musteri.Olustur(IsletmeId, MusteriTuru.Bireysel, "Ad", null, null, Simdi);
         var sonra = Simdi.AddHours(1);
 
-        musteri.Guncelle(MusteriTuru.Ticari, "Yeni Ad", "555", "999", sonra);
+        musteri.Guncelle(MusteriTuru.Ticari, "Yeni Ad", "+90 532 123 45 67", "999", sonra);
 
         Assert.Equal(MusteriTuru.Ticari, musteri.Turu);
         Assert.Equal("Yeni Ad", musteri.Ad);
-        Assert.Equal("555", musteri.Telefon);
+        Assert.Equal("905321234567", musteri.Telefon);
         Assert.Equal("999", musteri.VergiNumarasi);
         Assert.Equal(sonra, musteri.GuncellemeZamani);
     }
+
+    // TBP-98: telefonla hizli arama ve duplicate policy kanonik rakam
+    // biciminde calisir — bicimlendirme isaretleri atilir.
+    [Theory]
+    [InlineData("0532 123 45 67", "05321234567")]
+    [InlineData("+90 532 123 45 67", "905321234567")]
+    [InlineData("(0)532-123-45-67", "05321234567")]
+    [InlineData("+90 (532) 123-45-67", "905321234567")]
+    public void Olustur_TelefonKanonikBicimeNormallestirir(string giris, string beklenen) =>
+        Assert.Equal(
+            beklenen,
+            Musteri.Olustur(IsletmeId, MusteriTuru.Bireysel, "Ad", giris, null, Simdi).Telefon);
+
+    [Theory]
+    [InlineData("123456789")] // 9 rakam — asgari 10
+    [InlineData("555")]
+    [InlineData("1234567890123456")] // 16 rakam — azami 15
+    [InlineData("dahili hat")] // rakam icermez
+    public void Olustur_GecersizTelefon_Reddeder(string telefon) =>
+        Assert.Throws<ArgumentException>(
+            () => Musteri.Olustur(IsletmeId, MusteriTuru.Bireysel, "Ad", telefon, null, Simdi));
 
     [Fact]
     public void Pasiflestir_IdempotentKalir()

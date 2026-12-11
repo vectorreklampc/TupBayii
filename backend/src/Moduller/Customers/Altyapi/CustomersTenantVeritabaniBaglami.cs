@@ -42,6 +42,10 @@ public sealed class CustomersTenantVeritabaniBaglami : DbContext
                 tablo.HasCheckConstraint(
                     "ck_musteri_pasif",
                     "pasiflestirme_zamani IS NULL OR pasiflestirme_zamani >= olusturma_zamani");
+                // TBP-98: kanonik telefon bicimi yalniz rakam (10-15).
+                tablo.HasCheckConstraint(
+                    "ck_musteri_telefon_format",
+                    "telefon IS NULL OR telefon ~ '^[0-9]{10,15}$'");
             });
             varlik.HasKey(musteri => musteri.Id).HasName("pk_musteri");
             varlik.Property(musteri => musteri.Id).HasColumnName("id").ValueGeneratedNever();
@@ -66,6 +70,8 @@ public sealed class CustomersTenantVeritabaniBaglami : DbContext
             // referanslar; ux_musteri_isletme_id DDL'de de kurulur.
             varlik.HasAlternateKey(musteri => new { musteri.IsletmeId, musteri.Id })
                 .HasName("ux_musteri_isletme_id");
+            // ux_musteri_isletme_telefon kismi indekstir (TBP-98 duplicate
+            // policy); EF tarafinda filtresiz eslenemez, yalniz DDL'de kurulur.
             // fk_musteri_isletme yalniz DDL'de: modul sinirini asmamak icin EF
             // tarafinda Tenant Operations entity'sine iliski kurulmaz.
         });

@@ -169,10 +169,101 @@ public sealed class CustomersVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         Assert.Equal("23503", hata.SqlState);
     }
 
-    private static async Task<Musteri> MusteriKurAsync(
-        string dize, TupBayiProje.Moduller.Tenancy.Sozlesmeler.DogrulanmisTenantBaglami tenantBaglami, Isletme isletme)
+    [Fact]
+    public async Task UygulaAsync_TelefonSurumu_KisitlariVeGecmisKaydiniKurar()
     {
-        var musteri = Musteri.Olustur(isletme.Id, MusteriTuru.Ticari, "Kara Market", null, null, Simdi);
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
+
+        await uygulayici.UygulaAsync(dize, CustomersMigrationAdimlari.MusteriTelefonSurumu);
+
+        Assert.Equal(9, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
+    }
+
+    [Fact]
+    public async Task Baglam_TelefonKanonicBicimdeKaliciOlur()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var isletme = await IsletmeKurAsync(dize, tenantBaglami);
+
+        var musteri = Musteri.Olustur(
+            isletme.Id, MusteriTuru.Bireysel, "Ad", "+90 532 123 45 67", null, Simdi);
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.Musteriler.Add(musteri);
+            await baglam.SaveChangesAsync();
+        }
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        var okunan = await oku.Musteriler.AsNoTracking().SingleAsync(kayit => kayit.Id == musteri.Id);
+        Assert.Equal("905321234567", okunan.Telefon);
+    }
+
+    [Fact]
+    public async Task Baglam_AyniIsletmedeAyniTelefonluIkinciAktifMusteri_UniqueKisitiReddeder()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var isletme = await IsletmeKurAsync(dize, tenantBaglami);
+        await MusteriKurAsync(dize, tenantBaglami, isletme, "0532 123 45 67");
+
+        // ux_musteri_isletme_telefon: duplicate policy — ayni isletmede iki
+        // aktif musteri ayni telefonu tasiyamaz (farkli bicimde yazilsa bile
+        // kanonik rakam degeri cakisir).
+        var hata = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                "INSERT INTO tup.musteri (id, isletme_id, turu, ad, telefon, olusturma_zamani, guncelleme_zamani) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', 'Bireysel', 'Baska Ad', '05321234567', now(), now())"));
+        Assert.Equal("23505", hata.SqlState);
+    }
+
+    [Fact]
+    public async Task Baglam_PasifMusterininTelefonuSerbestKalir()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var isletme = await IsletmeKurAsync(dize, tenantBaglami);
+        var musteri = await MusteriKurAsync(dize, tenantBaglami, isletme, "0532 123 45 67");
+
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var izlenen = await baglam.Musteriler.SingleAsync(kayit => kayit.Id == musteri.Id);
+            izlenen.Pasiflestir(Simdi.AddHours(1));
+            await baglam.SaveChangesAsync();
+        }
+
+        // Pasif kayit duplicate sayilmaz; numara yeni aktif musteriye verilebilir.
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.Musteriler.Add(Musteri.Olustur(
+                isletme.Id, MusteriTuru.Bireysel, "Baska Ad", "0532 123 45 67", null, Simdi));
+            await baglam.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Baglam_KanonicOlmayanTelefon_CheckKisitiReddeder()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var isletme = await IsletmeKurAsync(dize, tenantBaglami);
+
+        // ck_musteri_telefon_format: EF disi yazim da kanonik bicime zorlanir.
+        var hata = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                "INSERT INTO tup.musteri (id, isletme_id, turu, ad, telefon, olusturma_zamani, guncelleme_zamani) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', 'Bireysel', 'Ad', '0532-123-45-67', now(), now())"));
+        Assert.Equal("23514", hata.SqlState);
+    }
+
+    private static async Task<Musteri> MusteriKurAsync(
+        string dize, TupBayiProje.Moduller.Tenancy.Sozlesmeler.DogrulanmisTenantBaglami tenantBaglami,
+        Isletme isletme, string? telefon = null)
+    {
+        var musteri = Musteri.Olustur(isletme.Id, MusteriTuru.Ticari, "Kara Market", telefon, null, Simdi);
         await using var baglam = BaglamOlustur(dize, tenantBaglami);
         baglam.Musteriler.Add(musteri);
         await baglam.SaveChangesAsync();
@@ -183,7 +274,7 @@ public sealed class CustomersVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         await new SqlTenantMigrationUygulayici(TumAdimlar)
-            .UygulaAsync(dize, CustomersMigrationAdimlari.MusteriAdresSurumu);
+            .UygulaAsync(dize, CustomersMigrationAdimlari.MusteriTelefonSurumu);
         return dize;
     }
 
