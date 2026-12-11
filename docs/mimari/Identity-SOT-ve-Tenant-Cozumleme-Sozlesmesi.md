@@ -55,6 +55,9 @@ HTTP Bearer belirteci
 5. `DogrulanmisTenantBaglami`'nin dışarıdan üretilebilen paralel karşılığı
    tanımlanmaz; `SentetikTenantBaglamiCozucu` yalnız `Uygulama` katmanındaki
    test/devir kapsamındadır, request yolunda kullanılmaz.
+6. Yetkilendirilmiş uçlar tenant bağlamını yalnız
+   `OturumKimlikDogrulamaIsleyicisi.TenantBaglami(baglam)` (feature üzerinden)
+   okur; özellik yoksa erişici fail-fast fırlatır (TBP-76).
 
 ## 3. Session ve belirteç kuralları
 
