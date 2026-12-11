@@ -17,6 +17,8 @@ public static class TenantOperationsMigrationAdimlari
 
     public const string BelgeNumaraSurumu = "20261212050000_BelgeNumaraSema";
 
+    public const string UrunBilesikAnahtarSurumu = "20261213110000_UrunBilesikAnahtar";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         new TenantMigrationAdimi(
@@ -201,6 +203,16 @@ public static class TenantOperationsMigrationAdimlari
 
                 "CREATE UNIQUE INDEX IF NOT EXISTS ux_belge_sayac " +
                 "ON tup.belge_numara_sayaci (isletme_id, turu, yil)",
+            ]),
+
+        // TBP-99: fiyat kayitlari urunu (isletme_id, id) bilesik anahtariyla
+        // referanslar — baska isletmenin urunune fiyat yazilamaz (depo->sube
+        // kalibi). Indeks olarak kurulur (ALTER if-not-exists yerine).
+        new TenantMigrationAdimi(
+            UrunBilesikAnahtarSurumu,
+            [
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_urun_isletme_id " +
+                "ON tup.urun (isletme_id, id)",
             ]),
     ];
 }
