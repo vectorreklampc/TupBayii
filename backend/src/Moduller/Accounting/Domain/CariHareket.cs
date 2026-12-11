@@ -13,7 +13,8 @@ public sealed class CariHareket
 
     private CariHareket(
         Guid id, Guid isletmeId, Guid musteriId, CariHareketTuru turu, decimal tutar,
-        string? belgeNo, string? aciklama, string idempotencyAnahtari, Guid? tersKayitId)
+        string? belgeNo, string? aciklama, string idempotencyAnahtari, Guid? tersKayitId,
+        DateOnly? vadeTarihi)
     {
         Id = id;
         IsletmeId = isletmeId;
@@ -24,6 +25,7 @@ public sealed class CariHareket
         Aciklama = aciklama;
         IdempotencyAnahtari = idempotencyAnahtari;
         TersKayitId = tersKayitId;
+        VadeTarihi = vadeTarihi;
     }
 
     public Guid Id { get; private set; }
@@ -51,6 +53,11 @@ public sealed class CariHareket
     // INV-FIN-002: bu kayit bir duzeltme ise tersledigi kaydin kimligi.
     public Guid? TersKayitId { get; private set; }
 
+    // TBP-101: borc kaydinin odeme vadesi; musteri kredi sartindaki vade
+    // gununden posting aninda hesaplanir. null = vadesiz (pesin). Aging
+    // dilimi bu tarihe gore turetilir (VadeAsimi.Dilim).
+    public DateOnly? VadeTarihi { get; private set; }
+
     public bool TersKayitMi => TersKayitId is not null;
 
     public DateTimeOffset KayitZamani { get; private set; }
@@ -63,14 +70,20 @@ public sealed class CariHareket
         string? belgeNo,
         string? aciklama,
         string idempotencyAnahtari,
-        DateTimeOffset simdi)
+        DateTimeOffset simdi,
+        DateOnly? vadeTarihi = null)
     {
         OrtakDogrula(isletmeId, musteriId, turu, tutar, belgeNo, aciklama, idempotencyAnahtari);
+        if (vadeTarihi is not null && turu != CariHareketTuru.Borc)
+        {
+            throw new ArgumentException("Vade tarihi yalniz borc kaydina yazilabilir.", nameof(vadeTarihi));
+        }
+
         var kayit = new CariHareket(
             Guid.CreateVersion7(), isletmeId, musteriId, turu, tutar,
             SerbestAlan(belgeNo, BelgeNoAzamiUzunlugu, nameof(belgeNo)),
             SerbestAlan(aciklama, AciklamaAzamiUzunlugu, nameof(aciklama)),
-            idempotencyAnahtari.Trim(), null);
+            idempotencyAnahtari.Trim(), null, vadeTarihi);
         kayit.KayitZamani = simdi.ToUniversalTime();
         return kayit;
     }
@@ -96,7 +109,8 @@ public sealed class CariHareket
             orijinal.BelgeNo,
             orijinal.Aciklama,
             ZorunluAlan(idempotencyAnahtari, IdempotencyAnahtariAzamiUzunlugu, nameof(idempotencyAnahtari)),
-            orijinal.Id);
+            orijinal.Id,
+            null);
         kayit.KayitZamani = simdi.ToUniversalTime();
         return kayit;
     }

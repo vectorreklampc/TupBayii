@@ -44,6 +44,102 @@ public sealed class AccountingVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     }
 
     [Fact]
+    public async Task UygulaAsync_KrediSurumu_SartTablosunuVeVadeKolonunuKurar()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
+
+        await uygulayici.UygulaAsync(dize, AccountingMigrationAdimlari.KrediSurumu);
+
+        Assert.True(await TabloVarMiAsync(dize, "musteri_kredi_sarti"));
+        // vade_tarihi kolonu cari_hareket'e eklendi.
+        var kolon = await TekDegerSorAsync(
+            dize,
+            "SELECT 1 FROM information_schema.columns " +
+            "WHERE table_schema = 'tup' AND table_name = 'cari_hareket' AND column_name = 'vade_tarihi'");
+        Assert.Equal("1", kolon);
+        Assert.Equal(13, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
+    }
+
+    [Fact]
+    public async Task Baglam_KrediSarti_AlanlariylaKaliciOlur()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var musteri = await IsletmeVeMusteriKurAsync(dize, tenantBaglami);
+        var sart = MusteriKrediSarti.Olustur(musteri.IsletmeId, musteri.Id, 7500.25m, 30, Simdi);
+
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.MusteriKrediSartlari.Add(sart);
+            await baglam.SaveChangesAsync();
+        }
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        var okunan = await oku.MusteriKrediSartlari.AsNoTracking()
+            .SingleAsync(k => k.MusteriId == musteri.Id);
+        Assert.Equal(7500.25m, okunan.KrediLimiti);
+        Assert.Equal(30, okunan.VadeGunu);
+    }
+
+    [Fact]
+    public async Task Baglam_VadeTarihiHareketeYazilir()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var musteri = await IsletmeVeMusteriKurAsync(dize, tenantBaglami);
+        var sart = MusteriKrediSarti.Olustur(musteri.IsletmeId, musteri.Id, null, 30, Simdi);
+        var vade = sart.VadeTarihiHesapla(Simdi);
+        var kayit = CariHareket.Olustur(
+            musteri.IsletmeId, musteri.Id, CariHareketTuru.Borc, 100m, null, null, "post-1", Simdi, vade);
+
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.MusteriKrediSartlari.Add(sart);
+            baglam.CariHareketler.Add(kayit);
+            await baglam.SaveChangesAsync();
+        }
+
+        var okunan = await TekDegerSorAsync(
+            dize, $"SELECT vade_tarihi::text FROM tup.cari_hareket WHERE id = '{kayit.Id}'");
+        Assert.Equal("2027-01-12", okunan);
+    }
+
+    [Fact]
+    public async Task Baglam_GecersizKrediSarti_KisitlariReddeder()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var musteri = await IsletmeVeMusteriKurAsync(dize, tenantBaglami);
+
+        // ck_kredi_limit: negatif limit; ck_kredi_vade: 3650 ustu vade;
+        // pk: ayni musteri icin ikinci sart satiri.
+        foreach (var sql in new[]
+        {
+            "INSERT INTO tup.musteri_kredi_sarti (isletme_id, musteri_id, kredi_limiti, olusturma_zamani, guncelleme_zamani) " +
+            $"VALUES ('{musteri.IsletmeId}', '{musteri.Id}', -1, now(), now())",
+            "INSERT INTO tup.musteri_kredi_sarti (isletme_id, musteri_id, vade_gunu, olusturma_zamani, guncelleme_zamani) " +
+            $"VALUES ('{musteri.IsletmeId}', '{musteri.Id}', 3651, now(), now())",
+        })
+        {
+            var hata = await Assert.ThrowsAsync<PostgresException>(() => KomutCalistirAsync(dize, sql));
+            Assert.Equal("23514", hata.SqlState);
+        }
+
+        await KomutCalistirAsync(
+            dize,
+            "INSERT INTO tup.musteri_kredi_sarti (isletme_id, musteri_id, olusturma_zamani, guncelleme_zamani) " +
+            $"VALUES ('{musteri.IsletmeId}', '{musteri.Id}', now(), now())");
+        var hata2 = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                "INSERT INTO tup.musteri_kredi_sarti (isletme_id, musteri_id, olusturma_zamani, guncelleme_zamani) " +
+                $"VALUES ('{musteri.IsletmeId}', '{musteri.Id}', now(), now())"));
+        Assert.Equal("23505", hata2.SqlState);
+    }
+
+
+    [Fact]
     public async Task Baglam_CariHareket_AlanlariylaKaliciOlur()
     {
         var dize = await BosTenantVeritabaniAsync();
@@ -189,7 +285,7 @@ public sealed class AccountingVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         await new SqlTenantMigrationUygulayici(TumAdimlar)
-            .UygulaAsync(dize, AccountingMigrationAdimlari.CariSurumu);
+            .UygulaAsync(dize, AccountingMigrationAdimlari.KrediSurumu);
         return dize;
     }
 
