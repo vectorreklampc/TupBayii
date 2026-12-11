@@ -77,9 +77,11 @@ public sealed class AccountingVeritabaniTests(PostgreSqlKonteyneri postgreSql)
             musteri.IsletmeId, musteri.Id, CariHareketTuru.Borc, 100m, null, null, "post-1", Simdi);
         var ters = CariHareket.TersKayitOlustur(orijinal, "ters-1", Simdi.AddMinutes(5));
 
+        // EF iliskisi yok — ters kayit orijinalden sonra ayrı posting olarak yazilir.
         await using (var baglam = BaglamOlustur(dize, tenantBaglami))
         {
             baglam.CariHareketler.Add(orijinal);
+            await baglam.SaveChangesAsync();
             baglam.CariHareketler.Add(ters);
             await baglam.SaveChangesAsync();
         }
@@ -90,6 +92,32 @@ public sealed class AccountingVeritabaniTests(PostgreSqlKonteyneri postgreSql)
             "SELECT coalesce(sum(CASE WHEN turu='Borc' THEN tutar ELSE -tutar END),0)::text " +
             $"FROM tup.cari_hareket WHERE musteri_id = '{musteri.Id}'");
         Assert.Equal("0.0000", bakiye);
+    }
+
+    [Fact]
+    public async Task Baglam_IkinciTersKayit_UniqueKisitiReddeder()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var musteri = await IsletmeVeMusteriKurAsync(dize, tenantBaglami);
+        var orijinal = CariHareket.Olustur(
+            musteri.IsletmeId, musteri.Id, CariHareketTuru.Borc, 100m, null, null, "post-1", Simdi);
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.CariHareketler.Add(orijinal);
+            await baglam.SaveChangesAsync();
+            baglam.CariHareketler.Add(CariHareket.TersKayitOlustur(orijinal, "ters-1", Simdi.AddMinutes(5)));
+            await baglam.SaveChangesAsync();
+        }
+
+        // INV-FIN-002: ayni kayda farkli anahtarli ikinci reversal reddedilir —
+        // tekrar duzeltme bakiyeyi bozar.
+        var hata = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                "INSERT INTO tup.cari_hareket (id, isletme_id, musteri_id, turu, tutar, idempotency_key, ters_kayit_id, kayit_zamani) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{musteri.IsletmeId}', '{musteri.Id}', 'Alacak', 100, 'ters-2', '{orijinal.Id}', now())"));
+        Assert.Equal("23505", hata.SqlState);
     }
 
     [Fact]

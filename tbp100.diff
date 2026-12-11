@@ -1,0 +1,820 @@
+diff --git a/backend/TupBayiProje.slnx b/backend/TupBayiProje.slnx
+index a30d8c5..dba27f8 100644
+--- a/backend/TupBayiProje.slnx
++++ b/backend/TupBayiProje.slnx
+@@ -21,6 +21,10 @@
+     <Project Path="src/Moduller/Pricing/Altyapi/TupBayiProje.Moduller.Pricing.Altyapi.csproj" />
+     <Project Path="src/Moduller/Pricing/Domain/TupBayiProje.Moduller.Pricing.Domain.csproj" />
+   </Folder>
++  <Folder Name="/src/Moduller/Accounting/">
++    <Project Path="src/Moduller/Accounting/Altyapi/TupBayiProje.Moduller.Accounting.Altyapi.csproj" />
++    <Project Path="src/Moduller/Accounting/Domain/TupBayiProje.Moduller.Accounting.Domain.csproj" />
++  </Folder>
+   <Folder Name="/src/Moduller/TenantOperations/">
+     <Project Path="src/Moduller/TenantOperations/Altyapi/TupBayiProje.Moduller.TenantOperations.Altyapi.csproj" />
+     <Project Path="src/Moduller/TenantOperations/Domain/TupBayiProje.Moduller.TenantOperations.Domain.csproj" />
+diff --git a/backend/src/Moduller/Accounting/Altyapi/AccountingMigrationAdimlari.cs b/backend/src/Moduller/Accounting/Altyapi/AccountingMigrationAdimlari.cs
+new file mode 100644
+index 0000000..85aa785
+--- /dev/null
++++ b/backend/src/Moduller/Accounting/Altyapi/AccountingMigrationAdimlari.cs
+@@ -0,0 +1,68 @@
++using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
++
++namespace TupBayiProje.Moduller.Accounting.Altyapi;
++
++// TBP-100 / ADR-016: Accounting'in tup semasi DDL adimlari — diger modul
++// kataloglariyla ayni kalip; SqlTenantMigrationUygulayici forward-only ve
++// idempotent uygular. tup.append_only_engelle() fonksiyonu Pricing'in
++// 20261213120000_FiyatSema adimiyla kurulur; bu adim ondan sonradir
++// (surum id'leri sirali uygulanir).
++public static class AccountingMigrationAdimlari
++{
++    public const string CariSurumu = "20261213130000_CariSema";
++
++    public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
++    [
++        // TBP-100 / SOT-ACC-001: cari ledger cekirdegi — append-only hareket
++        // defteri; bakiye kayitlardan turetilir (INV-FIN-001), duzeltme ters
++        // kayitla (INV-FIN-002), idempotency anahtari tekil (INV-FIN-004).
++        new TenantMigrationAdimi(
++            CariSurumu,
++            [
++                "CREATE TABLE IF NOT EXISTS tup.cari_hareket (" +
++                "id uuid CONSTRAINT pk_cari_hareket PRIMARY KEY, " +
++                "isletme_id uuid NOT NULL, " +
++                "musteri_id uuid NOT NULL, " +
++                "turu varchar(8) NOT NULL, " +
++                "tutar numeric(19,4) NOT NULL, " +
++                "belge_no varchar(32), " +
++                "aciklama varchar(300), " +
++                "idempotency_key varchar(64) NOT NULL, " +
++                "ters_kayit_id uuid, " +
++                "kayit_zamani timestamptz NOT NULL, " +
++                "CONSTRAINT ck_cari_id_v7 CHECK (uuid_extract_version(id) = 7), " +
++                "CONSTRAINT ck_cari_turu CHECK (turu IN ('Borc', 'Alacak')), " +
++                "CONSTRAINT ck_cari_tutar CHECK (tutar > 0), " +
++                // Bilesik FK: hareket ancak ayni isletmeye ait musteriye yazilir.
++                "CONSTRAINT fk_cari_musteri FOREIGN KEY (isletme_id, musteri_id) " +
++                "REFERENCES tup.musteri (isletme_id, id))",
++
++                // Ters kayit linki bilesik anahtar ister.
++                "CREATE UNIQUE INDEX IF NOT EXISTS ux_cari_isletme_id " +
++                "ON tup.cari_hareket (isletme_id, id)",
++
++                "ALTER TABLE tup.cari_hareket DROP CONSTRAINT IF EXISTS fk_cari_ters",
++                "ALTER TABLE tup.cari_hareket ADD CONSTRAINT fk_cari_ters " +
++                "FOREIGN KEY (isletme_id, ters_kayit_id) " +
++                "REFERENCES tup.cari_hareket (isletme_id, id)",
++
++                // INV-FIN-004: ayni anahtarli tekrar posting ikinci etki uretmez.
++                "CREATE UNIQUE INDEX IF NOT EXISTS ux_cari_idempotency " +
++                "ON tup.cari_hareket (isletme_id, idempotency_key)",
++
++                // Bakiye sorgusu: isletme+musteri icin zamana sirali defter.
++                "CREATE INDEX IF NOT EXISTS ix_cari_musteri_zaman " +
++                "ON tup.cari_hareket (isletme_id, musteri_id, kayit_zamani)",
++
++                // Append-only: tamamlanmis cari kayit UPDATE/DELETE/TRUNCATE
++                // edilemez (INV-FIN-002; tup.append_only_engelle FiyatSema
++                // adiminda kuruldu).
++                "DROP TRIGGER IF EXISTS trg_cari_append_only ON tup.cari_hareket",
++                "CREATE TRIGGER trg_cari_append_only BEFORE UPDATE OR DELETE " +
++                "ON tup.cari_hareket FOR EACH ROW EXECUTE FUNCTION tup.append_only_engelle()",
++                "DROP TRIGGER IF EXISTS trg_cari_truncate ON tup.cari_hareket",
++                "CREATE TRIGGER trg_cari_truncate BEFORE TRUNCATE " +
++                "ON tup.cari_hareket FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
++            ]),
++    ];
++}
+diff --git a/backend/src/Moduller/Accounting/Altyapi/AccountingTenantVeritabaniBaglami.cs b/backend/src/Moduller/Accounting/Altyapi/AccountingTenantVeritabaniBaglami.cs
+new file mode 100644
+index 0000000..a0ba1ab
+--- /dev/null
++++ b/backend/src/Moduller/Accounting/Altyapi/AccountingTenantVeritabaniBaglami.cs
+@@ -0,0 +1,71 @@
++using Microsoft.EntityFrameworkCore;
++using TupBayiProje.Moduller.Accounting.Domain;
++using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
++
++namespace TupBayiProje.Moduller.Accounting.Altyapi;
++
++// SOT-ACC-001 tenant DB baglami (TBP-100). DogrulanmisTenantBaglami zorunludur —
++// istemci beyani baglanti secimine girmez (ADR-015, INV-TEN-003). Tum tablolar
++// tup semasindadir. musteri referansi Customers'in tablosuna fiziksel FK tasir;
++// Accounting onu yalniz okur.
++public sealed class AccountingTenantVeritabaniBaglami : DbContext
++{
++    public const string Sema = "tup";
++
++    public AccountingTenantVeritabaniBaglami(
++        DbContextOptions<AccountingTenantVeritabaniBaglami> secenekler,
++        DogrulanmisTenantBaglami tenantBaglami)
++        : base(secenekler)
++    {
++        TenantBaglami = tenantBaglami ?? throw new ArgumentNullException(nameof(tenantBaglami));
++    }
++
++    public DogrulanmisTenantBaglami TenantBaglami { get; }
++
++    public DbSet<CariHareket> CariHareketler => Set<CariHareket>();
++
++    protected override void OnModelCreating(ModelBuilder modelBuilder)
++    {
++        modelBuilder.HasDefaultSchema(Sema);
++
++        modelBuilder.Entity<CariHareket>(varlik =>
++        {
++            varlik.ToTable("cari_hareket", tablo =>
++            {
++                tablo.HasCheckConstraint("ck_cari_id_v7", "uuid_extract_version(id) = 7");
++                tablo.HasCheckConstraint("ck_cari_turu", "turu IN ('Borc', 'Alacak')");
++                tablo.HasCheckConstraint("ck_cari_tutar", "tutar > 0");
++            });
++            varlik.HasKey(kayit => kayit.Id).HasName("pk_cari_hareket");
++
++            varlik.Property(kayit => kayit.Id).HasColumnName("id");
++            varlik.Property(kayit => kayit.IsletmeId).HasColumnName("isletme_id");
++            varlik.Property(kayit => kayit.MusteriId).HasColumnName("musteri_id");
++            varlik.Property(kayit => kayit.Turu)
++                .HasColumnName("turu")
++                .HasConversion<string>()
++                .HasMaxLength(8);
++            varlik.Property(kayit => kayit.Tutar).HasColumnName("tutar").HasColumnType("numeric(19,4)");
++            varlik.Property(kayit => kayit.BelgeNo)
++                .HasColumnName("belge_no")
++                .HasMaxLength(CariHareket.BelgeNoAzamiUzunlugu);
++            varlik.Property(kayit => kayit.Aciklama)
++                .HasColumnName("aciklama")
++                .HasMaxLength(CariHareket.AciklamaAzamiUzunlugu);
++            varlik.Property(kayit => kayit.IdempotencyAnahtari)
++                .HasColumnName("idempotency_key")
++                .HasMaxLength(CariHareket.IdempotencyAnahtariAzamiUzunlugu)
++                .IsRequired();
++            varlik.Property(kayit => kayit.TersKayitId).HasColumnName("ters_kayit_id");
++            varlik.Property(kayit => kayit.KayitZamani).HasColumnName("kayit_zamani");
++
++            varlik.Ignore(kayit => kayit.TersKayitMi);
++            varlik.HasIndex(kayit => new { kayit.IsletmeId, kayit.MusteriId, kayit.KayitZamani })
++                .HasDatabaseName("ix_cari_musteri_zaman");
++            // ux_cari_idempotency, ux_cari_isletme_id, fk_cari_musteri ve
++            // fk_cari_ters yalniz DDL'de: modul sinirini asmamak icin EF
++            // tarafinda baska modul entity'sine iliski kurulmaz; append-only
++            // kurali trigger'larla zorlanir.
++        });
++    }
++}
+diff --git a/backend/src/Moduller/Accounting/Altyapi/TupBayiProje.Moduller.Accounting.Altyapi.csproj b/backend/src/Moduller/Accounting/Altyapi/TupBayiProje.Moduller.Accounting.Altyapi.csproj
+new file mode 100644
+index 0000000..6282201
+--- /dev/null
++++ b/backend/src/Moduller/Accounting/Altyapi/TupBayiProje.Moduller.Accounting.Altyapi.csproj
+@@ -0,0 +1,18 @@
++<Project Sdk="Microsoft.NET.Sdk">
++  <PropertyGroup>
++    <RootNamespace>TupBayiProje.Moduller.Accounting.Altyapi</RootNamespace>
++    <TupBayiVeritabaniSiniri>Tenant</TupBayiVeritabaniSiniri>
++    <TupBayiTenantBasinaFizikselVeritabani>true</TupBayiTenantBasinaFizikselVeritabani>
++  </PropertyGroup>
++
++  <ItemGroup>
++    <PackageReference Include="Microsoft.EntityFrameworkCore" />
++    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
++    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
++  </ItemGroup>
++
++  <ItemGroup>
++    <ProjectReference Include="../Domain/TupBayiProje.Moduller.Accounting.Domain.csproj" />
++    <ProjectReference Include="../../Tenancy/Sozlesmeler/TupBayiProje.Moduller.Tenancy.Sozlesmeler.csproj" />
++  </ItemGroup>
++</Project>
+diff --git a/backend/src/Moduller/Accounting/Domain/CariHareket.cs b/backend/src/Moduller/Accounting/Domain/CariHareket.cs
+new file mode 100644
+index 0000000..1d325d1
+--- /dev/null
++++ b/backend/src/Moduller/Accounting/Domain/CariHareket.cs
+@@ -0,0 +1,174 @@
++namespace TupBayiProje.Moduller.Accounting.Domain;
++
++// SOT-ACC-001 / TBP-100: cari ledger kaydi — borc/alacak sonucunun tek
++// authoritative kaynagidir. Append-only: tamamlanmis kayit guncellenip
++// silinemez; duzeltme TersKayitOlustur ile bagli ters hareket birakir
++// (INV-FIN-002). Tekrarlanabilir posting idempotency anahtari tasir
++// (INV-FIN-004). Bakiye kayitlardan turetilir, burada tutulmaz (INV-FIN-001).
++public sealed class CariHareket
++{
++    public const int BelgeNoAzamiUzunlugu = 32;
++    public const int AciklamaAzamiUzunlugu = 300;
++    public const int IdempotencyAnahtariAzamiUzunlugu = 64;
++
++    private CariHareket(
++        Guid id, Guid isletmeId, Guid musteriId, CariHareketTuru turu, decimal tutar,
++        string? belgeNo, string? aciklama, string idempotencyAnahtari, Guid? tersKayitId)
++    {
++        Id = id;
++        IsletmeId = isletmeId;
++        MusteriId = musteriId;
++        Turu = turu;
++        Tutar = tutar;
++        BelgeNo = belgeNo;
++        Aciklama = aciklama;
++        IdempotencyAnahtari = idempotencyAnahtari;
++        TersKayitId = tersKayitId;
++    }
++
++    public Guid Id { get; private set; }
++
++    public Guid IsletmeId { get; private set; }
++
++    // Customers'in musteri kimligine referans; fiziksel FK yalniz DDL'de
++    // (modul sinirini asmamak icin EF iliskisi kurulmaz).
++    public Guid MusteriId { get; private set; }
++
++    public CariHareketTuru Turu { get; private set; }
++
++    public decimal Tutar { get; private set; }
++
++    // Belge numarasi uretimi Tenant Operations'in authoritative sozlugudur
++    // (BelgeNumaraUretici); burada yalniz deger saklanir.
++    public string? BelgeNo { get; private set; }
++
++    public string? Aciklama { get; private set; }
++
++    // INV-FIN-004: tenant icinde tekil; ayni anahtarli tekrar posting
++    // ikinci etki uretmez (partial unique index).
++    public string IdempotencyAnahtari { get; private set; }
++
++    // INV-FIN-002: bu kayit bir duzeltme ise tersledigi kaydin kimligi.
++    public Guid? TersKayitId { get; private set; }
++
++    public bool TersKayitMi => TersKayitId is not null;
++
++    public DateTimeOffset KayitZamani { get; private set; }
++
++    public static CariHareket Olustur(
++        Guid isletmeId,
++        Guid musteriId,
++        CariHareketTuru turu,
++        decimal tutar,
++        string? belgeNo,
++        string? aciklama,
++        string idempotencyAnahtari,
++        DateTimeOffset simdi)
++    {
++        OrtakDogrula(isletmeId, musteriId, turu, tutar, belgeNo, aciklama, idempotencyAnahtari);
++        var kayit = new CariHareket(
++            Guid.CreateVersion7(), isletmeId, musteriId, turu, tutar,
++            SerbestAlan(belgeNo, BelgeNoAzamiUzunlugu, nameof(belgeNo)),
++            SerbestAlan(aciklama, AciklamaAzamiUzunlugu, nameof(aciklama)),
++            idempotencyAnahtari.Trim(), null);
++        kayit.KayitZamani = simdi.ToUniversalTime();
++        return kayit;
++    }
++
++    // INV-FIN-002: duzeltme, orijinal kayda bagli ters hareketle yapilir.
++    // Ters kaydin kendisi tekrar terslenemez (reversal-of-reversal yasak —
++    // duzeltmesi gerekiyorsa yeni posting ile yapilir).
++    public static CariHareket TersKayitOlustur(
++        CariHareket orijinal, string idempotencyAnahtari, DateTimeOffset simdi)
++    {
++        ArgumentNullException.ThrowIfNull(orijinal);
++        if (orijinal.TersKayitMi)
++        {
++            throw new InvalidOperationException("Ters kayit tekrar terslenemez.");
++        }
++
++        var kayit = new CariHareket(
++            Guid.CreateVersion7(),
++            orijinal.IsletmeId,
++            orijinal.MusteriId,
++            orijinal.Turu == CariHareketTuru.Borc ? CariHareketTuru.Alacak : CariHareketTuru.Borc,
++            orijinal.Tutar,
++            orijinal.BelgeNo,
++            orijinal.Aciklama,
++            ZorunluAlan(idempotencyAnahtari, IdempotencyAnahtariAzamiUzunlugu, nameof(idempotencyAnahtari)),
++            orijinal.Id);
++        kayit.KayitZamani = simdi.ToUniversalTime();
++        return kayit;
++    }
++
++    private static void OrtakDogrula(
++        Guid isletmeId,
++        Guid musteriId,
++        CariHareketTuru turu,
++        decimal tutar,
++        string? belgeNo,
++        string? aciklama,
++        string idempotencyAnahtari)
++    {
++        if (isletmeId == Guid.Empty)
++        {
++            throw new ArgumentException("Isletme kimligi bos olamaz.", nameof(isletmeId));
++        }
++
++        if (musteriId == Guid.Empty)
++        {
++            throw new ArgumentException("Musteri kimligi bos olamaz.", nameof(musteriId));
++        }
++
++        if (!Enum.IsDefined(turu))
++        {
++            throw new ArgumentOutOfRangeException(nameof(turu), turu, "Bilinmeyen cari hareket turu.");
++        }
++
++        if (tutar <= 0)
++        {
++            throw new ArgumentException("Hareket tutari sifirdan buyuk olmalidir.", nameof(tutar));
++        }
++
++        if (decimal.Round(tutar, 4) != tutar)
++        {
++            throw new ArgumentException("Hareket tutari en fazla 4 ondalik hane tasiyabilir.", nameof(tutar));
++        }
++
++        SerbestAlan(belgeNo, BelgeNoAzamiUzunlugu, nameof(belgeNo));
++        SerbestAlan(aciklama, AciklamaAzamiUzunlugu, nameof(aciklama));
++        ZorunluAlan(idempotencyAnahtari, IdempotencyAnahtariAzamiUzunlugu, nameof(idempotencyAnahtari));
++    }
++
++    private static string ZorunluAlan(string? deger, int azami, string alanAdi)
++    {
++        var normal = deger?.Trim();
++        if (string.IsNullOrEmpty(normal))
++        {
++            throw new ArgumentException($"{alanAdi} bos olamaz.", alanAdi);
++        }
++
++        if (normal.Length > azami)
++        {
++            throw new ArgumentException($"{alanAdi} en fazla {azami} karakter olabilir.", alanAdi);
++        }
++
++        return normal;
++    }
++
++    private static string? SerbestAlan(string? deger, int azami, string alanAdi)
++    {
++        var normal = deger?.Trim();
++        if (string.IsNullOrEmpty(normal))
++        {
++            return null;
++        }
++
++        if (normal.Length > azami)
++        {
++            throw new ArgumentException($"{alanAdi} en fazla {azami} karakter olabilir.", alanAdi);
++        }
++
++        return normal;
++    }
++}
+diff --git a/backend/src/Moduller/Accounting/Domain/CariHareketTuru.cs b/backend/src/Moduller/Accounting/Domain/CariHareketTuru.cs
+new file mode 100644
+index 0000000..4401f12
+--- /dev/null
++++ b/backend/src/Moduller/Accounting/Domain/CariHareketTuru.cs
+@@ -0,0 +1,12 @@
++namespace TupBayiProje.Moduller.Accounting.Domain;
++
++// SOT-ACC-001 / TBP-100: cari hareket turu kapali kumedir; DB'de enum adi
++// varchar tutulur (DepoTuru kalibi). Bakiye ledger'dan turetilir — tur
++// musteri bakiyesinin isaretini belirler: Borc artirir, Alacak azaltir.
++public enum CariHareketTuru
++{
++    // Musteri borcu (satis, vade acilisi vb.).
++    Borc,
++    // Musteri alacagi (tahsilat, iade, duzeltme alacagi vb.).
++    Alacak,
++}
+diff --git a/backend/src/Moduller/Accounting/Domain/TupBayiProje.Moduller.Accounting.Domain.csproj b/backend/src/Moduller/Accounting/Domain/TupBayiProje.Moduller.Accounting.Domain.csproj
+new file mode 100644
+index 0000000..429a43b
+--- /dev/null
++++ b/backend/src/Moduller/Accounting/Domain/TupBayiProje.Moduller.Accounting.Domain.csproj
+@@ -0,0 +1,5 @@
++<Project Sdk="Microsoft.NET.Sdk">
++  <PropertyGroup>
++    <RootNamespace>TupBayiProje.Moduller.Accounting.Domain</RootNamespace>
++  </PropertyGroup>
++</Project>
+diff --git a/backend/src/Sunum/TupBayiProje.Api/Program.cs b/backend/src/Sunum/TupBayiProje.Api/Program.cs
+index 664873f..d91317f 100644
+--- a/backend/src/Sunum/TupBayiProje.Api/Program.cs
++++ b/backend/src/Sunum/TupBayiProje.Api/Program.cs
+@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication;
+ using Microsoft.EntityFrameworkCore;
+ using Microsoft.Extensions.DependencyInjection.Extensions;
+ using TupBayiProje.Api;
++using TupBayiProje.Moduller.Accounting.Altyapi;
+ using TupBayiProje.Moduller.Customers.Altyapi;
+ using TupBayiProje.Moduller.Identity.Altyapi;
+ using TupBayiProje.Moduller.Pricing.Altyapi;
+@@ -40,7 +41,8 @@ builder.Services.AddSingleton<ITenantMigrationUygulayici>(
+     new SqlTenantMigrationUygulayici(
+         [.. TenantOperationsMigrationAdimlari.Adimlar,
+          .. CustomersMigrationAdimlari.Adimlar,
+-         .. PricingMigrationAdimlari.Adimlar]));
++         .. PricingMigrationAdimlari.Adimlar,
++         .. AccountingMigrationAdimlari.Adimlar]));
+ builder.Services.AddTenantSecretOkumaYolu(builder.Configuration);
+ if (builder.Configuration.GetValue<bool>("TenantSecret:DeliveryEnabled"))
+     builder.Services.AddHostedService<OperatorWrappedSecretTeslimDinleyicisi>();
+diff --git a/backend/src/Sunum/TupBayiProje.Api/TupBayiProje.Api.csproj b/backend/src/Sunum/TupBayiProje.Api/TupBayiProje.Api.csproj
+index 4493859..dbe53ca 100644
+--- a/backend/src/Sunum/TupBayiProje.Api/TupBayiProje.Api.csproj
++++ b/backend/src/Sunum/TupBayiProje.Api/TupBayiProje.Api.csproj
+@@ -4,6 +4,7 @@
+   </PropertyGroup>
+ 
+   <ItemGroup>
++    <ProjectReference Include="..\..\Moduller\Accounting\Altyapi\TupBayiProje.Moduller.Accounting.Altyapi.csproj" />
+     <ProjectReference Include="..\..\Moduller\Audit\Altyapi\TupBayiProje.Moduller.Audit.Altyapi.csproj" />
+     <ProjectReference Include="..\..\Moduller\Customers\Altyapi\TupBayiProje.Moduller.Customers.Altyapi.csproj" />
+     <ProjectReference Include="..\..\Moduller\Identity\Altyapi\TupBayiProje.Moduller.Identity.Altyapi.csproj" />
+diff --git a/backend/tests/Birim/TupBayiProje.BirimTests/Accounting/CariHareketTests.cs b/backend/tests/Birim/TupBayiProje.BirimTests/Accounting/CariHareketTests.cs
+new file mode 100644
+index 0000000..9dbfb89
+--- /dev/null
++++ b/backend/tests/Birim/TupBayiProje.BirimTests/Accounting/CariHareketTests.cs
+@@ -0,0 +1,108 @@
++using TupBayiProje.Moduller.Accounting.Domain;
++using Xunit;
++
++namespace TupBayiProje.BirimTests.Accounting;
++
++// TBP-100 / SOT-ACC-001: append-only cari ledger — v7 kimlik, kapali tur,
++// pozitif tutar, zorunlu idempotency anahtari ve bagli ters kayit.
++public sealed class CariHareketTests
++{
++    private static readonly DateTimeOffset Simdi = new(2026, 12, 13, 14, 0, 0, TimeSpan.Zero);
++    private static readonly Guid IsletmeId = Guid.CreateVersion7();
++    private static readonly Guid MusteriId = Guid.CreateVersion7();
++
++    private static CariHareket OrnekKayit(
++        CariHareketTuru turu = CariHareketTuru.Borc, decimal tutar = 125.50m) =>
++        CariHareket.Olustur(IsletmeId, MusteriId, turu, tutar, "TAH-2026-000042", null, "anahtar-1", Simdi);
++
++    [Fact]
++    public void Olustur_V7KimlikVeAlanlariAtar()
++    {
++        var kayit = OrnekKayit();
++
++        Assert.NotEqual(Guid.Empty, kayit.Id);
++        Assert.Equal(7, kayit.Id.Version);
++        Assert.Equal(IsletmeId, kayit.IsletmeId);
++        Assert.Equal(MusteriId, kayit.MusteriId);
++        Assert.Equal(CariHareketTuru.Borc, kayit.Turu);
++        Assert.Equal(125.50m, kayit.Tutar);
++        Assert.Equal("TAH-2026-000042", kayit.BelgeNo);
++        Assert.Equal("anahtar-1", kayit.IdempotencyAnahtari);
++        Assert.False(kayit.TersKayitMi);
++        Assert.Equal(Simdi, kayit.KayitZamani);
++    }
++
++    [Fact]
++    public void Olustur_BosIsletmeVeyaMusteriKimligi_Reddeder()
++    {
++        Assert.Throws<ArgumentException>(
++            () => CariHareket.Olustur(
++                Guid.Empty, MusteriId, CariHareketTuru.Borc, 10m, null, null, "k", Simdi));
++        Assert.Throws<ArgumentException>(
++            () => CariHareket.Olustur(
++                IsletmeId, Guid.Empty, CariHareketTuru.Borc, 10m, null, null, "k", Simdi));
++    }
++
++    [Fact]
++    public void Olustur_BilinmeyenTuru_Reddeder() =>
++        Assert.Throws<ArgumentOutOfRangeException>(
++            () => CariHareket.Olustur(
++                IsletmeId, MusteriId, (CariHareketTuru)99, 10m, null, null, "k", Simdi));
++
++    [Theory]
++    [InlineData(0)]
++    [InlineData(-5)]
++    public void Olustur_SifirVeyaNegatifTutar_Reddeder(decimal tutar) =>
++        Assert.Throws<ArgumentException>(
++            () => CariHareket.Olustur(
++                IsletmeId, MusteriId, CariHareketTuru.Borc, tutar, null, null, "k", Simdi));
++
++    [Fact]
++    public void Olustur_DorttenFazlaOndalik_Reddeder() =>
++        Assert.Throws<ArgumentException>(
++            () => CariHareket.Olustur(
++                IsletmeId, MusteriId, CariHareketTuru.Borc, 10.00001m, null, null, "k", Simdi));
++
++    // INV-FIN-004: tekrarlanabilir posting idempotency anahtari ister.
++    [Theory]
++    [InlineData("")]
++    [InlineData("   ")]
++    [InlineData(null)]
++    public void Olustur_BosIdempotencyAnahtari_Reddeder(string? anahtar) =>
++        Assert.Throws<ArgumentException>(
++            () => CariHareket.Olustur(
++                IsletmeId, MusteriId, CariHareketTuru.Borc, 10m, null, null, anahtar!, Simdi));
++
++    // INV-FIN-002: duzeltme orijinal kayda bagli ters hareketle yapilir.
++    [Fact]
++    public void TersKayitOlustur_TersTurVeAyniTutarlaBaglar()
++    {
++        var orijinal = OrnekKayit(CariHareketTuru.Borc, 125.50m);
++
++        var ters = CariHareket.TersKayitOlustur(orijinal, "ters-1", Simdi.AddMinutes(5));
++
++        Assert.Equal(CariHareketTuru.Alacak, ters.Turu);
++        Assert.Equal(orijinal.Tutar, ters.Tutar);
++        Assert.Equal(orijinal.Id, ters.TersKayitId);
++        Assert.True(ters.TersKayitMi);
++        Assert.Equal(orijinal.IsletmeId, ters.IsletmeId);
++        Assert.Equal(orijinal.MusteriId, ters.MusteriId);
++    }
++
++    [Fact]
++    public void TersKayitOlustur_AlacakKaydindaBorcUretir()
++    {
++        var orijinal = OrnekKayit(CariHareketTuru.Alacak);
++        Assert.Equal(
++            CariHareketTuru.Borc,
++            CariHareket.TersKayitOlustur(orijinal, "ters-1", Simdi).Turu);
++    }
++
++    [Fact]
++    public void TersKayitOlustur_TersKaydinTersi_Reddeder()
++    {
++        var ters = CariHareket.TersKayitOlustur(OrnekKayit(), "ters-1", Simdi);
++        Assert.Throws<InvalidOperationException>(
++            () => CariHareket.TersKayitOlustur(ters, "ters-2", Simdi));
++    }
++}
+diff --git a/backend/tests/Birim/TupBayiProje.BirimTests/TupBayiProje.BirimTests.csproj b/backend/tests/Birim/TupBayiProje.BirimTests/TupBayiProje.BirimTests.csproj
+index 78bf6e2..2667fee 100644
+--- a/backend/tests/Birim/TupBayiProje.BirimTests/TupBayiProje.BirimTests.csproj
++++ b/backend/tests/Birim/TupBayiProje.BirimTests/TupBayiProje.BirimTests.csproj
+@@ -20,6 +20,7 @@
+     <ProjectReference Include="..\..\..\src\Moduller\Tenancy\Domain\TupBayiProje.Moduller.Tenancy.Domain.csproj" />
+     <ProjectReference Include="..\..\..\src\Moduller\Customers\Domain\TupBayiProje.Moduller.Customers.Domain.csproj" />
+     <ProjectReference Include="..\..\..\src\Moduller\Pricing\Domain\TupBayiProje.Moduller.Pricing.Domain.csproj" />
++    <ProjectReference Include="..\..\..\src\Moduller\Accounting\Domain\TupBayiProje.Moduller.Accounting.Domain.csproj" />
+     <ProjectReference Include="..\..\..\src\Moduller\TenantOperations\Domain\TupBayiProje.Moduller.TenantOperations.Domain.csproj" />
+   </ItemGroup>
+ </Project>
+diff --git a/backend/tests/Entegrasyon/TupBayiProje.EntegrasyonTests/AccountingVeritabaniTests.cs b/backend/tests/Entegrasyon/TupBayiProje.EntegrasyonTests/AccountingVeritabaniTests.cs
+new file mode 100644
+index 0000000..a44f72c
+--- /dev/null
++++ b/backend/tests/Entegrasyon/TupBayiProje.EntegrasyonTests/AccountingVeritabaniTests.cs
+@@ -0,0 +1,230 @@
++using Microsoft.EntityFrameworkCore;
++using Npgsql;
++using TupBayiProje.Moduller.Accounting.Altyapi;
++using TupBayiProje.Moduller.Accounting.Domain;
++using TupBayiProje.Moduller.Customers.Altyapi;
++using TupBayiProje.Moduller.Customers.Domain;
++using TupBayiProje.Moduller.Pricing.Altyapi;
++using TupBayiProje.Moduller.Tenancy.Altyapi;
++using TupBayiProje.Moduller.Tenancy.Domain;
++using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
++using TupBayiProje.Moduller.Tenancy.Uygulama;
++using TupBayiProje.Moduller.TenantOperations.Altyapi;
++using TupBayiProje.Moduller.TenantOperations.Domain;
++using Xunit;
++
++namespace TupBayiProje.EntegrasyonTests;
++
++// TBP-100 / SOT-ACC-001 / ADR-016: Accounting'in cari defteri diger modul
++// kataloglariyla ayni tenant DB'ye forward-only eklenir; bilesik FK, tekil
++// idempotency anahtari ve append-only trigger'lar DB'de kanitlanir.
++[Collection(PostgreSqlKoleksiyonu.Ad)]
++public sealed class AccountingVeritabaniTests(PostgreSqlKonteyneri postgreSql)
++{
++    private static readonly DateTimeOffset Simdi = new(2026, 12, 13, 14, 0, 0, TimeSpan.Zero);
++
++    private static readonly IReadOnlyList<TenantMigrationAdimi> TumAdimlar =
++    [
++        .. TenantOperationsMigrationAdimlari.Adimlar,
++        .. CustomersMigrationAdimlari.Adimlar,
++        .. PricingMigrationAdimlari.Adimlar,
++        .. AccountingMigrationAdimlari.Adimlar,
++    ];
++
++    [Fact]
++    public async Task UygulaAsync_CariSurumu_TabloyuVeGecmisKaydiniKurar()
++    {
++        var dize = await postgreSql.BosVeritabaniOlusturAsync();
++        var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
++
++        await uygulayici.UygulaAsync(dize, AccountingMigrationAdimlari.CariSurumu);
++
++        Assert.True(await TabloVarMiAsync(dize, "cari_hareket"));
++        Assert.Equal(12, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
++    }
++
++    [Fact]
++    public async Task Baglam_CariHareket_AlanlariylaKaliciOlur()
++    {
++        var dize = await BosTenantVeritabaniAsync();
++        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
++        var musteri = await IsletmeVeMusteriKurAsync(dize, tenantBaglami);
++
++        var kayit = CariHareket.Olustur(
++            musteri.IsletmeId, musteri.Id, CariHareketTuru.Borc, 125.50m,
++            "TAH-2026-000042", "Satis borcu", "post-1", Simdi);
++        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
++        {
++            baglam.CariHareketler.Add(kayit);
++            await baglam.SaveChangesAsync();
++        }
++
++        await using var oku = BaglamOlustur(dize, tenantBaglami);
++        var okunan = await oku.CariHareketler.AsNoTracking().SingleAsync(k => k.Id == kayit.Id);
++        Assert.Equal(musteri.Id, okunan.MusteriId);
++        Assert.Equal(CariHareketTuru.Borc, okunan.Turu);
++        Assert.Equal(125.50m, okunan.Tutar);
++        Assert.Equal("post-1", okunan.IdempotencyAnahtari);
++    }
++
++    [Fact]
++    public async Task Baglam_TersKayit_OrijinalKaydaBagliKaliciOlur()
++    {
++        var dize = await BosTenantVeritabaniAsync();
++        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
++        var musteri = await IsletmeVeMusteriKurAsync(dize, tenantBaglami);
++        var orijinal = CariHareket.Olustur(
++            musteri.IsletmeId, musteri.Id, CariHareketTuru.Borc, 100m, null, null, "post-1", Simdi);
++        var ters = CariHareket.TersKayitOlustur(orijinal, "ters-1", Simdi.AddMinutes(5));
++
++        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
++        {
++            baglam.CariHareketler.Add(orijinal);
++            baglam.CariHareketler.Add(ters);
++            await baglam.SaveChangesAsync();
++        }
++
++        // Bakiye = SUM(borc) - SUM(alacak) = 100 - 100 = 0; ledger kanitli.
++        var bakiye = await TekDegerSorAsync(
++            dize,
++            "SELECT coalesce(sum(CASE WHEN turu='Borc' THEN tutar ELSE -tutar END),0)::text " +
++            $"FROM tup.cari_hareket WHERE musteri_id = '{musteri.Id}'");
++        Assert.Equal("0.0000", bakiye);
++    }
++
++    [Fact]
++    public async Task Baglam_AyniIdempotencyAnahtariylaIkinciPosting_UniqueKisitiReddeder()
++    {
++        var dize = await BosTenantVeritabaniAsync();
++        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
++        var musteri = await IsletmeVeMusteriKurAsync(dize, tenantBaglami);
++        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
++        {
++            baglam.CariHareketler.Add(CariHareket.Olustur(
++                musteri.IsletmeId, musteri.Id, CariHareketTuru.Borc, 100m, null, null, "post-1", Simdi));
++            await baglam.SaveChangesAsync();
++        }
++
++        // INV-FIN-004: ayni anahtarli tekrar posting ikinci etki uretmez.
++        var hata = await Assert.ThrowsAsync<PostgresException>(
++            () => KomutCalistirAsync(
++                dize,
++                "INSERT INTO tup.cari_hareket (id, isletme_id, musteri_id, turu, tutar, idempotency_key, kayit_zamani) " +
++                $"VALUES ('{Guid.CreateVersion7()}', '{musteri.IsletmeId}', '{musteri.Id}', 'Alacak', 50, 'post-1', now())"));
++        Assert.Equal("23505", hata.SqlState);
++    }
++
++    [Fact]
++    public async Task Baglam_BaskaIsletmeninMusterisineHareket_FkKisitiReddeder()
++    {
++        var dize = await BosTenantVeritabaniAsync();
++        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
++        var musteri = await IsletmeVeMusteriKurAsync(dize, tenantBaglami);
++
++        // Bilesik FK: (rastgele isletme_id, gercek musteri_id) eslesmez.
++        var hata = await Assert.ThrowsAsync<PostgresException>(
++            () => KomutCalistirAsync(
++                dize,
++                "INSERT INTO tup.cari_hareket (id, isletme_id, musteri_id, turu, tutar, idempotency_key, kayit_zamani) " +
++                $"VALUES ('{Guid.CreateVersion7()}', '{Guid.CreateVersion7()}', '{musteri.Id}', 'Borc', 10, 'p-9', now())"));
++        Assert.Equal("23503", hata.SqlState);
++    }
++
++    [Fact]
++    public async Task Baglam_CariLedgerAppendOnly_UpdateDeleteVeTruncateEngellenir()
++    {
++        var dize = await BosTenantVeritabaniAsync();
++        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
++        var musteri = await IsletmeVeMusteriKurAsync(dize, tenantBaglami);
++        var kayit = CariHareket.Olustur(
++            musteri.IsletmeId, musteri.Id, CariHareketTuru.Borc, 100m, null, null, "post-1", Simdi);
++        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
++        {
++            baglam.CariHareketler.Add(kayit);
++            await baglam.SaveChangesAsync();
++        }
++
++        // INV-FIN-002: tamamlanmis cari kayit degistirilemez/silinemez.
++        foreach (var sql in new[]
++        {
++            $"UPDATE tup.cari_hareket SET tutar = 200 WHERE id = '{kayit.Id}'",
++            $"DELETE FROM tup.cari_hareket WHERE id = '{kayit.Id}'",
++            "TRUNCATE tup.cari_hareket",
++        })
++        {
++            var hata = await Assert.ThrowsAsync<PostgresException>(() => KomutCalistirAsync(dize, sql));
++            Assert.Equal("P0001", hata.SqlState);
++        }
++    }
++
++    private async Task<string> BosTenantVeritabaniAsync()
++    {
++        var dize = await postgreSql.BosVeritabaniOlusturAsync();
++        await new SqlTenantMigrationUygulayici(TumAdimlar)
++            .UygulaAsync(dize, AccountingMigrationAdimlari.CariSurumu);
++        return dize;
++    }
++
++    private static async Task<Musteri> IsletmeVeMusteriKurAsync(
++        string dize, TupBayiProje.Moduller.Tenancy.Sozlesmeler.DogrulanmisTenantBaglami tenantBaglami)
++    {
++        var isletme = Isletme.Olustur("Bayii", Simdi);
++        await using (var baglam = new TenantOperationsTenantVeritabaniBaglami(
++            new DbContextOptionsBuilder<TenantOperationsTenantVeritabaniBaglami>()
++                .UseNpgsql(dize)
++                .Options,
++            tenantBaglami))
++        {
++            baglam.Isletmeler.Add(isletme);
++            await baglam.SaveChangesAsync();
++        }
++
++        var musteri = Musteri.Olustur(isletme.Id, MusteriTuru.Ticari, "Kara Market", null, null, Simdi);
++        await using (var baglam = new CustomersTenantVeritabaniBaglami(
++            new DbContextOptionsBuilder<CustomersTenantVeritabaniBaglami>()
++                .UseNpgsql(dize)
++                .Options,
++            tenantBaglami))
++        {
++            baglam.Musteriler.Add(musteri);
++            await baglam.SaveChangesAsync();
++        }
++
++        return musteri;
++    }
++
++    private static AccountingTenantVeritabaniBaglami BaglamOlustur(
++        string baglantiDizesi, TupBayiProje.Moduller.Tenancy.Sozlesmeler.DogrulanmisTenantBaglami tenantBaglami) =>
++        new(new DbContextOptionsBuilder<AccountingTenantVeritabaniBaglami>()
++            .UseNpgsql(baglantiDizesi)
++            .Options,
++            tenantBaglami);
++
++    private static async Task<bool> TabloVarMiAsync(string dize, string tablo) =>
++        "1" == await TekDegerSorAsync(
++            dize,
++            "SELECT 1 FROM information_schema.tables " +
++            $"WHERE table_schema = '{SqlTenantMigrationUygulayici.SemaAdi}' AND table_name = '{tablo}'");
++
++    private static async Task<int> KayitSayisiAsync(string dize, string tablo) =>
++        int.Parse(
++            await TekDegerSorAsync(dize, $"SELECT count(*) FROM {tablo}"),
++            System.Globalization.CultureInfo.InvariantCulture);
++
++    private static async Task<string> TekDegerSorAsync(string dize, string sql)
++    {
++        await using var baglanti = new NpgsqlConnection(dize);
++        await baglanti.OpenAsync();
++        await using var komut = new NpgsqlCommand(sql, baglanti);
++        var deger = await komut.ExecuteScalarAsync();
++        return deger?.ToString() ?? string.Empty;
++    }
++
++    private static async Task KomutCalistirAsync(string dize, string sql)
++    {
++        await using var baglanti = new NpgsqlConnection(dize);
++        await baglanti.OpenAsync();
++        await using var komut = new NpgsqlCommand(sql, baglanti);
++        await komut.ExecuteNonQueryAsync();
++    }
++}
+diff --git a/backend/tests/Entegrasyon/TupBayiProje.EntegrasyonTests/TupBayiProje.EntegrasyonTests.csproj b/backend/tests/Entegrasyon/TupBayiProje.EntegrasyonTests/TupBayiProje.EntegrasyonTests.csproj
+index 317a775..0b487ed 100644
+--- a/backend/tests/Entegrasyon/TupBayiProje.EntegrasyonTests/TupBayiProje.EntegrasyonTests.csproj
++++ b/backend/tests/Entegrasyon/TupBayiProje.EntegrasyonTests/TupBayiProje.EntegrasyonTests.csproj
+@@ -26,6 +26,7 @@
+     <ProjectReference Include="..\..\..\src\Moduller\Tenancy\Uygulama\TupBayiProje.Moduller.Tenancy.Uygulama.csproj" />
+     <ProjectReference Include="..\..\..\src\Moduller\Customers\Altyapi\TupBayiProje.Moduller.Customers.Altyapi.csproj" />
+     <ProjectReference Include="..\..\..\src\Moduller\Pricing\Altyapi\TupBayiProje.Moduller.Pricing.Altyapi.csproj" />
++    <ProjectReference Include="..\..\..\src\Moduller\Accounting\Altyapi\TupBayiProje.Moduller.Accounting.Altyapi.csproj" />
+     <ProjectReference Include="..\..\..\src\Moduller\TenantOperations\Altyapi\TupBayiProje.Moduller.TenantOperations.Altyapi.csproj" />
+   </ItemGroup>
+ </Project>
+diff --git a/docs/mimari/Musteri-Pricing-Cari-SOT-ve-Sahiplik-Sozlesmesi.md b/docs/mimari/Musteri-Pricing-Cari-SOT-ve-Sahiplik-Sozlesmesi.md
+index fb165be..8e8d521 100644
+--- a/docs/mimari/Musteri-Pricing-Cari-SOT-ve-Sahiplik-Sozlesmesi.md
++++ b/docs/mimari/Musteri-Pricing-Cari-SOT-ve-Sahiplik-Sozlesmesi.md
+@@ -90,7 +90,7 @@ authoritative kaynağı değildir.
+ | Çoklu adres ve teslimat notu | TBP-97'de implemente edildi | `tup.musteri_adresi`; müşteri başına tek aktif birincil (kısmi unique), bileşik FK `(isletme_id, musteri_id)` |
+ | Telefonla arama + duplicate policy | TBP-98'de implemente edildi | Kanonik telefon = yalnız rakam (10–15); `ux_musteri_isletme_telefon` kısmi unique — aynı işletmede iki aktif müşteri aynı telefonu taşıyamaz, pasif kayıt numarayı serbest bırakır |
+ | Fiyat geçmişi ve müşteri özel fiyat | TBP-99'da implemente edildi | `tup.urun_fiyat_kaydi` + `tup.musteri_ozel_fiyat_kaydi` (append-only, `tutar>0` numeric(19,4)); bileşik FK `urun`/`musteri` (TBP-99 `ux_urun_isletme_id`) |
+-| Cari ledger çekirdeği | TBP-100 | `SOT-ACC-001` implementasyonu |
++| Cari ledger çekirdeği | TBP-100'de implemente edildi | `tup.cari_hareket` append-only defter (Borc/Alacak, `tutar>0`); bakiye türetilir; reversal `ters_kayit_id` bağlı; `ux_cari_idempotency` tekil anahtar (INV-FIN-001/002/004) |
+ | Kredi limiti, vade, aging | TBP-101 | `SOT-ACC-001` genişletmesi |
+ | Müşteri/cari API + authorization | TBP-102 | Query/command contract yüzeyi |
+ | Bütünlük negatif testleri | TBP-103 | Ledger/snapshot kanıtları |

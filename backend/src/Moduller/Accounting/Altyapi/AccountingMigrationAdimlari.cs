@@ -50,6 +50,12 @@ public static class AccountingMigrationAdimlari
                 "CREATE UNIQUE INDEX IF NOT EXISTS ux_cari_idempotency " +
                 "ON tup.cari_hareket (isletme_id, idempotency_key)",
 
+                // INV-FIN-002: bir kayit en fazla bir kez ters kayitla
+                // duzeltilir — ikinci reversal yanlis bakiye uretir.
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_cari_ters_tek " +
+                "ON tup.cari_hareket (isletme_id, ters_kayit_id) " +
+                "WHERE ters_kayit_id IS NOT NULL",
+
                 // Bakiye sorgusu: isletme+musteri icin zamana sirali defter.
                 "CREATE INDEX IF NOT EXISTS ix_cari_musteri_zaman " +
                 "ON tup.cari_hareket (isletme_id, musteri_id, kayit_zamani)",
