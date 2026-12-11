@@ -72,9 +72,12 @@ authoritative kaynağı değildir.
 
 - Üç modülün uçları `TenantOturumuPolitikasi` ister (P05/TBP-77):
   operatör belirteci `403 FORBIDDEN` ile reddedilir.
-- Telefonla hızlı müşteri arama ve duplicate policy (TBP-98)
-  `SOT-CUS-001`'in uzantısıdır; duplicate kararının kuralı bu
-  sözleşmeyi daraltmadan TBP-98'de bağlanır.
+- Telefonla hızlı arama ve duplicate policy (TBP-98)
+  `SOT-CUS-001`'in uzantısı olarak bağlandı: telefon domain'de kanonik
+  rakam biçimine normalize edilir (10–15 rakam, biçimlendirme
+  işaretleri atılır); arama ve duplicate karşılaştırması bu değerle
+  yapılır. Duplicate kuralı: aynı işletmede iki **aktif** müşteri aynı
+  telefonu taşıyamaz; pasifleştirilmiş kayıt numarayı serbest bırakır.
 - Belge numaralandırması (ör. müşteri/cari belgeleri) Tenant
   Operations'ın authoritative sözlüğüdür (`BelgeNumaraUretici`,
   TBP-91); numara üretim kuralı bu modüllerde kopyalanmaz.
@@ -85,7 +88,7 @@ authoritative kaynağı değildir.
 |---|---|---|
 | Müşteri domaini (bireysel/ticari) | TBP-96'da implemente edildi | `tup.musteri` + `Customers` modülü; `fk_musteri_isletme` yalnız DDL'de (modül sınırı gereği EF ilişkisi yok) |
 | Çoklu adres ve teslimat notu | TBP-97'de implemente edildi | `tup.musteri_adresi`; müşteri başına tek aktif birincil (kısmi unique), bileşik FK `(isletme_id, musteri_id)` |
-| Telefonla arama + duplicate policy | TBP-98 | `SOT-CUS-001` genişletmesi |
+| Telefonla arama + duplicate policy | TBP-98'de implemente edildi | Kanonik telefon = yalnız rakam (10–15); `ux_musteri_isletme_telefon` kısmi unique — aynı işletmede iki aktif müşteri aynı telefonu taşıyamaz, pasif kayıt numarayı serbest bırakır |
 | Fiyat geçmişi ve müşteri özel fiyat | TBP-99 | `SOT-PRI-001` implementasyonu |
 | Cari ledger çekirdeği | TBP-100 | `SOT-ACC-001` implementasyonu |
 | Kredi limiti, vade, aging | TBP-101 | `SOT-ACC-001` genişletmesi |

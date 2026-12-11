@@ -13,6 +13,8 @@ public static class CustomersMigrationAdimlari
 
     public const string MusteriAdresSurumu = "20261212070000_MusteriAdresSema";
 
+    public const string MusteriTelefonSurumu = "20261213090000_MusteriTelefonSema";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // TBP-96 / SOT-CUS-001: bireysel/ticari musteri — kimlik, iletisim,
@@ -89,6 +91,44 @@ public static class CustomersMigrationAdimlari
                 "WHERE birincil_mi AND pasiflestirme_zamani IS NULL",
 
                 "CREATE INDEX IF NOT EXISTS ix_adres_musteri_id ON tup.musteri_adresi (musteri_id)",
+            ]),
+
+        // TBP-98 / SOT-CUS-001 uzantisi: telefonla hizli arama + duplicate
+        // policy. Telefon kanonik bicimi yalniz rakamdir (10-15); ayni
+        // isletmede ayni telefonu iki AKTIF musteri tasiyamaz — pasif kayit
+        // numarayi serbest birakir.
+        new TenantMigrationAdimi(
+            MusteriTelefonSurumu,
+            [
+                // Taze tenant'ta no-op; adim oncesi yazilmis eski bicimli
+                // telefonlari kanonik rakama indirger (domain kuralinin aynisi).
+                "UPDATE tup.musteri SET telefon = regexp_replace(telefon, '[^0-9]', '', 'g') " +
+                "WHERE telefon IS NOT NULL",
+
+                // Kanonik araliga girmeyen artiklar silinir — arama ve duplicate
+                // karsilastirmasinda zaten yerleri yoktur.
+                "UPDATE tup.musteri SET telefon = NULL " +
+                "WHERE telefon IS NOT NULL AND telefon !~ '^[0-9]{10,15}$'",
+
+                // Aktif tekrarlarda en eski kayit numarayi tutar; sonrakilerin
+                // telefonu kaldirilir (unique index kurulabilsin diye).
+                "UPDATE tup.musteri SET telefon = NULL WHERE id IN (" +
+                "SELECT id FROM (SELECT id, row_number() OVER (" +
+                "PARTITION BY isletme_id, telefon ORDER BY olusturma_zamani, id) AS rn " +
+                "FROM tup.musteri WHERE telefon IS NOT NULL AND pasiflestirme_zamani IS NULL) s " +
+                "WHERE rn > 1)",
+
+                // ALTER ... ADD CONSTRAINT idempotent degildir; DO blogu ile
+                // kosullu kurulur.
+                "DO $$ BEGIN IF NOT EXISTS (" +
+                "SELECT 1 FROM pg_constraint WHERE conname = 'ck_musteri_telefon_format' " +
+                "AND conrelid = 'tup.musteri'::regclass) THEN " +
+                "ALTER TABLE tup.musteri ADD CONSTRAINT ck_musteri_telefon_format " +
+                "CHECK (telefon IS NULL OR telefon ~ '^[0-9]{10,15}$'); END IF; END $$",
+
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_musteri_isletme_telefon " +
+                "ON tup.musteri (isletme_id, telefon) " +
+                "WHERE telefon IS NOT NULL AND pasiflestirme_zamani IS NULL",
             ]),
     ];
 }

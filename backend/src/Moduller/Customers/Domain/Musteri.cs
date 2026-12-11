@@ -1,13 +1,18 @@
 namespace TupBayiProje.Moduller.Customers.Domain;
 
 // SOT-CUS-001 / TBP-96: bireysel ve ticari musteri temeli — kimlik, iletisim
-// bilgisi ve musteri durumu Customers'in authoritative kaydidir. Adresler
-// (SOT-CUS-002), telefonla arama/duplicate policy (TBP-98) ve cari bakiye
-// (SOT-ACC-001) bu entity'nin konusu degildir.
+// bilgisi ve musteri durumu Customers'in authoritative kaydidir. Telefon
+// kanonik bicimi ve duplicate kurali TBP-98'de baglandi (ayni isletmede iki
+// aktif musteri ayni telefonu tasiyamaz). Adresler (SOT-CUS-002) ve cari
+// bakiye (SOT-ACC-001) bu entity'nin konusu degildir.
 public sealed class Musteri
 {
     public const int AdAzamiUzunlugu = 200;
-    public const int TelefonAzamiUzunlugu = 32;
+
+    // TBP-98: telefon kanonik biçimi yalniz rakamdir (E.164 ust siniri 15);
+    // arama ve duplicate policy bu normalize deger uzerinden calisir.
+    public const int TelefonAzamiUzunlugu = 15;
+    public const int TelefonAsgariUzunlugu = 10;
     public const int VergiNumarasiAzamiUzunlugu = 32;
 
     private Musteri(
@@ -112,16 +117,25 @@ public sealed class Musteri
 
     private static string? TelefonNormallestir(string? telefon)
     {
-        var normal = telefon?.Trim();
-        if (string.IsNullOrEmpty(normal))
+        if (string.IsNullOrWhiteSpace(telefon))
         {
             return null;
         }
 
-        if (normal.Length > TelefonAzamiUzunlugu)
+        // Kanonik biçim: bicimlendirme isaretleri atilir, yalniz ASCII
+        // rakam kalir — "+90 532 ..." ve "0532..." ayni degerde birlesir;
+        // arama ve duplicate karsilastirmasi bu degerle yapilir.
+        var normal = new string(telefon.Where(karakter => char.IsAsciiDigit(karakter)).ToArray());
+        if (normal.Length is 0)
         {
             throw new ArgumentException(
-                $"Telefon en fazla {TelefonAzamiUzunlugu} karakter olabilir.", nameof(telefon));
+                "Telefon rakam icermiyor; gecerli bir numara girin.", nameof(telefon));
+        }
+
+        if (normal.Length is < TelefonAsgariUzunlugu or > TelefonAzamiUzunlugu)
+        {
+            throw new ArgumentException(
+                $"Telefon {TelefonAsgariUzunlugu}-{TelefonAzamiUzunlugu} rakam olabilir.", nameof(telefon));
         }
 
         return normal;
