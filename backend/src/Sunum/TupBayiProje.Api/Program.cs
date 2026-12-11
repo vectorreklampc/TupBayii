@@ -5,6 +5,7 @@ using TupBayiProje.Api;
 using TupBayiProje.Moduller.Identity.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
+using TupBayiProje.Moduller.TenantOperations.Altyapi;
 
 var builder = WebApplication.CreateBuilder(args);
 if (builder.Configuration.GetValue<bool>("TenantSecret:DeliveryEnabled"))
@@ -32,6 +33,9 @@ builder.Services.AddScoped<ITenantKaydiDogrulayici, TenantKaydiDogrulayici>();
 builder.Services.AddScoped<OturumTenantBaglamiCozucusu>();
 builder.Services.AddScoped<OturumServisi>();
 builder.Services.AddScoped<OperatorOturumServisi>();
+// TBP-86: tenant migration isleyicisinin SQL uygulayicisi; DDL icerigi Tenant Operations katalogu.
+builder.Services.AddSingleton<ITenantMigrationUygulayici>(
+    new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar));
 builder.Services.AddTenantSecretOkumaYolu(builder.Configuration);
 if (builder.Configuration.GetValue<bool>("TenantSecret:DeliveryEnabled"))
     builder.Services.AddHostedService<OperatorWrappedSecretTeslimDinleyicisi>();
