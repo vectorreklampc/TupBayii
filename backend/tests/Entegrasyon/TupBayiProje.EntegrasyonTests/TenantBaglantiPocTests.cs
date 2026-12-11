@@ -207,13 +207,24 @@ public sealed class TenantBaglantiPocTests(PostgreSqlKonteyneri postgreSql, ITes
                 await SorguCalistirAsync(baglanti, "SELECT pg_sleep(0.15)");
             }))).ToArray();
 
-        await Task.WhenAll(gorevler);
-        tamamlandi.SetResult();
+        try
+        {
+            await Task.WhenAll(gorevler);
+        }
+        finally
+        {
+            tamamlandi.SetResult();
+        }
+
         await gozlemci;
 
         var sayim = await SunucuBaglantiSayilariAsync(kurulum);
         cikti.WriteLine($"eszamanli-olcum: tenant={sicakTenant} istek={eszamanliIstek} havuz={maxHavuz} " +
             $"kalan-baglanti={sayim.Values.Sum()}");
+
+        // Havuzlar doyuma ulasti: her tenant tam MaxPoolSize fiziksel baglanti tutuyor.
+        Assert.Equal(sicakTenant, sayim.Count);
+        Assert.All(sayim, kvp => Assert.Equal(maxHavuz, kvp.Value));
     }
 
     private static async Task<Dictionary<string, int>> SunucuBaglantiSayilariAsync(Kurulum kurulum)
