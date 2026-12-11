@@ -657,3 +657,19 @@ Kanıt: Birim 25/25 Customers (4 bicim normalizasyon + 4 red), Entegrasyon
 14/14 (backfill regresyon + 23505 duplicate + 23514 format + pasif serbest),
 tam suit 222+69+685, codex tur-2 temiz (P1 x2 -> backfill), CI 6/6,
 squash merge 6622c29.
+
+## WORK_DONE — TBP-99 Fiyat geçmişi + müşteri özel fiyat (PR #70)
+
+SOT-PRI-001 implemente edildi: yeni Pricing modulu; `UrunFiyatKaydi` ve
+`MusteriOzelFiyatKaydi` append-only kayit defterleri (aktif fiyat = en son
+kayit; duzeltme geriye donuk degil yeni kayitla). `tup.urun_fiyat_kaydi` +
+`tup.musteri_ozel_fiyat_kaydi` tablolari, bilesik FK'ler urun/musteri'ye
+(TBP-99 `ux_urun_isletme_id`, depo->sube kalibi). Append-only DB'de zorunlu:
+`tup.append_only_engelle()` + UPDATE/DELETE/TRUNCATE trigger'lari. EF modul
+sinirini asmaz — FK'ler yalniz DDL'de. Program.cs katalog birlesimi
+TenantOps+Customers+Pricing.
+
+Kanıt: Birim 8/8 Pricing, Entegrasyon 8/8 (round-trip, aktif=en-son,
+FK 23503 x2, tutar 23514, append-only P0001 UPDATE/DELETE/TRUNCATE), tam
+suit 230+69+694, codex tur-3 temiz (P2 x2 -> trigger'lar), CI 6/6, squash
+merge.

@@ -274,3 +274,11 @@ SOT-CUS-001 uzantisi kapsamiyla birebir: telefonla hizli arama icin kanonik
 rakam bicimi ve duplicate policy DB'de zorunlu. Backfill, adim oncesi veriyi
 kurallara uygun geciriyor; pasif/aktif ayrimi dogru. Kapilar: 222+69+685,
 codex tur-2 temiz, CI 6/6.
+
+## ACCEPTED — TBP-99 (PR #70)
+
+SOT-PRI-001 kapsamiyla birebir: fiyat gecmisi, aktif fiyat ve musteri ozel
+fiyati append-only kayit defterlerinde; cozumleme sirasi contract konusu
+olarak dogru defer edildi. Append-only veri katmaninda trigger'la zorunlu —
+UPDATE, DELETE ve TRUNCATE engelli. Kapilar: 230+69+694, codex tur-3 temiz,
+CI 6/6.
