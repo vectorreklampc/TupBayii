@@ -165,13 +165,17 @@ public sealed class OturumServisi(
             return null;
         }
 
-        // GirisYapAsync ile ayni kosullu sifirlama: dogrulama beklerken es zamanli denemeler kilidi kurmussa
-        // kilit korunur ve degisiklik reddedilir; pasifleştirme yarisi da degisikligi durdurur.
+        // GirisYapAsync ile ayni kosullu sifirlama + parola ozeti korumasi: dogrulama beklerken es zamanli
+        // denemeler kilidi kurmussa kilit korunur ve degisiklik reddedilir; baska bir istek parolayi once
+        // degistirdiyse ozet eslesmez ve bu istek eski parolayla ikinci kez degisiklik yapamaz.
+        // Pasifleştirme yarisi da degisikligi durdurur.
         var kendiKilidi = hak.Value.KurulanKilit;
+        var dogrulananOzet = kullanici.ParolaOzeti;
         await using var islem = await baglam.Database.BeginTransactionAsync(cancellationToken);
         var sifirlanan = await baglam.Set<Kullanici>()
             .Where(k => k.Id == kullanici.Id
                 && k.PasiflestirmeZamani == null
+                && k.ParolaOzeti == dogrulananOzet
                 && (k.GirisKilidiBitisZamani == null
                     || k.GirisKilidiBitisZamani <= simdi
                     || (kendiKilidi != null && k.GirisKilidiBitisZamani == kendiKilidi)))
