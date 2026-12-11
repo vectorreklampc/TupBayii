@@ -134,6 +134,29 @@ describe("Vendor bagimsiz telemetry kaydi", () => {
     depo.kapat();
   });
 
+  test("TEST-TBP-239-SEC-02 sonuc kodu sozlesmesi rakamli ve uzun parcali durum kodlarini daraltmaz", () => {
+    const { depo } = depoOlustur();
+
+    for (const [index, sonucKodu] of [
+      "HTTP_503",
+      "E2E_TIMEOUT",
+      "RELEASE_HUMAN_GATE_UNTRUSTED",
+      "IDEMPOTENCYCONFLICTRETRYEXHAUSTED",
+      "A",
+    ].entries()) {
+      const kaydedilen = depo.kaydet(kayit({ olayKimligi: `olay-kod-${index}`, sonucKodu }));
+      assert.equal(kaydedilen.sonucKodu, sonucKodu);
+    }
+    for (const sonucKodu of ["http_503", "_BASARILI", "3XX", "KOD-1"]) {
+      assert.throws(
+        () => depo.kaydet(kayit({ olayKimligi: "olay-gecersiz", sonucKodu })),
+        (hata) => hata instanceof GozlemlenebilirlikHatasi
+          && hata.kod === "TELEMETRY_FIELD_INVALID",
+      );
+    }
+    depo.kapat();
+  });
+
   test("TEST-TBP-239-TRACE-03 istege bagli referanslari olmayan kaydi null olarak saklar", () => {
     const { depo } = depoOlustur();
     const zorunluAlanlar = kayit();
