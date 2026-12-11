@@ -329,3 +329,21 @@ DogrulanmisOturum -> OturumTenantBaglamiCozucusu -> DogrulanmisTenantBaglami)
 zaten auth handler'da kosuyordu; TBP-74 sozlesme dokumani §2'ye islendi.
 Kanit: Entegrasyon 607 (+2: pipeline'da erisici + fail-fast); Birim 124,
 Mimari 69. Codex review temiz.
+
+## WORK_DONE — TBP-77 SaaS operatör kimliği + operatör oturum yüzeyi (PR #53, `e8b2af3`)
+
+- Ayrı `SaaSOperatoru` + `SaaSOperatoruOturumu` (`master.saas_operatoru*`, migration
+  `IdentitySaaSOperatoru`) — 2026-12-11 insan kararı: tenant `Kullanici`'den ayrı
+  control-plane kimliği; tenant bağlantı alanı yok, INV-TEN hava geçirmez.
+- `OperatorOturumServisi`: OturumServisi ile aynı atomik kilit (5/15 dk), sahte
+  özet, pasifleştirme tüm oturumları kapatır.
+- Auth: `oturum_tipi` claim (`tenant`|`operator`) + `TenantOturumu`/`OperatorOturumu`
+  politikaları; yanlış token tipi 403 `FORBIDDEN` zarfı
+  (`HataZarfliYetkilendirmeSonuclandirici`). `DogrulanmisOperator` internal ctor.
+- Uçlar: `POST`/`GET`/`DELETE /api/v1/operator-oturumlar*`; openapi + üretilen
+  admin-web/flutter client'ları; whitelist 16 kayıt; SOT sözleşmesi §4 eklendi.
+- Kanıt: Birim 135 (+11), Mimari 69, Entegrasyon suite'de 15 yeni operatör testi
+  (403 çapraz + tenant bağlamı üretmez gözlemi); codex "no actionable defect".
+- Kapsam dışı notu: tenant tarafı kullanıcı–rol–şube ataması Tenant Ops (P06,
+  SOT-OPS-003); provisioning uçlarını OperatorOturumu politikasına bağlama
+  contract-only kalır (uç implementasyonu bekliyor).
