@@ -1,0 +1,151 @@
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using TupBayiProje.Moduller.Customers.Altyapi;
+using TupBayiProje.Moduller.Customers.Domain;
+using TupBayiProje.Moduller.Tenancy.Altyapi;
+using TupBayiProje.Moduller.Tenancy.Domain;
+using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
+using TupBayiProje.Moduller.Tenancy.Uygulama;
+using TupBayiProje.Moduller.TenantOperations.Altyapi;
+using TupBayiProje.Moduller.TenantOperations.Domain;
+using Xunit;
+
+namespace TupBayiProje.EntegrasyonTests;
+
+// TBP-96 / SOT-CUS-001 / ADR-016: Customers'in tup.musteri tablosu Tenant Ops
+// kataloguyla ayni tenant DB'ye forward-only eklenir; EF baglami kendi
+// DogrulanmisTenantBaglami'siyle kurulur.
+[Collection(PostgreSqlKoleksiyonu.Ad)]
+public sealed class CustomersVeritabaniTests(PostgreSqlKonteyneri postgreSql)
+{
+    private static readonly DateTimeOffset Simdi = new(2026, 12, 12, 17, 0, 0, TimeSpan.Zero);
+
+    private static readonly IReadOnlyList<TenantMigrationAdimi> TumAdimlar =
+    [
+        .. TenantOperationsMigrationAdimlari.Adimlar,
+        .. CustomersMigrationAdimlari.Adimlar,
+    ];
+
+    [Fact]
+    public async Task UygulaAsync_MusteriSurumu_TablosunuVeGecmisKaydiniKurar()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
+
+        await uygulayici.UygulaAsync(dize, CustomersMigrationAdimlari.MusteriSurumu);
+
+        Assert.True(await TabloVarMiAsync(dize, "musteri"));
+        Assert.Equal(7, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
+    }
+
+    [Fact]
+    public async Task Baglam_Musteri_TuruVeAlanlariylaKaliciOlur()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var isletme = await IsletmeKurAsync(dize, tenantBaglami);
+
+        var musteri = Musteri.Olustur(
+            isletme.Id, MusteriTuru.Ticari, "Kara Market", "0312 555 44 33", "1234567890", Simdi);
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.Musteriler.Add(musteri);
+            await baglam.SaveChangesAsync();
+        }
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        var okunan = await oku.Musteriler.AsNoTracking().SingleAsync(m => m.Id == musteri.Id);
+        Assert.Equal(MusteriTuru.Ticari, okunan.Turu);
+        Assert.Equal("Kara Market", okunan.Ad);
+        Assert.Equal(
+            "Ticari",
+            await TekDegerSorAsync(dize, $"SELECT turu FROM tup.musteri WHERE id = '{musteri.Id}'"));
+    }
+
+    [Fact]
+    public async Task Baglam_GecersizMusteriTuru_DbKisitiReddeder()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var isletme = await IsletmeKurAsync(dize, tenantBaglami);
+
+        var hata = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                "INSERT INTO tup.musteri (id, isletme_id, turu, ad, olusturma_zamani, guncelleme_zamani) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', 'BilinmeyenTur', 'Ad', now(), now())"));
+        Assert.Equal("23514", hata.SqlState);
+    }
+
+    [Fact]
+    public async Task Baglam_OlmayanIsletmeyeMusteri_FkKisitiReddeder()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        await IsletmeKurAsync(dize, tenantBaglami);
+
+        var hata = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                "INSERT INTO tup.musteri (id, isletme_id, turu, ad, olusturma_zamani, guncelleme_zamani) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{Guid.CreateVersion7()}', 'Bireysel', 'Ad', now(), now())"));
+        Assert.Equal("23503", hata.SqlState);
+    }
+
+    private async Task<string> BosTenantVeritabaniAsync()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        await new SqlTenantMigrationUygulayici(TumAdimlar)
+            .UygulaAsync(dize, CustomersMigrationAdimlari.MusteriSurumu);
+        return dize;
+    }
+
+    private static async Task<Isletme> IsletmeKurAsync(
+        string dize, TupBayiProje.Moduller.Tenancy.Sozlesmeler.DogrulanmisTenantBaglami tenantBaglami)
+    {
+        var isletme = Isletme.Olustur("Bayii", Simdi);
+        await using var baglam = new TenantOperationsTenantVeritabaniBaglami(
+            new DbContextOptionsBuilder<TenantOperationsTenantVeritabaniBaglami>()
+                .UseNpgsql(dize)
+                .Options,
+            tenantBaglami);
+        baglam.Isletmeler.Add(isletme);
+        await baglam.SaveChangesAsync();
+        return isletme;
+    }
+
+    private static CustomersTenantVeritabaniBaglami BaglamOlustur(
+        string baglantiDizesi, TupBayiProje.Moduller.Tenancy.Sozlesmeler.DogrulanmisTenantBaglami tenantBaglami) =>
+        new(new DbContextOptionsBuilder<CustomersTenantVeritabaniBaglami>()
+            .UseNpgsql(baglantiDizesi)
+            .Options,
+            tenantBaglami);
+
+    private static async Task<bool> TabloVarMiAsync(string dize, string tablo) =>
+        "1" == await TekDegerSorAsync(
+            dize,
+            "SELECT 1 FROM information_schema.tables " +
+            $"WHERE table_schema = '{SqlTenantMigrationUygulayici.SemaAdi}' AND table_name = '{tablo}'");
+
+    private static async Task<int> KayitSayisiAsync(string dize, string tablo) =>
+        int.Parse(
+            await TekDegerSorAsync(dize, $"SELECT count(*) FROM {tablo}"),
+            System.Globalization.CultureInfo.InvariantCulture);
+
+    private static async Task<string> TekDegerSorAsync(string dize, string sql)
+    {
+        await using var baglanti = new NpgsqlConnection(dize);
+        await baglanti.OpenAsync();
+        await using var komut = new NpgsqlCommand(sql, baglanti);
+        var deger = await komut.ExecuteScalarAsync();
+        return deger?.ToString() ?? string.Empty;
+    }
+
+    private static async Task KomutCalistirAsync(string dize, string sql)
+    {
+        await using var baglanti = new NpgsqlConnection(dize);
+        await baglanti.OpenAsync();
+        await using var komut = new NpgsqlCommand(sql, baglanti);
+        await komut.ExecuteNonQueryAsync();
+    }
+}

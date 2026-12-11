@@ -13,6 +13,10 @@
     <Project Path="src/Moduller/Tenancy/Sozlesmeler/TupBayiProje.Moduller.Tenancy.Sozlesmeler.csproj" />
     <Project Path="src/Moduller/Tenancy/Uygulama/TupBayiProje.Moduller.Tenancy.Uygulama.csproj" />
   </Folder>
+  <Folder Name="/src/Moduller/Customers/">
+    <Project Path="src/Moduller/Customers/Altyapi/TupBayiProje.Moduller.Customers.Altyapi.csproj" />
+    <Project Path="src/Moduller/Customers/Domain/TupBayiProje.Moduller.Customers.Domain.csproj" />
+  </Folder>
   <Folder Name="/src/Moduller/TenantOperations/">
     <Project Path="src/Moduller/TenantOperations/Altyapi/TupBayiProje.Moduller.TenantOperations.Altyapi.csproj" />
     <Project Path="src/Moduller/TenantOperations/Domain/TupBayiProje.Moduller.TenantOperations.Domain.csproj" />

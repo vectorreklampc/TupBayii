@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TupBayiProje.Moduller.Customers.Altyapi</RootNamespace>
+    <TupBayiVeritabaniSiniri>Tenant</TupBayiVeritabaniSiniri>
+    <TupBayiTenantBasinaFizikselVeritabani>true</TupBayiTenantBasinaFizikselVeritabani>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Domain/TupBayiProje.Moduller.Customers.Domain.csproj" />
+    <ProjectReference Include="../../Tenancy/Sozlesmeler/TupBayiProje.Moduller.Tenancy.Sozlesmeler.csproj" />
+  </ItemGroup>
+</Project>
