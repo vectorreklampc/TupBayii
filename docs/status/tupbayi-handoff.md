@@ -297,3 +297,12 @@ Kanıt: factory `npm run check` PASS, `npm test` 349/349 (rebase sonrası
 main'de), CI Kalite Kapilari yeşil. Rebase'de package.json check listesi
 birleştirildi. Not: PR bir ara yanlışlıkla kapanmıştı (head dal erken
 silindi); dal geri yüklenip reopen + ready + squash merge ile kapatıldı.
+
+## WORK_DONE — TBP-74 Identity SOT ve tenant çözümleme contract'ı (2026-12-11)
+
+PR #50 merge edildi (`38268ba`). `docs/mimari/Identity-SOT-ve-Tenant-Cozumleme-Sozlesmesi.md`
+eklendi: SOT-IDN-001 authoritative kapsam tablosu, DogrulanmisOturum ->
+OturumTenantBaglamiCozucusu -> DogrulanmisTenantBaglami zinciri, belirteç/kilit
+kuralları ve defer kayıtları (çoklu üyelik, rol TBP-77, scope TBP-78, operatör
+authz TBP-69 kararı, cihaz TBP-79/81). Kod değişikliği yok; her kural mevcut
+implementasyon + testle bağlandı. Codex review temiz, CI yeşil.
