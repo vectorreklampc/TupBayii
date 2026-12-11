@@ -75,6 +75,15 @@ internal static class TenantSecretOkumaYoluKaydi
         servisler.AddScoped<TenantSecretOkumaYolu>();
         servisler.AddScoped<TenantVeritabaniBootstrapper>();
         servisler.AddScoped<TenantMigrationIsleyici>();
+        servisler.AddScoped(saglayici => new TenantMigrationToplayici(
+            saglayici.GetRequiredService<MasterVeritabaniBaglami>(),
+            saglayici.GetRequiredService<TenantMigrationIsleyici>(),
+            TimeProvider.System,
+            new TenantMigrationToplayiciSecenekleri(
+                yapilandirma.GetValue("TenantMigrationQueue:BatchSize", 5),
+                yapilandirma.GetValue("TenantMigrationQueue:InterJobDelay", TimeSpan.FromMilliseconds(250)),
+                yapilandirma.GetValue("TenantMigrationQueue:MaxAttempts", 3),
+                yapilandirma.GetValue("TenantMigrationQueue:LeaseTimeout", TimeSpan.FromMinutes(5)))));
         return servisler;
     }
 
