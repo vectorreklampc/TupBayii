@@ -14,9 +14,9 @@
 | P00 | Yönetişim + 16 ADR | ✅ DONE — tüm `TupBayiProje_*.md` ve `docs/adr/` mevcut |
 | P01 | Platform temeli (TBP-14…26) | ✅ DONE — monorepo, iskeletler, CI, OpenAPI + mock, generated client'lar |
 | P02 | Factory MVP (TBP-29…45) | 🟡 KISMİ — 15 modül + 323 test; TBP-36 runner PR'ı açık (#23), TBP-37…45 durumu belirsiz |
-| P03 | Figma Core (TBP-47…56) | ❓ BELİRSİZ — tasarım Figma'da, repo'dan ölçülemez |
-| P04 | Multi-Tenant Core (TBP-58…71) | ✅ KAPSAM TAMAM — TBP-58…71 done (PR #25–49); **P04-GATE insan onayı bekliyor (QUESTION)** |
-| P05–P17 | İş domainleri | ⬜ BACKLOG — başlanmadı |
+| P03 | Figma Core (TBP-47…56) | ✅ PİLOT KAPSAM ONAYLI — R0-1 VERIFIED 12 satır + login state'ler + Premium Kit onaylı sayılır; kalan ekranlar taslak (2026-12-11 kararı) |
+| P04 | Multi-Tenant Core (TBP-58…71) | ✅ DONE — TBP-58…71 done (PR #25–49); **P04-GATE insan onayı alındı (2026-12-11)** |
+| P05–P17 | İş domainleri | ⬜ BACKLOG — P05 açık, sıradaki faz |
 
 ## Tamamlanan son işler
 
@@ -41,13 +41,14 @@
 | 4 | TBP-65…68 | Tenant DB bootstrap + migration registry/queue/recovery — **DONE** (TBP-65 PR #41, TBP-66 PR #43, TBP-67 PR #44, TBP-68 PR #45) | TBP-63 |
 | 5 | TBP-69…70 | Provisioning service + API contract + yaşam döngüsü — **DONE** (TBP-69 PR #46, TBP-70 PR #47; operator authz → QUESTION) | TBP-65 |
 | 6 | TBP-71 | 100+ tenant connection PoC — **DONE** (PR #48; parametreler kesinlesti) | TBP-63…68 → **P04-GATE** |
-| 7 | P04-GATE sonrası | P05 Identity/Security → P06 Tenant Core | GATE |
-| — | TBP-36 | Synthetic quality runner (açık PR #23) — **HUMAN_REQUIRED**: spec kendi merge ini insan onayina bagliyor (QUESTION) | bağımsız |
+| 7 | P05 | Identity/Security — **AÇIK** (P04-GATE onaylandı 2026-12-11); SaaS operatör rolü bu fazda kurulacak (TBP-69 kararı) | P04-GATE ✓ |
+| — | TBP-36 | Synthetic quality runner — **DONE** (PR #23, `ce419d4`; 4 karar spec'e işlendi) | bağımsız |
 | — | TBP-269 | Kanıtlı hafıza — **DONE** (PR #49; AC-1/AC-7 açık, TBP-38+Jira gerek) | bağımsız |
 
-## Açık sorular (insan kararı bekleyen)
+## Kapanan sorular (2026-12-11 insan kararları)
 
-- [ ] P03 Figma: tasarımın hangi bölümü onaylı/kilitli? (Jira/Figma kaydı yok)
-- [ ] TBP-37…45: P02'nin kalan ticket'ları tamam sayılır mı, backlog mu?
-- [ ] OpenAPI'de tanımlı 18 pilot endpoint: P05+ öncesi mi implemente edilecek?
-- [ ] TBP-69: provisioning runtime endpoint'leri icin SaaS operator authz modeli nedir? (bearerAuth tenant oturumu control-plane'e yetmez — rol/operator kimligi gerekiyor)
+- [x] P04-GATE: ONAYLANDI — P05 açıldı.
+- [x] TBP-69 operator authz: P05'te SaaS operatör rolü/claim ile kurulacak.
+- [x] P03 Figma: pilot kapsam onaylı sayılır; kalan ekranlar taslak.
+- [x] TBP-37…45: P02 backlog'da tutulur (P02 'KISMİ' kalır).
+- [x] 18 pilot endpoint: P05 authz modelinden sonra implemente edilir.

@@ -259,3 +259,41 @@ AciK insan kararlari (todo.md 'Acik sorular' + bu kayit):
 3. TBP-36 PR #23 merge'i (spec 4 karar + 23 alanli Jira DoR onayi istiyor).
 4. TBP-269 AC-1/AC-7 (authoritative kanit kaynagi + TBP-38/Jira karari).
 5. P03 Figma kapsami; TBP-37…45 durumu; 18 pilot endpoint'in zamanlamasi.
+
+## DECISION — İnsan kararları kapanışı (2026-12-11)
+
+Kullanıcı kararları (seçenekli soru, öneriler onaylandı):
+
+1. P04-GATE: ONAYLANDI — P04 (TBP-58…71) kapanır, P05 Identity/Security açılır.
+2. TBP-69 operator authz: SaaS operatör rolü — P05 Identity fazında
+   control-plane kapsamlı rol/claim ile implemente edilecek.
+3. TBP-36 PR #23: 4 açık karar uygulayıcı tarafından doldurulup spec
+   güncellenecek, ardından merge.
+4. P03 Figma: pilot kapsam onaylı sayılır (R0-1 VERIFIED 12 satır +
+   login state'ler + Premium Kit); kalan ekranlar taslak.
+5. TBP-269 AC-1/AC-7: açık kalır — TBP-38 + Jira kararına bağlı.
+6. TBP-37…45: P02 backlog'da tutulur; P02 'KISMİ' kalır.
+7. 18 pilot endpoint: P05 authz modelinden sonra implemente edilir.
+
+## WORK_DONE — TBP-36 sentetik kalite runner (2026-12-11)
+
+PR #23 merge edildi (squash `ce419d4`). Spec'in 4 açık kararı insan
+yetkilendirmesiyle spec'e işlendi (TBP-36-Factory-Runner-Spec.md
+"Kararlar (2026-12-11, insan onaylı)" bölümü):
+
+1. Oracle revizyonu: 9 baseline test değişmeden kalır; runner testi kendi
+   TEST-TBP-36-* oracle'inda. Güven kökü: runner/test/fixture/spec SHA-256
+   pinleri spec'te kayıtlı.
+2. Runtime: node:24-alpine index digest
+   sha256:0b0195...c7de477c pinlendi; --network none / --read-only /
+   no-new-privileges profili + sentetik negatif kanıtlar.
+3. Trusted adapter: sentetik-kalite-runner.mjs — karar stdout'a değil
+   exitKodu+nedenKodu tuple'ina bağli; sahte PASS/erken exit/timeout
+   BLOCKED.
+4. 1 MiB çıktı sınırı + 7 gün maintainer-only retention onaylı; attempt
+   sahipliği SQLite append + bounded-retry reclaim (TBP-68 kalıbı).
+
+Kanıt: factory `npm run check` PASS, `npm test` 349/349 (rebase sonrası
+main'de), CI Kalite Kapilari yeşil. Rebase'de package.json check listesi
+birleştirildi. Not: PR bir ara yanlışlıkla kapanmıştı (head dal erken
+silindi); dal geri yüklenip reopen + ready + squash merge ile kapatıldı.
