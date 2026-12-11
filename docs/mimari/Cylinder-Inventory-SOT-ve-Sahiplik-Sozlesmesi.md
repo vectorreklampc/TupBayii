@@ -125,7 +125,7 @@ authoritative kaynağı değildir.
 
 | Konu | Durum | Gerekçe |
 |---|---|---|
-| Tüp türleri ve canonical movement sözlüğü | TBP-107 | `SOT-CYL-001` implementasyon paketi |
+| Tüp türleri ve canonical movement sözlüğü | TBP-107'de implemente edildi | `tup.tup_turu` (marka+kapasite+ad; işletme başına aktif tekil ad) + `HareketTuru` kapalı kümesi `Cylinders.Sozlesmeler`'de — Inventory türleri bu sözlükten tüketir |
 | Stok lokasyon modeli | TBP-108 | `SOT-INV-001` — Depo/Araç/Müşteri kapalı lokasyon kümesi |
 | Movement ledger → envanter projection | TBP-109 | `SOT-INV-002/003`; rebuild yeteneği ADR-005 gereği |
 | Stok sayımı, adjustment, fark iş akışı | TBP-110 | `SOT-INV-004` + onay contract'ı |
