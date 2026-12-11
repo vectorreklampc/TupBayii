@@ -12,6 +12,11 @@ public sealed class TupTuru
 
     public const int MarkaAzamiUzunlugu = 60;
 
+    // numeric(6,2) sinirinin domain karsiligi: kapasite bu aralikta ve en
+    // fazla iki ondalik basamakli olmalidir — DB'nin sessiz yuvarlamasina
+    // izin verilmez.
+    public const decimal KapasiteAzamiKg = 9999.99m;
+
     private TupTuru(Guid id, Guid isletmeId, string ad, string marka, decimal kapasiteKg)
     {
         Id = id;
@@ -78,9 +83,20 @@ public sealed class TupTuru
         return normal;
     }
 
-    private static decimal KapasiteDogrula(decimal kapasiteKg) =>
-        kapasiteKg > 0m
-            ? kapasiteKg
-            : throw new ArgumentOutOfRangeException(
-                nameof(kapasiteKg), "Kapasite sifirdan buyuk olmalidir.");
+    private static decimal KapasiteDogrula(decimal kapasiteKg)
+    {
+        if (kapasiteKg <= 0m || kapasiteKg > KapasiteAzamiKg)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(kapasiteKg), $"Kapasite 0 ile {KapasiteAzamiKg} arasinda olmalidir.");
+        }
+
+        if (decimal.Round(kapasiteKg, 2) != kapasiteKg)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(kapasiteKg), "Kapasite en fazla iki ondalik basamakli olmalidir.");
+        }
+
+        return kapasiteKg;
+    }
 }

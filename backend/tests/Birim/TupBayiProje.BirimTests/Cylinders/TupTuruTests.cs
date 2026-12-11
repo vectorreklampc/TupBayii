@@ -64,11 +64,20 @@ public sealed class TupTuruTests
     [Theory]
     [InlineData(0)]
     [InlineData(-5)]
-    public void Olustur_SifirVeyaNegatifKapasiteyle_HataVerir(double kapasite)
+    [InlineData(10000)]
+    public void Olustur_AralikDisiKapasiteyle_HataVerir(double kapasite)
     {
         Assert.Throws<ArgumentOutOfRangeException>(
             () => TupTuru.Olustur(
                 Guid.CreateVersion7(), "Tup", "Aygaz", (decimal)kapasite, Simdi));
+    }
+
+    [Fact]
+    public void Olustur_IkidenFazlaOndalikliKapasiteyle_HataVerir()
+    {
+        // numeric(6,2) sessiz yuvarlama yapar; domain kurali reddeder.
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => TupTuru.Olustur(Guid.CreateVersion7(), "Tup", "Aygaz", 12.345m, Simdi));
     }
 
     [Fact]
