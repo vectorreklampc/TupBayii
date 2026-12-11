@@ -24,6 +24,8 @@ public sealed class CustomersTenantVeritabaniBaglami : DbContext
 
     public DbSet<Musteri> Musteriler => Set<Musteri>();
 
+    public DbSet<MusteriAdresi> MusteriAdresleri => Set<MusteriAdresi>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Sema);
@@ -60,8 +62,66 @@ public sealed class CustomersTenantVeritabaniBaglami : DbContext
             varlik.Property(musteri => musteri.PasiflestirmeZamani).HasColumnName("pasiflestirme_zamani");
             varlik.HasIndex(musteri => musteri.IsletmeId).HasDatabaseName("ix_musteri_isletme_id");
             varlik.HasIndex(musteri => musteri.Telefon).HasDatabaseName("ix_musteri_telefon");
+            // Bilesik anahtar: adres kayitlari musteriyi (isletme_id, id) ile
+            // referanslar; ux_musteri_isletme_id DDL'de de kurulur.
+            varlik.HasAlternateKey(musteri => new { musteri.IsletmeId, musteri.Id })
+                .HasName("ux_musteri_isletme_id");
             // fk_musteri_isletme yalniz DDL'de: modul sinirini asmamak icin EF
             // tarafinda Tenant Operations entity'sine iliski kurulmaz.
+        });
+
+        modelBuilder.Entity<MusteriAdresi>(varlik =>
+        {
+            varlik.ToTable("musteri_adresi", tablo =>
+            {
+                tablo.HasCheckConstraint("ck_adres_id_v7", "uuid_extract_version(id) = 7");
+                tablo.HasCheckConstraint(
+                    "ck_adres_baslik",
+                    $"char_length(btrim(baslik, E' \t\n\r\f\v')) BETWEEN 1 AND {MusteriAdresi.BaslikAzamiUzunlugu}");
+                tablo.HasCheckConstraint(
+                    "ck_adres_satiri",
+                    $"char_length(btrim(adres_satiri, E' \t\n\r\f\v')) BETWEEN 1 AND {MusteriAdresi.AdresSatiriAzamiUzunlugu}");
+                tablo.HasCheckConstraint(
+                    "ck_adres_pasif",
+                    "pasiflestirme_zamani IS NULL OR pasiflestirme_zamani >= olusturma_zamani");
+            });
+            varlik.HasKey(adres => adres.Id).HasName("pk_musteri_adresi");
+            varlik.Property(adres => adres.Id).HasColumnName("id").ValueGeneratedNever();
+            varlik.Property(adres => adres.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(adres => adres.MusteriId).HasColumnName("musteri_id");
+            varlik.Property(adres => adres.Baslik)
+                .HasColumnName("baslik")
+                .HasMaxLength(MusteriAdresi.BaslikAzamiUzunlugu);
+            varlik.Property(adres => adres.Mahalle)
+                .HasColumnName("mahalle")
+                .HasMaxLength(MusteriAdresi.MahalleAzamiUzunlugu);
+            varlik.Property(adres => adres.AdresSatiri)
+                .HasColumnName("adres_satiri")
+                .HasMaxLength(MusteriAdresi.AdresSatiriAzamiUzunlugu);
+            varlik.Property(adres => adres.Ilce)
+                .HasColumnName("ilce")
+                .HasMaxLength(MusteriAdresi.IlceAzamiUzunlugu);
+            varlik.Property(adres => adres.Il)
+                .HasColumnName("il")
+                .HasMaxLength(MusteriAdresi.IlAzamiUzunlugu);
+            varlik.Property(adres => adres.TeslimatNotu)
+                .HasColumnName("teslimat_notu")
+                .HasMaxLength(MusteriAdresi.TeslimatNotuAzamiUzunlugu);
+            varlik.Property(adres => adres.BirincilMi).HasColumnName("birincil_mi");
+            varlik.Property(adres => adres.OlusturmaZamani).HasColumnName("olusturma_zamani");
+            varlik.Property(adres => adres.GuncellemeZamani).HasColumnName("guncelleme_zamani");
+            varlik.Property(adres => adres.PasiflestirmeZamani).HasColumnName("pasiflestirme_zamani");
+            varlik.HasIndex(adres => adres.MusteriId).HasDatabaseName("ix_adres_musteri_id");
+            // Bilesik FK: adres ancak ayni isletmeye ait bir musteriye
+            // baglanabilir (depo->sube kalibi).
+            varlik.HasOne<Musteri>()
+                .WithMany()
+                .HasForeignKey(adres => new { adres.IsletmeId, adres.MusteriId })
+                .HasPrincipalKey(musteri => new { musteri.IsletmeId, musteri.Id })
+                .HasConstraintName("fk_adres_musteri")
+                .OnDelete(DeleteBehavior.Restrict);
+            // ux_adres_musteri_birincil kismi indekstir; EF tarafinda
+            // filtresiz eslenemez, yalniz DDL'de kurulur.
         });
     }
 }

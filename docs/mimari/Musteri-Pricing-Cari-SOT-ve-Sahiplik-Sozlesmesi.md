@@ -84,7 +84,7 @@ authoritative kaynağı değildir.
 | Konu | Durum | Gerekçe |
 |---|---|---|
 | Müşteri domaini (bireysel/ticari) | TBP-96'da implemente edildi | `tup.musteri` + `Customers` modülü; `fk_musteri_isletme` yalnız DDL'de (modül sınırı gereği EF ilişkisi yok) |
-| Çoklu adres ve teslimat notu | TBP-97 | `SOT-CUS-002` implementasyonu |
+| Çoklu adres ve teslimat notu | TBP-97'de implemente edildi | `tup.musteri_adresi`; müşteri başına tek aktif birincil (kısmi unique), bileşik FK `(isletme_id, musteri_id)` |
 | Telefonla arama + duplicate policy | TBP-98 | `SOT-CUS-001` genişletmesi |
 | Fiyat geçmişi ve müşteri özel fiyat | TBP-99 | `SOT-PRI-001` implementasyonu |
 | Cari ledger çekirdeği | TBP-100 | `SOT-ACC-001` implementasyonu |

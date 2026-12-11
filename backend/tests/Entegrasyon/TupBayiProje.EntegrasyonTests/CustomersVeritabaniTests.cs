@@ -92,11 +92,98 @@ public sealed class CustomersVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         Assert.Equal("23503", hata.SqlState);
     }
 
+    [Fact]
+    public async Task UygulaAsync_AdresSurumu_TablosunuVeGecmisKaydiniKurar()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
+
+        await uygulayici.UygulaAsync(dize, CustomersMigrationAdimlari.MusteriAdresSurumu);
+
+        Assert.True(await TabloVarMiAsync(dize, "musteri_adresi"));
+        Assert.Equal(8, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
+    }
+
+    [Fact]
+    public async Task Baglam_MusteriAdresi_AlanlariylaKaliciOlur()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var isletme = await IsletmeKurAsync(dize, tenantBaglami);
+        var musteri = await MusteriKurAsync(dize, tenantBaglami, isletme);
+
+        var adres = MusteriAdresi.Olustur(
+            isletme.Id, musteri.Id, "Merkez", "Merkez Mah.",
+            "Ataturk Cad. No:25 D:3", "Pendik", "Istanbul", "Kapida birakin", true, Simdi);
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.MusteriAdresleri.Add(adres);
+            await baglam.SaveChangesAsync();
+        }
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        var okunan = await oku.MusteriAdresleri.AsNoTracking().SingleAsync(a => a.Id == adres.Id);
+        Assert.Equal(musteri.Id, okunan.MusteriId);
+        Assert.Equal("Pendik", okunan.Ilce);
+        Assert.True(okunan.BirincilMi);
+    }
+
+    [Fact]
+    public async Task Baglam_IkinciAktifBirincilAdres_UniqueKisitiReddeder()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var isletme = await IsletmeKurAsync(dize, tenantBaglami);
+        var musteri = await MusteriKurAsync(dize, tenantBaglami, isletme);
+
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.MusteriAdresleri.Add(MusteriAdresi.Olustur(
+                isletme.Id, musteri.Id, "Merkez", null, "Adres 1", null, null, null, true, Simdi));
+            await baglam.SaveChangesAsync();
+        }
+
+        // ux_adres_musteri_birincil: ayni musterinin tek aktif birincil adresi.
+        var hata = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                "INSERT INTO tup.musteri_adresi (id, isletme_id, musteri_id, baslik, adres_satiri, birincil_mi, olusturma_zamani, guncelleme_zamani) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', '{musteri.Id}', 'Depo', 'Adres 2', true, now(), now())"));
+        Assert.Equal("23505", hata.SqlState);
+    }
+
+    [Fact]
+    public async Task Baglam_BaskaIsletmeninMusterisineAdres_FkKisitiReddeder()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var isletme = await IsletmeKurAsync(dize, tenantBaglami);
+        var musteri = await MusteriKurAsync(dize, tenantBaglami, isletme);
+
+        // Bilesik FK: (rastgele isletme_id, gercek musteri_id) eslesmez.
+        var hata = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                "INSERT INTO tup.musteri_adresi (id, isletme_id, musteri_id, baslik, adres_satiri, birincil_mi, olusturma_zamani, guncelleme_zamani) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{Guid.CreateVersion7()}', '{musteri.Id}', 'Depo', 'Adres', false, now(), now())"));
+        Assert.Equal("23503", hata.SqlState);
+    }
+
+    private static async Task<Musteri> MusteriKurAsync(
+        string dize, TupBayiProje.Moduller.Tenancy.Sozlesmeler.DogrulanmisTenantBaglami tenantBaglami, Isletme isletme)
+    {
+        var musteri = Musteri.Olustur(isletme.Id, MusteriTuru.Ticari, "Kara Market", null, null, Simdi);
+        await using var baglam = BaglamOlustur(dize, tenantBaglami);
+        baglam.Musteriler.Add(musteri);
+        await baglam.SaveChangesAsync();
+        return musteri;
+    }
+
     private async Task<string> BosTenantVeritabaniAsync()
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         await new SqlTenantMigrationUygulayici(TumAdimlar)
-            .UygulaAsync(dize, CustomersMigrationAdimlari.MusteriSurumu);
+            .UygulaAsync(dize, CustomersMigrationAdimlari.MusteriAdresSurumu);
         return dize;
     }
 
