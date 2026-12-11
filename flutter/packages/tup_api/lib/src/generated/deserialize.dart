@@ -7,6 +7,7 @@ import 'package:tup_api/src/generated/model/hata.dart';
 import 'package:tup_api/src/generated/model/kasa_acilis_istegi.dart';
 import 'package:tup_api/src/generated/model/kasa_acilisi.dart';
 import 'package:tup_api/src/generated/model/list_products200_response.dart';
+import 'package:tup_api/src/generated/model/list_sessions200_response.dart';
 import 'package:tup_api/src/generated/model/list_stock200_response.dart';
 import 'package:tup_api/src/generated/model/list_stock_movements200_response.dart';
 import 'package:tup_api/src/generated/model/mevcut_oturum.dart';
@@ -16,9 +17,12 @@ import 'package:tup_api/src/generated/model/musteri_olusturma_istegi.dart';
 import 'package:tup_api/src/generated/model/musteri_pasiflestirme_istegi.dart';
 import 'package:tup_api/src/generated/model/nakit_odeme.dart';
 import 'package:tup_api/src/generated/model/oturum_acma_istegi.dart';
+import 'package:tup_api/src/generated/model/oturum_ozeti.dart';
 import 'package:tup_api/src/generated/model/oturum_sonlandirma_sonucu.dart';
 import 'package:tup_api/src/generated/model/oturum_yaniti.dart';
 import 'package:tup_api/src/generated/model/para_tutari.dart';
+import 'package:tup_api/src/generated/model/parola_degistirme_istegi.dart';
+import 'package:tup_api/src/generated/model/parola_degistirme_yaniti.dart';
 import 'package:tup_api/src/generated/model/satis.dart';
 import 'package:tup_api/src/generated/model/satis_iptal_istegi.dart';
 import 'package:tup_api/src/generated/model/satis_kalemi.dart';
@@ -82,6 +86,9 @@ ReturnType deserialize<ReturnType, BaseType>(
     case 'ListProducts200Response':
       return ListProducts200Response.fromJson(value as Map<String, dynamic>)
           as ReturnType;
+    case 'ListSessions200Response':
+      return ListSessions200Response.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
     case 'ListStock200Response':
       return ListStock200Response.fromJson(value as Map<String, dynamic>)
           as ReturnType;
@@ -108,6 +115,8 @@ ReturnType deserialize<ReturnType, BaseType>(
     case 'OturumAcmaIstegi':
       return OturumAcmaIstegi.fromJson(value as Map<String, dynamic>)
           as ReturnType;
+    case 'OturumOzeti':
+      return OturumOzeti.fromJson(value as Map<String, dynamic>) as ReturnType;
     case 'OturumSonlandirmaSonucu':
       return OturumSonlandirmaSonucu.fromJson(value as Map<String, dynamic>)
           as ReturnType;
@@ -115,6 +124,12 @@ ReturnType deserialize<ReturnType, BaseType>(
       return OturumYaniti.fromJson(value as Map<String, dynamic>) as ReturnType;
     case 'ParaTutari':
       return ParaTutari.fromJson(value as Map<String, dynamic>) as ReturnType;
+    case 'ParolaDegistirmeIstegi':
+      return ParolaDegistirmeIstegi.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
+    case 'ParolaDegistirmeYaniti':
+      return ParolaDegistirmeYaniti.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
     case 'Satis':
       return Satis.fromJson(value as Map<String, dynamic>) as ReturnType;
     case 'SatisIptalIstegi':
