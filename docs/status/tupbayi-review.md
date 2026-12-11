@@ -307,3 +307,11 @@ serilestirilmis bakiye+limit tek transaction'da (INV-FIN-003); version
 optimistic concurrency; contract'a tam uyum (ParaTutari/enum/sayfalama).
 Breaking-change human gate kuralina uygun islendi (etki+gecis plani +
 farkli hesaptan onay). Kapilar: 265+69+722, codex tur-3 temiz, CI 6/6.
+
+## ACCEPTED — TBP-103 (PR #74)
+
+SOT-CUS/PRI/ACC invariant'ları DB seviyesinde zorlanıyor: negatif testler
+gerçek kısıt ihlallerini doğruluyor (check-then-act yok; raw INSERT/UPDATE
+ile domain bypass). ck_kredi_vade tutarsızlığı hem şema hem EF tanımında
+giderildi; backfill ile mevcut pesin (0) verisi NULL'a güvenli taşınıyor.
+Kapılar: 265+69+733, codex tur-2 temiz, CI 6/6.

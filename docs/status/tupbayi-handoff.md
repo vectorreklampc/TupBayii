@@ -736,3 +736,25 @@ yanlisligi duzeltildi).
 Kanit: MusteriCariApiEntegrasyonTests 16/16 (authz 403/401, happy path,
 idempotency replay/conflict, kredi, retry-after-limit-fill), tam suit
 265+69+722, codex tur-3 temiz, CI 6/6, squash merge 851bd33.
+
+## WORK_DONE — TBP-103 Müşteri/fiyat/cari bütünlüğü negatif testleri (PR #74)
+
+Üç modülün (Customers/Pricing/Accounting) DB kısıt envanteri test matrisiyle
+karşılaştırıldı; kalan boşluklar raw-SQL/EF-dışı yazım yoluyla negatif teste
+çevrildi (23503/23514/22001/P0001 kanıtlı). Kodun yakaladığı gerçek boşluklar:
+musteri_ozel_fiyat_kaydi append-only tetik kapsamı, ck_cari_vade_borc,
+fk_kredi_musteri, uuid-v7 kısıtları, ck_*_pasif zaman tutarlılığı,
+ck_musteri_ad/ck_adres_baslik btrim-whitespace, ck_ozel_fiyat_tutar.
+
+Gerçek bug giderildi: DB ck_kredi_vade >=0 iken domain
+(MusteriKrediSarti.Dogrula) ve openapi >=1 istiyordu. Yeni migration adımı
+KrediVadeSinirSurumu (20261214100000) eski vade_gunu=0 (pesin) satırlarını
+anlam korunarak NULL'a normalize eder (backfill), kısıtı >=1 ile yeniden kurar;
+EF HasCheckConstraint hizalı (codex tur-1'deki 2 P2 fix).
+
+API sınır negatifleri: tutar<=0, geçersiz turu/paraBirimi, bilinmeyen JSON
+alanı -> 400 VALIDATION_FAILED.
+
+Kanit: 61/61 odaklı koşu (backfill regresyonu dahil), tam suit
+265+69+733 (bir flaky tekrarda yeşil), format temiz, codex tur-2 temiz,
+CI 6/6, squash merge 3a3af55.
