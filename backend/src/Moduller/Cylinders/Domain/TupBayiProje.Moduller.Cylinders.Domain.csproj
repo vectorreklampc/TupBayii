@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TupBayiProje.Moduller.Cylinders.Domain</RootNamespace>
+  </PropertyGroup>
+</Project>

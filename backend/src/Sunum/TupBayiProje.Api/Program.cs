@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using TupBayiProje.Api;
 using TupBayiProje.Moduller.Accounting.Altyapi;
 using TupBayiProje.Moduller.Customers.Altyapi;
+using TupBayiProje.Moduller.Cylinders.Altyapi;
 using TupBayiProje.Moduller.Identity.Altyapi;
 using TupBayiProje.Moduller.Pricing.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Altyapi;
@@ -42,7 +43,8 @@ builder.Services.AddSingleton<ITenantMigrationUygulayici>(
         [.. TenantOperationsMigrationAdimlari.Adimlar,
          .. CustomersMigrationAdimlari.Adimlar,
          .. PricingMigrationAdimlari.Adimlar,
-         .. AccountingMigrationAdimlari.Adimlar]));
+         .. AccountingMigrationAdimlari.Adimlar,
+         .. CylindersMigrationAdimlari.Adimlar]));
 builder.Services.AddTenantSecretOkumaYolu(builder.Configuration);
 if (builder.Configuration.GetValue<bool>("TenantSecret:DeliveryEnabled"))
     builder.Services.AddHostedService<OperatorWrappedSecretTeslimDinleyicisi>();
