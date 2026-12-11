@@ -98,6 +98,8 @@ public sealed class TenantOperationsVeritabaniTests(PostgreSqlKonteyneri postgre
 
         var isletme = Isletme.Olustur("Deneme Tup Bayii", Simdi);
         isletme.Guncelle("Deneme Tup Bayii", "1234567890", Simdi);
+        // char_length sinirla uyum: domain karakter sayar, DB bayt degil — cok baytli
+        // Turkce karakterler azami uzunlukta da check kisitindan gecmelidir.
         var sube = Sube.Olustur(isletme.Id, "Merkez Sube", Simdi);
         sube.Pasiflestir(Simdi.AddMinutes(10));
 
@@ -117,6 +119,25 @@ public sealed class TenantOperationsVeritabaniTests(PostgreSqlKonteyneri postgre
         Assert.Equal(sube.Id, okunanSube.Id);
         Assert.Equal("Merkez Sube", okunanSube.Ad);
         Assert.Equal(Simdi.AddMinutes(10), okunanSube.PasiflestirmeZamani);
+    }
+
+    [Fact]
+    public async Task Baglam_CokBaytliAzamiUzunluk_CheckKisitindanGecer()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
+        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.IsletmeVeSubeSurumu);
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+
+        await using var baglam = BaglamOlustur(dize, tenantBaglami);
+        var isletme = Isletme.Olustur(new string('ç', Isletme.UnvanAzamiUzunlugu), Simdi);
+        baglam.Isletmeler.Add(isletme);
+        baglam.Subeler.Add(Sube.Olustur(isletme.Id, new string('ş', Sube.AdAzamiUzunlugu), Simdi));
+
+        await baglam.SaveChangesAsync();
+
+        Assert.Equal(1, await baglam.Isletmeler.CountAsync());
+        Assert.Equal(1, await baglam.Subeler.CountAsync());
     }
 
     [Fact]

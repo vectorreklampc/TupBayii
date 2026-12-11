@@ -23,7 +23,7 @@ public static class TenantOperationsMigrationAdimlari
                 "olusturma_zamani timestamptz NOT NULL, " +
                 "guncelleme_zamani timestamptz NOT NULL, " +
                 "CONSTRAINT ck_isletme_id_v7 CHECK (uuid_extract_version(id) = 7), " +
-                "CONSTRAINT ck_isletme_unvan CHECK (octet_length(btrim(unvan)) BETWEEN 1 AND 200), " +
+                "CONSTRAINT ck_isletme_unvan CHECK (char_length(btrim(unvan)) BETWEEN 1 AND 200), " +
                 "CONSTRAINT ck_isletme_tek CHECK (tek_kayit))",
 
                 "CREATE UNIQUE INDEX IF NOT EXISTS ux_isletme_tek ON tup.isletme (tek_kayit)",
@@ -36,7 +36,7 @@ public static class TenantOperationsMigrationAdimlari
                 "guncelleme_zamani timestamptz NOT NULL, " +
                 "pasiflestirme_zamani timestamptz, " +
                 "CONSTRAINT ck_sube_id_v7 CHECK (uuid_extract_version(id) = 7), " +
-                "CONSTRAINT ck_sube_ad CHECK (octet_length(btrim(ad)) BETWEEN 1 AND 120), " +
+                "CONSTRAINT ck_sube_ad CHECK (char_length(btrim(ad)) BETWEEN 1 AND 120), " +
                 "CONSTRAINT ck_sube_pasif " +
                 "CHECK (pasiflestirme_zamani IS NULL OR pasiflestirme_zamani >= olusturma_zamani))",
 

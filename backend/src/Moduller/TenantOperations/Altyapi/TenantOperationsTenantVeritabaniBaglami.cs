@@ -36,7 +36,7 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
                 tablo.HasCheckConstraint("ck_isletme_id_v7", "uuid_extract_version(id) = 7");
                 tablo.HasCheckConstraint(
                     "ck_isletme_unvan",
-                    $"octet_length(btrim(unvan)) BETWEEN 1 AND {Isletme.UnvanAzamiUzunlugu}");
+                    $"char_length(btrim(unvan)) BETWEEN 1 AND {Isletme.UnvanAzamiUzunlugu}");
             });
             varlik.HasKey(isletme => isletme.Id).HasName("pk_isletme");
             varlik.Property(isletme => isletme.Id).HasColumnName("id").ValueGeneratedNever();
@@ -57,7 +57,7 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
                 tablo.HasCheckConstraint("ck_sube_id_v7", "uuid_extract_version(id) = 7");
                 tablo.HasCheckConstraint(
                     "ck_sube_ad",
-                    $"octet_length(btrim(ad)) BETWEEN 1 AND {Sube.AdAzamiUzunlugu}");
+                    $"char_length(btrim(ad)) BETWEEN 1 AND {Sube.AdAzamiUzunlugu}");
                 tablo.HasCheckConstraint(
                     "ck_sube_pasif",
                     "pasiflestirme_zamani IS NULL OR pasiflestirme_zamani >= olusturma_zamani");

@@ -108,7 +108,7 @@ public sealed partial class SqlTenantMigrationUygulayici : ITenantMigrationUygul
             await CalistirAsync(
                 baglanti,
                 $"INSERT INTO {SemaAdi}.{GecmisTablosu} (surum_id, uygulama_zamani) " +
-                $"VALUES ('{adim.SurumId}', now() at time zone 'utc')",
+                $"VALUES ('{adim.SurumId}', now())",
                 cancellationToken, transaction).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
