@@ -250,3 +250,7 @@ P06 Tenant Operasyon çekirdeği insan onayıyla kapatıldı: SOT sahiplik
 sözleşmesi + 6 tenant tablosu + migration kataloğu (forward-only,
 idempotent) + sınır negatif kanıtları tamam. Defer listesi SOT
 dokümanında kayıtlı; sonraki faz açıldı.
+
+## ACCEPTED — TBP-95 (PR #66)
+
+SOT kayıtlarıyla bire bir kapsam; INV-FIN ve tenant-sınır kurallarındoğru bağlanmış; defer tablosu Jira sırasıyla uyumlu.

@@ -602,3 +602,15 @@ P06 Tenant Operasyon çekirdeği tamamlandı. Onay istenen kapsam:
   her PR'da codex diff review + CI 6/6.
 
 Soru: P06-GATE onaylanıyor mu? Onayla P07 (sonraki faz) açılır.
+
+## WORK_DONE — TBP-95 Müşteri/Pricing/Cari SOT sahiplik sözleşmesi (PR #66)
+
+- `docs/mimari/Musteri-Pricing-Cari-SOT-ve-Sahiplik-Sozlesmesi.md`:
+  P07 üç bounded context'i (Customers, Pricing, Accounting cari
+  çekirdeği) için kapalı sahiplik sözleşmesi — TBP-85 kalıbı.
+- Bağlanan kurallar: fiyat çözümleme → satış snapshot'ı, cari ledger
+  reversal/correction (INV-FIN-001..004), `BelgeNumaraUretici`
+  sözlük sahipliği, `TenantOturumu` politikası.
+- Defer: SOT-ACC-002 (kasa/vardiya) sonraki faza; CYL-003 Cylinders'a;
+  TBP-96…103 paketleri defer tablosunda.
+- Kanıt: doc-only; CI 6/6.
