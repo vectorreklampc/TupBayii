@@ -10,6 +10,7 @@ public static class TenantOperationsMigrationAdimlari
 {
     public const string IsletmeVeSubeSurumu = "20261212000000_IsletmeVeSubeIlkSema";
     public const string DepoSurumu = "20261212010000_DepoSema";
+    public const string KullaniciAtamaSurumu = "20261212020000_KullaniciAtamaSema";
 
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
@@ -88,6 +89,40 @@ public static class TenantOperationsMigrationAdimlari
                 "CREATE INDEX IF NOT EXISTS ix_depo_sube_id ON tup.depo (sube_id)",
 
                 "CREATE INDEX IF NOT EXISTS ix_depo_turu ON tup.depo (turu)",
+            ]),
+
+        // TBP-88 / SOT-OPS-003: tenant kullanici referansi ve sube atamasi.
+        // kullanici_id Identity kullanicisina mantiksal referanstir; tenant-Master DB
+        // arasi fiziksel FK kurulamaz (sozlesme 2.3) — bilerek FK'siz uuid birakilir.
+        new TenantMigrationAdimi(
+            KullaniciAtamaSurumu,
+            [
+                "CREATE TABLE IF NOT EXISTS tup.kullanici_sube_atamasi (" +
+                "id uuid PRIMARY KEY, " +
+                "isletme_id uuid NOT NULL, " +
+                "sube_id uuid NOT NULL, " +
+                "kullanici_id uuid NOT NULL, " +
+                "olusturma_zamani timestamptz NOT NULL, " +
+                "pasiflestirme_zamani timestamptz, " +
+                "CONSTRAINT ck_atama_id_v7 CHECK (uuid_extract_version(id) = 7), " +
+                "CONSTRAINT ck_atama_pasif " +
+                "CHECK (pasiflestirme_zamani IS NULL OR pasiflestirme_zamani >= olusturma_zamani), " +
+                "CONSTRAINT fk_atama_isletme FOREIGN KEY (isletme_id) REFERENCES tup.isletme(id), " +
+                // Bilesik FK: atamanin sube referansi ancak ayni isletmeye ait bir
+                // subeye isaret edebilir (depo'daki kalip).
+                "CONSTRAINT fk_atama_sube FOREIGN KEY (isletme_id, sube_id) " +
+                "REFERENCES tup.sube (isletme_id, id))",
+
+                // Ayni kullanicinin ayni subeye tek aktif atamasi; pasiflestirme
+                // sonrasi yeniden atamaya izin verir.
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_atama_kullanici_sube_aktif " +
+                "ON tup.kullanici_sube_atamasi (kullanici_id, sube_id) " +
+                "WHERE pasiflestirme_zamani IS NULL",
+
+                "CREATE INDEX IF NOT EXISTS ix_atama_sube_id ON tup.kullanici_sube_atamasi (sube_id)",
+
+                "CREATE INDEX IF NOT EXISTS ix_atama_kullanici_id " +
+                "ON tup.kullanici_sube_atamasi (kullanici_id)",
             ]),
     ];
 }
