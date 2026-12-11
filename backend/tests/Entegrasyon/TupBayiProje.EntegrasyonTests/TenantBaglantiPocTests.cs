@@ -217,7 +217,9 @@ public sealed class TenantBaglantiPocTests(PostgreSqlKonteyneri postgreSql, ITes
 
                 if (Volatile.Read(ref gelen) <= maxHavuz)
                 {
-                    await bariyer.Task;
+                    // Edinim hatasi esigi dolduramazsa bekleyenler sinirsiz takilmasin:
+                    // zaman asimi gorevi hata verir, WhenAll hatayi raporlar.
+                    await bariyer.Task.WaitAsync(TimeSpan.FromSeconds(30));
                 }
 
                 await SorguCalistirAsync(baglanti, "SELECT pg_sleep(0.15)");
