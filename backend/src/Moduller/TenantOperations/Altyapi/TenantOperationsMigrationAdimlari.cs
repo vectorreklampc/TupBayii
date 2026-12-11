@@ -188,7 +188,7 @@ public static class TenantOperationsMigrationAdimlari
             BelgeNumaraSurumu,
             [
                 "CREATE TABLE IF NOT EXISTS tup.belge_numara_sayaci (" +
-                "id uuid PRIMARY KEY, " +
+                "id uuid CONSTRAINT pk_belge_numara_sayaci PRIMARY KEY, " +
                 "isletme_id uuid NOT NULL, " +
                 "turu varchar(4) NOT NULL, " +
                 "yil integer NOT NULL, " +
