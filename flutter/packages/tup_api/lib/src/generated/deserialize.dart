@@ -10,6 +10,7 @@ import 'package:tup_api/src/generated/model/list_products200_response.dart';
 import 'package:tup_api/src/generated/model/list_sessions200_response.dart';
 import 'package:tup_api/src/generated/model/list_stock200_response.dart';
 import 'package:tup_api/src/generated/model/list_stock_movements200_response.dart';
+import 'package:tup_api/src/generated/model/mevcut_operator_oturumu.dart';
 import 'package:tup_api/src/generated/model/mevcut_oturum.dart';
 import 'package:tup_api/src/generated/model/musteri.dart';
 import 'package:tup_api/src/generated/model/musteri_guncelleme_istegi.dart';
@@ -96,6 +97,9 @@ ReturnType deserialize<ReturnType, BaseType>(
       return ListStockMovements200Response.fromJson(
             value as Map<String, dynamic>,
           )
+          as ReturnType;
+    case 'MevcutOperatorOturumu':
+      return MevcutOperatorOturumu.fromJson(value as Map<String, dynamic>)
           as ReturnType;
     case 'MevcutOturum':
       return MevcutOturum.fromJson(value as Map<String, dynamic>) as ReturnType;

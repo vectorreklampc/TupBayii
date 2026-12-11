@@ -20,6 +20,8 @@ Tüm tablolar PostgreSQL `master` schema'sındadır; her entity tam olarak bir t
 |---|---|---|---|---|---|
 | `Kullanici` | `kullanici` | Identity | `SOT-IDN-001` | Kullanıcı kimliği, yalnız tuzlu parola hash'i, R0.1 pilot tenant bağı | ADR-002, K1, TBP-249 yorum 11167 |
 | `KullaniciOturumu` | `kullanici_oturumu` | Identity | `SOT-IDN-001` | Session ve revoke state; oturum belirteci yalnız özet olarak | ADR-002, K1, TBP-249 |
+| `SaaSOperatoru` | `saas_operatoru` | Identity | `SOT-IDN-001` | Control-plane operatör kimliği, yalnız tuzlu parola hash'i; tenant bağlantı alanı taşımaz | TBP-77, 2026-12-11 insan kararı |
+| `SaaSOperatoruOturumu` | `saas_operatoru_oturumu` | Identity | `SOT-IDN-001` | Operatör session ve revoke state; belirteç yalnız özet olarak | TBP-77 |
 | `Tenant` | `tenant` | Tenancy | `SOT-TEN-001` | Tenant kimliği ve yaşam döngüsü | ADR-003 |
 | `TenantVeritabani` | `tenant_veritabani` | Tenancy | `SOT-TEN-001` | DB bağlantı metadata'sı ve secret referansı (secret değil) | ADR-015, TBP-60 |
 | `TenantMigrationSurumu` | `tenant_migration_surumu` | Tenancy | `SOT-TEN-001` | Tenant DB migration version | ADR-016, TBP-66 |
@@ -90,9 +92,13 @@ TBP-60 `tenant_veritabani` bağlantı metadata'sını şöyle ekler:
 
 TBP-249 (R0.1 pilot, karar: yorum 11167) Identity kayıtlarını şöyle ekler:
 
-- Entity tipleri `TupBayiProje.Moduller.Identity.Domain` içindeki `Kullanici` ve
-  `KullaniciOturumu`; ayrı `IdentityMasterVeritabaniBaglami` ve `master."__IdentityEFMigrationsHistory"`
+- Entity tipleri `TupBayiProje.Moduller.Identity.Domain` içindeki `Kullanici`,
+  `KullaniciOturumu`, `SaaSOperatoru` ve `SaaSOperatoruOturumu` (TBP-77); ayrı
+  `IdentityMasterVeritabaniBaglami` ve `master."__IdentityEFMigrationsHistory"`
   geçmişiyle `IdentityIlkSema` migration'ı kurar. Whitelist satırları değişmez.
+- Operatör tabloları `kullanici`/`kullanici_oturumu` ile aynı kısıt kurallarını
+  taşır (PBKDF2 hash check, 0–5 deneme sayacı, 32 bayt belirteç özeti, iptal ≥
+  başlangıç); `saas_operatoru` tablosunda tenant alanı yoktur.
 - `kullanici.tenant_id` Tenancy'ye FK taşımaz (domainler arası FK yok, madde 5); tenant varlığı
   Tenancy contract'ıyla sunucuda doğrulanır. Kullanıcı adı küresel tekildir; giriş tenant
   değeri almaz.

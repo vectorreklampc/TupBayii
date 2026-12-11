@@ -15,6 +15,9 @@ internal static class HataYaniti
     public static IResult KimlikDogrulanamadi(HttpContext baglam) =>
         Olustur(baglam, StatusCodes.Status401Unauthorized, "UNAUTHENTICATED", "Kimlik dogrulanamadi.");
 
+    public static IResult Yasak(HttpContext baglam) =>
+        Olustur(baglam, StatusCodes.Status403Forbidden, "FORBIDDEN", "Bu islem icin yetkiniz yok.");
+
     public static IResult Bulunamadi(HttpContext baglam) =>
         Olustur(baglam, StatusCodes.Status404NotFound, "NOT_FOUND", "Kaynak bulunamadi.");
 
