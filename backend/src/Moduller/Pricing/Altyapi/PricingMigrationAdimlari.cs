@@ -65,10 +65,16 @@ public static class PricingMigrationAdimlari
                 "DROP TRIGGER IF EXISTS trg_urun_fiyat_append_only ON tup.urun_fiyat_kaydi",
                 "CREATE TRIGGER trg_urun_fiyat_append_only BEFORE UPDATE OR DELETE " +
                 "ON tup.urun_fiyat_kaydi FOR EACH ROW EXECUTE FUNCTION tup.append_only_engelle()",
+                "DROP TRIGGER IF EXISTS trg_urun_fiyat_truncate ON tup.urun_fiyat_kaydi",
+                "CREATE TRIGGER trg_urun_fiyat_truncate BEFORE TRUNCATE " +
+                "ON tup.urun_fiyat_kaydi FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
 
                 "DROP TRIGGER IF EXISTS trg_ozel_fiyat_append_only ON tup.musteri_ozel_fiyat_kaydi",
                 "CREATE TRIGGER trg_ozel_fiyat_append_only BEFORE UPDATE OR DELETE " +
                 "ON tup.musteri_ozel_fiyat_kaydi FOR EACH ROW EXECUTE FUNCTION tup.append_only_engelle()",
+                "DROP TRIGGER IF EXISTS trg_ozel_fiyat_truncate ON tup.musteri_ozel_fiyat_kaydi",
+                "CREATE TRIGGER trg_ozel_fiyat_truncate BEFORE TRUNCATE " +
+                "ON tup.musteri_ozel_fiyat_kaydi FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
             ]),
     ];
 }

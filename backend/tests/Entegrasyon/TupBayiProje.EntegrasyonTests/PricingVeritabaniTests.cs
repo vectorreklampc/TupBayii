@@ -181,6 +181,11 @@ public sealed class PricingVeritabaniTests(PostgreSqlKonteyneri postgreSql)
             () => KomutCalistirAsync(
                 dize, $"DELETE FROM tup.urun_fiyat_kaydi WHERE id = '{kayit.Id}'"));
         Assert.Equal("P0001", silme.SqlState);
+
+        // TRUNCATE satir trigger'larini atlamaz — statement trigger'i engeller.
+        var kes = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(dize, "TRUNCATE tup.urun_fiyat_kaydi"));
+        Assert.Equal("P0001", kes.SqlState);
     }
 
     private async Task<string> BosTenantVeritabaniAsync()
