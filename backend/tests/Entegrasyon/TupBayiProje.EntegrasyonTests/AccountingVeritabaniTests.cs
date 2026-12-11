@@ -62,6 +62,22 @@ public sealed class AccountingVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     }
 
     [Fact]
+    public async Task UygulaAsync_KrediVadeSinirSurumu_KisitiVeGecmisKaydiniKurar()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
+
+        await uygulayici.UygulaAsync(dize, AccountingMigrationAdimlari.KrediVadeSinirSurumu);
+
+        // ck_kredi_vade artik 0'i reddeder (domain/contract minimum:1).
+        var tanim = await TekDegerSorAsync(
+            dize,
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'ck_kredi_vade'");
+        Assert.Contains("vade_gunu >= 1", tanim);
+        Assert.Equal(15, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
+    }
+
+    [Fact]
     public async Task Baglam_KrediSarti_AlanlariylaKaliciOlur()
     {
         var dize = await BosTenantVeritabaniAsync();
@@ -255,6 +271,73 @@ public sealed class AccountingVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     }
 
     [Fact]
+    public async Task Baglam_GecersizCariAlanlar_CheckKisitlariReddeder()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var musteri = await IsletmeVeMusteriKurAsync(dize, tenantBaglami);
+
+        // ck_cari_turu: kapali kume disi; ck_cari_tutar: 0/negatif;
+        // ck_cari_id_v7: v7 disi uuid — EF disi yazimlar da zorlanir.
+        foreach (var sql in new[]
+        {
+            $"INSERT INTO tup.cari_hareket (id, isletme_id, musteri_id, turu, tutar, idempotency_key, kayit_zamani) " +
+            $"VALUES ('{Guid.CreateVersion7()}', '{musteri.IsletmeId}', '{musteri.Id}', 'Kredi', 10, 'n-1', now())",
+            $"INSERT INTO tup.cari_hareket (id, isletme_id, musteri_id, turu, tutar, idempotency_key, kayit_zamani) " +
+            $"VALUES ('{Guid.CreateVersion7()}', '{musteri.IsletmeId}', '{musteri.Id}', 'Borc', 0, 'n-2', now())",
+            $"INSERT INTO tup.cari_hareket (id, isletme_id, musteri_id, turu, tutar, idempotency_key, kayit_zamani) " +
+            $"VALUES ('{Guid.CreateVersion7()}', '{musteri.IsletmeId}', '{musteri.Id}', 'Alacak', -5, 'n-3', now())",
+            $"INSERT INTO tup.cari_hareket (id, isletme_id, musteri_id, turu, tutar, idempotency_key, kayit_zamani) " +
+            $"VALUES ('{Guid.NewGuid()}', '{musteri.IsletmeId}', '{musteri.Id}', 'Borc', 10, 'n-4', now())",
+        })
+        {
+            var hata = await Assert.ThrowsAsync<PostgresException>(() => KomutCalistirAsync(dize, sql));
+            Assert.Equal("23514", hata.SqlState);
+        }
+    }
+
+    [Fact]
+    public async Task Baglam_AlacakKaydindaVadeTarihi_CheckKisitiReddeder()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var musteri = await IsletmeVeMusteriKurAsync(dize, tenantBaglami);
+
+        // ck_cari_vade_borc: vade yalniz Borc kaydinininidir; tahsilat aging'e
+        // vadeyle girmez (domain reddi + DB derinlemesine savunma).
+        var hata = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                "INSERT INTO tup.cari_hareket (id, isletme_id, musteri_id, turu, tutar, idempotency_key, vade_tarihi, kayit_zamani) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{musteri.IsletmeId}', '{musteri.Id}', 'Alacak', 10, 'n-5', '2027-01-01', now())"));
+        Assert.Equal("23514", hata.SqlState);
+    }
+
+    [Fact]
+    public async Task Baglam_KrediSartiSifirVadeVeBilesikFk_KisitlariReddeder()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var musteri = await IsletmeVeMusteriKurAsync(dize, tenantBaglami);
+
+        // ck_kredi_vade (sikilastirilmis): 0 gecersiz — pesin NULL'dur.
+        var sifir = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                "INSERT INTO tup.musteri_kredi_sarti (isletme_id, musteri_id, vade_gunu, olusturma_zamani, guncelleme_zamani) " +
+                $"VALUES ('{musteri.IsletmeId}', '{musteri.Id}', 0, now(), now())"));
+        Assert.Equal("23514", sifir.SqlState);
+
+        // fk_kredi_musteri: (rastgele isletme_id, gercek musteri_id) eslesmez.
+        var fk = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                "INSERT INTO tup.musteri_kredi_sarti (isletme_id, musteri_id, olusturma_zamani, guncelleme_zamani) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{musteri.Id}', now(), now())"));
+        Assert.Equal("23503", fk.SqlState);
+    }
+
+    [Fact]
     public async Task Baglam_CariLedgerAppendOnly_UpdateDeleteVeTruncateEngellenir()
     {
         var dize = await BosTenantVeritabaniAsync();
@@ -285,7 +368,7 @@ public sealed class AccountingVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         await new SqlTenantMigrationUygulayici(TumAdimlar)
-            .UygulaAsync(dize, CustomersMigrationAdimlari.MusteriVersiyonSurumu);
+            .UygulaAsync(dize, AccountingMigrationAdimlari.KrediVadeSinirSurumu);
         return dize;
     }
 

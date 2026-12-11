@@ -313,6 +313,64 @@ public sealed class CustomersVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         Assert.Equal("23514", hata.SqlState);
     }
 
+    [Fact]
+    public async Task Baglam_GecersizMusteriAlanlari_CheckKisitlariReddeder()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var isletme = await IsletmeKurAsync(dize, tenantBaglami);
+
+        // ck_musteri_ad: whitespace-only ve >200; ck_musteri_pasif: pasif <
+        // olusturma; ck_musteri_id_v7: v7 disi uuid — EF disi yazimlar zorlanir.
+        foreach (var sql in new[]
+        {
+            "INSERT INTO tup.musteri (id, isletme_id, turu, ad, olusturma_zamani, guncelleme_zamani) " +
+            $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', 'Bireysel', E' \t\n ', now(), now())",
+            "INSERT INTO tup.musteri (id, isletme_id, turu, ad, olusturma_zamani, guncelleme_zamani, pasiflestirme_zamani) " +
+            $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', 'Bireysel', 'Ad', now(), now(), now() - interval '1 second')",
+            "INSERT INTO tup.musteri (id, isletme_id, turu, ad, olusturma_zamani, guncelleme_zamani) " +
+            $"VALUES ('{Guid.NewGuid()}', '{isletme.Id}', 'Bireysel', 'Ad', now(), now())",
+        })
+        {
+            var hata = await Assert.ThrowsAsync<PostgresException>(() => KomutCalistirAsync(dize, sql));
+            Assert.Equal("23514", hata.SqlState);
+        }
+
+        // 200+ karakter varchar(200) tip sinirina takilir (22001) — check'e
+        // ulasmadan reddedilir; sinir her iki katmanda da korunur.
+        var uzun = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                "INSERT INTO tup.musteri (id, isletme_id, turu, ad, olusturma_zamani, guncelleme_zamani) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', 'Bireysel', repeat('a', 201), now(), now())"));
+        Assert.Equal("22001", uzun.SqlState);
+    }
+
+    [Fact]
+    public async Task Baglam_GecersizAdresAlanlari_CheckKisitlariReddeder()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var isletme = await IsletmeKurAsync(dize, tenantBaglami);
+        var musteri = await MusteriKurAsync(dize, tenantBaglami, isletme);
+
+        // ck_adres_baslik / ck_adres_satiri: whitespace-only; ck_adres_pasif:
+        // pasif < olusturma.
+        foreach (var sql in new[]
+        {
+            "INSERT INTO tup.musteri_adresi (id, isletme_id, musteri_id, baslik, adres_satiri, birincil_mi, olusturma_zamani, guncelleme_zamani) " +
+            $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', '{musteri.Id}', E' \t ', 'Adres', false, now(), now())",
+            "INSERT INTO tup.musteri_adresi (id, isletme_id, musteri_id, baslik, adres_satiri, birincil_mi, olusturma_zamani, guncelleme_zamani) " +
+            $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', '{musteri.Id}', 'Merkez', E' \t\n\r ', false, now(), now())",
+            "INSERT INTO tup.musteri_adresi (id, isletme_id, musteri_id, baslik, adres_satiri, birincil_mi, olusturma_zamani, guncelleme_zamani, pasiflestirme_zamani) " +
+            $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', '{musteri.Id}', 'Merkez', 'Adres', false, now(), now(), now() - interval '1 second')",
+        })
+        {
+            var hata = await Assert.ThrowsAsync<PostgresException>(() => KomutCalistirAsync(dize, sql));
+            Assert.Equal("23514", hata.SqlState);
+        }
+    }
+
     private static async Task<Musteri> MusteriKurAsync(
         string dize, TupBayiProje.Moduller.Tenancy.Sozlesmeler.DogrulanmisTenantBaglami tenantBaglami,
         Isletme isletme, string? telefon = null)
