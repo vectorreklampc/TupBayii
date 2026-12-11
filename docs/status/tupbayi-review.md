@@ -243,3 +243,10 @@ kalıbıyla uyumlu, tür/yıl izolasyonu ve DB kısıtları testli.
 Her DB kısıtının reddeden yüzü testli; SQLSTATE'ler DDL ile eşleşiyor,
 hiçbir test vacuous geçmiyor (codex). P06 kapsamındaki tüm tenant
 sınırları kanıtlandı.
+
+## ACCEPTED — TBP-93 P06-GATE (insan onayı, 2026-12-12)
+
+P06 Tenant Operasyon çekirdeği insan onayıyla kapatıldı: SOT sahiplik
+sözleşmesi + 6 tenant tablosu + migration kataloğu (forward-only,
+idempotent) + sınır negatif kanıtları tamam. Defer listesi SOT
+dokümanında kayıtlı; sonraki faz açıldı.
