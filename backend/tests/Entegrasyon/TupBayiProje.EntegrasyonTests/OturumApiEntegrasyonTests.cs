@@ -778,6 +778,74 @@ public sealed class OturumApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         Assert.Equal(HttpStatusCode.Created, eskiGiris.StatusCode);
     }
 
+    // TBP-80 abuse: hatali mevcut parola denemeleri login ile ayni atomik hesap kilidini paylasir.
+    // Azami denemede kilit kurulur; kilit penceresinde dogru mevcut parola bile hak ayrilmadan genel 401
+    // alir (PBKDF2 calismaz) ve ayni kilit login'i de kapatir. Kilit suresi dolunca akis normale doner.
+    [Fact]
+    public async Task ParolaDegistir_AzamiYanlisDeneme_LoginKilidiniKurarVeKilitPenceresindeDogruParolaDaReddedilir()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        await ortam.KullaniciEkleAsync("bayi", await ortam.TenantEkleAsync());
+        var (_, belirtec) = await ortam.OturumAcAsync("bayi");
+
+        for (var i = 0; i < Kullanici.AzamiBasarisizGiris; i++)
+        {
+            using var yanit = await ortam.IstekAsync(
+                HttpMethod.Post, ParolaYolu, belirtec,
+                new { mevcutParola = $"yanlis-eski-{i}", yeniParola = "yeni-at-pil-zimba" });
+            await GenelKimlikHatasiDogrulaAsync(yanit);
+        }
+
+        var beklenenKilit = (
+            Kullanici.AzamiBasarisizGiris,
+            (DateTimeOffset?)(ortam.Saat.GetUtcNow() + Kullanici.GirisKilidiSuresi));
+        Assert.Equal(beklenenKilit, await KilitDurumuAsync(ortam.BaglantiDizesi));
+
+        using var dogruDeneme = await ortam.IstekAsync(
+            HttpMethod.Post, ParolaYolu, belirtec,
+            new { mevcutParola = Parola, yeniParola = "yeni-at-pil-zimba" });
+        await GenelKimlikHatasiDogrulaAsync(dogruDeneme);
+        using var giris = await ortam.GirisAsync("bayi", Parola);
+        await GenelKimlikHatasiDogrulaAsync(giris);
+        // Kilit yeni oturum uretmez; yalniz test basindaki mevcut oturum kalir.
+        Assert.Equal(1L, await OturumSayisiAsync(ortam.BaglantiDizesi));
+
+        ortam.Saat.Ilerlet(Kullanici.GirisKilidiSuresi + TimeSpan.FromSeconds(1));
+        using var kilitSonrasi = await ortam.IstekAsync(
+            HttpMethod.Post, ParolaYolu, belirtec,
+            new { mevcutParola = Parola, yeniParola = "yeni-at-pil-zimba" });
+        Assert.Equal(HttpStatusCode.OK, kilitSonrasi.StatusCode);
+        Assert.Equal((0, (DateTimeOffset?)null), await KilitDurumuAsync(ortam.BaglantiDizesi));
+    }
+
+    // Basarili degisiklik tuketilen deneme hakkini ve birikmis sayaci sifirlar; kullanici basariyla
+    // girdiginde onceki yanlis denemeler kalici ceza uretmez.
+    [Fact]
+    public async Task ParolaDegistir_Basari_DenemeSayaciniSifirlar()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        await ortam.KullaniciEkleAsync("bayi", await ortam.TenantEkleAsync());
+        var (_, belirtec) = await ortam.OturumAcAsync("bayi");
+
+        for (var i = 0; i < Kullanici.AzamiBasarisizGiris - 1; i++)
+        {
+            using var yanit = await ortam.IstekAsync(
+                HttpMethod.Post, ParolaYolu, belirtec,
+                new { mevcutParola = $"yanlis-eski-{i}", yeniParola = "yeni-at-pil-zimba" });
+            await GenelKimlikHatasiDogrulaAsync(yanit);
+        }
+
+        Assert.Equal(
+            (Kullanici.AzamiBasarisizGiris - 1, (DateTimeOffset?)null),
+            await KilitDurumuAsync(ortam.BaglantiDizesi));
+
+        using var basarili = await ortam.IstekAsync(
+            HttpMethod.Post, ParolaYolu, belirtec,
+            new { mevcutParola = Parola, yeniParola = "yeni-at-pil-zimba" });
+        Assert.Equal(HttpStatusCode.OK, basarili.StatusCode);
+        Assert.Equal((0, (DateTimeOffset?)null), await KilitDurumuAsync(ortam.BaglantiDizesi));
+    }
+
     [Theory]
     [InlineData("kisa12345")]
     [InlineData("")]
