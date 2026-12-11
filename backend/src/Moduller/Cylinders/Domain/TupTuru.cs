@@ -62,9 +62,15 @@ public sealed class TupTuru
 
     public void Guncelle(string ad, string marka, decimal kapasiteKg, DateTimeOffset simdi)
     {
-        Ad = MetinNormallestir(ad, AdAzamiUzunlugu, nameof(ad));
-        Marka = MetinNormallestir(marka, MarkaAzamiUzunlugu, nameof(marka));
-        KapasiteKg = KapasiteDogrula(kapasiteKg);
+        // Once tum degerler dogrulanir; hata durumunda entity'nin mevcut
+        // durumu degismez (kismi mutasyon yok).
+        var yeniAd = MetinNormallestir(ad, AdAzamiUzunlugu, nameof(ad));
+        var yeniMarka = MetinNormallestir(marka, MarkaAzamiUzunlugu, nameof(marka));
+        var yeniKapasite = KapasiteDogrula(kapasiteKg);
+
+        Ad = yeniAd;
+        Marka = yeniMarka;
+        KapasiteKg = yeniKapasite;
         GuncellemeZamani = simdi.ToUniversalTime();
     }
 
