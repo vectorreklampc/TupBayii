@@ -93,9 +93,9 @@ public sealed class MusteriKrediSarti
             throw new ArgumentException("Kredi limiti en fazla 4 ondalik hane tasiyabilir.", nameof(krediLimiti));
         }
 
-        if (vadeGunu < 0 || vadeGunu > 3650)
+        if (vadeGunu <= 0 || vadeGunu > 3650)
         {
-            throw new ArgumentOutOfRangeException(nameof(vadeGunu), vadeGunu, "Vade gunu 0-3650 araliginda olmalidir.");
+            throw new ArgumentOutOfRangeException(nameof(vadeGunu), vadeGunu, "Vade gunu 1-3650 araliginda olmalidir.");
         }
     }
 }

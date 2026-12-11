@@ -484,6 +484,26 @@ internal static class MusteriCariUclari
             return HataYaniti.Dogrulama(baglam);
         }
 
+        bool AyniKayitMi(CariHareket h) =>
+            h.MusteriId == hareket.MusteriId && h.Turu == hareket.Turu &&
+            h.Tutar == hareket.Tutar && h.BelgeNo == hareket.BelgeNo &&
+            h.Aciklama == hareket.Aciklama;
+
+        // Posting'ler musteri bazinda serilestirilir: idempotency kontrolu ve
+        // bakiye/limit degerlendirmesi ile kayit arasinda yarisi engeller
+        // (INV-FIN-003). Anahtarin mevcut kaydi, kredi kontrolunden once
+        // ele alinir — ayni istegin retry'i limit dolunca asim sayilmaz.
+        await using var transaction = await cariDb.Database.BeginTransactionAsync(baglam.RequestAborted);
+        await cariDb.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(20261214, hashtext({musteriId.ToString()}))",
+            baglam.RequestAborted);
+
+        var onceki = await OncekiHareketAsync(cariDb, anahtar, baglam.RequestAborted);
+        if (onceki is not null)
+        {
+            return IdempotentSonuc(baglam, onceki, saat, AyniKayitMi);
+        }
+
         // Borc posting'i limit asimina neden oluyorsa ve isletme politikasi
         // yonetici onayi zorluyorsa kayit reddedilir (SOT-ACC-001 + TBP-90).
         if (turu == CariHareketTuru.Borc && sart?.KrediLimiti is not null)
@@ -510,13 +530,13 @@ internal static class MusteriCariUclari
         }
         catch (DbUpdateException ex) when (TekilIhlaliMi(ex, "ux_cari_idempotency"))
         {
-            return await IdempotentYanitAsync(
-                baglam, cariDb, saat, anahtar,
-                h => h.MusteriId == hareket.MusteriId && h.Turu == hareket.Turu &&
-                    h.Tutar == hareket.Tutar && h.BelgeNo == hareket.BelgeNo &&
-                    h.Aciklama == hareket.Aciklama);
+            await transaction.RollbackAsync(baglam.RequestAborted);
+            return IdempotentSonuc(
+                baglam, await OncekiHareketAsync(cariDb, anahtar, baglam.RequestAborted),
+                saat, AyniKayitMi);
         }
 
+        await transaction.CommitAsync(baglam.RequestAborted);
         return Results.Json(
             HareketYanit(hareket, DateOnly.FromDateTime(simdi.UtcDateTime)),
             statusCode: StatusCodes.Status201Created);
@@ -577,8 +597,9 @@ internal static class MusteriCariUclari
         }
         catch (DbUpdateException ex) when (TekilIhlaliMi(ex, "ux_cari_idempotency"))
         {
-            return await IdempotentYanitAsync(
-                baglam, cariDb, saat, anahtar, h => h.TersKayitId == orijinal.Id);
+            return IdempotentSonuc(
+                baglam, await OncekiHareketAsync(cariDb, anahtar, baglam.RequestAborted),
+                saat, h => h.TersKayitId == orijinal.Id);
         }
 
         return Results.Json(
@@ -732,19 +753,21 @@ internal static class MusteriCariUclari
         return anahtar.Length is >= 1 and <= IdempotencyAnahtariAzamiUzunlugu;
     }
 
-    // Ayni key ile yeniden deneme: ayni mantiksal kayit tek sonuctur (200);
-    // ayni key ile farkli payload kararli conflict'tir (409 IDEMPOTENCY_CONFLICT).
-    private static async Task<IResult> IdempotentYanitAsync(
-        HttpContext baglam,
-        AccountingTenantVeritabaniBaglami cariDb,
-        TimeProvider saat,
-        string anahtar,
-        Func<CariHareket, bool> ayniKayitMi)
-    {
-        var onceki = await cariDb.CariHareketler
+    private static Task<CariHareket?> OncekiHareketAsync(
+        AccountingTenantVeritabaniBaglami cariDb, string anahtar, CancellationToken iptal) =>
+        cariDb.CariHareketler
             .Where(h => h.IdempotencyAnahtari == anahtar)
             .OrderBy(h => h.KayitZamani)
-            .FirstOrDefaultAsync(baglam.RequestAborted);
+            .FirstOrDefaultAsync(iptal);
+
+    // Ayni key ile yeniden deneme: ayni mantiksal kayit tek sonuctur (200);
+    // ayni key ile farkli payload kararli conflict'tir (409 IDEMPOTENCY_CONFLICT).
+    private static IResult IdempotentSonuc(
+        HttpContext baglam,
+        CariHareket? onceki,
+        TimeProvider saat,
+        Func<CariHareket, bool> ayniKayitMi)
+    {
         if (onceki is not null && ayniKayitMi(onceki))
         {
             var bugun = DateOnly.FromDateTime(saat.GetUtcNow().UtcDateTime);

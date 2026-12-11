@@ -82,11 +82,11 @@ public sealed class MusteriKrediSartiTests
     }
 
     [Fact]
-    public void VadeTarihiHesapla_SifirGun_PesinVadeKayitGunuyleAyni()
+    public void Olustur_SifirVadeGunu_ArgumentExceptionVerir()
     {
-        var sart = MusteriKrediSarti.Olustur(IsletmeId, MusteriId, null, 0, Simdi);
-
-        Assert.Equal(DateOnly.FromDateTime(Simdi.UtcDateTime), sart.VadeTarihiHesapla(Simdi));
+        // Contract: vadeGunu minimum 1; pesin durumu null ile ifade edilir.
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => MusteriKrediSarti.Olustur(IsletmeId, MusteriId, null, 0, Simdi));
     }
 
     [Theory]

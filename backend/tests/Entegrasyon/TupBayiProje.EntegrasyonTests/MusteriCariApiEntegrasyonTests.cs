@@ -313,6 +313,42 @@ public sealed class MusteriCariApiEntegrasyonTests(PostgreSqlKonteyneri postgreS
     }
 
     [Fact]
+    public async Task CariHareket_IdempotentRetry_LimitDoluncaAsimSayilmaz()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("saha.gorev");
+        var musteriId = await ortam.MusteriOlusturAsync(belirtec, "Kara Market", "03125554433");
+
+        using var sart = await ortam.IstekAsync(
+            HttpMethod.Put, $"{MusterilerYolu}/{musteriId}/kredi-sarti", belirtec,
+            new { krediLimiti = new { tutar = "100.00", paraBirimi = "TRY" }, vadeGunu = (int?)null });
+        Assert.Equal(HttpStatusCode.OK, sart.StatusCode);
+
+        using var ilk = await ortam.CariHareketAsync(belirtec, musteriId, "BORC", "100.00", "k-1");
+        Assert.Equal(HttpStatusCode.Created, ilk.StatusCode);
+        var hareketId = (await GovdeAsync(ilk)).GetProperty("hareketId").GetGuid();
+
+        // Bakiye limiti doldurur; ayni istegin retry'i idempotent replay'dir,
+        // tekrarlanan borc sayilmaz — limit asim hatasi vermemeli.
+        using var retry = await ortam.CariHareketAsync(belirtec, musteriId, "BORC", "100.00", "k-1");
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        Assert.Equal(hareketId, (await GovdeAsync(retry)).GetProperty("hareketId").GetGuid());
+    }
+
+    [Fact]
+    public async Task KrediSarti_VadeGunuSifir_400()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("saha.gorev");
+        var musteriId = await ortam.MusteriOlusturAsync(belirtec, "Kara Market", "03125554433");
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Put, $"{MusterilerYolu}/{musteriId}/kredi-sarti", belirtec,
+            new { krediLimiti = (object?)null, vadeGunu = (int?)0 });
+        await HataDogrulaAsync(yanit, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+    }
+
+    [Fact]
     public async Task KrediLimitAsimi_OnayPolitikasiZorunlu_409Reddeder()
     {
         await using var ortam = await OrtamOlusturAsync();
