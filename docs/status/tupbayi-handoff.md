@@ -163,3 +163,30 @@ throttle alt siniri, retry, exhaustion, stale/fresh recovery, kismi batch
 hatasi, interceptor ile istisna izolasyonu); tam suit yesil (Birim 104,
 Mimari 69, Entegrasyon 584). Parametreler `TenantMigrationQueue:*` config
 ile DI'da — kesin degerler 100+ tenant PoC'ye ertelendi. PR #45.
+
+## WORK_DONE — TBP-69 Provisioning application service + API contract (2026-12-11)
+
+`TenantProvisioningServisi` (Tenancy.Altyapi, OturumServisi kalibi): Baslat
+tenant + tenant_veritabani (BaglantiYaz ile dolu metadata) + provisioning isi
+tek transaction'da yazar — bootstrapper'in kosabilecegi tam girdi. DurumGetir
+okuma modeli; YenidenDene (Hatali->Kuyrukta) ve IptalEt (Kuyrukta->IptalEdildi)
+acik gecis kenarlari; uygunsuz cagri PRV_GECIS_GECERSIZ ile state birakmadan
+reddedilir. `TenantVeritabani.BaglantiYaz` ck_tenant_veritabani_* kisitlarinin
+domain aynasi; secret_referansi tenant_id'den turetilir.
+openapi.json'a 4 operasyon (startTenantProvisioning + Idempotency-Key,
+getTenantProvisioningDurum, retryTenantProvisioning, cancelTenantProvisioning),
+TenantProvisioningBaslatmaIstegi/Durum semalari; admin-web + flutter generated
+client'lari pinli Flutter 3.41.6 konteyneriyle uretildi (build_runner 2.15.1).
+Runtime endpoint yok — SaaS operator authz modeli insan kararidir (QUESTION);
+18 pilot op ile ayni contract-first durumu.
+Kanit: 10 servis + 17 domain testi; Birim 121, Mimari 69, Entegrasyon 594;
+contracts validate PASS; flutter konteynerde enforce-lockfile/format/analyze/
+test PASS. Ayrica main'deki pubspec.lock'un CI SDK'siyla uyuşmadigi bulundu —
+pinli 3.41.6 ile yeniden uretildi (18 bagimlilik dustu). PR #46.
+
+## QUESTION — TBP-69 operator authz (2026-12-11)
+
+Provisioning HTTP uclari contract'ta bearerAuth ile tanimli ama tenant
+oturumu control-plane yetkisi degildir: her tenant kullanicisi tenant
+yaratabilir hale gelir (INV-TEN riski). Operator kimligi/rol modeli Jira'da
+veya standartlarda tanimli degil — runtime endpoint icin insan karari gerek.

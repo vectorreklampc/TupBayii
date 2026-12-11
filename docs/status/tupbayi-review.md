@@ -118,3 +118,15 @@ yutup dokumante edilmis fail-closed davranisi bozuyordu. Duzeltildi: concurrency
 istisnasi yeniden yukseltilir, tur kesilir.
 Tur 3: temiz — regression yok.
 Kapilar yesil (Birim 104, Mimari 69, Entegrasyon 584). PR #45.
+
+## ACCEPTED — TBP-69 (2026-12-11)
+
+Codex review tur 1: P1 — 4 yeni /api/v1/tenant-provisioning operasyonunun
+HTTP handler'i yok, cagri 404 doner. Degerlendirme: **reddedildi** — repo'nun
+contract-first modeli contract yayimini implementasyondan ayirir (18 pilot op
+da henuz implementasyonsuz, acik soru #3). Runtime endpoint SaaS operator
+authz modeline bagli; tenant oturumuyla acmak INV-TEN ihlali uretirdi, rol
+icat etmek yasak. Contract'ta karar beklendigi notu var; QUESTION kaydi
+handoff'a ve todo.md'ye yazildi.
+Kapilar yesil (Birim 121, Mimari 69, Entegrasyon 594; contracts + admin-web +
+pinli-SDK flutter hatlari dahil). PR #46.
