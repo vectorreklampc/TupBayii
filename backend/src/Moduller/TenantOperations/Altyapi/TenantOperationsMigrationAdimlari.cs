@@ -13,6 +13,8 @@ public static class TenantOperationsMigrationAdimlari
     public const string KullaniciAtamaSurumu = "20261212020000_KullaniciAtamaSema";
     public const string UrunSurumu = "20261212030000_UrunSema";
 
+    public const string OperasyonAyarSurumu = "20261212040000_OperasyonAyarSema";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         new TenantMigrationAdimi(
@@ -150,6 +152,31 @@ public static class TenantOperationsMigrationAdimlari
                 "CREATE UNIQUE INDEX IF NOT EXISTS ux_urun_isletme_ad ON tup.urun (isletme_id, ad)",
 
                 "CREATE INDEX IF NOT EXISTS ix_urun_turu ON tup.urun (turu)",
+            ]),
+
+        // TBP-90 / SOT-OPS-001: isletme operasyon ayarlari — isletme basina tek
+        // kayit. Politika kumesi Figma 'Ayarlar / Isletme ve Operasyon'
+        // ekraninin kapali listesidir; farkli marka degisim eslesme tablosunun
+        // kendisi SOT-CYL-002'nin konusudur, burada yalniz izin tutulur.
+        new TenantMigrationAdimi(
+            OperasyonAyarSurumu,
+            [
+                "CREATE TABLE IF NOT EXISTS tup.isletme_operasyon_ayarlari (" +
+                "id uuid PRIMARY KEY, " +
+                "isletme_id uuid NOT NULL, " +
+                "negatif_stok_izinli boolean NOT NULL, " +
+                "fiyat_degisikligi_yonetici_onayi_zorunlu boolean NOT NULL, " +
+                "kredi_limit_asimi_yonetici_onayi_zorunlu boolean NOT NULL, " +
+                "sayim_farki_gerekce_zorunlu boolean NOT NULL, " +
+                "farkli_marka_degisimi_izinli boolean NOT NULL, " +
+                "gun_sonu_fark_onayi_zorunlu boolean NOT NULL, " +
+                "olusturma_zamani timestamptz NOT NULL, " +
+                "guncelleme_zamani timestamptz NOT NULL, " +
+                "CONSTRAINT ck_ayar_id_v7 CHECK (uuid_extract_version(id) = 7), " +
+                "CONSTRAINT fk_ayar_isletme FOREIGN KEY (isletme_id) REFERENCES tup.isletme(id))",
+
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_ayar_isletme " +
+                "ON tup.isletme_operasyon_ayarlari (isletme_id)",
             ]),
     ];
 }

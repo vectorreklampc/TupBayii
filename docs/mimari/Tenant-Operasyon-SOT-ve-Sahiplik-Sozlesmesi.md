@@ -41,7 +41,7 @@ kaynağı değildir.
    (`TenantVeritabaniBootstrapper.TenantSemaAdi`; TBP-65 ara kararı, TBP-69
    provisioning contract'ıyla uyumlu — TBP-86'da `tup.isletme` ve `tup.sube`,
    TBP-87'de `tup.depo`, TBP-88'de `tup.kullanici_sube_atamasi`,
-   TBP-89'da `tup.urun` ile teyit edildi). Migration geçmişi `tup.__tenant_migration_gecmisi`
+   TBP-89'da `tup.urun`, TBP-90'da `tup.isletme_operasyon_ayarlari` ile teyit edildi). Migration geçmişi `tup.__tenant_migration_gecmisi`
    tablosundadır; DDL adımları `TenantMigrationAdimi` contract'ıyla modüllerden
    gelir ve `SqlTenantMigrationUygulayici` forward-only ve idempotent uygular.
 3. Tenant DB ile Master DB arasında **fiziksel bütünlük (FK) yoktur**.
@@ -92,7 +92,7 @@ kaynağı değildir.
 | Tenant kullanıcı rol ve şube/depo scope authorization | TBP-78 | Rol modeli ayrı contract; atama kaydı TBP-88'de hazır |
 | Depo türü çeşitleri ve lokasyon şeması | TBP-87 | `SOT-OPS-002` implementasyonu |
 | Ürün/tüp ürün kataloğu entity'leri | TBP-89'da implemente edildi | `tup.urun`; fiyat Pricing'e, stok Inventory'ye, tüp türü registry'si Cylinders'e ait |
-| Operasyon ayarları yüzeyi | TBP-90 | `SOT-OPS-001` genişletmesi |
+| Operasyon ayarları yüzeyi | TBP-90'da implemente edildi | `tup.isletme_operasyon_ayarlari` — işletme başına tek kayıt; politika kümesi Figma 'Ayarlar / İşletme ve Operasyon' ekranının kapalı listesi; marka değişim eşleşme tablosu Cylinders'e ait |
 | Belge numaralandırma kuralları | TBP-91 | Ayrı contract |
 | Sınır negatif testleri | TBP-92 | Şube/depo/ürün/kullanıcı sınırı kanıtları |
 | Tenant business audit hedefi | Normatif karar bekliyor | `SOT-AUD-001` notu: hedef TBP-202'ye bağlı |
