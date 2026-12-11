@@ -24,6 +24,8 @@ public sealed class AccountingTenantVeritabaniBaglami : DbContext
 
     public DbSet<CariHareket> CariHareketler => Set<CariHareket>();
 
+    public DbSet<MusteriKrediSarti> MusteriKrediSartlari => Set<MusteriKrediSarti>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Sema);
@@ -57,15 +59,36 @@ public sealed class AccountingTenantVeritabaniBaglami : DbContext
                 .HasMaxLength(CariHareket.IdempotencyAnahtariAzamiUzunlugu)
                 .IsRequired();
             varlik.Property(kayit => kayit.TersKayitId).HasColumnName("ters_kayit_id");
+            varlik.Property(kayit => kayit.VadeTarihi).HasColumnName("vade_tarihi");
             varlik.Property(kayit => kayit.KayitZamani).HasColumnName("kayit_zamani");
 
             varlik.Ignore(kayit => kayit.TersKayitMi);
             varlik.HasIndex(kayit => new { kayit.IsletmeId, kayit.MusteriId, kayit.KayitZamani })
                 .HasDatabaseName("ix_cari_musteri_zaman");
-            // ux_cari_idempotency, ux_cari_isletme_id, fk_cari_musteri ve
-            // fk_cari_ters yalniz DDL'de: modul sinirini asmamak icin EF
-            // tarafinda baska modul entity'sine iliski kurulmaz; append-only
-            // kurali trigger'larla zorlanir.
+            // ux_cari_idempotency, ux_cari_isletme_id, ux_cari_ters_tek,
+            // fk_cari_musteri ve fk_cari_ters yalniz DDL'de: modul sinirini
+            // asmamak icin EF tarafinda baska modul entity'sine iliski
+            // kurulmaz; append-only kurali trigger'larla zorlanir.
+        });
+
+        modelBuilder.Entity<MusteriKrediSarti>(varlik =>
+        {
+            varlik.ToTable("musteri_kredi_sarti", tablo =>
+            {
+                tablo.HasCheckConstraint("ck_kredi_limit", "kredi_limiti IS NULL OR kredi_limiti >= 0");
+                tablo.HasCheckConstraint("ck_kredi_vade", "vade_gunu IS NULL OR (vade_gunu >= 0 AND vade_gunu <= 3650)");
+            });
+            varlik.HasKey(sart => new { sart.IsletmeId, sart.MusteriId }).HasName("pk_musteri_kredi_sarti");
+
+            varlik.Property(sart => sart.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(sart => sart.MusteriId).HasColumnName("musteri_id");
+            varlik.Property(sart => sart.KrediLimiti).HasColumnName("kredi_limiti").HasColumnType("numeric(19,4)");
+            varlik.Property(sart => sart.VadeGunu).HasColumnName("vade_gunu");
+            varlik.Property(sart => sart.OlusturmaZamani).HasColumnName("olusturma_zamani");
+            varlik.Property(sart => sart.GuncellemeZamani).HasColumnName("guncelleme_zamani");
+
+            // fk_kredi_musteri bilesik FK'si yalniz DDL'de (modul sinirini
+            // asmamak icin EF iliskisi kurulmaz).
         });
     }
 }

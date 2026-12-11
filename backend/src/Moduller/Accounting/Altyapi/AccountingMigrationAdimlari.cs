@@ -11,6 +11,8 @@ public static class AccountingMigrationAdimlari
 {
     public const string CariSurumu = "20261213130000_CariSema";
 
+    public const string KrediSurumu = "20261213140000_KrediSema";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // TBP-100 / SOT-ACC-001: cari ledger cekirdegi — append-only hareket
@@ -69,6 +71,35 @@ public static class AccountingMigrationAdimlari
                 "DROP TRIGGER IF EXISTS trg_cari_truncate ON tup.cari_hareket",
                 "CREATE TRIGGER trg_cari_truncate BEFORE TRUNCATE " +
                 "ON tup.cari_hareket FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
+            ]),
+
+        // TBP-101 / SOT-ACC-001: kredi limiti, vade ve aging — vade_tarihi
+        // aging'in dayanagi olarak borc posting'ine yazilir; kredi sarti
+        // musteri basina tek kayitlik ayar tablosudur (ledger degil).
+        new TenantMigrationAdimi(
+            KrediSurumu,
+            [
+                "ALTER TABLE tup.cari_hareket " +
+                "ADD COLUMN IF NOT EXISTS vade_tarihi date",
+
+                // Aging sorgusu: vadesi gelmis borclarin dilimlere dagilimi.
+                "CREATE INDEX IF NOT EXISTS ix_cari_vade " +
+                "ON tup.cari_hareket (isletme_id, musteri_id, vade_tarihi) " +
+                "WHERE vade_tarihi IS NOT NULL",
+
+                "CREATE TABLE IF NOT EXISTS tup.musteri_kredi_sarti (" +
+                "isletme_id uuid NOT NULL, " +
+                "musteri_id uuid NOT NULL, " +
+                "kredi_limiti numeric(19,4), " +
+                "vade_gunu integer, " +
+                "olusturma_zamani timestamptz NOT NULL, " +
+                "guncelleme_zamani timestamptz NOT NULL, " +
+                "CONSTRAINT pk_musteri_kredi_sarti PRIMARY KEY (isletme_id, musteri_id), " +
+                "CONSTRAINT ck_kredi_limit CHECK (kredi_limiti IS NULL OR kredi_limiti >= 0), " +
+                "CONSTRAINT ck_kredi_vade CHECK (vade_gunu IS NULL OR (vade_gunu >= 0 AND vade_gunu <= 3650)), " +
+                // Bilesik FK: sart ancak ayni isletmeye ait musteriye yazilir.
+                "CONSTRAINT fk_kredi_musteri FOREIGN KEY (isletme_id, musteri_id) " +
+                "REFERENCES tup.musteri (isletme_id, id))",
             ]),
     ];
 }
