@@ -144,3 +144,22 @@ registry satiri ve is tamamlamayi tek transaction'da yazar. Registry hedefte →
 idempotent Tamamlandi; ileride → Basarisiz (MIG_SURUM_GERI); fiziksel icerik
 uretimi TBP-68+'dir. Kanit: 31 birim + 8 worker + 7 entegrasyon testi; tam suit
 yesil (Birim 104, Mimari 69, Entegrasyon 576). PR #44.
+
+## WORK_DONE — TBP-68 Migration batch, throttle, retry ve recovery (2026-12-11)
+
+`TenantMigrationToplayici`: tur bazli kosucu, uc faz — (1) kurtarma: kirasi
+dolmus Calisiyor isler MIG_KIRA_DOLDU ile Hatali'ye dusurulur (deneme sayacini
+tuketir, fiziksel idempotentlik sayesinde tekrar guvenli); (2) siniflandirma:
+Hatali isler DenemeSayisi < MaxDeneme ise TekrarKuyrugaAl, dolmussa
+MIG_DENEME_LIMITI_ASILDI ile Basarisiz — bounded retry, kor tekrar yok;
+(3) isleme: TopluBoyutu'na kadar is atomik claim'lenip uygulanir, isler arasi
+IsArasiBekleme throttle. Tur butcesi deneme sayisi (islenen+beklenmeyenHata)
+ile sinirlidir — sistemik hata sonsuz claim'e donusmez. Is basina istisna
+izolasyonu: tek isin beklenmeyen hatasi turu kesmez, is Calisiyor'da kalir ve
+sonraki turun kurtarma fazi gorur; DbUpdateConcurrencyException (xmin yarisi)
+fail-closed yukselir. `TenantMigrationTurSonucu` sayaclari host/denetim
+kaydinin gorunur ciktisidir. Kanit: 8 yeni entegrasyon testi (toplu boyut,
+throttle alt siniri, retry, exhaustion, stale/fresh recovery, kismi batch
+hatasi, interceptor ile istisna izolasyonu); tam suit yesil (Birim 104,
+Mimari 69, Entegrasyon 584). Parametreler `TenantMigrationQueue:*` config
+ile DI'da — kesin degerler 100+ tenant PoC'ye ertelendi. PR #45.

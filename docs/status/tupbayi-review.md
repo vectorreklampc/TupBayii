@@ -106,3 +106,15 @@ Codex review tur 1: 2xP1 + 1xP2. Degerlendirme:
   cozulur' karsilandi.
 Tur 2: `RETURNING id AS "Value"` skaler alias duzeltmesi sonrasi temiz.
 Kapilar yesil (Birim 104, Mimari 69, Entegrasyon 576). PR #44.
+
+## ACCEPTED — TBP-68 (2026-12-11)
+
+Codex review tur 1: P1 — isleyiciden yukselen istisna tum turu kesip sonraki
+isleri islenmemis birakiyordu (is-basina izolasyon ihlali). Duzeltildi: is
+basina catch + ChangeTracker.Clear + BeklenmeyenHata sayaci; tur butcesi
+islenen+beklenmeyenHata ile sinirli.
+Tur 2: P1 — genis catch DbUpdateConcurrencyException'i (xmin yarisi) de
+yutup dokumante edilmis fail-closed davranisi bozuyordu. Duzeltildi: concurrency
+istisnasi yeniden yukseltilir, tur kesilir.
+Tur 3: temiz — regression yok.
+Kapilar yesil (Birim 104, Mimari 69, Entegrasyon 584). PR #45.
