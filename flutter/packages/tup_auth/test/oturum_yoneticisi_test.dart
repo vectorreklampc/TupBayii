@@ -788,8 +788,185 @@ void main() {
     });
   });
 
+  group('parolaDegistir', () {
+    test('degistirme zamani doner, yerel kayit korunur', () async {
+      kur(aktifKayit());
+      final zaman = DateTime.now().toUtc();
+      sunucu.yanitla = (_) =>
+          _json(200, {'degistirmeZamaniUtc': zaman.toIso8601String()});
+
+      final sonuc = await yonetici.parolaDegistir(
+        mevcutParola: _parola,
+        yeniParola: 'yeni-at-pil-zimba',
+      );
+
+      expect(sonuc, zaman);
+      expect(sunucu.istekler.single.path, '/api/v1/oturumlar/mevcut/parola');
+      expect(sunucu.istekler.single.method, 'POST');
+      expect(sunucu.istekler.single.headers['Authorization'], 'Bearer $_token');
+      expect(await yonetici.mevcutOturum(), isNotNull);
+    });
+
+    test(
+      'govde alan adlari contract ile eslesir, token govdeye yazilmaz',
+      () async {
+        kur(aktifKayit());
+        sunucu.yanitla = (_) => _json(200, {
+          'degistirmeZamaniUtc': DateTime.now().toUtc().toIso8601String(),
+        });
+
+        await yonetici.parolaDegistir(
+          mevcutParola: _parola,
+          yeniParola: 'yeni-at-pil-zimba',
+        );
+
+        final govde =
+            jsonDecode(sunucu.istekler.single.data as String)
+                as Map<String, dynamic>;
+        expect(govde.keys.toSet(), {'mevcutParola', 'yeniParola'});
+        expect(jsonEncode(govde), isNot(contains(_token)));
+      },
+    );
+
+    test('401 kaydi korur, sunucu hata koduyla firlatir', () async {
+      kur(aktifKayit());
+      sunucu.yanitla = (_) => _hata(401, 'KIMLIK_DOGRULANAMADI');
+
+      await expectLater(
+        yonetici.parolaDegistir(
+          mevcutParola: 'yanlis-eski-parola',
+          yeniParola: 'yeni-at-pil-zimba',
+        ),
+        throwsA(
+          isA<OturumHatasi>()
+              .having((h) => h.kod, 'kod', 'KIMLIK_DOGRULANAMADI')
+              .having((h) => h.httpDurumu, 'httpDurumu', 401),
+        ),
+      );
+      // 401 belirsiz (yanlis parola ya da olu oturum); token korunur.
+      expect(await depo.readAll(), isNotEmpty);
+    });
+
+    test('aktif oturum yokken istek atmadan OTURUM_YOK', () async {
+      kur({});
+
+      await expectLater(
+        yonetici.parolaDegistir(
+          mevcutParola: _parola,
+          yeniParola: 'yeni-at-pil-zimba',
+        ),
+        throwsA(isA<OturumHatasi>().having((h) => h.kod, 'kod', 'OTURUM_YOK')),
+      );
+      expect(sunucu.istekler, isEmpty);
+    });
+  });
+
+  group('oturumlariListele', () {
+    ResponseBody listeYaniti() => _json(200, {
+      'data': [
+        {
+          'oturumId': _oturumId,
+          'baslangicZamaniUtc': DateTime.now().toUtc().toIso8601String(),
+          'sonaErmeZamaniUtc': DateTime.now()
+              .toUtc()
+              .add(const Duration(hours: 1))
+              .toIso8601String(),
+          'mevcutMu': true,
+        },
+      ],
+      'pagination': {
+        'page': 1,
+        'pageSize': 20,
+        'totalItems': 1,
+        'totalPages': 1,
+      },
+    });
+
+    test('sayfali listeyi doner ve bearer basligi gonderir', () async {
+      kur(aktifKayit());
+      sunucu.yanitla = (_) => listeYaniti();
+
+      final sonuc = await yonetici.oturumlariListele(sayfa: 1, sayfaBoyutu: 20);
+
+      expect(sonuc.data.single.oturumId, _oturumId);
+      expect(sonuc.data.single.mevcutMu, isTrue);
+      expect(sonuc.pagination.totalItems, 1);
+      expect(sunucu.istekler.single.path, '/api/v1/oturumlar');
+      expect(sunucu.istekler.single.uri.queryParameters['page'], '1');
+      expect(sunucu.istekler.single.headers['Authorization'], 'Bearer $_token');
+    });
+
+    test('401 yerel oturumu siler', () async {
+      kur(aktifKayit());
+      sunucu.yanitla = (_) => _hata(401, 'KIMLIK_DOGRULANAMADI');
+
+      await expectLater(
+        yonetici.oturumlariListele(),
+        throwsA(isA<OturumHatasi>()),
+      );
+      expect(await depo.readAll(), isEmpty);
+    });
+
+    test('aktif oturum yokken istek atmadan OTURUM_YOK', () async {
+      kur({});
+
+      await expectLater(
+        yonetici.oturumlariListele(),
+        throwsA(isA<OturumHatasi>().having((h) => h.kod, 'kod', 'OTURUM_YOK')),
+      );
+      expect(sunucu.istekler, isEmpty);
+    });
+  });
+
   group('eszamanli islemler', () {
     setUp(() => kur({}));
+
+    test(
+      'parolaDegistir beklerken baslayan oturumlariListele siraya girer',
+      () async {
+        kur(aktifKayit());
+        final parolaGeldi = Completer<void>();
+        final parolaYaniti = Completer<ResponseBody>();
+        sunucu.yanitla = (istek) {
+          if (istek.method == 'POST') {
+            parolaGeldi.complete();
+            return parolaYaniti.future;
+          }
+          return _json(200, {
+            'data': <Object>[],
+            'pagination': {
+              'page': 1,
+              'pageSize': 20,
+              'totalItems': 0,
+              'totalPages': 0,
+            },
+          });
+        };
+
+        final degistir = yonetici.parolaDegistir(
+          mevcutParola: _parola,
+          yeniParola: 'yeni-at-pil-zimba',
+        );
+        await parolaGeldi.future;
+        final listele = yonetici.oturumlariListele();
+        await Future<void>.delayed(Duration.zero);
+        // Listele parola yanitini beklemeden istek atmaz.
+        expect(istekSirasi(), ['POST /api/v1/oturumlar/mevcut/parola']);
+
+        parolaYaniti.complete(
+          _json(200, {
+            'degistirmeZamaniUtc': DateTime.now().toUtc().toIso8601String(),
+          }),
+        );
+
+        await degistir;
+        await listele;
+        expect(istekSirasi(), [
+          'POST /api/v1/oturumlar/mevcut/parola',
+          'GET /api/v1/oturumlar',
+        ]);
+      },
+    );
 
     test(
       'login beklerken baslayan logout yeni tokeni geri diriltmez',

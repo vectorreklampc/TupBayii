@@ -137,6 +137,33 @@ final class OturumYoneticisi {
   Future<void> oturumIptalEt(String oturumId) =>
       _sirala(() => _oturumIptalEt(oturumId));
 
+  /// Aktif oturumun parolasini sunucuda degistirir (`changePassword`).
+  ///
+  /// Basarili degisiklik sunucuda diger acik oturumlari iptal eder; cagiranin
+  /// oturumu ve yerel kaydi yasar. 401 yaniti ayirt edilemez (yanlis mevcut
+  /// parola ya da sunucuda kapanmis oturum); tokeni koruyabilmek icin yerel
+  /// kayit silinmez — gercekten olu oturum sonraki [kayitliOturumuDogrula]
+  /// veya [oturumKapat] cagrisinda temizlenir.
+  ///
+  /// Kayitli oturum yoksa `OTURUM_YOK`; diger hatalar `_oturumHatasi`
+  /// kodlariyla [OturumHatasi] firlatir.
+  Future<DateTime> parolaDegistir({
+    required String mevcutParola,
+    required String yeniParola,
+  }) => _sirala(
+    () => _parolaDegistir(mevcutParola: mevcutParola, yeniParola: yeniParola),
+  );
+
+  /// Aktif oturumun acik oturumlarini sayfali doner (`listSessions`).
+  ///
+  /// Sunucu tokeni reddederse (401) yerel kayit silinir ve [OturumHatasi]
+  /// firlatir. Kayitli oturum yoksa `OTURUM_YOK`.
+  Future<ListSessions200Response> oturumlariListele({
+    int? sayfa,
+    int? sayfaBoyutu,
+  }) =>
+      _sirala(() => _oturumlariListele(sayfa: sayfa, sayfaBoyutu: sayfaBoyutu));
+
   Future<AktifOturum> _oturumAc({
     required String kullaniciAdi,
     required String parola,
@@ -364,6 +391,53 @@ final class OturumYoneticisi {
     }
 
     if (oturumId == oturum.oturumId) await _kaydiSil();
+  }
+
+  Future<DateTime> _parolaDegistir({
+    required String mevcutParola,
+    required String yeniParola,
+  }) async {
+    final oturum = await _mevcutOturum();
+    if (oturum == null) throw const OturumHatasi('OTURUM_YOK');
+
+    final ParolaDegistirmeYaniti? yanit;
+    try {
+      yanit = (await _api.changePassword(
+        parolaDegistirmeIstegi: ParolaDegistirmeIstegi(
+          mevcutParola: mevcutParola,
+          yeniParola: yeniParola,
+        ),
+        headers: oturum.yetkiBasligi,
+      )).data;
+    } on DioException catch (hata) {
+      // 401 belirsiz: yanlis mevcut parola ile olmus oturum ayri sey;
+      // token korunur, silme yalniz kesin dogrulamada yapilir.
+      throw _oturumHatasi(hata);
+    }
+    if (yanit == null) throw const OturumHatasi('GECERSIZ_OTURUM_YANITI');
+    return yanit.degistirmeZamaniUtc.toUtc();
+  }
+
+  Future<ListSessions200Response> _oturumlariListele({
+    int? sayfa,
+    int? sayfaBoyutu,
+  }) async {
+    final oturum = await _mevcutOturum();
+    if (oturum == null) throw const OturumHatasi('OTURUM_YOK');
+
+    final ListSessions200Response? yanit;
+    try {
+      yanit = (await _api.listSessions(
+        page: sayfa,
+        pageSize: sayfaBoyutu,
+        headers: oturum.yetkiBasligi,
+      )).data;
+    } on DioException catch (hata) {
+      if (hata.response?.statusCode == 401) await _kaydiSil();
+      throw _oturumHatasi(hata);
+    }
+    if (yanit == null) throw const OturumHatasi('GECERSIZ_OTURUM_YANITI');
+    return yanit;
   }
 
   OturumHatasi _oturumHatasi(DioException hata) {
