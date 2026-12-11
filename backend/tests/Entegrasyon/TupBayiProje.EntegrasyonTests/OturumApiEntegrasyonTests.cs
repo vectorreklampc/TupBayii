@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -826,6 +827,43 @@ public sealed class OturumApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         await GenelKimlikHatasiDogrulaAsync(yanit);
     }
 
+    [Fact]
+    public async Task TenantBaglamiYetkilendirilmisIstekte_CozulmusTenantErisilebilir()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var tenantId = await ortam.TenantEkleAsync();
+        await ortam.KullaniciEkleAsync("bayi", tenantId);
+        var (_, belirtec) = await ortam.OturumAcAsync("bayi");
+
+        // Gercek pipeline sonrasinda endpoint'in gorecegi tek erisim yuzu: statik erisici.
+        DogrulanmisTenantBaglami? erisilen = null;
+        using var istemci = ortam.Fabrika.WithWebHostBuilder(builder => builder.ConfigureTestServices(servisler =>
+            servisler.AddSingleton<IStartupFilter>(new TenantBaglamiErisimFiltresi(t => erisilen = t))))
+            .CreateClient();
+        using var istek = new HttpRequestMessage(HttpMethod.Get, MevcutOturumYolu);
+        istek.Headers.Authorization = new AuthenticationHeaderValue("Bearer", belirtec);
+        using var yanit = await istemci.SendAsync(istek);
+
+        Assert.Equal(HttpStatusCode.OK, yanit.StatusCode);
+        Assert.NotNull(erisilen);
+        Assert.Equal(tenantId, erisilen!.TenantId);
+    }
+
+    [Fact]
+    public void TenantBaglamiErisicisi_OzellikYoksa_FailFast()
+    {
+        var baglam = new DefaultHttpContext();
+
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            _ = OturumKimlikDogrulamaIsleyicisi.TenantBaglami(baglam);
+        });
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            _ = OturumKimlikDogrulamaIsleyicisi.Oturum(baglam);
+        });
+    }
+
     private static async Task GenelKimlikHatasiDogrulaAsync(HttpResponseMessage yanit)
     {
         Assert.Equal(HttpStatusCode.Unauthorized, yanit.StatusCode);
@@ -991,6 +1029,20 @@ public sealed class OturumApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
             gozlem.TenantKaydiSorgulandi();
             return gercek.TenantKaydiVarMiAsync(tenantId, cancellationToken);
         }
+    }
+
+    // Auth sonrasi endpoint'in gordugu erisiciyle ayni cagriyı dis gozlemden dogrular.
+    private sealed class TenantBaglamiErisimFiltresi(Action<DogrulanmisTenantBaglami> kaydet) : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> sonraki) => uygulama =>
+        {
+            uygulama.Use(async (baglam, devam) =>
+            {
+                await devam(baglam);
+                kaydet(OturumKimlikDogrulamaIsleyicisi.TenantBaglami(baglam));
+            });
+            sonraki(uygulama);
+        };
     }
 
     // CanSeek false: StreamContent Content-Length hesaplayamaz, govde uzunlugu bildirilmeden akar.

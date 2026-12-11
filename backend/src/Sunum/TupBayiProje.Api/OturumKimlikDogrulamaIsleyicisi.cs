@@ -26,6 +26,11 @@ internal sealed class OturumKimlikDogrulamaIsleyicisi(
         baglam.Features.Get<DogrulanmisOturum>()
         ?? throw new InvalidOperationException("Dogrulanmis oturum yok; uc RequireAuthorization ile korunmali.");
 
+    // Kimlik dogrulanmis istegin tek tenant authority kaynagi; cozulemeyen tenant hic set edilmez.
+    public static DogrulanmisTenantBaglami TenantBaglami(HttpContext baglam) =>
+        baglam.Features.Get<DogrulanmisTenantBaglami>()
+        ?? throw new InvalidOperationException("Dogrulanmis tenant baglami yok; uc RequireAuthorization ile korunmali.");
+
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         if (!AuthenticationHeaderValue.TryParse(Request.Headers.Authorization, out var baslik)
