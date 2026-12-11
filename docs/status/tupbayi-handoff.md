@@ -379,3 +379,22 @@ Mimari 69. Codex review temiz.
 - Kanıt: Birim 136, Mimari 69, Entegrasyon 630; 3 yeni deterministik test
   (kilit kurma + süre sonu, sayaç sıfırlama, bariyerli login–parola yarışı).
   Codex 3 tur → temiz.
+
+## WORK_DONE — TBP-81 auth shell parola değişimi + oturum listesi (PR #56, `8624085`)
+
+flutter/packages/tup_auth OturumYoneticisi TBP-75 ile gelen generated client
+operasyonlarını sarmaladı: `parolaDegistir` (POST /oturumlar/mevcut/parola)
+ve `oturumlariListele` (GET /oturumlar, sayfalı). İkisi de `_sirala` ile
+serileştirilmiş ve fail-closed: aktif oturum yokken istek atmadan
+`OTURUM_YOK`; `oturumlariListele` 401'de kaydı siler (oturumIptalEt ile
+tutarlı), `parolaDegistir` 401'de kaydı korur (yanlış mevcut parola ile
+ölü oturum ayırt edilemez). Token istek gövdesine yazılmaz.
+
+- Testler: 8 yeni (happy path, hata taşıma, 401 davranışları, OTURUM_YOK,
+  serileştirme regresyonu) → tup_auth 114/114 yeşil.
+- Kapılar: dart format + flutter analyze temiz (pinned SDK
+  ghcr.io/cirruslabs/flutter:3.41.6), CI 6/6 yeşil.
+- codex exec review 2 tur: P2 serileştirme regresyon testi eklendi →
+  "no actionable defect".
+- Kapsam notu: GirisKabugu'ne parola değişim/oturum listesi UI eklenmedi;
+  bu tur yalnız manager yüzeyi. UI bağlantısı ilgili ekran paketiyle gelir.

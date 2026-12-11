@@ -169,3 +169,10 @@ codex exec review 3 tur: P2 parola-degisim yarisi (eski parola ikinci kabul)
 -> kosullu UPDATE'e ParolaOzeti eslesmesi; P2 login'de ayni yaris -> ayni
 koruma GirisYapAsync'e + bariyerli deterministik test. Son tur
 "no actionable defect". Tam suite: Birim 136, Mimari 69, Entegrasyon 630.
+
+## REVIEW — TBP-81 (2026-12-11) — ACCEPTED
+
+codex exec review 2 tur: P2 yeni metotlar icin eszamanlilik regresyon testi
+eksik -> 'parolaDegistir beklerken baslayan oturumlariListele siraya girer'
+testi eklendi (kuyruk beklemesi deterministik dogrulandi). Son tur
+"no actionable defect". tup_auth 114/114, CI 6/6.
