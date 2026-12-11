@@ -156,3 +156,9 @@ PR acik birakildi; merge karari insana ait.
 codex exec review --commit: "no definite, actionable bugs." Modul kendi
 sinirlarini durust belgeliyor (kanit dogrulama iddiasi yok); AC-1/AC-7
 kapanisi TBP-38 + Jira kararina bagli.
+
+## REVIEW — TBP-79 (2026-12-11) — ACCEPTED
+
+codex exec review 2 tur: P1 pasiflestirme–login yarisi -> kosullu UPDATE'e
+`PasiflestirmeZamani == null` sarti + bariyerli deterministik yaris testi.
+Son tur "no actionable defect". Tam suite: Birim 136, Mimari 69, Entegrasyon 626.

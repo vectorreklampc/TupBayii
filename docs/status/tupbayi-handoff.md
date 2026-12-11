@@ -347,3 +347,19 @@ Mimari 69. Codex review temiz.
 - Kapsam dışı notu: tenant tarafı kullanıcı–rol–şube ataması Tenant Ops (P06,
   SOT-OPS-003); provisioning uçlarını OperatorOturumu politikasına bağlama
   contract-only kalır (uç implementasyonu bekliyor).
+
+## WORK_DONE — TBP-79 kullanıcı revoke yayılımı (PR #54, `a40481e`)
+
+- `Kullanici.PasiflestirmeZamani` + idempotent `Pasiflestir()`; migration
+  `IdentityKullaniciPasiflestirme` (nullable `master.kullanici.pasiflestirme_zamani`).
+- `OturumServisi.KullaniciPasiflestirAsync`: pasifleştirme + açık tüm oturumların
+  `IptalZamani` ile fiziksel iptali tek transaction'da; `DogrulaAsync` pasif
+  filtresi revoke'u yeni doğrulama beklemeden tüm istemcilere yayar; pasif hesap
+  login'de genel 401.
+- Codex P1 fix: `GirisYapAsync` koşullu UPDATE'i `PasiflestirmeZamani == null`
+  şartı taşır — tenant doğrulaması beklerken pasifleştirilen hesap oturum açamaz.
+- Kanıt: Birim 136, Mimari 69, Entegrasyon 626; 4 pasifleştirme entegrasyon testi
+  (yayılım, idempotent tekrar, kullanıcı izolasyonu, deterministik yarış).
+  Codex tur-2 temiz.
+- Kapsam dışı: cihaz revoke yarısı Licensing `Cihaz` + oturum–cihaz bağı
+  gerektirir → TBP-81 + P08'e ertelendi (SOT-DEV-001).
