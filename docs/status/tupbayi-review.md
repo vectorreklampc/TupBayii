@@ -201,3 +201,12 @@ karakter sayarken DB bayt sayıyordu, Türkçe karakterli geçerli adlar
 reddedilebilirdi -> char_length; (2) gecmis tablosuna `now() at time zone
 'utc'` timestamptz'ye yanlis yaziyordu -> `now()`. Son tur "bulgu yok".
 Tam suite: Birim 152, Mimari 69, Entegrasyon 644. CI 6/6, PR #59 merged.
+
+## REVIEW — TBP-87 (2026-12-12) — ACCEPTED
+
+codex exec review 2 tur: (1) ayrı isletme_id/sube_id FK'leri tutarsız
+işletme/şube eşleşmesine izin veriyordu -> bileşik FK + ux_sube_isletme_id
+unique index (negatif senaryo ux_isletme_tek nedeniyle şema gereği
+ulaşılamaz; savunma olarak kaldı); tur-2 "no actionable defect". Migration
+adımı içi DDL sırası düzeltildi (unique index depo'dan önce). Tam süit:
+Birim 163, Mimari 69, Entegrasyon 649. CI 6/6, PR #60 merged.

@@ -482,3 +482,22 @@ endpoint). Kod değişikliği yok — TBP-74 kalıbı. Codex review temiz, CI 6/
 - Kanıt: Birim 16 test, Entegrasyon 9 test (gerçek PostgreSQL); tam süit
   152 + 69 + 644 yeşil; codex tur-1'de 2 bulgu düzeltildi (char_length,
   now()), tur-2 temiz; CI 6/6.
+
+## WORK_DONE — TBP-87 Depo domaini ve depo türleri (PR #60, `9dc6787`)
+
+- `Domain`: `Depo` varlığı + `DepoTuru` kapalı enum'u (AnaDepo, SubeDepo,
+  AracDepo — SOT-OPS-002). Tür-şube tutarlılığı domain'de zorlanır:
+  SubeDepo için SubeId zorunlu, AnaDepo/AracDepo şube referansı taşıyamaz.
+  Pasifleştirme idempotent; v7 UUID, ad trim + 1-120 kural.
+- `Altyapi`: `tup.depo` tablosu `DepoSurumu` (20261212010000_DepoSema)
+  migration adımında kurulur — `ck_depo_id_v7`, `ck_depo_ad`,
+  `ck_depo_turu`, `ck_depo_sube_turu` ((turu='SubeDepo')=(sube_id IS NOT
+  NULL)), `ck_depo_pasif`; `fk_depo_isletme`, TBP-86'dan kalan
+  `fk_sube_isletme` bu adımda tamamlandı.
+- Codex tur-1 bulgusu düzeltildi: ayrı FK'ler depo'nun başka işletmeye ait
+  şubeye işaret etmesine izin verirdi -> `sube`'ye `ux_sube_isletme_id`
+  unique index + depo'da bileşik FK `(isletme_id, sube_id)`; EF'te
+  alternate key eşlemesi (insert sırası deterministik).
+- Kanıt: Birim 11 yeni test (DepoTests), Entegrasyon +5 test (persist
+  roundtrip, varchar turu, DB check/FK reddi); tam süit 163 + 69 + 649
+  yeşil; codex tur-2 "no actionable defect"; CI 6/6.
