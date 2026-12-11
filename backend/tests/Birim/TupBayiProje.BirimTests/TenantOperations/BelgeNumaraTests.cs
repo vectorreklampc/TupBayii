@@ -50,4 +50,11 @@ public sealed class BelgeNumaraTests
     public void NumaraMetni_SifirVeyaNegatifSira_Reddeder(long sira) =>
         Assert.Throws<ArgumentOutOfRangeException>(
             () => BelgeNumaraSayaci.NumaraMetni(BelgeTuru.Satis, 2026, sira));
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10000)]
+    public void NumaraMetni_GecersizYil_Reddeder(int yil) =>
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => BelgeNumaraSayaci.NumaraMetni(BelgeTuru.Satis, yil, 1));
 }

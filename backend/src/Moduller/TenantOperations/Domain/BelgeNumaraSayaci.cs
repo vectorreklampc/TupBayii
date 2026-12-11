@@ -35,6 +35,11 @@ public sealed class BelgeNumaraSayaci
             throw new ArgumentOutOfRangeException(nameof(sira), sira, "Sira pozitif olmalidir.");
         }
 
+        if (yil < 1 || yil > 9999)
+        {
+            throw new ArgumentOutOfRangeException(nameof(yil), yil, "Yil 1..9999 olmalidir.");
+        }
+
         return $"{turu.Onek()}-{yil:D4}-{sira:D6}";
     }
 }
