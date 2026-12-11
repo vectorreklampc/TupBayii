@@ -306,3 +306,16 @@ OturumTenantBaglamiCozucusu -> DogrulanmisTenantBaglami zinciri, belirteç/kilit
 kuralları ve defer kayıtları (çoklu üyelik, rol TBP-77, scope TBP-78, operatör
 authz TBP-69 kararı, cihaz TBP-79/81). Kod değişikliği yok; her kural mevcut
 implementasyon + testle bağlandı. Codex review temiz, CI yeşil.
+
+## WORK_DONE — TBP-75 auth primitives + session modeli (2026-12-11)
+
+PR #51 merge edildi (`6af0af8`). Eklendi: `Kullanici.ParolaDegistir`
+(hash rotasyonu + kilit/sayac sifirlama), `OturumServisi.ParolaDegistirAsync`
+(mevcut parola dogrulamali; diger acik oturumlar tek islemde iptal),
+`OturumlariListeleAsync` (sayfali kendi-oturum listesi). Uclar:
+`GET /api/v1/oturumlar` (listSessions, data/pagination) ve
+`POST /api/v1/oturumlar/mevcut/parola` (changePassword). openapi +
+generated client'lar (admin-web + flutter) uretildi. Kanit: Birim 124,
+Mimari 69, Entegrasyon 604; contracts validate + pilot matris PASS;
+admin-web ve flutter kapilari pinned SDK'da yesil. Codex 2 tur -> temiz
+(P2: null-alan NRE 400 + sayfa offset tasmasi duzeltildi).
