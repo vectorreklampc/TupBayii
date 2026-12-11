@@ -555,3 +555,17 @@ endpoint). Kod değişikliği yok — TBP-74 kalıbı. Codex review temiz, CI 6/
   izin bayrağı tutulur. SOT sözleşmesi §2.2 + defer tablosu güncellendi.
 - Kanıt: Birim +3 test, Entegrasyon +3 test; tam süit 179 + 69 + 662
   yeşil; codex "no actionable defect"; CI 6/6.
+
+## WORK_DONE — TBP-91 İnsan okunabilir belge numaralandırma (PR #64)
+
+- `Domain`: `BelgeTuru` kapalı sözlüğü (SAT/ORD/TAH/IA/DUZ — Figma
+  ekranlarından teyitli prefixler) + `BelgeNumaraSayaci`.
+  Kanonik format `{ONEK}-{YYYY}-{NNNNNN}` (örn. ORD-2026-000124).
+- `Altyapi`: `BelgeNumaraUretici` — atomik `INSERT ... ON CONFLICT
+  DO UPDATE ... RETURNING`; check-then-act yok. `tup.belge_numara_sayaci`
+  (`BelgeNumaraSurumu` = 20261212050000_BelgeNumaraSema); işletme+tür+yıl
+  başına tek sayaç (`ux_belge_sayac`).
+- Codex tur-1 P2'leri düzeltildi: `NumaraMetni` yıl doğrulaması (1..9999),
+  DDL PK adı EF eşlemesiyle eşlendi.
+- Kanıt: 18 birim + 3 entegrasyon (eşzamanlı 8 istek → tekrarsız 1..8);
+  tam süit yeşil; codex tur-2 temiz; CI 6/6.

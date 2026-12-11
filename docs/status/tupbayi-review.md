@@ -231,3 +231,9 @@ Tam süit: Birim 176, Mimari 69, Entegrasyon 659. CI 6/6, PR #62 merged.
 Kapsam `SOT-OPS-001` genişletmesiyle sınırlı; Figma kapalı politika
 listesiyle bire bir eşleşen alanlar, EF/DDL tutarlı, idempotent migration
 adımı sıra sonuna eklendi, unique/FK kısıtları DB testleriyle kanıtlı.
+
+## ACCEPTED — TBP-91 (PR #64)
+
+Belge numarası sözlüğü Tenant Operations'da tek ve kapalı; atomik sayaç
+artışı eşzamanlılık testiyle kanıtlı (tekrar/atlama yok); format Figma
+kalıbıyla uyumlu, tür/yıl izolasyonu ve DB kısıtları testli.
