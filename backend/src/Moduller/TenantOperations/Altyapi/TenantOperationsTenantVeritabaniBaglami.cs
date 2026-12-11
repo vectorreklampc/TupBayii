@@ -83,6 +83,9 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
                 .HasForeignKey(sube => sube.IsletmeId)
                 .HasConstraintName("fk_sube_isletme")
                 .OnDelete(DeleteBehavior.Restrict);
+            // Bilesik FK hedefi: depo (isletme_id, sube_id) -> sube (isletme_id, id).
+            varlik.HasAlternateKey(sube => new { sube.IsletmeId, sube.Id })
+                .HasName("ux_sube_isletme_id");
         });
 
         modelBuilder.Entity<Depo>(varlik =>
@@ -128,7 +131,8 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
                 .OnDelete(DeleteBehavior.Restrict);
             varlik.HasOne<Sube>()
                 .WithMany()
-                .HasForeignKey(depo => depo.SubeId)
+                .HasForeignKey(depo => new { depo.IsletmeId, depo.SubeId })
+                .HasPrincipalKey(sube => new { sube.IsletmeId, sube.Id })
                 .HasConstraintName("fk_depo_sube")
                 .OnDelete(DeleteBehavior.Restrict);
         });

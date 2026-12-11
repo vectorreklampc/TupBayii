@@ -52,6 +52,15 @@ public static class TenantOperationsMigrationAdimlari
         new TenantMigrationAdimi(
             DepoSurumu,
             [
+                // TBP-86'da sube.isletme_id FK'siz kalmisti; bu adimda fiziksel butunluk
+                // ayni tenant DB icinde tamamlanir (cross-DB FK yasagi korunur).
+                "ALTER TABLE tup.sube " +
+                "ADD CONSTRAINT fk_sube_isletme FOREIGN KEY (isletme_id) REFERENCES tup.isletme(id)",
+
+                // Bilesik FK hedefi: depo (isletme_id, sube_id) -> sube (isletme_id, id).
+                // Unique index FK referansi icin yeterlidir ve IF NOT EXISTS idempotent kalir.
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_sube_isletme_id ON tup.sube (isletme_id, id)",
+
                 "CREATE TABLE IF NOT EXISTS tup.depo (" +
                 "id uuid PRIMARY KEY, " +
                 "isletme_id uuid NOT NULL, " +
@@ -69,18 +78,16 @@ public static class TenantOperationsMigrationAdimlari
                 "CONSTRAINT ck_depo_pasif " +
                 "CHECK (pasiflestirme_zamani IS NULL OR pasiflestirme_zamani >= olusturma_zamani), " +
                 "CONSTRAINT fk_depo_isletme FOREIGN KEY (isletme_id) REFERENCES tup.isletme(id), " +
-                "CONSTRAINT fk_depo_sube FOREIGN KEY (sube_id) REFERENCES tup.sube(id))",
+                // Bilesik FK: deponun sube referansi ancak ayni isletmeye ait bir
+                // subeye isaret edebilir; ayri FK'ler tutarsiz eslesmeye izin verirdi.
+                "CONSTRAINT fk_depo_sube FOREIGN KEY (isletme_id, sube_id) " +
+                "REFERENCES tup.sube (isletme_id, id))",
 
                 "CREATE INDEX IF NOT EXISTS ix_depo_isletme_id ON tup.depo (isletme_id)",
 
                 "CREATE INDEX IF NOT EXISTS ix_depo_sube_id ON tup.depo (sube_id)",
 
                 "CREATE INDEX IF NOT EXISTS ix_depo_turu ON tup.depo (turu)",
-
-                // TBP-86'da sube.isletme_id FK'siz kalmisti; bu adimda fiziksel butunluk
-                // ayni tenant DB icinde tamamlanir (cross-DB FK yasagi korunur).
-                "ALTER TABLE tup.sube " +
-                "ADD CONSTRAINT fk_sube_isletme FOREIGN KEY (isletme_id) REFERENCES tup.isletme(id)",
             ]),
     ];
 }
