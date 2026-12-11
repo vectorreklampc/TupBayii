@@ -59,6 +59,13 @@ authoritative kaynağı değildir.
   yazabilir; Sales takas kararını Cylinders'ın policy evaluation
   contract'ıyla alır — kural kopyalanmaz. Müşterideki tüp kaydı Customers
   müşteri kimliğini referanslar; Customers bu ilişkiyi yazmaz.
+- **CYL-003 ↔ INV sınırı**: Cylinders'ın müşteri-tüp kaydı **ilişki ve
+  depozito sorumluluğunu** tutar (hangi tüp türü hangi müşteriye
+  emanet edildi, depozito tutarı/yükümlülüğü); fiziksel miktarın
+  authoritative kaynağı yine Inventory movement ledger'ıdır — müşteri
+  lokasyonundaki dolu/boş tüp sayısı ledger'dan türetilir. Cylinders
+  paralel bir fiziksel bakiye tutmaz; iki kayıt arasındaki fark
+  reconciliation konusudur, ikinci bir gerçek değildir.
 - **Inventory** (`SOT-INV-001/002/003/004`): fiziksel lokasyon modelinin,
   movement ledger'ın, stok projection'ının ve sayım/fark iş akışının
   sahibi. Lokasyon türleri kapalı kümedir: **Depo** (tanımı Tenant
@@ -77,11 +84,22 @@ authoritative kaynağı değildir.
   üretilen, yeniden oluşturulabilir projection'dır; authoritative değildir
   ve movement olmadan değiştirilemez. Projection movement ile aynı
   transaction'da güncellenir veya ledger'dan deterministik rebuild edilir;
-  projection hatası ledger'ı değiştiremez.
+  projection hatası ledger'ı değiştiremez. Drift'in tespiti ve onarımı
+  Inventory'nin sorumluluğundadır: drift gözlemlenir (rebuild karşılaşması)
+  ve ledger esas alınarak düzeltilir.
 - **Atomiklik** (`INV-STK-005`): bir iş işleminin stok üzerindeki bütün
   etkileri tek transaction sınırında commit/rollback olur. Duplicate
   movement, oversell ve eşzamanlı güncelleme yarışları veri katmanında
   engellenir (check-then-act yasak; unique claim/atomik işlem).
+- **Cross-owner iş etkileri**: satış/teslimat gibi tek iş işleminin birden
+  fazla sahip domain'e (ör. Sales state + Inventory movement + Accounting
+  posting) dokunan etkileri `TupBayiProje_Source_of_Truth_ve_Domain_Ownership.md`
+  §5'in atomik orchestration kuralına girer — sahipler tanımlı
+  contract'ları üzerinden **aynı transaction sınırında** çağrılır ve
+  kısmi-commit görünür state üretemez. Orkestrasyonun mekanik
+  gerçekleştirimi (tek tenant-DB transaction vs. durable outbox
+  protokolü) Sales fazının kararıdır; bu sözleşme yalnız şunu
+  sabitler: movement/cari etkisi yarım kalmış bir satış `BLOCKED`'tur.
 
 ## 4. Erişim ve authorization kuralları
 
@@ -124,5 +142,5 @@ authoritative kaynağı değildir.
 | Ledger otoritesi (`INV-STK-001/002/004`) | TBP-109/115: ledger dışı bakiye yazımı ve hard-delete reddi testleri |
 | Lokasyon modeli (`INV-STK-003`) | TBP-108: kapalı lokasyon kümesi + Vehicle Stock bağımsızlığı testleri |
 | Atomiklik (`INV-STK-005`) | TBP-114/115: eşzamanlı oversell, duplicate movement, rollback senaryoları |
-| Projection determinizmi (ADR-005) | TBP-115: aynı ledger → aynı projection rebuild kanıtı |
+| Projection determinizmi ve drift onarımı (ADR-005) | TBP-115: aynı ledger → aynı projection rebuild kanıtı; drift tespit/onarım senaryosu |
 | Katman ve modül sınırı | `MimariKuralMotoru` kanonik kural seti |
