@@ -27,6 +27,8 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
 
     public DbSet<Depo> Depolar => Set<Depo>();
 
+    public DbSet<KullaniciSubeAtamasi> KullaniciSubeAtamalari => Set<KullaniciSubeAtamasi>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Sema);
@@ -134,6 +136,44 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
                 .HasForeignKey(depo => new { depo.IsletmeId, depo.SubeId })
                 .HasPrincipalKey(sube => new { sube.IsletmeId, sube.Id })
                 .HasConstraintName("fk_depo_sube")
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<KullaniciSubeAtamasi>(varlik =>
+        {
+            varlik.ToTable("kullanici_sube_atamasi", tablo =>
+            {
+                tablo.HasCheckConstraint("ck_atama_id_v7", "uuid_extract_version(id) = 7");
+                tablo.HasCheckConstraint(
+                    "ck_atama_pasif",
+                    "pasiflestirme_zamani IS NULL OR pasiflestirme_zamani >= olusturma_zamani");
+            });
+            varlik.HasKey(atama => atama.Id).HasName("pk_kullanici_sube_atamasi");
+            varlik.Property(atama => atama.Id).HasColumnName("id").ValueGeneratedNever();
+            varlik.Property(atama => atama.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(atama => atama.SubeId).HasColumnName("sube_id");
+            // Identity referansi: FK'siz mantiksal deger (sozlesme 2.3).
+            varlik.Property(atama => atama.KullaniciId).HasColumnName("kullanici_id");
+            varlik.Property(atama => atama.OlusturmaZamani).HasColumnName("olusturma_zamani");
+            varlik.Property(atama => atama.PasiflestirmeZamani).HasColumnName("pasiflestirme_zamani");
+            // Ayni (kullanici, sube) cifti tek aktif kayitla tutulur; pasiflestirme
+            // sonrasi yeniden atamaya izin verir (kismi unique index).
+            varlik.HasIndex(atama => new { atama.KullaniciId, atama.SubeId })
+                .IsUnique()
+                .HasFilter("pasiflestirme_zamani IS NULL")
+                .HasDatabaseName("ux_atama_kullanici_sube_aktif");
+            varlik.HasIndex(atama => atama.SubeId).HasDatabaseName("ix_atama_sube_id");
+            varlik.HasIndex(atama => atama.KullaniciId).HasDatabaseName("ix_atama_kullanici_id");
+            varlik.HasOne<Isletme>()
+                .WithMany()
+                .HasForeignKey(atama => atama.IsletmeId)
+                .HasConstraintName("fk_atama_isletme")
+                .OnDelete(DeleteBehavior.Restrict);
+            varlik.HasOne<Sube>()
+                .WithMany()
+                .HasForeignKey(atama => new { atama.IsletmeId, atama.SubeId })
+                .HasPrincipalKey(sube => new { sube.IsletmeId, sube.Id })
+                .HasConstraintName("fk_atama_sube")
                 .OnDelete(DeleteBehavior.Restrict);
         });
     }

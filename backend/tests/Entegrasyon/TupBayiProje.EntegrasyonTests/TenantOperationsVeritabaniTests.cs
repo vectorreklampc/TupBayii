@@ -294,6 +294,141 @@ public sealed class TenantOperationsVeritabaniTests(PostgreSqlKonteyneri postgre
         Assert.Equal("23514", hata.SqlState);
     }
 
+    [Fact]
+    public async Task UygulaAsync_KullaniciAtamaSurumu_TablosuVeUcGecmisKaydiniKurar()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
+
+        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.KullaniciAtamaSurumu);
+
+        Assert.True(await TabloVarMiAsync(dize, "kullanici_sube_atamasi"));
+        Assert.Equal(
+            "3", await TekDegerSorAsync(
+                dize, $"SELECT count(*) FROM tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
+    }
+
+    [Fact]
+    public async Task Baglam_KullaniciSubeAtamasi_KimlikReferansiylaKaliciOlur()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
+        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.KullaniciAtamaSurumu);
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+
+        var isletme = Isletme.Olustur("Bayii", Simdi);
+        var sube = Sube.Olustur(isletme.Id, "Merkez Sube", Simdi);
+        // kullanici_id rastgele kimlik: tenant DB'de Identity'ye fiziksel FK yoktur.
+        var atama = KullaniciSubeAtamasi.Olustur(
+            isletme.Id, sube.Id, Guid.CreateVersion7(), Simdi);
+
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.Isletmeler.Add(isletme);
+            baglam.Subeler.Add(sube);
+            baglam.KullaniciSubeAtamalari.Add(atama);
+            await baglam.SaveChangesAsync();
+        }
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        var okunan = await oku.KullaniciSubeAtamalari.AsNoTracking().SingleAsync(a => a.Id == atama.Id);
+        Assert.Equal(atama.KullaniciId, okunan.KullaniciId);
+        Assert.Equal(sube.Id, okunan.SubeId);
+        Assert.True(okunan.AktifMi);
+    }
+
+    [Fact]
+    public async Task Baglam_CiftAktifAtama_UniqueKisitiReddeder()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
+        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.KullaniciAtamaSurumu);
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+
+        var isletme = Isletme.Olustur("Bayii", Simdi);
+        var sube = Sube.Olustur(isletme.Id, "Merkez Sube", Simdi);
+        var kullaniciId = Guid.CreateVersion7();
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.Isletmeler.Add(isletme);
+            baglam.Subeler.Add(sube);
+            baglam.KullaniciSubeAtamalari.Add(
+                KullaniciSubeAtamasi.Olustur(isletme.Id, sube.Id, kullaniciId, Simdi));
+            await baglam.SaveChangesAsync();
+        }
+
+        // ux_atama_kullanici_sube_aktif: ayni (kullanici, sube) ikinci aktif kayit alamaz.
+        var hata = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                $"INSERT INTO tup.kullanici_sube_atamasi " +
+                $"(id, isletme_id, sube_id, kullanici_id, olusturma_zamani) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', '{sube.Id}', '{kullaniciId}', now())"));
+        Assert.Equal("23505", hata.SqlState);
+    }
+
+    [Fact]
+    public async Task Baglam_PasifAtamaSonrasiYenidenAtama_KabulEder()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
+        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.KullaniciAtamaSurumu);
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+
+        var isletme = Isletme.Olustur("Bayii", Simdi);
+        var sube = Sube.Olustur(isletme.Id, "Merkez Sube", Simdi);
+        var kullaniciId = Guid.CreateVersion7();
+        var ilk = KullaniciSubeAtamasi.Olustur(isletme.Id, sube.Id, kullaniciId, Simdi);
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.Isletmeler.Add(isletme);
+            baglam.Subeler.Add(sube);
+            baglam.KullaniciSubeAtamalari.Add(ilk);
+            await baglam.SaveChangesAsync();
+        }
+
+        // Pasiflestirilen atama yerine ayni cift yeniden atanabilir.
+        await KomutCalistirAsync(
+            dize,
+            $"UPDATE tup.kullanici_sube_atamasi " +
+            $"SET pasiflestirme_zamani = olusturma_zamani + interval '1 second' WHERE id = '{ilk.Id}'");
+        await KomutCalistirAsync(
+            dize,
+            $"INSERT INTO tup.kullanici_sube_atamasi " +
+            $"(id, isletme_id, sube_id, kullanici_id, olusturma_zamani) " +
+            $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', '{sube.Id}', '{kullaniciId}', now())");
+
+        Assert.Equal(
+            "2", await TekDegerSorAsync(
+                dize,
+                $"SELECT count(*) FROM tup.kullanici_sube_atamasi WHERE kullanici_id = '{kullaniciId}'"));
+    }
+
+    [Fact]
+    public async Task Baglam_OlmayanSubeyeAtama_FkKisitiReddeder()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
+        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.KullaniciAtamaSurumu);
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+
+        var isletme = Isletme.Olustur("Bayii", Simdi);
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.Isletmeler.Add(isletme);
+            await baglam.SaveChangesAsync();
+        }
+
+        var hata = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                $"INSERT INTO tup.kullanici_sube_atamasi " +
+                $"(id, isletme_id, sube_id, kullanici_id, olusturma_zamani) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', '{Guid.CreateVersion7()}', " +
+                $"'{Guid.CreateVersion7()}', now())"));
+        Assert.Equal("23503", hata.SqlState);
+    }
+
     private static TenantOperationsTenantVeritabaniBaglami BaglamOlustur(
         string baglantiDizesi, TupBayiProje.Moduller.Tenancy.Sozlesmeler.DogrulanmisTenantBaglami tenantBaglami) =>
         new(new DbContextOptionsBuilder<TenantOperationsTenantVeritabaniBaglami>()
