@@ -70,12 +70,25 @@ sure=6674 ms (120 cozumle+acilis+sorgu, ~56 ms/tenant)
 hit=0  miss=120  tahliye=20  olusturma=120  baglanti-hatasi=0
 ```
 
+`TenantBaglantiPocTests.EszamanliErisimde_HavuzUstSiniriZorlanir` (eşzamanlı faz):
+
+```
+tenant=8  istek/tenant=30  havuz=10  kalan-baglanti=80 (= 8 × 10)
+```
+
+8 sıcak tenant'a aynı anda 30'ar bağlantı istemi açıldı (240 görev); gözlemci
+her örneklemede `pg_stat_activity`'yi `datname` bazında saydı. Havuz başına
+gözlemlenen üst sınır hiçbir örnekte 10'u aşmadı; tur sonunda her havuz tam
+`MaxPoolSize`'a dolmuş olarak 80 canlı bağlantıda sabitlendi.
+
 Gözlemler ve §4'teki açık maddelerin kapanışı:
 
-- **Bağlantı bütçesi:** 120 tenant'a karşı `pg_stat_activity`'de canlı bağlantı
-  100'de sabitlendi (= kapasite; ardışık erişimde data source başına 1 bağlantı).
-  Üst sınır `kapasite × MaxPoolSize` = 1000 hiç aşılmadı; tahliye sayısı 20
-  (120 − 100) beklendiği gibi.
+- **Bağlantı bütçesi:** iki fazda kanıtlı — ardışık erişimde 120 tenant'a karşı
+  canlı bağlantı 100'de sabitlendi (= kapasite; havuz başına 1 bağlantı);
+  eşzamanlı erişimde havuz başına 30 istek altında tenant başına `MaxPoolSize`
+  =10 üst sınırı `pg_stat_activity` örneklemesinde aşılmadı. Üst sınır
+  `kapasite × MaxPoolSize` = 1000 her iki fazda da tuttu; tahliye sayısı 20
+  (120 − 100) assert edilerek beklendiği gibi doğrulandı.
 - **Bellek:** 120 data source için ~13,4 MB yönetilen bellek farkı
   (~117 KB/data source). Kapasite 100'de ~12 MB — kabul edilebilir; test 512 MB
   sert üst sınırıyla korunuyor.

@@ -44,10 +44,12 @@ public sealed class TenantBaglantiPocTests(PostgreSqlKonteyneri postgreSql, ITes
         Assert.Equal(kapasite, onbellek.AktifDataSourceSayisi);
         Assert.Equal(tenantSayisi, sayaclar.Olusturma);
         Assert.Equal(0, sayaclar.BaglantiHatasi);
-        await DurumBekleAsync(() => sayaclar.Tahliye >= tenantSayisi - kapasite, TimeSpan.FromSeconds(30));
+        Assert.True(await DurumBekleAsync(() => sayaclar.Tahliye >= tenantSayisi - kapasite, TimeSpan.FromSeconds(30)),
+            $"beklenen tahliye {tenantSayisi - kapasite}, gozlenen {sayaclar.Tahliye}");
 
-        await DurumBekleAsync(
-            async () => await SunucuBaglantiSayisiAsync(kurulum) <= kapasite, TimeSpan.FromSeconds(30));
+        Assert.True(await DurumBekleAsync(
+            async () => await SunucuBaglantiSayisiAsync(kurulum) <= kapasite, TimeSpan.FromSeconds(30)),
+            "tahliye sonrasi sunucu baglanti sayisi kapasitenin ustunde kaldi");
         var sunucuSayisi = await SunucuBaglantiSayisiAsync(kurulum);
 
         var bellekFarki = sonrakiBellek - oncekiBellek;
@@ -173,22 +175,86 @@ public sealed class TenantBaglantiPocTests(PostgreSqlKonteyneri postgreSql, ITes
         return Convert.ToInt32(await komut.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    private static async Task DurumBekleAsync(Func<Task<bool>> kosul, TimeSpan zamanAsimi)
+    // MaxPoolSize ustu havuz istemi sira bekler; butce testi havuzu gercekten doldurur.
+    [Fact]
+    public async Task EszamanliErisimde_HavuzUstSiniriZorlanir()
+    {
+        const int sicakTenant = 8, eszamanliIstek = 30, kapasite = 100, maxHavuz = 10;
+        var kurulum = await KurulumAsync(sicakTenant, kapasite);
+        await using var onbellek = kurulum.Onbellek;
+        var cozucu = new TenantBaglantiCozucusu(kurulum.Metadata, kurulum.ParolaOkuyucu, onbellek, maxHavuz);
+
+        var tamamlandi = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gozlemci = Task.Run(async () =>
+        {
+            while (!tamamlandi.Task.IsCompleted)
+            {
+                var sayim = await SunucuBaglantiSayilariAsync(kurulum);
+                foreach (var (veritabani, adet) in sayim)
+                {
+                    Assert.True(adet <= maxHavuz, $"{veritabani} icin {adet} baglanti > havuz {maxHavuz}");
+                }
+
+                await Task.Delay(15);
+            }
+        });
+
+        var gorevler = kurulum.Baglamlar.SelectMany(baglam =>
+            Enumerable.Range(0, eszamanliIstek).Select(_ => Task.Run(async () =>
+            {
+                await using var kiralama = await cozucu.CozAsync(baglam);
+                await using var baglanti = await kiralama.OpenConnectionAsync();
+                await SorguCalistirAsync(baglanti, "SELECT pg_sleep(0.15)");
+            }))).ToArray();
+
+        await Task.WhenAll(gorevler);
+        tamamlandi.SetResult();
+        await gozlemci;
+
+        var sayim = await SunucuBaglantiSayilariAsync(kurulum);
+        cikti.WriteLine($"eszamanli-olcum: tenant={sicakTenant} istek={eszamanliIstek} havuz={maxHavuz} " +
+            $"kalan-baglanti={sayim.Values.Sum()}");
+    }
+
+    private static async Task<Dictionary<string, int>> SunucuBaglantiSayilariAsync(Kurulum kurulum)
+    {
+        await using var baglanti = new NpgsqlConnection(kurulum.MasterDizesi);
+        await baglanti.OpenAsync();
+        await using var komut = new NpgsqlCommand(
+            "SELECT datname, count(*) FROM pg_stat_activity " +
+            "WHERE usename = @kullanici AND datname = ANY(@adlar) GROUP BY datname", baglanti);
+        komut.Parameters.AddWithValue("kullanici", kurulum.KullaniciAdi);
+        komut.Parameters.AddWithValue("adlar", kurulum.TenantVeritabaniAdlari);
+        var sonuc = new Dictionary<string, int>();
+        await using var okuyucu = await komut.ExecuteReaderAsync();
+        while (await okuyucu.ReadAsync())
+        {
+            sonuc[okuyucu.GetString(0)] = okuyucu.GetInt32(1);
+        }
+
+        return sonuc;
+    }
+
+    private static async Task<bool> DurumBekleAsync(Func<Task<bool>> kosul, TimeSpan zamanAsimi)
     {
         var bitis = DateTimeOffset.UtcNow + zamanAsimi;
         while (!await kosul() && DateTimeOffset.UtcNow < bitis)
         {
             await Task.Delay(50);
         }
+
+        return await kosul();
     }
 
-    private static async Task DurumBekleAsync(Func<bool> kosul, TimeSpan zamanAsimi)
+    private static async Task<bool> DurumBekleAsync(Func<bool> kosul, TimeSpan zamanAsimi)
     {
         var bitis = DateTimeOffset.UtcNow + zamanAsimi;
         while (!kosul() && DateTimeOffset.UtcNow < bitis)
         {
             await Task.Delay(50);
         }
+
+        return kosul();
     }
 
     private static async Task<string?> SkalerAsync(NpgsqlConnection baglanti, string sql)
@@ -201,6 +267,12 @@ public sealed class TenantBaglantiPocTests(PostgreSqlKonteyneri postgreSql, ITes
         }
 
         return $"{okuyucu.GetString(0)}|{okuyucu.GetString(1)}";
+    }
+
+    private static async Task SorguCalistirAsync(NpgsqlConnection baglanti, string sql)
+    {
+        await using var komut = new NpgsqlCommand(sql, baglanti);
+        await komut.ExecuteNonQueryAsync();
     }
 
     private static async Task KomutCalistirAsync(string baglantiDizesi, string sql)
