@@ -183,3 +183,8 @@ codex exec review 2 tur: P2 tum-uclar iddiasi GET/DELETE mevcut'u
 kapsamiyordu -> genisletildi; P2 yan etki kontrolu fiziksel silinmeyi
 dislamiyordu -> 'kayit duruyor ve iptal edilmemis' dogrulamasi.
 Son tur "no actionable defect". Tam suite: Birim 136, Mimari 69, Entegrasyon 635.
+
+## REVIEW — TBP-83 P05-GATE (2026-12-11) — ACCEPTED (insan onayı)
+
+Kanıt paketi (TBP-74…82, PR #50-57, tum codex-temiz, suite yesil)
+sunuldu; insan onayladi. P05 DONE, P06 acildi.

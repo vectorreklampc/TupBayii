@@ -444,3 +444,9 @@ tenant business audit hedefi → normatif karar bekliyor.
 
 Karar istenen: P05-GATE ONAYLANDI mı? Onay → P06 Tenant Operasyon
 Çekirdeği (TBP-84+) açılır ve pilot endpoint'ler sıraya alınır.
+
+## DECISION — P05-GATE (2026-12-11, insan onayı)
+
+P05-GATE **ONAYLANDI**. TBP-83 DONE; P06 Tenant Operasyon Çekirdeği
+(TBP-84+) açıldı. Sıradaki iş sırası kararı: P06 önce, pilot endpoint'ler
+ve tenant audit kararı P06 sonrasına.

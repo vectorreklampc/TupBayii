@@ -16,7 +16,8 @@
 | P02 | Factory MVP (TBP-29…45) | 🟡 KISMİ — 15 modül + 323 test; TBP-36 runner PR'ı açık (#23), TBP-37…45 durumu belirsiz |
 | P03 | Figma Core (TBP-47…56) | ✅ PİLOT KAPSAM ONAYLI — R0-1 VERIFIED 12 satır + login state'ler + Premium Kit onaylı sayılır; kalan ekranlar taslak (2026-12-11 kararı) |
 | P04 | Multi-Tenant Core (TBP-58…71) | ✅ DONE — TBP-58…71 done (PR #25–49); **P04-GATE insan onayı alındı (2026-12-11)** |
-| P05–P17 | İş domainleri | ⬜ BACKLOG — P05 açık, sıradaki faz |
+| P05 | Identity/Security (TBP-74…83) | ✅ DONE — P05-GATE insan onayı alındı (2026-12-11) |
+| P06–P17 | İş domainleri | ⬜ BACKLOG — P06 açık, sıradaki faz |
 
 ## Tamamlanan son işler
 
@@ -41,7 +42,7 @@
 | 4 | TBP-65…68 | Tenant DB bootstrap + migration registry/queue/recovery — **DONE** (TBP-65 PR #41, TBP-66 PR #43, TBP-67 PR #44, TBP-68 PR #45) | TBP-63 |
 | 5 | TBP-69…70 | Provisioning service + API contract + yaşam döngüsü — **DONE** (TBP-69 PR #46, TBP-70 PR #47; operator authz → QUESTION) | TBP-65 |
 | 6 | TBP-71 | 100+ tenant connection PoC — **DONE** (PR #48; parametreler kesinlesti) | TBP-63…68 → **P04-GATE** |
-| 7 | P05 | Identity/Security — **İLERLİYOR**: TBP-74…82 done (PR #50-57, TBP-78→P06); sıradaki TBP-83 P05-GATE (insan onayı gerekir) | P04-GATE ✓ |
+| 7 | P05 | P05 DONE (TBP-74…83, PR #50-57, TBP-78→P06, GATE onaylı); **P06 açık** — sıradaki TBP-85 sahiplik sınırları contract'ı (TBP-84 epic) | P04-GATE ✓ |
 | — | TBP-36 | Synthetic quality runner — **DONE** (PR #23, `ce419d4`; 4 karar spec'e işlendi) | bağımsız |
 | — | TBP-269 | Kanıtlı hafıza — **DONE** (PR #49; AC-1/AC-7 açık, TBP-38+Jira gerek) | bağımsız |
 
