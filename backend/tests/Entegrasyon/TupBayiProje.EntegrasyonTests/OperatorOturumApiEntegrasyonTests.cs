@@ -172,6 +172,67 @@ public sealed class OperatorOturumApiEntegrasyonTests(PostgreSqlKonteyneri postg
         await HataDogrulaAsync(yanit, HttpStatusCode.Forbidden, "FORBIDDEN");
     }
 
+    // TBP-82: tenant belirteci operator yazma ucunda da 403; operator oturumu
+    // ve tenant oturumu dokunulmamis kalir.
+    [Fact]
+    public async Task OperatorUcu_TenantTokeni_Logout403VeOperatorOturumuYasar()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var tenantId = await ortam.TenantEkleAsync();
+        await ortam.KullaniciEkleAsync("bayi", tenantId);
+        var (tenantOturumId, tenantBelirtec) = await ortam.TenantOturumAcAsync("bayi");
+        await ortam.OperatorEkleAsync("saa.saha");
+        var (operatorOturumId, _) = await ortam.OperatorOturumAcAsync("saa.saha");
+
+        using var yanit = await ortam.IstekAsync(HttpMethod.Delete, MevcutOperatorYolu, tenantBelirtec);
+
+        await HataDogrulaAsync(yanit, HttpStatusCode.Forbidden, "FORBIDDEN");
+        // Her iki oturum kaydi da duruyor ve iptal edilmemis (silinme de yan etki sayilir).
+        Assert.Equal(1L, await SkalerAsync<long>(ortam.BaglantiDizesi,
+            $"SELECT count(*) FROM master.saas_operatoru_oturumu WHERE id = '{operatorOturumId}' AND iptal_zamani IS NULL"));
+        Assert.Equal(1L, await SkalerAsync<long>(ortam.BaglantiDizesi,
+            $"SELECT count(*) FROM master.kullanici_oturumu WHERE id = '{tenantOturumId}' AND iptal_zamani IS NULL"));
+    }
+
+    // TBP-82: operator belirteci tenant yuzeyinin tum uclarinda 403 (yalniz
+    // okuma degil) ve iptal/parola gibi yan etki birakmaz.
+    [Fact]
+    public async Task TenantUclari_OperatorTokeni_TumUclar403VeYanEtkisiz()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var tenantId = await ortam.TenantEkleAsync();
+        await ortam.KullaniciEkleAsync("bayi", tenantId);
+        var (hedefId, _) = await ortam.TenantOturumAcAsync("bayi");
+        await ortam.OperatorEkleAsync("saa.saha");
+        var (_, operatorBelirtec) = await ortam.OperatorOturumAcAsync("saa.saha");
+        var parolaOzeti = await SkalerAsync<string>(
+            ortam.BaglantiDizesi, "SELECT parola_ozeti FROM master.kullanici");
+
+        using var liste = await ortam.IstekAsync(HttpMethod.Get, "/api/v1/oturumlar", operatorBelirtec);
+        using var mevcutOku = await ortam.IstekAsync(HttpMethod.Get, "/api/v1/oturumlar/mevcut", operatorBelirtec);
+        using var mevcutKapat = await ortam.IstekAsync(
+            HttpMethod.Delete, "/api/v1/oturumlar/mevcut", operatorBelirtec);
+        using var iptal = await ortam.IstekAsync(
+            HttpMethod.Delete, $"/api/v1/oturumlar/{hedefId}", operatorBelirtec);
+        using var parolaIstek = new HttpRequestMessage(HttpMethod.Post, "/api/v1/oturumlar/mevcut/parola")
+        {
+            Content = JsonContent.Create(new { mevcutParola = "x", yeniParola = "yeni-at-pil-zimba" }),
+        };
+        parolaIstek.Headers.Authorization = new AuthenticationHeaderValue("Bearer", operatorBelirtec);
+        using var parola = await ortam.Istemci.SendAsync(parolaIstek);
+
+        foreach (var yanit in new[] { liste, mevcutOku, mevcutKapat, iptal, parola })
+        {
+            await HataDogrulaAsync(yanit, HttpStatusCode.Forbidden, "FORBIDDEN");
+        }
+
+        Assert.Equal(parolaOzeti, await SkalerAsync<string>(
+            ortam.BaglantiDizesi, "SELECT parola_ozeti FROM master.kullanici"));
+        // Hedef oturum kaydi duruyor ve iptal edilmemis (silinme de yan etki sayilir).
+        Assert.Equal(1L, await SkalerAsync<long>(ortam.BaglantiDizesi,
+            $"SELECT count(*) FROM master.kullanici_oturumu WHERE id = '{hedefId}' AND iptal_zamani IS NULL"));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("Bearer")]
