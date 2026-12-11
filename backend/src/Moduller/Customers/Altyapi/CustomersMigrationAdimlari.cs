@@ -11,6 +11,8 @@ public static class CustomersMigrationAdimlari
 {
     public const string MusteriSurumu = "20261212060000_MusteriSema";
 
+    public const string MusteriAdresSurumu = "20261212070000_MusteriAdresSema";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // TBP-96 / SOT-CUS-001: bireysel/ticari musteri — kimlik, iletisim,
@@ -42,6 +44,51 @@ public static class CustomersMigrationAdimlari
                 // Telefonla hizli aramanin (TBP-98) fiziksel dayanagi; tekil
                 // degildir — duplicate policy karari henuz bagli degil.
                 "CREATE INDEX IF NOT EXISTS ix_musteri_telefon ON tup.musteri (telefon)",
+            ]),
+
+        // TBP-97 / SOT-CUS-002: coklu adres + teslimat notu. Musteri basina
+        // tek aktif birincil adres kismi unique indeksle zorlanir; pasif
+        // adres birincil sayilmaz.
+        new TenantMigrationAdimi(
+            MusteriAdresSurumu,
+            [
+                // Bilesik FK hedefi once kurulur: adres kayitlari musteriyi
+                // ancak ayni isletme icinde referanslayabilir (depo->sube
+                // kalibi; ALTER if-not-exists yerine indeks).
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_musteri_isletme_id " +
+                "ON tup.musteri (isletme_id, id)",
+
+                "CREATE TABLE IF NOT EXISTS tup.musteri_adresi (" +
+                "id uuid CONSTRAINT pk_musteri_adresi PRIMARY KEY, " +
+                "isletme_id uuid NOT NULL, " +
+                "musteri_id uuid NOT NULL, " +
+                "baslik varchar(50) NOT NULL, " +
+                "mahalle varchar(120), " +
+                "adres_satiri varchar(300) NOT NULL, " +
+                "ilce varchar(80), " +
+                "il varchar(80), " +
+                "teslimat_notu varchar(500), " +
+                "birincil_mi boolean NOT NULL, " +
+                "olusturma_zamani timestamptz NOT NULL, " +
+                "guncelleme_zamani timestamptz NOT NULL, " +
+                "pasiflestirme_zamani timestamptz, " +
+                "CONSTRAINT ck_adres_id_v7 CHECK (uuid_extract_version(id) = 7), " +
+                "CONSTRAINT ck_adres_baslik " +
+                "CHECK (char_length(btrim(baslik, E' \t\n\r\f\v')) BETWEEN 1 AND 50), " +
+                "CONSTRAINT ck_adres_satiri " +
+                "CHECK (char_length(btrim(adres_satiri, E' \t\n\r\f\v')) BETWEEN 1 AND 300), " +
+                "CONSTRAINT ck_adres_pasif " +
+                "CHECK (pasiflestirme_zamani IS NULL OR pasiflestirme_zamani >= olusturma_zamani), " +
+                // Bilesik FK: adres ancak ayni isletmeye ait bir musteriye
+                // baglanabilir.
+                "CONSTRAINT fk_adres_musteri FOREIGN KEY (isletme_id, musteri_id) " +
+                "REFERENCES tup.musteri (isletme_id, id))",
+
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_adres_musteri_birincil " +
+                "ON tup.musteri_adresi (isletme_id, musteri_id) " +
+                "WHERE birincil_mi AND pasiflestirme_zamani IS NULL",
+
+                "CREATE INDEX IF NOT EXISTS ix_adres_musteri_id ON tup.musteri_adresi (musteri_id)",
             ]),
     ];
 }
