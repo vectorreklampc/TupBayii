@@ -13,6 +13,14 @@
  */
 
 import { mapValues } from "../runtime";
+import type { MusteriTuru } from "./MusteriTuru";
+import {
+  MusteriTuruFromJSON,
+  MusteriTuruFromJSONTyped,
+  MusteriTuruToJSON,
+  MusteriTuruToJSONTyped,
+} from "./MusteriTuru";
+
 /**
  *
  * @export
@@ -27,16 +35,28 @@ export interface Musteri {
   musteriId: string;
   /**
    *
-   * @type {string}
+   * @type {MusteriTuru}
    * @memberof Musteri
    */
-  ad: string;
+  turu: MusteriTuru;
   /**
    *
    * @type {string}
    * @memberof Musteri
    */
+  ad: string;
+  /**
+   * Kanonik rakam bicimi (10-15 rakam).
+   * @type {string}
+   * @memberof Musteri
+   */
   telefon: string;
+  /**
+   *
+   * @type {string}
+   * @memberof Musteri
+   */
+  vergiNumarasi?: string;
   /**
    *
    * @type {boolean}
@@ -56,6 +76,7 @@ export interface Musteri {
  */
 export function instanceOfMusteri(value: object): value is Musteri {
   if (!("musteriId" in value) || value["musteriId"] === undefined) return false;
+  if (!("turu" in value) || value["turu"] === undefined) return false;
   if (!("ad" in value) || value["ad"] === undefined) return false;
   if (!("telefon" in value) || value["telefon"] === undefined) return false;
   if (!("aktifMi" in value) || value["aktifMi"] === undefined) return false;
@@ -76,8 +97,11 @@ export function MusteriFromJSONTyped(
   }
   return {
     musteriId: json["musteriId"],
+    turu: MusteriTuruFromJSON(json["turu"]),
     ad: json["ad"],
     telefon: json["telefon"],
+    vergiNumarasi:
+      json["vergiNumarasi"] == null ? undefined : json["vergiNumarasi"],
     aktifMi: json["aktifMi"],
     version: json["version"],
   };
@@ -97,8 +121,10 @@ export function MusteriToJSONTyped(
 
   return {
     musteriId: value["musteriId"],
+    turu: MusteriTuruToJSON(value["turu"]),
     ad: value["ad"],
     telefon: value["telefon"],
+    vergiNumarasi: value["vergiNumarasi"],
     aktifMi: value["aktifMi"],
     version: value["version"],
   };

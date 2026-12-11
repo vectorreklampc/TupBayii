@@ -511,7 +511,15 @@
           },
           "500": {
             "$ref": "#/components/responses/Hata"
+          },
+          "409": {
+            "$ref": "#/components/responses/Hata"
           }
+        },
+        "x-error-codes": {
+          "409": [
+            "MUSTERI_TELEFON_TEKRAR"
+          ]
         }
       }
     },
@@ -539,7 +547,8 @@
         "x-retry-semantics": "Beklenen version stale write'i reddeder; uygulanmis guncellemenin retry'i 409 CONCURRENCY_CONFLICT doner, client guncel kaydi yeniden okur.",
         "x-error-codes": {
           "409": [
-            "CONCURRENCY_CONFLICT"
+            "CONCURRENCY_CONFLICT",
+            "MUSTERI_TELEFON_TEKRAR"
           ]
         },
         "requestBody": {
@@ -581,6 +590,49 @@
             "$ref": "#/components/responses/Hata"
           },
           "409": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      },
+      "get": {
+        "operationId": "getCustomer",
+        "summary": "Musteri detayi (TBP-102)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-collection": false,
+        "x-retry-semantics": "Salt-okunur.",
+        "responses": {
+          "200": {
+            "description": "Musteri detayi.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Musteri"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "404": {
             "$ref": "#/components/responses/Hata"
           },
           "500": {
@@ -1683,6 +1735,564 @@
           }
         }
       }
+    },
+    "/api/v1/musteriler/{musteriId}/adresler": {
+      "parameters": [
+        {
+          "name": "musteriId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listCustomerAddresses",
+        "summary": "Aktif musteri adresleri (TBP-102)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-collection": false,
+        "x-retry-semantics": "Salt-okunur.",
+        "responses": {
+          "200": {
+            "description": "Aktif adresler; birincil adres once gelir.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MusteriAdresi"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "404": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createCustomerAddress",
+        "summary": "Musteri adresi ekle (TBP-102)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-idempotency-required": false,
+        "x-retry-semantics": "Retry mukerrer adres olusturabilir; tekrar denemeden once adres listesi okunur.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdresOlusturmaIstegi"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Adres eklendi.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusteriAdresi"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "404": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      }
+    },
+    "/api/v1/musteriler/{musteriId}/adresler/{adresId}": {
+      "parameters": [
+        {
+          "name": "musteriId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "adresId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "delete": {
+        "operationId": "deactivateCustomerAddress",
+        "summary": "Adresi pasife al (TBP-102)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-idempotency-required": false,
+        "x-retry-semantics": "Pasiflestirme idempotent; zaten pasif adres icin 204 doner.",
+        "responses": {
+          "204": {
+            "description": "Adres pasif.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "404": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      }
+    },
+    "/api/v1/musteriler/{musteriId}/cari-ozet": {
+      "parameters": [
+        {
+          "name": "musteriId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getCustomerCariOzet",
+        "summary": "Musteri cari ozeti: acik bakiye + kredi durumu (TBP-102)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-collection": false,
+        "x-retry-semantics": "Salt-okunur.",
+        "responses": {
+          "200": {
+            "description": "Cari ozet.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CariOzet"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "404": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      }
+    },
+    "/api/v1/musteriler/{musteriId}/cari-hareketler": {
+      "parameters": [
+        {
+          "name": "musteriId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listCustomerCariHareketler",
+        "summary": "Musteri cari hareketleri, yeniden eskiye (TBP-102)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-collection": true,
+        "x-retry-semantics": "Salt-okunur.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cari hareketler.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data",
+                    "pagination"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CariHareket"
+                      }
+                    },
+                    "pagination": {
+                      "$ref": "#/components/schemas/Sayfalama"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "404": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      },
+      "post": {
+        "operationId": "postCustomerCariHareket",
+        "summary": "Cari hareket (borc/alacak) yaz (TBP-102)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-idempotency-required": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "x-error-codes": {
+          "409": [
+            "IDEMPOTENCY_CONFLICT",
+            "IDEMPOTENCY_IN_PROGRESS",
+            "KREDI_LIMIT_ASIMI"
+          ]
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CariHareketIstegi"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Cari hareket yazildi.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CariHareket"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Ayni idempotency anahtariyla once yazilmis kayit donduruldu (retry replay).",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CariHareket"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "404": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "409": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      }
+    },
+    "/api/v1/musteriler/{musteriId}/cari-hareketler/{hareketId}/ters-kayit": {
+      "parameters": [
+        {
+          "name": "musteriId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "hareketId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "reverseCustomerCariHareket",
+        "summary": "Cari hareket icin bagli ters kayit yaz (INV-FIN-002) (TBP-102)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-idempotency-required": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "x-error-codes": {
+          "409": [
+            "IDEMPOTENCY_CONFLICT",
+            "IDEMPOTENCY_IN_PROGRESS",
+            "CARI_ZATEN_TERSLENDI",
+            "CARI_TERS_KAYIT_TERSLENEMEZ"
+          ]
+        },
+        "responses": {
+          "201": {
+            "description": "Ters kayit yazildi.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CariHareket"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Ayni idempotency anahtariyla once yazilmis ters kayit donduruldu (retry replay).",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CariHareket"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "404": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "409": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      }
+    },
+    "/api/v1/musteriler/{musteriId}/kredi-sarti": {
+      "parameters": [
+        {
+          "name": "musteriId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "setCustomerKrediSarti",
+        "summary": "Musteri kredi sarti kur/guncelle (TBP-102)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-idempotency-required": false,
+        "x-retry-semantics": "PUT tam durum yazar; retry ayni durumu tekrar yazar (dogal idempotent).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KrediSartiIstegi"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Kredi sarti guncellendi.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KrediSarti"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "404": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      }
     }
   },
   "tags": [
@@ -1922,15 +2532,24 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
+          "turu",
           "ad",
           "telefon"
         ],
         "properties": {
+          "turu": {
+            "$ref": "#/components/schemas/MusteriTuru"
+          },
           "ad": {
             "type": "string",
             "minLength": 1
           },
           "telefon": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Kanonik rakamlara normalize edilir (10-15 rakam)."
+          },
+          "vergiNumarasi": {
             "type": "string",
             "minLength": 1
           }
@@ -1949,11 +2568,18 @@
             "minimum": 1,
             "description": "Beklenen version; stale ise 409 CONCURRENCY_CONFLICT."
           },
+          "turu": {
+            "$ref": "#/components/schemas/MusteriTuru"
+          },
           "ad": {
             "type": "string",
             "minLength": 1
           },
           "telefon": {
+            "type": "string",
+            "minLength": 1
+          },
+          "vergiNumarasi": {
             "type": "string",
             "minLength": 1
           }
@@ -1977,6 +2603,7 @@
         "type": "object",
         "required": [
           "musteriId",
+          "turu",
           "ad",
           "telefon",
           "aktifMi",
@@ -1987,11 +2614,20 @@
             "type": "string",
             "format": "uuid"
           },
+          "turu": {
+            "$ref": "#/components/schemas/MusteriTuru"
+          },
           "ad": {
             "type": "string"
           },
           "telefon": {
-            "type": "string"
+            "type": "string",
+            "nullable": true,
+            "description": "Kanonik rakam bicimi (10-15 rakam)."
+          },
+          "vergiNumarasi": {
+            "type": "string",
+            "nullable": true
           },
           "aktifMi": {
             "type": "boolean"
@@ -2620,6 +3256,274 @@
           "sonaErmeZamaniUtc": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "MusteriTuru": {
+        "type": "string",
+        "enum": [
+          "BIREYSEL",
+          "TICARI"
+        ],
+        "description": "Kapali musteri turu kumesi (SOT-CUS-001)."
+      },
+      "MusteriAdresi": {
+        "type": "object",
+        "required": [
+          "adresId",
+          "musteriId",
+          "baslik",
+          "adresSatiri",
+          "birincilMi"
+        ],
+        "properties": {
+          "adresId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "musteriId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "baslik": {
+            "type": "string"
+          },
+          "mahalle": {
+            "type": "string",
+            "nullable": true
+          },
+          "adresSatiri": {
+            "type": "string"
+          },
+          "ilce": {
+            "type": "string",
+            "nullable": true
+          },
+          "il": {
+            "type": "string",
+            "nullable": true
+          },
+          "teslimatNotu": {
+            "type": "string",
+            "nullable": true
+          },
+          "birincilMi": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AdresOlusturmaIstegi": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "baslik",
+          "adresSatiri"
+        ],
+        "properties": {
+          "baslik": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mahalle": {
+            "type": "string",
+            "minLength": 1
+          },
+          "adresSatiri": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ilce": {
+            "type": "string",
+            "minLength": 1
+          },
+          "il": {
+            "type": "string",
+            "minLength": 1
+          },
+          "teslimatNotu": {
+            "type": "string",
+            "minLength": 1
+          },
+          "birincilMi": {
+            "type": "boolean",
+            "description": "true ise onceki aktif birincil adres ayni transaction icinde indirilir."
+          }
+        }
+      },
+      "CariHareketTuru": {
+        "type": "string",
+        "enum": [
+          "BORC",
+          "ALACAK"
+        ]
+      },
+      "VadeAsimDilimi": {
+        "type": "string",
+        "enum": [
+          "VADESI_GELMEMIS",
+          "GECIKME_1_30",
+          "GECIKME_31_60",
+          "GECIKME_61_90",
+          "GECIKME_90_UZERI"
+        ]
+      },
+      "KrediDurumu": {
+        "type": "string",
+        "enum": [
+          "LIMIT_TANIMLI_DEGIL",
+          "LIMIT_DAHILINDE",
+          "LIMIT_ASIMINDA"
+        ]
+      },
+      "CariHareket": {
+        "type": "object",
+        "required": [
+          "hareketId",
+          "musteriId",
+          "turu",
+          "tutar",
+          "kayitZamaniUtc"
+        ],
+        "properties": {
+          "hareketId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "musteriId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "turu": {
+            "$ref": "#/components/schemas/CariHareketTuru"
+          },
+          "tutar": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "belgeNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "aciklama": {
+            "type": "string",
+            "nullable": true
+          },
+          "vadeTarihi": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Yalniz borc kaydinda; posting aninda musteri kredi sartindan hesaplanir."
+          },
+          "vadeAsimDilimi": {
+            "$ref": "#/components/schemas/VadeAsimDilimi",
+            "nullable": true
+          },
+          "tersKayitId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Bu kayit bir reversal ise bagli oldugu orijinal hareket."
+          },
+          "kayitZamaniUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CariHareketIstegi": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "turu",
+          "tutar"
+        ],
+        "properties": {
+          "turu": {
+            "$ref": "#/components/schemas/CariHareketTuru"
+          },
+          "tutar": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "belgeNo": {
+            "type": "string",
+            "minLength": 1
+          },
+          "aciklama": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "CariOzet": {
+        "type": "object",
+        "required": [
+          "musteriId",
+          "acikBakiye",
+          "krediDurumu"
+        ],
+        "properties": {
+          "musteriId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "acikBakiye": {
+            "$ref": "#/components/schemas/ParaTutari",
+            "description": "Ledger toplami (borc-alacak); otorite cari_hareket defteridir (INV-FIN-001)."
+          },
+          "krediLimiti": {
+            "$ref": "#/components/schemas/ParaTutari",
+            "nullable": true
+          },
+          "vadeGunu": {
+            "type": "integer",
+            "minimum": 1,
+            "nullable": true
+          },
+          "krediDurumu": {
+            "$ref": "#/components/schemas/KrediDurumu"
+          }
+        }
+      },
+      "KrediSartiIstegi": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "krediLimiti",
+          "vadeGunu"
+        ],
+        "properties": {
+          "krediLimiti": {
+            "$ref": "#/components/schemas/ParaTutari",
+            "nullable": true,
+            "description": "null = limitsiz."
+          },
+          "vadeGunu": {
+            "type": "integer",
+            "minimum": 1,
+            "nullable": true,
+            "description": "null = pesin (vadesiz)."
+          }
+        }
+      },
+      "KrediSarti": {
+        "type": "object",
+        "required": [
+          "musteriId",
+          "krediLimiti",
+          "vadeGunu"
+        ],
+        "properties": {
+          "musteriId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "krediLimiti": {
+            "$ref": "#/components/schemas/ParaTutari",
+            "nullable": true
+          },
+          "vadeGunu": {
+            "type": "integer",
+            "minimum": 1,
+            "nullable": true
           }
         }
       }

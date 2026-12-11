@@ -92,7 +92,7 @@ authoritative kaynağı değildir.
 | Fiyat geçmişi ve müşteri özel fiyat | TBP-99'da implemente edildi | `tup.urun_fiyat_kaydi` + `tup.musteri_ozel_fiyat_kaydi` (append-only, `tutar>0` numeric(19,4)); bileşik FK `urun`/`musteri` (TBP-99 `ux_urun_isletme_id`) |
 | Cari ledger çekirdeği | TBP-100'de implemente edildi | `tup.cari_hareket` append-only defter (Borc/Alacak, `tutar>0`); bakiye türetilir; reversal `ters_kayit_id` bağlı; `ux_cari_idempotency` tekil anahtar (INV-FIN-001/002/004) |
 | Kredi limiti, vade, aging | TBP-101'de implemente edildi | `tup.musteri_kredi_sarti` (müşteri başına tek satır; null limit = limitsiz, null vade = peşin); `cari_hareket.vade_tarihi` posting'de yazılır; `VadeAsimDilimi` kapalı kümesi (0/1-30/31-60/61-90/90+) ve `KrediDurumu` değerlendiricisi domain kuralı — aging/raporlama bunlardan türetilir |
-| Müşteri/cari API + authorization | TBP-102 | Query/command contract yüzeyi |
+| Müşteri/cari API + authorization | TBP-102'de implemente edildi | `/api/v1/musteriler` yüzeyi (arama/CRUD/pasifleştirme, adres, cari özet/hareket/ters-kayıt, kredi şartı) `TenantOturumuPolitikasi` altında; `Idempotency-Key` posting/ters-kayıtta zorunlu; optimistic `version` ile 409 CONCURRENCY_CONFLICT; duplicate telefon 409 MUSTERI_TELEFON_TEKRAR; kredi aşımı `KrediLimitAsimiYoneticiOnayiZorunlu` ile 409 KREDI_LIMIT_ASIMI |
 | Bütünlük negatif testleri | TBP-103 | Ledger/snapshot kanıtları |
 | `SOT-ACC-002` kasa/vardiya/tahsilat/gider | Sonraki faz | Ayrı epic |
 | Müşterideki tüp/depozito ilişkisi | SOT-CYL-003 | Cylinders modülü (P08) |

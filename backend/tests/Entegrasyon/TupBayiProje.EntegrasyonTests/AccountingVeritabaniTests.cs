@@ -285,7 +285,7 @@ public sealed class AccountingVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         await new SqlTenantMigrationUygulayici(TumAdimlar)
-            .UygulaAsync(dize, AccountingMigrationAdimlari.KrediSurumu);
+            .UygulaAsync(dize, CustomersMigrationAdimlari.MusteriVersiyonSurumu);
         return dize;
     }
 

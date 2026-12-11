@@ -181,6 +181,17 @@ public sealed class CustomersVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     }
 
     [Fact]
+    public async Task UygulaAsync_VersiyonSurumu_KolonuVeGecmisKaydiniKurar()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
+
+        await uygulayici.UygulaAsync(dize, CustomersMigrationAdimlari.MusteriVersiyonSurumu);
+
+        Assert.Equal(11, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
+    }
+
+    [Fact]
     public async Task UygulaAsync_TelefonSurumu_EskiBicimliVeTekrarliKayitlariGecirir()
     {
         // Adim oncesi yazilmis eski bicimli/tekrarli telefonlar kisitlari
@@ -202,6 +213,9 @@ public sealed class CustomersVeritabaniTests(PostgreSqlKonteyneri postgreSql)
             $"('{gecersiz}', '{isletme.Id}', 'Bireysel', 'Gecersiz', 'dahili', now(), now())");
 
         await uygulayici.UygulaAsync(dize, CustomersMigrationAdimlari.MusteriTelefonSurumu);
+        // EF eslemi artik versiyon kolonu bekler; okumadan once son surume
+        // tamamlanir (kolon mevcut satirlara 1 baslar).
+        await uygulayici.UygulaAsync(dize, CustomersMigrationAdimlari.MusteriVersiyonSurumu);
 
         await using var baglam = BaglamOlustur(dize, tenantBaglami);
         var kayitlar = await baglam.Musteriler.AsNoTracking()
@@ -314,7 +328,7 @@ public sealed class CustomersVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         await new SqlTenantMigrationUygulayici(TumAdimlar)
-            .UygulaAsync(dize, CustomersMigrationAdimlari.MusteriTelefonSurumu);
+            .UygulaAsync(dize, CustomersMigrationAdimlari.MusteriVersiyonSurumu);
         return dize;
     }
 

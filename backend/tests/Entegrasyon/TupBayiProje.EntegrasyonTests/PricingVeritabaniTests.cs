@@ -192,7 +192,7 @@ public sealed class PricingVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         await new SqlTenantMigrationUygulayici(TumAdimlar)
-            .UygulaAsync(dize, PricingMigrationAdimlari.FiyatSurumu);
+            .UygulaAsync(dize, CustomersMigrationAdimlari.MusteriVersiyonSurumu);
         return dize;
     }
 

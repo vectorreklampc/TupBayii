@@ -45,6 +45,11 @@ public sealed class Musteri
 
     public DateTimeOffset? PasiflestirmeZamani { get; private set; }
 
+    // TBP-102: optimistic concurrency — contract PATCH/pasiflestirme'nin
+    // beklenen version'u bu alanla karsilastirilir; her durum degisikligi
+    // (Guncelle, Pasiflestir) surumu artirir. EF concurrency token'dir.
+    public int Versiyon { get; private set; } = 1;
+
     public bool AktifMi => PasiflestirmeZamani is null;
 
     public static Musteri Olustur(
@@ -77,6 +82,7 @@ public sealed class Musteri
         Telefon = TelefonNormallestir(telefon);
         VergiNumarasi = VergiNormallestir(vergiNumarasi);
         GuncellemeZamani = simdi.ToUniversalTime();
+        Versiyon += 1;
     }
 
     // Idempotent: zaten pasifse zaman damgasi korunur (atama'daki kalip).
@@ -88,6 +94,7 @@ public sealed class Musteri
         }
 
         PasiflestirmeZamani = simdi.ToUniversalTime();
+        Versiyon += 1;
     }
 
     private static void TuruDogrula(MusteriTuru turu)
