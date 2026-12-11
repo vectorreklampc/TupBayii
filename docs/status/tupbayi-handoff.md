@@ -319,3 +319,13 @@ generated client'lar (admin-web + flutter) uretildi. Kanit: Birim 124,
 Mimari 69, Entegrasyon 604; contracts validate + pilot matris PASS;
 admin-web ve flutter kapilari pinned SDK'da yesil. Codex 2 tur -> temiz
 (P2: null-alan NRE 400 + sayfa offset tasmasi duzeltildi).
+
+## WORK_DONE — TBP-76 tenant context türetme (2026-12-11)
+
+PR #52 merge edildi (`bf3c3bf`). `OturumKimlikDogrulamaIsleyicisi.TenantBaglami(baglam)`
+statik erisicisi eklendi — yetkilendirilmis uclarin DogrulanmisTenantBaglami'yi
+okudugu tek yuzey; feature yoksa fail-fast. Turetme zinciri (Bearer ->
+DogrulanmisOturum -> OturumTenantBaglamiCozucusu -> DogrulanmisTenantBaglami)
+zaten auth handler'da kosuyordu; TBP-74 sozlesme dokumani §2'ye islendi.
+Kanit: Entegrasyon 607 (+2: pipeline'da erisici + fail-fast); Birim 124,
+Mimari 69. Codex review temiz.
