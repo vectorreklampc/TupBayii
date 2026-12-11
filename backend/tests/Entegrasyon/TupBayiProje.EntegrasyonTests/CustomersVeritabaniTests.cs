@@ -181,6 +181,46 @@ public sealed class CustomersVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     }
 
     [Fact]
+    public async Task UygulaAsync_TelefonSurumu_EskiBicimliVeTekrarliKayitlariGecirir()
+    {
+        // Adim oncesi yazilmis eski bicimli/tekrarli telefonlar kisitlari
+        // kurdurmaz: once kanoniklestirme, sonra duplicate cozumu calisir.
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
+        await uygulayici.UygulaAsync(dize, CustomersMigrationAdimlari.MusteriAdresSurumu);
+
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var isletme = await IsletmeKurAsync(dize, tenantBaglami);
+        var eski = Guid.CreateVersion7();
+        var tekrar = Guid.CreateVersion7();
+        var gecersiz = Guid.CreateVersion7();
+        await KomutCalistirAsync(
+            dize,
+            "INSERT INTO tup.musteri (id, isletme_id, turu, ad, telefon, olusturma_zamani, guncelleme_zamani) VALUES " +
+            $"('{eski}', '{isletme.Id}', 'Bireysel', 'Eski', '0532 123 45 67', now(), now()), " +
+            $"('{tekrar}', '{isletme.Id}', 'Bireysel', 'Tekrar', '0532-123-45-67', now() + interval '1 minute', now()), " +
+            $"('{gecersiz}', '{isletme.Id}', 'Bireysel', 'Gecersiz', 'dahili', now(), now())");
+
+        await uygulayici.UygulaAsync(dize, CustomersMigrationAdimlari.MusteriTelefonSurumu);
+
+        await using var baglam = BaglamOlustur(dize, tenantBaglami);
+        var kayitlar = await baglam.Musteriler.AsNoTracking()
+            .Where(kayit => kayit.IsletmeId == isletme.Id)
+            .ToDictionaryAsync(kayit => kayit.Ad, kayit => kayit.Telefon);
+        Assert.Equal("05321234567", kayitlar["Eski"]); // en eski kayit numarayi tutar
+        Assert.Null(kayitlar["Tekrar"]); // aktif tekrar kaldirildi
+        Assert.Null(kayitlar["Gecersiz"]); // kanonik aralik disi artik silindi
+
+        // Kisitlar artik aktif: ayni numarali yeni aktif kayit reddedilir.
+        var hata = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                "INSERT INTO tup.musteri (id, isletme_id, turu, ad, telefon, olusturma_zamani, guncelleme_zamani) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', 'Bireysel', 'Yeni', '05321234567', now(), now())"));
+        Assert.Equal("23505", hata.SqlState);
+    }
+
+    [Fact]
     public async Task Baglam_TelefonKanonicBicimdeKaliciOlur()
     {
         var dize = await BosTenantVeritabaniAsync();

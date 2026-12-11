@@ -100,6 +100,24 @@ public static class CustomersMigrationAdimlari
         new TenantMigrationAdimi(
             MusteriTelefonSurumu,
             [
+                // Taze tenant'ta no-op; adim oncesi yazilmis eski bicimli
+                // telefonlari kanonik rakama indirger (domain kuralinin aynisi).
+                "UPDATE tup.musteri SET telefon = regexp_replace(telefon, '[^0-9]', '', 'g') " +
+                "WHERE telefon IS NOT NULL",
+
+                // Kanonik araliga girmeyen artiklar silinir — arama ve duplicate
+                // karsilastirmasinda zaten yerleri yoktur.
+                "UPDATE tup.musteri SET telefon = NULL " +
+                "WHERE telefon IS NOT NULL AND telefon !~ '^[0-9]{10,15}$'",
+
+                // Aktif tekrarlarda en eski kayit numarayi tutar; sonrakilerin
+                // telefonu kaldirilir (unique index kurulabilsin diye).
+                "UPDATE tup.musteri SET telefon = NULL WHERE id IN (" +
+                "SELECT id FROM (SELECT id, row_number() OVER (" +
+                "PARTITION BY isletme_id, telefon ORDER BY olusturma_zamani, id) AS rn " +
+                "FROM tup.musteri WHERE telefon IS NOT NULL AND pasiflestirme_zamani IS NULL) s " +
+                "WHERE rn > 1)",
+
                 // ALTER ... ADD CONSTRAINT idempotent degildir; DO blogu ile
                 // kosullu kurulur.
                 "DO $$ BEGIN IF NOT EXISTS (" +
