@@ -4,6 +4,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\Moduller\Accounting\Altyapi\TupBayiProje.Moduller.Accounting.Altyapi.csproj" />
     <ProjectReference Include="..\..\Moduller\Audit\Altyapi\TupBayiProje.Moduller.Audit.Altyapi.csproj" />
     <ProjectReference Include="..\..\Moduller\Customers\Altyapi\TupBayiProje.Moduller.Customers.Altyapi.csproj" />
     <ProjectReference Include="..\..\Moduller\Identity\Altyapi\TupBayiProje.Moduller.Identity.Altyapi.csproj" />

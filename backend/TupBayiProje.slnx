@@ -21,6 +21,10 @@
     <Project Path="src/Moduller/Pricing/Altyapi/TupBayiProje.Moduller.Pricing.Altyapi.csproj" />
     <Project Path="src/Moduller/Pricing/Domain/TupBayiProje.Moduller.Pricing.Domain.csproj" />
   </Folder>
+  <Folder Name="/src/Moduller/Accounting/">
+    <Project Path="src/Moduller/Accounting/Altyapi/TupBayiProje.Moduller.Accounting.Altyapi.csproj" />
+    <Project Path="src/Moduller/Accounting/Domain/TupBayiProje.Moduller.Accounting.Domain.csproj" />
+  </Folder>
   <Folder Name="/src/Moduller/TenantOperations/">
     <Project Path="src/Moduller/TenantOperations/Altyapi/TupBayiProje.Moduller.TenantOperations.Altyapi.csproj" />
     <Project Path="src/Moduller/TenantOperations/Domain/TupBayiProje.Moduller.TenantOperations.Domain.csproj" />
