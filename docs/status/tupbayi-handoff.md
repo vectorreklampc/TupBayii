@@ -460,3 +460,25 @@ ve Master-DB yasağı; cross-DB FK'siz kimlik referansları; modül sınırı
 `TenantOturumuPolitikasi` + `DogrulanmisTenantBaglami` tek authority;
 defer kayıtları (TBP-86…92, audit hedefi, sunucu outbox, 18 pilot
 endpoint). Kod değişikliği yok — TBP-74 kalıbı. Codex review temiz, CI 6/6.
+
+## WORK_DONE — TBP-86 İşletme profili ve şube domaini (PR #59)
+
+İlk tenant business modülü `backend/src/Moduller/TenantOperations/` kuruldu:
+
+- `Domain`: `Isletme` (unvan ≤200, vergi_numarasi ≤32, UUIDv7, oluşturma/
+  güncelleme zamanı) ve `Sube` (ad ≤120, isletme_id, idempotent
+  pasifleştirme). Public setter yok; doğrulama ArgumentException ile.
+- `Altyapi`: `TenantOperationsTenantVeritabaniBaglami` — DbContext ctor'u
+  `DogrulanmisTenantBaglami` ister (server-side authority zorlanır,
+  INV-TEN-003); `TupBayiVeritabaniSiniri=Tenant` +
+  `TupBayiTenantBasinaFizikselVeritabani=true` beyanı MimariKuralMotoru
+  tarafından doğrulanıyor.
+- Tenant DB migration zinciri tamamlandı (ADR-016): `TenantMigrationAdimi`
+  contract'ı Tenancy.Sozlesmeler'de; `SqlTenantMigrationUygulayici`
+  (Tenancy.Altyapi) ITenantMigrationUygulayici'nin somut hali — katalog
+  sürüm-id doğrulaması, ordinal forward-only kontrolü, adım başına
+  transaction, `tup.__tenant_migration_gecmisi` ile idempotent devam.
+  İlk katalog `20261212000000_IsletmeVeSubeIlkSema` DDL'i içeriyor.
+- Kanıt: Birim 16 test, Entegrasyon 9 test (gerçek PostgreSQL); tam süit
+  152 + 69 + 644 yeşil; codex tur-1'de 2 bulgu düzeltildi (char_length,
+  now()), tur-2 temiz; CI 6/6.

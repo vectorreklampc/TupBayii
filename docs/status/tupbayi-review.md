@@ -193,3 +193,11 @@ sunuldu; insan onayladi. P05 DONE, P06 acildi.
 
 codex exec review: "no actionable defect" — her iddia SOT/INV/ADR +
 koda karsi dogrulandi; defer listesi todo ile uyumlu. Doc-only, CI 6/6.
+
+## REVIEW — TBP-86 (2026-12-12) — ACCEPTED
+
+codex exec review 2 tur: (1) octet_length/char_length uyumsuzluğu — domain
+karakter sayarken DB bayt sayıyordu, Türkçe karakterli geçerli adlar
+reddedilebilirdi -> char_length; (2) gecmis tablosuna `now() at time zone
+'utc'` timestamptz'ye yanlis yaziyordu -> `now()`. Son tur "bulgu yok".
+Tam suite: Birim 152, Mimari 69, Entegrasyon 644. CI 6/6, PR #59 merged.
