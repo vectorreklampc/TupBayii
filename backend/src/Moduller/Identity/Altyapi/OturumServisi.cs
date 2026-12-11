@@ -46,12 +46,15 @@ public sealed class OturumServisi(
 
         // Dogrulamalar beklerken es zamanli hatali denemeler kilit kurmus olabilir. Sifirlama yalniz hesap hala
         // kilitsizse ya da kilit bu girisin kendi son hakkiysa yapilir; aksi halde kilit korunur, oturum acilmaz.
+        // Parola ozeti de kosuldur: dogrulama beklerken parola degistiyse eski parolayla oturum acilmaz.
         // Kosullu UPDATE satiri kilitler; sifirlama ve oturum kaydi ayni islemde birlikte commit edilir.
         var kendiKilidi = hak.Value.KurulanKilit;
+        var dogrulananOzet = kullanici.ParolaOzeti;
         await using var islem = await baglam.Database.BeginTransactionAsync(cancellationToken);
         var sifirlanan = await baglam.Set<Kullanici>()
             .Where(k => k.Id == kullanici.Id
                 && k.PasiflestirmeZamani == null
+                && k.ParolaOzeti == dogrulananOzet
                 && (k.GirisKilidiBitisZamani == null
                     || k.GirisKilidiBitisZamani <= simdi
                     || (kendiKilidi != null && k.GirisKilidiBitisZamani == kendiKilidi)))

@@ -542,6 +542,35 @@ public sealed class OturumApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         Assert.Equal(0L, await OturumSayisiAsync(ortam.BaglantiDizesi));
     }
 
+    // Parola dogrulamasi tenant dogrulamasindan once yapilir; dogrulama beklerken parola degistiyse
+    // kosullu UPDATE'teki ParolaOzeti korumasi eski parolayla oturum acilmasini engeller.
+    [Fact]
+    public async Task Login_TenantDogrulamasiSirasindaParolaDegisirse_EskiParolaylaOturumAcmaz()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        await ortam.KullaniciEkleAsync("bayi", await ortam.TenantEkleAsync());
+        var (_, belirtec) = await ortam.OturumAcAsync("bayi");
+        var bariyer = new TenantDogrulamaBariyeri();
+        var bariyerliFabrika = ortam.Fabrika.WithWebHostBuilder(builder => builder.ConfigureTestServices(
+            servisler => servisler.AddScoped<ITenantKaydiDogrulayici>(sp => new BariyerliTenantDogrulayici(
+                new TenantKaydiDogrulayici(sp.GetRequiredService<MasterVeritabaniBaglami>()), bariyer))));
+        using var istemci = bariyerliFabrika.CreateClient();
+
+        var bekleyen = istemci.PostAsJsonAsync(OturumlarYolu, new { kullaniciAdi = "bayi", parola = Parola });
+        await bariyer.Girildi.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+        using var degistir = await ortam.IstekAsync(
+            HttpMethod.Post, ParolaYolu, belirtec,
+            new { mevcutParola = Parola, yeniParola = "yeni-at-pil-zimba" });
+        Assert.Equal(HttpStatusCode.OK, degistir.StatusCode);
+        bariyer.Birak.SetResult();
+
+        using var yanit = await bekleyen;
+        await GenelKimlikHatasiDogrulaAsync(yanit);
+        // Yalniz test basindaki oturum kalir; eski parolayla yeni oturum acilmadi.
+        Assert.Equal(1L, await OturumSayisiAsync(ortam.BaglantiDizesi));
+    }
+
     public enum TenantBagiSonu
     {
         TenantYok,
