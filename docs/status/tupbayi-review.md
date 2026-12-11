@@ -316,7 +316,7 @@ ile domain bypass). ck_kredi_vade tutarsızlığı hem şema hem EF tanımında
 giderildi; backfill ile mevcut pesin (0) verisi NULL'a güvenli taşınıyor.
 Kapılar: 265+69+733, codex tur-2 temiz, CI 6/6.
 
-## ACCEPTED — TBP-104 P07-GATE (insan onayı, 2026-12-14)
+## ACCEPTED — TBP-104 P07-GATE (insan onayı, 2026-12-11)
 
 P07 Müşteri, fiyatlandırma ve cari çekirdeği insan onayıyla kapatıldı:
 SOT sahiplik sözleşmesi + Customers/Pricing/Accounting üç modül +
