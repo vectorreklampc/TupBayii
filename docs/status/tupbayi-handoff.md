@@ -221,3 +221,14 @@ gercek Factory kodu runner'a verilmez, PR #23 merge edilmez veya TBP-36
 Tamamlandi yapilmaz." Spec'in 4 acik karari (oracle revizyonu, container
 izolasyon kaniti, trusted adapter, retention) insan onayi istiyor.
 Ajan bu kendi-kapili artefaktı onaysiz merge edemez -> HUMAN_REQUIRED.
+
+## WORK_DONE — TBP-269 (2026-12-11)
+
+Worktree'deki 6 commit'siz dosya degerlendirilip main'e rebase edildi ve
+merge edildi: deneyim-hafizasi.mjs (kaydet/geriCagir — sonlu sozluk +
+alan allowlist'i hassas veri siniri, git-diff bayatlik, ustKuralKontrolu
+kapisi) + gozlemlenebilirlik allowlist export'u + 17 TEST-TBP-269 testi.
+Modul DOGRULANDI/ONERI uretmez; AC-1 ve AC-7 acik birakildi (authoritative
+test/review kanit kaynagi yok — TBP-38 ve ayri Jira karari gerek).
+Kanit: factory npm test 341/341, npm run check PASS; Codex review temiz.
+PR #49.

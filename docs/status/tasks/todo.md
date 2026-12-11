@@ -43,7 +43,7 @@
 | 6 | TBP-71 | 100+ tenant connection PoC — **DONE** (PR #48; parametreler kesinlesti) | TBP-63…68 → **P04-GATE** |
 | 7 | P04-GATE sonrası | P05 Identity/Security → P06 Tenant Core | GATE |
 | — | TBP-36 | Synthetic quality runner (açık PR #23) — **HUMAN_REQUIRED**: spec kendi merge ini insan onayina bagliyor (QUESTION) | bağımsız |
-| — | TBP-269 | Kanıtlı hafıza (6 commit'siz dosya worktree'de) | bağımsız |
+| — | TBP-269 | Kanıtlı hafıza — **DONE** (PR #49; AC-1/AC-7 açık, TBP-38+Jira gerek) | bağımsız |
 
 ## Açık sorular (insan kararı bekleyen)
 
