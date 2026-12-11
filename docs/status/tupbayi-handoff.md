@@ -522,3 +522,21 @@ endpoint). Kod değişikliği yok — TBP-74 kalıbı. Codex review temiz, CI 6/
   referansı, çift aktif atama 23505, pasif-sonrası yeniden atama, olmayan
   şube 23503); tam süit 168 + 69 + 654 yeşil; codex "no actionable
   defect"; CI 6/6.
+
+## WORK_DONE — TBP-89 Ürün ve tüp ürün kataloğu temeli (PR #62)
+
+- `Domain`: `Urun` + `UrunTuru` kapalı kümesi (Tup, Diger — SOT-OPS-004).
+  Yalnız ad + tür taşır; fiyat Pricing'e, stok Inventory'ye, tüp türü
+  registry'si Cylinders'e (SOT-CYL-001, TBP-106+) ait — kayıtta o alanlar
+  bilinçli yok.
+- `Altyapi`: `tup.urun` — `UrunSurumu` (20261212030000_UrunSema);
+  `ck_urun_id_v7`, `ck_urun_ad`, `ck_urun_turu`, `ck_urun_pasif`,
+  `fk_urun_isletme`; `ux_urun_isletme_ad` aynı işletmede ürün adını tekil
+  kılar.
+- Codex tur-1 bulgusu düzeltildi: `btrim` yalnız boşluk kırpardığı için
+  sekme/satır-sonu ile dolu adlar DB kısıtından geçebiliyordu → tüm ad
+  kısıtları `btrim(col, E' \t\n\r\f\v')` ile ASCII beyaz-karakter
+  kapsamına alındı (isletme, sube, depo, urun) + sekme-only regresyon
+  testi.
+- Kanıt: Birim +8 test, Entegrasyon +5 test; tam süit 176 + 69 + 659
+  yeşil; codex tur-2 "no actionable defect"; CI 6/6.

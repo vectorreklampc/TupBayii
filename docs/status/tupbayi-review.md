@@ -218,3 +218,10 @@ mantiksal referans (sözleşme §2.3 tenant-Master DB FK yasağı); bileşik FK
 işletme/şube tutarlılığını koruyor; kısmi unique index aktif atama
 tekliğini zorluyor. Tam süit: Birim 168, Mimari 69, Entegrasyon 654.
 CI 6/6, PR #61 merged.
+
+## REVIEW — TBP-89 (2026-12-12) — ACCEPTED
+
+codex exec review 2 tur: (1) btrim boşluk dışı beyaz karakter kırpmadığı
+için tab-only ad DB kısıtından geçiyordu -> tüm ad kısıtları btrim
+charlist'li hale getirildi + regresyon testi; tur-2 "no actionable defect".
+Tam süit: Birim 176, Mimari 69, Entegrasyon 659. CI 6/6, PR #62 merged.
