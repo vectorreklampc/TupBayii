@@ -130,3 +130,9 @@ icat etmek yasak. Contract'ta karar beklendigi notu var; QUESTION kaydi
 handoff'a ve todo.md'ye yazildi.
 Kapilar yesil (Birim 121, Mimari 69, Entegrasyon 594; contracts + admin-web +
 pinli-SDK flutter hatlari dahil). PR #46.
+
+## REVIEW — TBP-70 (2026-12-11) — ACCEPTED
+
+codex exec review --commit e564884: "No actionable defects." Contract-first
+modelle tutarli; olay uretici/yayici runtime tarafi ayri is kapsamidir
+(outbox/yayin mekanizmasi henuz tanimli degil).

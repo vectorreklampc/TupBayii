@@ -38,8 +38,8 @@
 |---|---|---|---|
 | 1 | TBP-62 | Server-side TenantConnectionResolver — **DONE** (PR #39) | TBP-60/61 ✓ |
 | 2 | TBP-63 | Bounded NpgsqlDataSource cache — **DONE** (PR #40) | TBP-62 |
-| 4 | TBP-65…68 | Tenant DB bootstrap + migration registry/queue/recovery — TBP-65 DONE (PR #41); TBP-66 DONE (PR #43); TBP-69 DONE (PR #46); **TBP-70 IN_PROGRESS** (`feature/tbp-70-yasam-dongusu-event`) | TBP-63 |
-| 5 | TBP-69…70 | Provisioning service + API contract + yaşam döngüsü | TBP-65 |
+| 4 | TBP-65…68 | Tenant DB bootstrap + migration registry/queue/recovery — **DONE** (TBP-65 PR #41, TBP-66 PR #43, TBP-67 PR #44, TBP-68 PR #45) | TBP-63 |
+| 5 | TBP-69…70 | Provisioning service + API contract + yaşam döngüsü — **DONE** (TBP-69 PR #46, TBP-70 PR #47; operator authz → QUESTION) | TBP-65 |
 | 6 | TBP-71 | 100+ tenant connection PoC | TBP-63…68 → **P04-GATE** |
 | 7 | P04-GATE sonrası | P05 Identity/Security → P06 Tenant Core | GATE |
 | — | TBP-36 | Synthetic quality runner (açık PR #23) | bağımsız |

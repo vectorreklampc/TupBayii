@@ -190,3 +190,13 @@ Provisioning HTTP uclari contract'ta bearerAuth ile tanimli ama tenant
 oturumu control-plane yetkisi degildir: her tenant kullanicisi tenant
 yaratabilir hale gelir (INV-TEN riski). Operator kimligi/rol modeli Jira'da
 veya standartlarda tanimli degil — runtime endpoint icin insan karari gerek.
+
+## WORK_DONE — TBP-70 (2026-12-11)
+
+TenantProvisioningStateChanged yasam dongusu durum yayilim sozlesmesi
+event-contracts registry'sine eklendi: sema (envelope: messageId/
+correlationId/causationId/kaynakId/kaynakVersion/olustuguZamanUtc +
+tenantId/provisioningIsiId/oncekiDurum/yeniDurum/hataKodu), ornek payload,
+registry girdisi. Test listesi 6 olaya guncellendi.
+Kanit: npm run validate 6 olay PASS; npm test 17/17 PASS.
+Codex review: tek turda temiz. PR #47.
