@@ -38,12 +38,33 @@ public sealed class TenantMigrationToplayici(
             .ConfigureAwait(false);
 
         var islenen = 0;
-        while (islenen < secenekler.TopluBoyutu)
+        var beklenmeyenHata = 0;
+        // Tur butcesi deneme sayisidir: basarili is + beklenmeyen hata toplami
+        // TopluBoyutu'nu astiginda tur biter — surekli hata veren sistemde
+        // dongu sinirsiz claim denemesi yapamaz.
+        while (islenen + beklenmeyenHata < secenekler.TopluBoyutu)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var durum = await isleyici.SiradakiIsiIsleAsync(
-                    yonetimBaglantiDizesi, uygulayici, cancellationToken)
-                .ConfigureAwait(false);
+            ProvisioningDurumu? durum;
+            try
+            {
+                durum = await isleyici.SiradakiIsiIsleAsync(
+                        yonetimBaglantiDizesi, uygulayici, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                // Is basina izolasyon: tek isin istisnasi (or. claim sonrasi
+                // SaveChanges/concurrency hatasi) turu kesip sonraki isleri
+                // islenmemis birakamaz. Is Calisiyor'da kalir; kira dolunca
+                // kurtarma fazinda tekrar gorulur — kor tekrar degil, bounded.
+                // Tracker kalan takili varlik durumunun sonraki item'i
+                // kirletmesin diye temizlenir.
+                baglam.ChangeTracker.Clear();
+                beklenmeyenHata++;
+                continue;
+            }
+
             if (durum is null)
             {
                 break;
@@ -57,7 +78,8 @@ public sealed class TenantMigrationToplayici(
             }
         }
 
-        return new TenantMigrationTurSonucu(kurtarilan, yenidenKuyrulanan, basarisizYapilan, islenen);
+        return new TenantMigrationTurSonucu(
+            kurtarilan, yenidenKuyrulanan, basarisizYapilan, islenen, beklenmeyenHata);
     }
 
     // Calisiyor'da takilmis kirasi dolmus isleri kurtarir. GuncellemeZamani kira

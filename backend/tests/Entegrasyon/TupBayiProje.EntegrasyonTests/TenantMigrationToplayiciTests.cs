@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 using TupBayiProje.Moduller.Tenancy.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Domain;
@@ -160,6 +161,52 @@ public sealed class TenantMigrationToplayiciTests(PostgreSqlKonteyneri postgreSq
         Assert.Equal(
             ikinci.Tenant.Id,
             (await kurulum.Baglam.Set<TenantMigrationSurumu>().SingleAsync()).TenantId);
+    }
+
+    [Fact]
+    public async Task TurIsle_IsleyiciIstisnasi_DigerIslerIslenmeyeDevamEder()
+    {
+        var kurulum = await KurulumAsync();
+        var ikinci = await IkinciTenantEkleAsync(kurulum, "20261211010000_Ileri");
+        // Ilk SaveChanges'i (birinci isin claim/sonuc kaydini) tek seferlik patlatir;
+        // istisna turu kesemez, ikinci is islenmeye devam eder.
+        var yakalayici = new TekSeferlikHataVerenYakalayici();
+        await using var baglam = PostgreSqlKonteyneri.BaglamOlustur(
+            kurulum.Baglam.Database.GetConnectionString()!, yakalayici);
+        var toplayici = new TenantMigrationToplayici(
+            baglam,
+            new TenantMigrationIsleyici(baglam, TimeProvider.System),
+            TimeProvider.System,
+            new TenantMigrationToplayiciSecenekleri(
+                10, TimeSpan.Zero, 3, TimeSpan.FromMinutes(5)));
+
+        var sonuc = await toplayici.TurIsleAsync(kurulum.YonetimDizesi, new IsaretUygulayici());
+
+        Assert.Equal(1, sonuc.BeklenmeyenHata);
+        Assert.Equal(1, sonuc.Islenen);
+        // Birinci is Calisiyor'da kalir — kira dolunca sonraki turun kurtarma fazi gorur.
+        await kurulum.Baglam.Entry(kurulum.Isi).ReloadAsync();
+        Assert.Equal(ProvisioningDurumu.Calisiyor, kurulum.Isi.Durum);
+        Assert.Equal(
+            ProvisioningDurumu.Tamamlandi,
+            (await baglam.Set<TenantMigrationIsi>().SingleAsync(isi => isi.TenantId == ikinci.Tenant.Id)).Durum);
+    }
+
+    // Ilk SaveChanges cagrisinda tek seferlik hata uretir; sonraki cagrilar normal akar.
+    private sealed class TekSeferlikHataVerenYakalayici : SaveChangesInterceptor
+    {
+        private int _kalan = 1;
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Exchange(ref _kalan, 0) > 0)
+            {
+                throw new InvalidOperationException("simule edilmis kayit hatasi");
+            }
+
+            return base.SavingChangesAsync(eventData, result, cancellationToken);
+        }
     }
 
     private static TenantMigrationToplayici ToplayiciOlustur(
