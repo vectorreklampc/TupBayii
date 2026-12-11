@@ -707,3 +707,32 @@ zincirin 13. surumu.
 Kanit: Birim 35/35 Accounting, Entegrasyon 11/11 (round-trip, vade yazimi,
 23514 x2, 23505 PK), tam suit 264+69+705, codex tur-2 temiz, CI 6/6,
 squash merge e0bd72a.
+## WORK_DONE — TBP-102 Müşteri/cari API + authorization (PR #73)
+
+`MusteriCariUclari.cs` — 12 uç `/api/v1/musteriler` altinda, hepsi
+`TenantOturumu` politikasi (operator -> 403): liste/detay/telefonla-ara/
+olustur/guncelle/pasiflestir + adres liste/ekle/sil + cari-ozet/
+hareket-liste/posting/ters-kayit + kredi-sarti PUT. openapi.json sozlesmesi
+ile birebir: ParaTutari {tutar metin, TRY}, Idempotency-Key zorunlu yazma
+uclari, `version` optimistic concurrency (PATCH/pasiflestirme 409
+CONCURRENCY_CONFLICT). `Musteri.Versiyon` EF concurrency token +
+MusteriVersiyonSurumu (ADD COLUMN IF NOT EXISTS versiyon).
+
+INV-FIN-003: cari posting'ler pg_advisory_xact_lock ile musteri bazinda
+serilestirilir; bakiye+limit kontrolu ve kayit tek transaction'da (codex P2
+fix). Idempotent replay tam mantiksal istekle karsilastirilir (farkli
+payload -> 409 IDEMPOTENCY_CONFLICT; codex P2 fix) ve kredi kontrolunden
+once ele alinir — limit dolu retry'de replay 200 doner (codex P2 fix).
+vadeGunu minimum 1 (pesin=null; codex P3 fix). Strict JSON deserializer:
+bilinmeyen alan/eksik zorunlu alan -> 400 VALIDATION_FAILED; duplicate
+telefon -> 409 MUSTERI_TELEFON_TEKRAR; kredi asimi -> 409
+KREDI_LIMIT_ASIMI.
+
+Generated client'lar (admin-web + flutter) sozlesmeden yeniden uretildi.
+CI breaking-change kapsisi: createCustomer zorunlu `turu` — etki+gecis
+plani PR body'sinde; regeditt onayi ile human gate gecti (telefon nullable
+yanlisligi duzeltildi).
+
+Kanit: MusteriCariApiEntegrasyonTests 16/16 (authz 403/401, happy path,
+idempotency replay/conflict, kredi, retry-after-limit-fill), tam suit
+265+69+722, codex tur-3 temiz, CI 6/6, squash merge 851bd33.

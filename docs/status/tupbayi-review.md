@@ -298,3 +298,12 @@ ayar kaydi; vade tarihi borc posting'ine yazilir ve yalniz borc tasinir
 durumu bakiyeyi limitle karsilastiran saf kural — bakiye ledger'dan
 turetilmeye devam eder (INV-FIN-001). Kapilar: 264+69+705, codex tur-2
 temiz, CI 6/6.
+## ACCEPTED — TBP-102 (PR #73)
+
+SOT-CUS-001/002 + SOT-ACC-001 API yuzeyi ile birebir: 12 uç TenantOturumu
+altinda, tenant DB DogrulanmisTenantBaglami'ndan cozulur (INV-TEN);
+Idempotency-Key zorunlu ve atomik claim; posting'ler advisory lock ile
+serilestirilmis bakiye+limit tek transaction'da (INV-FIN-003); version
+optimistic concurrency; contract'a tam uyum (ParaTutari/enum/sayfalama).
+Breaking-change human gate kuralina uygun islendi (etki+gecis plani +
+farkli hesaptan onay). Kapilar: 265+69+722, codex tur-3 temiz, CI 6/6.
