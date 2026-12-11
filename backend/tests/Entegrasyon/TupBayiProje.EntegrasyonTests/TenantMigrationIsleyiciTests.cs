@@ -135,6 +135,27 @@ public sealed class TenantMigrationIsleyiciTests(PostgreSqlKonteyneri postgreSql
     }
 
     [Fact]
+    public async Task SiradakiIsiIsle_EszamanliIkiCalistirici_TekClaimAlir()
+    {
+        var kurulum = await KurulumAsync();
+        // Ikinci calistirici ayri baglamdan kosar; SKIP LOCKED claim'i iki tarafa da
+        // ayni satiri vermez — kaybeden ya null ya da baska is alir, cift uygulama olamaz.
+        var masterDizesi = kurulum.Baglam.Database.GetConnectionString()!;
+        await using var baglam2 = PostgreSqlKonteyneri.BaglamOlustur(masterDizesi);
+        var isleyici1 = new TenantMigrationIsleyici(kurulum.Baglam, TimeProvider.System);
+        var isleyici2 = new TenantMigrationIsleyici(baglam2, TimeProvider.System);
+        var uygulayici = new IsaretUygulayici();
+
+        var sonuclar = await Task.WhenAll(
+            isleyici1.SiradakiIsiIsleAsync(kurulum.YonetimDizesi, uygulayici),
+            isleyici2.SiradakiIsiIsleAsync(kurulum.YonetimDizesi, uygulayici));
+
+        Assert.Single(sonuclar, durum => durum == ProvisioningDurumu.Tamamlandi);
+        Assert.Single(sonuclar, durum => durum is null);
+        Assert.Single(uygulayici.CagrilanSurumler);
+    }
+
+    [Fact]
     public async Task SiradakiIsiIsle_HataliIsYenidenKuyrugaAlininca_TekrarIslenir()
     {
         var kurulum = await KurulumAsync();

@@ -5,11 +5,13 @@ using TupBayiProje.Moduller.Tenancy.Domain;
 namespace TupBayiProje.Moduller.Tenancy.Altyapi;
 
 // TBP-67 / SOT-PRV-001 / ADR-016: migration kuyrugunun tek isli cekirdek worker'i.
-// En eski Kuyrukta is claim'lenir (durum gecisi + xmin concurrency; eszamanli claim'ler
-// kaybedeni fail-closed birakir), tenant DB'sine hedef surum uygulanir, ardindan
-// registry satiri ve is tamamlamasi tek Master transaction'inda atomik yazilir —
-// is Tamamlandi ise registry ilerlemistir, aksi ikisi de yazilmaz. Batch/throttle/
-// recovery parametreleri TBP-68'e aittir; bu sinif tek isin sonucunu kanitlar.
+// En eski Kuyrukta is tek UPDATE ile atomik claim'lenir (FOR UPDATE SKIP LOCKED;
+// eszamanli calistiricilar ayni satiri goremez), tenant DB'sine hedef surum uygulanir,
+// ardindan registry satiri ve is tamamlamasi tek Master transaction'inda atomik
+// yazilir — is Tamamlandi ise registry ilerlemistir, aksi ikisi de yazilmaz.
+// Yonetim hatti (yonetimBaglantiDizesi) DDL icin tasarlanmis yetkili kanaldir;
+// tenant runtime secret'i veri-yolu rollerindendir (TenantBaglantiCozucusu).
+// Batch/throttle/recovery parametreleri TBP-68'e aittir; bu sinif tek isin sonucunu kanitlar.
 public sealed class TenantMigrationIsleyici(MasterVeritabaniBaglami baglam, TimeProvider zaman)
 {
     public const string HataKoduMetadataYok = "MIG_METADATA_YOK";
@@ -22,20 +24,12 @@ public sealed class TenantMigrationIsleyici(MasterVeritabaniBaglami baglam, Time
         ArgumentException.ThrowIfNullOrWhiteSpace(yonetimBaglantiDizesi);
         ArgumentNullException.ThrowIfNull(uygulayici);
 
-        var isi = await baglam.Set<TenantMigrationIsi>()
-            .Where(kayit => kayit.Durum == ProvisioningDurumu.Kuyrukta)
-            .OrderBy(kayit => kayit.OlusturmaZamani)
-            .ThenBy(kayit => kayit.Id)
-            .FirstOrDefaultAsync(cancellationToken)
-            .ConfigureAwait(false);
+        var simdi = zaman.GetUtcNow();
+        var isi = await AtomikClaimAsync(simdi, cancellationToken).ConfigureAwait(false);
         if (isi is null)
         {
             return null;
         }
-
-        var simdi = zaman.GetUtcNow();
-        isi.CalistirmayaAl(simdi);
-        await baglam.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         try
         {
@@ -64,6 +58,40 @@ public sealed class TenantMigrationIsleyici(MasterVeritabaniBaglami baglam, Time
 
         await baglam.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return isi.Durum;
+    }
+
+    // Atomik claim: tek UPDATE ifadesi en eski Kuyrukta satiri kilitler (SKIP LOCKED),
+    // Kuyrukta->Calisiyor tek legal kenarini yazar ve kimligi dondurur. Eszamanli
+    // calistiricilar ayni satiri goremez — kaybeden kilitli satiri atlar ve ya baska
+    // is ya da null alir; xmin'e degil satir kilidine yaslanir.
+    private async Task<TenantMigrationIsi?> AtomikClaimAsync(
+        DateTimeOffset simdi, CancellationToken cancellationToken)
+    {
+        var kimlikler = await baglam.Database
+            .SqlQuery<Guid>($"""
+                UPDATE master.tenant_migration_isi
+                SET durum = 'Calisiyor', guncelleme_zamani = {simdi}
+                WHERE id = (
+                    SELECT id FROM master.tenant_migration_isi
+                    WHERE durum = 'Kuyrukta'
+                    ORDER BY olusturma_zamani, id
+                    LIMIT 1
+                    FOR UPDATE SKIP LOCKED)
+                RETURNING id
+                """)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (kimlikler.Count == 0)
+        {
+            return null;
+        }
+
+        var isi = await baglam.Set<TenantMigrationIsi>()
+            .SingleAsync(kayit => kayit.Id == kimlikler[0], cancellationToken)
+            .ConfigureAwait(false);
+        // Raw UPDATE baglam icindeki tracked ornegi atlar; kaydedilmis durumu tazele.
+        await baglam.Entry(isi).ReloadAsync(cancellationToken).ConfigureAwait(false);
+        return isi;
     }
 
     // Registry yazimi ve is tamamlamasi ayni baglamda birikir; SaveChanges tek
