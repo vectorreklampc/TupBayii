@@ -89,7 +89,7 @@ authoritative kaynağı değildir.
 | Müşteri domaini (bireysel/ticari) | TBP-96'da implemente edildi | `tup.musteri` + `Customers` modülü; `fk_musteri_isletme` yalnız DDL'de (modül sınırı gereği EF ilişkisi yok) |
 | Çoklu adres ve teslimat notu | TBP-97'de implemente edildi | `tup.musteri_adresi`; müşteri başına tek aktif birincil (kısmi unique), bileşik FK `(isletme_id, musteri_id)` |
 | Telefonla arama + duplicate policy | TBP-98'de implemente edildi | Kanonik telefon = yalnız rakam (10–15); `ux_musteri_isletme_telefon` kısmi unique — aynı işletmede iki aktif müşteri aynı telefonu taşıyamaz, pasif kayıt numarayı serbest bırakır |
-| Fiyat geçmişi ve müşteri özel fiyat | TBP-99 | `SOT-PRI-001` implementasyonu |
+| Fiyat geçmişi ve müşteri özel fiyat | TBP-99'da implemente edildi | `tup.urun_fiyat_kaydi` + `tup.musteri_ozel_fiyat_kaydi` (append-only, `tutar>0` numeric(19,4)); bileşik FK `urun`/`musteri` (TBP-99 `ux_urun_isletme_id`) |
 | Cari ledger çekirdeği | TBP-100 | `SOT-ACC-001` implementasyonu |
 | Kredi limiti, vade, aging | TBP-101 | `SOT-ACC-001` genişletmesi |
 | Müşteri/cari API + authorization | TBP-102 | Query/command contract yüzeyi |

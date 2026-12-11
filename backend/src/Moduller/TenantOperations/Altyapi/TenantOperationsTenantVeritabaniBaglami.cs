@@ -209,6 +209,10 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
             varlik.Property(urun => urun.GuncellemeZamani).HasColumnName("guncelleme_zamani");
             varlik.Property(urun => urun.PasiflestirmeZamani).HasColumnName("pasiflestirme_zamani");
             // Ayni isletmede urun adi tekil; ad guncellemesi baska urunle cakisamaz.
+            // Bilesik anahtar: fiyat kayitlari urunu (isletme_id, id) ile
+            // referanslar; ux_urun_isletme_id DDL'de de kurulur (TBP-99).
+            varlik.HasAlternateKey(urun => new { urun.IsletmeId, urun.Id })
+                .HasName("ux_urun_isletme_id");
             varlik.HasIndex(urun => new { urun.IsletmeId, urun.Ad })
                 .IsUnique()
                 .HasDatabaseName("ux_urun_isletme_ad");
