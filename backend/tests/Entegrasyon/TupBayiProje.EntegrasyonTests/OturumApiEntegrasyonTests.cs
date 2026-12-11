@@ -1056,6 +1056,84 @@ public sealed class OturumApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         });
     }
 
+    // TBP-82 negatif paketi: istemcinin tenant beyani (header, query, govde)
+    // routing otoritesi degildir; baglam yalniz sunucuda oturumdan cozulur.
+    [Fact]
+    public async Task TenantBaglami_IstemciTenantBeyani_YoksayilirOturumTenantiCozulur()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var tenantA = await ortam.TenantEkleAsync();
+        var tenantB = await ortam.TenantEkleAsync();
+        await ortam.KullaniciEkleAsync("bayi.a", tenantA);
+        var (_, belirtec) = await ortam.OturumAcAsync("bayi.a");
+        var gozlem = new TenantBaglamiGozlemi();
+        using var istemci = ortam.GozlemliIstemci(gozlem);
+
+        using var istek = new HttpRequestMessage(HttpMethod.Get, $"{MevcutOturumYolu}?tenantId={tenantB}");
+        istek.Headers.Authorization = new AuthenticationHeaderValue("Bearer", belirtec);
+        istek.Headers.TryAddWithoutValidation("X-Tenant-Id", tenantB.ToString());
+        using var yanit = await istemci.SendAsync(istek);
+
+        Assert.Equal(HttpStatusCode.OK, yanit.StatusCode);
+        Assert.Equal([tenantA], gozlem.Al());
+    }
+
+    // Suresi dolmus belirtec okuma ucu disindaki uclarda da ayni genel 401'i
+    // doner ve hicbir yan etki birakmaz.
+    [Fact]
+    public async Task Bearer_SuresiDolmus_DigerUclar401VeYanEtkisiz()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        await ortam.KullaniciEkleAsync("bayi", await ortam.TenantEkleAsync());
+        var (hedefId, _) = await ortam.OturumAcAsync("bayi");
+        var (_, belirtec) = await ortam.OturumAcAsync("bayi");
+        var parolaOzeti = await SkalerAsync<string>(
+            ortam.BaglantiDizesi, "SELECT parola_ozeti FROM master.kullanici");
+
+        ortam.Saat.Ilerlet(TimeSpan.FromHours(8));
+        using var parola = await ortam.IstekAsync(
+            HttpMethod.Post, ParolaYolu, belirtec,
+            new { mevcutParola = Parola, yeniParola = "yeni-at-pil-zimba" });
+        using var liste = await ortam.IstekAsync(HttpMethod.Get, OturumlarYolu, belirtec);
+        using var iptal = await ortam.IstekAsync(HttpMethod.Delete, $"{OturumlarYolu}/{hedefId}", belirtec);
+
+        foreach (var yanit in new[] { parola, liste, iptal })
+        {
+            await GenelKimlikHatasiDogrulaAsync(yanit);
+        }
+
+        Assert.Equal(parolaOzeti, await SkalerAsync<string>(
+            ortam.BaglantiDizesi, "SELECT parola_ozeti FROM master.kullanici"));
+        Assert.Null(await IptalZamaniAsync(ortam.BaglantiDizesi, hedefId));
+    }
+
+    // Iptal edilen oturumun belirteci yalniz kendi ucunda degil tum uclarda
+    // olur: okuma, yazma ve baska bir oturumun iptali.
+    [Fact]
+    public async Task Revoke_IptalEdilmisBelirtec_TumUclarda401()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        await ortam.KullaniciEkleAsync("bayi", await ortam.TenantEkleAsync());
+        var (cagiranId, cagiranBelirtec) = await ortam.OturumAcAsync("bayi");
+        var (hedefId, hedefBelirtec) = await ortam.OturumAcAsync("bayi");
+
+        using var iptal = await ortam.IstekAsync(HttpMethod.Delete, $"{OturumlarYolu}/{hedefId}", cagiranBelirtec);
+        Assert.Equal(HttpStatusCode.OK, iptal.StatusCode);
+
+        using var mevcut = await ortam.IstekAsync(HttpMethod.Get, MevcutOturumYolu, hedefBelirtec);
+        using var liste = await ortam.IstekAsync(HttpMethod.Get, OturumlarYolu, hedefBelirtec);
+        using var parola = await ortam.IstekAsync(
+            HttpMethod.Post, ParolaYolu, hedefBelirtec,
+            new { mevcutParola = Parola, yeniParola = "yeni-at-pil-zimba" });
+        using var baskaIptal = await ortam.IstekAsync(
+            HttpMethod.Delete, $"{OturumlarYolu}/{cagiranId}", hedefBelirtec);
+
+        foreach (var yanit in new[] { mevcut, liste, parola, baskaIptal })
+        {
+            await GenelKimlikHatasiDogrulaAsync(yanit);
+        }
+    }
+
     private static async Task GenelKimlikHatasiDogrulaAsync(HttpResponseMessage yanit)
     {
         Assert.Equal(HttpStatusCode.Unauthorized, yanit.StatusCode);
