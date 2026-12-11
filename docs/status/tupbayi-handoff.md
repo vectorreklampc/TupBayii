@@ -793,3 +793,19 @@ P07 Müşteri, fiyatlandırma ve cari çekirdeği tamamlandı. Onay istenen kaps
   her PR'da codex diff review (tur-1 bulguları düzeltildi) + CI 6/6.
 
 Soru: P07-GATE onaylanıyor mu? Onayla P08 açılır.
+
+## WORK_DONE — TBP-106 Cylinder/Inventory SOT sahiplik sözleşmesi (PR #75)
+
+- `docs/mimari/Cylinder-Inventory-SOT-ve-Sahiplik-Sozlesmesi.md`: P08'in iki
+  bounded context'i (Cylinders, Inventory) için kapalı sahiplik sözleşmesi —
+  TBP-85/95 kalıbı.
+- Bağlanan kurallar: SOT-CYL-001..003 (tüp türü, canonical movement sözlüğü,
+  exchange policy, müşteri-tüp/depozito), SOT-INV-001..004 (lokasyon, ledger,
+  projection, sayım/fark), INV-STK-001..005, ADR-004/005.
+- Lokasyon kümesi kapalı: Depo (SOT-OPS-002), Arac (Fleet kimliği — Vehicle
+  Stock bağımsız lokasyon), Müşteri (SOT-CUS-001).
+- Codex bulguları düzeltildi: CYL-003 ilişki/depozito vs INV fiziksel miktar
+  ayrımı (paralel bakiye yasak); cross-owner atomiklik — tek commit sınırı
+  bağlayıcı, outbox koreografisi ayrı Sales kararı; projection drift
+  reconciliation'ı Inventory sahipliğinde ve görünür kayıtlı.
+- Kanıt: doc-only; codex tur-3 temiz; CI 6/6; squash merge 0cc7d69.

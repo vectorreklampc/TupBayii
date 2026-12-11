@@ -325,3 +325,11 @@ aging + 12 uçluk API (idempotency, advisory-lock posting, optimistic
 versiyon) + breaking-change human gate + sınır negatif kanıtları tamam.
 Defer listesi SOT dokümanında kayıtlı; sonraki faz (P08 Tüp Hareket
 Defteri ve Envanter) açıldı.
+
+## ACCEPTED — TBP-106 (PR #75)
+
+SOT kayıtları (SOT-CYL-001..003, SOT-INV-001..004) ve ADR-004/005 ile birebir
+kapsam; INV-STK-001..005 doğru bağlanmış. İncelemede yakalanan üç bulanıklık
+(ilişki vs fiziksel bakiye, atomiklik sınırı, drift işletimi) sözleşme
+düzeyinde netleştirildi; defer tablosu TBP-107..115 ile uyumlu. Codex tur-3
+temiz, CI 6/6.
