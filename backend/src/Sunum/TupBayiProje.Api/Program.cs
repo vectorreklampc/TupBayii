@@ -80,6 +80,7 @@ app.UseAuthorization();
 app.UseRateLimiter();
 app.MapOturumUclari();
 app.MapOperatorOturumUclari();
+app.MapMusteriCariUclari();
 
 app.Run();
 

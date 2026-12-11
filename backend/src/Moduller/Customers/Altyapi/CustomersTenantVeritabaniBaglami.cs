@@ -64,6 +64,11 @@ public sealed class CustomersTenantVeritabaniBaglami : DbContext
             varlik.Property(musteri => musteri.OlusturmaZamani).HasColumnName("olusturma_zamani");
             varlik.Property(musteri => musteri.GuncellemeZamani).HasColumnName("guncelleme_zamani");
             varlik.Property(musteri => musteri.PasiflestirmeZamani).HasColumnName("pasiflestirme_zamani");
+            // TBP-102: contract version alani; UPDATE/DELETE kosulunda
+            // eski versiyon beklentisi zorlanir (optimistic concurrency).
+            varlik.Property(musteri => musteri.Versiyon)
+                .HasColumnName("versiyon")
+                .IsConcurrencyToken();
             varlik.HasIndex(musteri => musteri.IsletmeId).HasDatabaseName("ix_musteri_isletme_id");
             varlik.HasIndex(musteri => musteri.Telefon).HasDatabaseName("ix_musteri_telefon");
             // Bilesik anahtar: adres kayitlari musteriyi (isletme_id, id) ile

@@ -13,6 +13,14 @@
  */
 
 import { mapValues } from "../runtime";
+import type { MusteriTuru } from "./MusteriTuru";
+import {
+  MusteriTuruFromJSON,
+  MusteriTuruFromJSONTyped,
+  MusteriTuruToJSON,
+  MusteriTuruToJSONTyped,
+} from "./MusteriTuru";
+
 /**
  *
  * @export
@@ -27,6 +35,12 @@ export interface MusteriGuncellemeIstegi {
   version: number;
   /**
    *
+   * @type {MusteriTuru}
+   * @memberof MusteriGuncellemeIstegi
+   */
+  turu?: MusteriTuru;
+  /**
+   *
    * @type {string}
    * @memberof MusteriGuncellemeIstegi
    */
@@ -37,6 +51,12 @@ export interface MusteriGuncellemeIstegi {
    * @memberof MusteriGuncellemeIstegi
    */
   telefon?: string;
+  /**
+   *
+   * @type {string}
+   * @memberof MusteriGuncellemeIstegi
+   */
+  vergiNumarasi?: string;
 }
 
 /**
@@ -64,8 +84,11 @@ export function MusteriGuncellemeIstegiFromJSONTyped(
   }
   return {
     version: json["version"],
+    turu: json["turu"] == null ? undefined : MusteriTuruFromJSON(json["turu"]),
     ad: json["ad"] == null ? undefined : json["ad"],
     telefon: json["telefon"] == null ? undefined : json["telefon"],
+    vergiNumarasi:
+      json["vergiNumarasi"] == null ? undefined : json["vergiNumarasi"],
   };
 }
 
@@ -85,7 +108,9 @@ export function MusteriGuncellemeIstegiToJSONTyped(
 
   return {
     version: value["version"],
+    turu: MusteriTuruToJSON(value["turu"]),
     ad: value["ad"],
     telefon: value["telefon"],
+    vergiNumarasi: value["vergiNumarasi"],
   };
 }

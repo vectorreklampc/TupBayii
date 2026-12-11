@@ -1,4 +1,8 @@
+import 'package:tup_api/src/generated/model/adres_olusturma_istegi.dart';
+import 'package:tup_api/src/generated/model/cari_hareket.dart';
+import 'package:tup_api/src/generated/model/cari_hareket_istegi.dart';
 import 'package:tup_api/src/generated/model/cari_odeme.dart';
+import 'package:tup_api/src/generated/model/cari_ozet.dart';
 import 'package:tup_api/src/generated/model/dogrulama_detayi.dart';
 import 'package:tup_api/src/generated/model/gun_sonu_sayimi.dart';
 import 'package:tup_api/src/generated/model/gun_sonu_sayimi_istegi.dart';
@@ -6,6 +10,10 @@ import 'package:tup_api/src/generated/model/gunluk_kasa_ozeti.dart';
 import 'package:tup_api/src/generated/model/hata.dart';
 import 'package:tup_api/src/generated/model/kasa_acilis_istegi.dart';
 import 'package:tup_api/src/generated/model/kasa_acilisi.dart';
+import 'package:tup_api/src/generated/model/kredi_sarti.dart';
+import 'package:tup_api/src/generated/model/kredi_sarti_istegi.dart';
+import 'package:tup_api/src/generated/model/list_customer_addresses200_response.dart';
+import 'package:tup_api/src/generated/model/list_customer_cari_hareketler200_response.dart';
 import 'package:tup_api/src/generated/model/list_products200_response.dart';
 import 'package:tup_api/src/generated/model/list_sessions200_response.dart';
 import 'package:tup_api/src/generated/model/list_stock200_response.dart';
@@ -13,6 +21,7 @@ import 'package:tup_api/src/generated/model/list_stock_movements200_response.dar
 import 'package:tup_api/src/generated/model/mevcut_operator_oturumu.dart';
 import 'package:tup_api/src/generated/model/mevcut_oturum.dart';
 import 'package:tup_api/src/generated/model/musteri.dart';
+import 'package:tup_api/src/generated/model/musteri_adresi.dart';
 import 'package:tup_api/src/generated/model/musteri_guncelleme_istegi.dart';
 import 'package:tup_api/src/generated/model/musteri_olusturma_istegi.dart';
 import 'package:tup_api/src/generated/model/musteri_pasiflestirme_istegi.dart';
@@ -63,8 +72,19 @@ ReturnType deserialize<ReturnType, BaseType>(
       return (valueString == 'true' || valueString == '1') as ReturnType;
     case 'double':
       return (value is double ? value : double.parse('$value')) as ReturnType;
+    case 'AdresOlusturmaIstegi':
+      return AdresOlusturmaIstegi.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
+    case 'CariHareket':
+      return CariHareket.fromJson(value as Map<String, dynamic>) as ReturnType;
+    case 'CariHareketIstegi':
+      return CariHareketIstegi.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
+    case 'CariHareketTuru':
     case 'CariOdeme':
       return CariOdeme.fromJson(value as Map<String, dynamic>) as ReturnType;
+    case 'CariOzet':
+      return CariOzet.fromJson(value as Map<String, dynamic>) as ReturnType;
     case 'DogrulamaDetayi':
       return DogrulamaDetayi.fromJson(value as Map<String, dynamic>)
           as ReturnType;
@@ -84,6 +104,22 @@ ReturnType deserialize<ReturnType, BaseType>(
           as ReturnType;
     case 'KasaAcilisi':
       return KasaAcilisi.fromJson(value as Map<String, dynamic>) as ReturnType;
+    case 'KrediDurumu':
+    case 'KrediSarti':
+      return KrediSarti.fromJson(value as Map<String, dynamic>) as ReturnType;
+    case 'KrediSartiIstegi':
+      return KrediSartiIstegi.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
+    case 'ListCustomerAddresses200Response':
+      return ListCustomerAddresses200Response.fromJson(
+            value as Map<String, dynamic>,
+          )
+          as ReturnType;
+    case 'ListCustomerCariHareketler200Response':
+      return ListCustomerCariHareketler200Response.fromJson(
+            value as Map<String, dynamic>,
+          )
+          as ReturnType;
     case 'ListProducts200Response':
       return ListProducts200Response.fromJson(value as Map<String, dynamic>)
           as ReturnType;
@@ -105,6 +141,9 @@ ReturnType deserialize<ReturnType, BaseType>(
       return MevcutOturum.fromJson(value as Map<String, dynamic>) as ReturnType;
     case 'Musteri':
       return Musteri.fromJson(value as Map<String, dynamic>) as ReturnType;
+    case 'MusteriAdresi':
+      return MusteriAdresi.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
     case 'MusteriGuncellemeIstegi':
       return MusteriGuncellemeIstegi.fromJson(value as Map<String, dynamic>)
           as ReturnType;
@@ -114,6 +153,7 @@ ReturnType deserialize<ReturnType, BaseType>(
     case 'MusteriPasiflestirmeIstegi':
       return MusteriPasiflestirmeIstegi.fromJson(value as Map<String, dynamic>)
           as ReturnType;
+    case 'MusteriTuru':
     case 'NakitOdeme':
       return NakitOdeme.fromJson(value as Map<String, dynamic>) as ReturnType;
     case 'OturumAcmaIstegi':
@@ -179,6 +219,7 @@ ReturnType deserialize<ReturnType, BaseType>(
       return Urun.fromJson(value as Map<String, dynamic>) as ReturnType;
     case 'UrunFiyati':
       return UrunFiyati.fromJson(value as Map<String, dynamic>) as ReturnType;
+    case 'VadeAsimDilimi':
     default:
       RegExpMatch? match;
 

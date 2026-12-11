@@ -15,6 +15,8 @@ public static class CustomersMigrationAdimlari
 
     public const string MusteriTelefonSurumu = "20261213090000_MusteriTelefonSema";
 
+    public const string MusteriVersiyonSurumu = "20261214060000_MusteriVersiyon";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // TBP-96 / SOT-CUS-001: bireysel/ticari musteri — kimlik, iletisim,
@@ -129,6 +131,15 @@ public static class CustomersMigrationAdimlari
                 "CREATE UNIQUE INDEX IF NOT EXISTS ux_musteri_isletme_telefon " +
                 "ON tup.musteri (isletme_id, telefon) " +
                 "WHERE telefon IS NOT NULL AND pasiflestirme_zamani IS NULL",
+            ]),
+
+        // TBP-102: API contract'inin optimistic-concurrency versiyonu.
+        // Mevcut satirlar 1 ile baslar; UPDATE kosulunda beklenti zorlanir.
+        new TenantMigrationAdimi(
+            MusteriVersiyonSurumu,
+            [
+                "ALTER TABLE tup.musteri " +
+                "ADD COLUMN IF NOT EXISTS versiyon integer NOT NULL DEFAULT 1",
             ]),
     ];
 }

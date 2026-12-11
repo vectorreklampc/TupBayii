@@ -13,6 +13,14 @@
  */
 
 import { mapValues } from "../runtime";
+import type { MusteriTuru } from "./MusteriTuru";
+import {
+  MusteriTuruFromJSON,
+  MusteriTuruFromJSONTyped,
+  MusteriTuruToJSON,
+  MusteriTuruToJSONTyped,
+} from "./MusteriTuru";
+
 /**
  *
  * @export
@@ -21,16 +29,28 @@ import { mapValues } from "../runtime";
 export interface MusteriOlusturmaIstegi {
   /**
    *
-   * @type {string}
+   * @type {MusteriTuru}
    * @memberof MusteriOlusturmaIstegi
    */
-  ad: string;
+  turu: MusteriTuru;
   /**
    *
    * @type {string}
    * @memberof MusteriOlusturmaIstegi
    */
+  ad: string;
+  /**
+   * Kanonik rakamlara normalize edilir (10-15 rakam).
+   * @type {string}
+   * @memberof MusteriOlusturmaIstegi
+   */
   telefon: string;
+  /**
+   *
+   * @type {string}
+   * @memberof MusteriOlusturmaIstegi
+   */
+  vergiNumarasi?: string;
 }
 
 /**
@@ -39,6 +59,7 @@ export interface MusteriOlusturmaIstegi {
 export function instanceOfMusteriOlusturmaIstegi(
   value: object,
 ): value is MusteriOlusturmaIstegi {
+  if (!("turu" in value) || value["turu"] === undefined) return false;
   if (!("ad" in value) || value["ad"] === undefined) return false;
   if (!("telefon" in value) || value["telefon"] === undefined) return false;
   return true;
@@ -58,8 +79,11 @@ export function MusteriOlusturmaIstegiFromJSONTyped(
     return json;
   }
   return {
+    turu: MusteriTuruFromJSON(json["turu"]),
     ad: json["ad"],
     telefon: json["telefon"],
+    vergiNumarasi:
+      json["vergiNumarasi"] == null ? undefined : json["vergiNumarasi"],
   };
 }
 
@@ -78,7 +102,9 @@ export function MusteriOlusturmaIstegiToJSONTyped(
   }
 
   return {
+    turu: MusteriTuruToJSON(value["turu"]),
     ad: value["ad"],
     telefon: value["telefon"],
+    vergiNumarasi: value["vergiNumarasi"],
   };
 }

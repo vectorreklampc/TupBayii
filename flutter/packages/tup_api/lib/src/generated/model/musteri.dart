@@ -3,6 +3,7 @@
 //
 
 // ignore_for_file: unused_element
+import 'package:tup_api/src/generated/model/musteri_turu.dart';
 import 'package:json_annotation/json_annotation.dart';
 
 part 'musteri.g.dart';
@@ -18,9 +19,13 @@ class Musteri {
   Musteri({
     required this.musteriId,
 
+    required this.turu,
+
     required this.ad,
 
     required this.telefon,
+
+    this.vergiNumarasi,
 
     required this.aktifMi,
 
@@ -30,11 +35,23 @@ class Musteri {
   @JsonKey(name: r'musteriId', required: true, includeIfNull: false)
   final String musteriId;
 
+  @JsonKey(
+    name: r'turu',
+    required: true,
+    includeIfNull: false,
+    unknownEnumValue: MusteriTuru.unknownDefaultOpenApi,
+  )
+  final MusteriTuru turu;
+
   @JsonKey(name: r'ad', required: true, includeIfNull: false)
   final String ad;
 
+  /// Kanonik rakam bicimi (10-15 rakam).
   @JsonKey(name: r'telefon', required: true, includeIfNull: false)
   final String telefon;
+
+  @JsonKey(name: r'vergiNumarasi', required: false, includeIfNull: false)
+  final String? vergiNumarasi;
 
   @JsonKey(name: r'aktifMi', required: true, includeIfNull: false)
   final bool aktifMi;
@@ -48,16 +65,20 @@ class Musteri {
       identical(this, other) ||
       other is Musteri &&
           other.musteriId == musteriId &&
+          other.turu == turu &&
           other.ad == ad &&
           other.telefon == telefon &&
+          other.vergiNumarasi == vergiNumarasi &&
           other.aktifMi == aktifMi &&
           other.version == version;
 
   @override
   int get hashCode =>
       musteriId.hashCode +
+      turu.hashCode +
       ad.hashCode +
       telefon.hashCode +
+      vergiNumarasi.hashCode +
       aktifMi.hashCode +
       version.hashCode;
 

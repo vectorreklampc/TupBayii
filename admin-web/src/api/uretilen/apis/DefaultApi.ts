@@ -14,12 +14,20 @@
 
 import * as runtime from "../runtime";
 import type {
+  AdresOlusturmaIstegi,
+  CariHareket,
+  CariHareketIstegi,
+  CariOzet,
   GunSonuSayimi,
   GunSonuSayimiIstegi,
   GunlukKasaOzeti,
   Hata,
   KasaAcilisIstegi,
   KasaAcilisi,
+  KrediSarti,
+  KrediSartiIstegi,
+  ListCustomerAddresses200Response,
+  ListCustomerCariHareketler200Response,
   ListProducts200Response,
   ListSessions200Response,
   ListStock200Response,
@@ -27,6 +35,7 @@ import type {
   MevcutOperatorOturumu,
   MevcutOturum,
   Musteri,
+  MusteriAdresi,
   MusteriGuncellemeIstegi,
   MusteriOlusturmaIstegi,
   MusteriPasiflestirmeIstegi,
@@ -46,6 +55,14 @@ import type {
   UrunFiyati,
 } from "../models/index";
 import {
+  AdresOlusturmaIstegiFromJSON,
+  AdresOlusturmaIstegiToJSON,
+  CariHareketFromJSON,
+  CariHareketToJSON,
+  CariHareketIstegiFromJSON,
+  CariHareketIstegiToJSON,
+  CariOzetFromJSON,
+  CariOzetToJSON,
   GunSonuSayimiFromJSON,
   GunSonuSayimiToJSON,
   GunSonuSayimiIstegiFromJSON,
@@ -58,6 +75,14 @@ import {
   KasaAcilisIstegiToJSON,
   KasaAcilisiFromJSON,
   KasaAcilisiToJSON,
+  KrediSartiFromJSON,
+  KrediSartiToJSON,
+  KrediSartiIstegiFromJSON,
+  KrediSartiIstegiToJSON,
+  ListCustomerAddresses200ResponseFromJSON,
+  ListCustomerAddresses200ResponseToJSON,
+  ListCustomerCariHareketler200ResponseFromJSON,
+  ListCustomerCariHareketler200ResponseToJSON,
   ListProducts200ResponseFromJSON,
   ListProducts200ResponseToJSON,
   ListSessions200ResponseFromJSON,
@@ -72,6 +97,8 @@ import {
   MevcutOturumToJSON,
   MusteriFromJSON,
   MusteriToJSON,
+  MusteriAdresiFromJSON,
+  MusteriAdresiToJSON,
   MusteriGuncellemeIstegiFromJSON,
   MusteriGuncellemeIstegiToJSON,
   MusteriOlusturmaIstegiFromJSON,
@@ -131,6 +158,11 @@ export interface CreateCustomerRequest {
   musteriOlusturmaIstegi: MusteriOlusturmaIstegi;
 }
 
+export interface CreateCustomerAddressRequest {
+  musteriId: string;
+  adresOlusturmaIstegi: AdresOlusturmaIstegi;
+}
+
 export interface CreateStockCorrectionRequest {
   idempotencyKey: string;
   stokDuzeltmeIstegi: StokDuzeltmeIstegi;
@@ -141,8 +173,21 @@ export interface DeactivateCustomerRequest {
   musteriPasiflestirmeIstegi: MusteriPasiflestirmeIstegi;
 }
 
+export interface DeactivateCustomerAddressRequest {
+  musteriId: string;
+  adresId: string;
+}
+
 export interface GetCurrentProductPriceRequest {
   urunId: string;
+}
+
+export interface GetCustomerRequest {
+  musteriId: string;
+}
+
+export interface GetCustomerCariOzetRequest {
+  musteriId: string;
 }
 
 export interface GetDailyCashSummaryRequest {
@@ -151,6 +196,16 @@ export interface GetDailyCashSummaryRequest {
 
 export interface GetTenantProvisioningDurumRequest {
   tenantId: string;
+}
+
+export interface ListCustomerAddressesRequest {
+  musteriId: string;
+}
+
+export interface ListCustomerCariHareketlerRequest {
+  musteriId: string;
+  page?: number;
+  pageSize?: number;
 }
 
 export interface ListProductsRequest {
@@ -187,8 +242,20 @@ export interface OperatorLoginRequest {
   oturumAcmaIstegi: OturumAcmaIstegi;
 }
 
+export interface PostCustomerCariHareketRequest {
+  idempotencyKey: string;
+  musteriId: string;
+  cariHareketIstegi: CariHareketIstegi;
+}
+
 export interface RetryTenantProvisioningRequest {
   tenantId: string;
+}
+
+export interface ReverseCustomerCariHareketRequest {
+  idempotencyKey: string;
+  musteriId: string;
+  hareketId: string;
 }
 
 export interface RevokeSessionRequest {
@@ -199,6 +266,11 @@ export interface SearchCustomersByPhoneRequest {
   telefon: string;
   page?: number;
   pageSize?: number;
+}
+
+export interface SetCustomerKrediSartiRequest {
+  musteriId: string;
+  krediSartiIstegi: KrediSartiIstegi;
 }
 
 export interface StartTenantProvisioningRequest {
@@ -576,6 +648,80 @@ export class DefaultApi extends runtime.BaseAPI {
   }
 
   /**
+   * Musteri adresi ekle (TBP-102)
+   */
+  async createCustomerAddressRaw(
+    requestParameters: CreateCustomerAddressRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<MusteriAdresi>> {
+    if (requestParameters["musteriId"] == null) {
+      throw new runtime.RequiredError(
+        "musteriId",
+        'Required parameter "musteriId" was null or undefined when calling createCustomerAddress().',
+      );
+    }
+
+    if (requestParameters["adresOlusturmaIstegi"] == null) {
+      throw new runtime.RequiredError(
+        "adresOlusturmaIstegi",
+        'Required parameter "adresOlusturmaIstegi" was null or undefined when calling createCustomerAddress().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    headerParameters["Content-Type"] = "application/json";
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/musteriler/{musteriId}/adresler`;
+    urlPath = urlPath.replace(
+      `{${"musteriId"}}`,
+      encodeURIComponent(String(requestParameters["musteriId"])),
+    );
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "POST",
+        headers: headerParameters,
+        query: queryParameters,
+        body: AdresOlusturmaIstegiToJSON(
+          requestParameters["adresOlusturmaIstegi"],
+        ),
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      MusteriAdresiFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Musteri adresi ekle (TBP-102)
+   */
+  async createCustomerAddress(
+    requestParameters: CreateCustomerAddressRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<MusteriAdresi> {
+    const response = await this.createCustomerAddressRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
    * Yetkisiz kullanici 403 alir. Duzeltme mevcut hareketi degistirmez; yeni DUZELTME hareketi ekler.
    * Yetkili stok duzeltme (TBP-251)
    */
@@ -723,6 +869,73 @@ export class DefaultApi extends runtime.BaseAPI {
       initOverrides,
     );
     return await response.value();
+  }
+
+  /**
+   * Adresi pasife al (TBP-102)
+   */
+  async deactivateCustomerAddressRaw(
+    requestParameters: DeactivateCustomerAddressRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<void>> {
+    if (requestParameters["musteriId"] == null) {
+      throw new runtime.RequiredError(
+        "musteriId",
+        'Required parameter "musteriId" was null or undefined when calling deactivateCustomerAddress().',
+      );
+    }
+
+    if (requestParameters["adresId"] == null) {
+      throw new runtime.RequiredError(
+        "adresId",
+        'Required parameter "adresId" was null or undefined when calling deactivateCustomerAddress().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/musteriler/{musteriId}/adresler/{adresId}`;
+    urlPath = urlPath.replace(
+      `{${"musteriId"}}`,
+      encodeURIComponent(String(requestParameters["musteriId"])),
+    );
+    urlPath = urlPath.replace(
+      `{${"adresId"}}`,
+      encodeURIComponent(String(requestParameters["adresId"])),
+    );
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "DELETE",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.VoidApiResponse(response);
+  }
+
+  /**
+   * Adresi pasife al (TBP-102)
+   */
+  async deactivateCustomerAddress(
+    requestParameters: DeactivateCustomerAddressRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<void> {
+    await this.deactivateCustomerAddressRaw(requestParameters, initOverrides);
   }
 
   /**
@@ -886,6 +1099,130 @@ export class DefaultApi extends runtime.BaseAPI {
   }
 
   /**
+   * Musteri detayi (TBP-102)
+   */
+  async getCustomerRaw(
+    requestParameters: GetCustomerRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<Musteri>> {
+    if (requestParameters["musteriId"] == null) {
+      throw new runtime.RequiredError(
+        "musteriId",
+        'Required parameter "musteriId" was null or undefined when calling getCustomer().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/musteriler/{musteriId}`;
+    urlPath = urlPath.replace(
+      `{${"musteriId"}}`,
+      encodeURIComponent(String(requestParameters["musteriId"])),
+    );
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "GET",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      MusteriFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Musteri detayi (TBP-102)
+   */
+  async getCustomer(
+    requestParameters: GetCustomerRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<Musteri> {
+    const response = await this.getCustomerRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
+   * Musteri cari ozeti: acik bakiye + kredi durumu (TBP-102)
+   */
+  async getCustomerCariOzetRaw(
+    requestParameters: GetCustomerCariOzetRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<CariOzet>> {
+    if (requestParameters["musteriId"] == null) {
+      throw new runtime.RequiredError(
+        "musteriId",
+        'Required parameter "musteriId" was null or undefined when calling getCustomerCariOzet().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/musteriler/{musteriId}/cari-ozet`;
+    urlPath = urlPath.replace(
+      `{${"musteriId"}}`,
+      encodeURIComponent(String(requestParameters["musteriId"])),
+    );
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "GET",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      CariOzetFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Musteri cari ozeti: acik bakiye + kredi durumu (TBP-102)
+   */
+  async getCustomerCariOzet(
+    requestParameters: GetCustomerCariOzetRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<CariOzet> {
+    const response = await this.getCustomerCariOzetRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
    * Ozet authoritative projection\'dan okunur; client hesabi esas alinmaz.
    * Gunluk kasa/cari ozeti (TBP-253)
    */
@@ -1016,6 +1353,138 @@ export class DefaultApi extends runtime.BaseAPI {
     initOverrides?: RequestInit | runtime.InitOverrideFunction,
   ): Promise<TenantProvisioningDurum> {
     const response = await this.getTenantProvisioningDurumRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
+   * Aktif musteri adresleri (TBP-102)
+   */
+  async listCustomerAddressesRaw(
+    requestParameters: ListCustomerAddressesRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<ListCustomerAddresses200Response>> {
+    if (requestParameters["musteriId"] == null) {
+      throw new runtime.RequiredError(
+        "musteriId",
+        'Required parameter "musteriId" was null or undefined when calling listCustomerAddresses().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/musteriler/{musteriId}/adresler`;
+    urlPath = urlPath.replace(
+      `{${"musteriId"}}`,
+      encodeURIComponent(String(requestParameters["musteriId"])),
+    );
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "GET",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      ListCustomerAddresses200ResponseFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Aktif musteri adresleri (TBP-102)
+   */
+  async listCustomerAddresses(
+    requestParameters: ListCustomerAddressesRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<ListCustomerAddresses200Response> {
+    const response = await this.listCustomerAddressesRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
+   * Musteri cari hareketleri, yeniden eskiye (TBP-102)
+   */
+  async listCustomerCariHareketlerRaw(
+    requestParameters: ListCustomerCariHareketlerRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<ListCustomerCariHareketler200Response>> {
+    if (requestParameters["musteriId"] == null) {
+      throw new runtime.RequiredError(
+        "musteriId",
+        'Required parameter "musteriId" was null or undefined when calling listCustomerCariHareketler().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    if (requestParameters["page"] != null) {
+      queryParameters["page"] = requestParameters["page"];
+    }
+
+    if (requestParameters["pageSize"] != null) {
+      queryParameters["pageSize"] = requestParameters["pageSize"];
+    }
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/musteriler/{musteriId}/cari-hareketler`;
+    urlPath = urlPath.replace(
+      `{${"musteriId"}}`,
+      encodeURIComponent(String(requestParameters["musteriId"])),
+    );
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "GET",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      ListCustomerCariHareketler200ResponseFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Musteri cari hareketleri, yeniden eskiye (TBP-102)
+   */
+  async listCustomerCariHareketler(
+    requestParameters: ListCustomerCariHareketlerRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<ListCustomerCariHareketler200Response> {
+    const response = await this.listCustomerCariHareketlerRaw(
       requestParameters,
       initOverrides,
     );
@@ -1537,6 +2006,91 @@ export class DefaultApi extends runtime.BaseAPI {
   }
 
   /**
+   * Cari hareket (borc/alacak) yaz (TBP-102)
+   */
+  async postCustomerCariHareketRaw(
+    requestParameters: PostCustomerCariHareketRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<CariHareket>> {
+    if (requestParameters["idempotencyKey"] == null) {
+      throw new runtime.RequiredError(
+        "idempotencyKey",
+        'Required parameter "idempotencyKey" was null or undefined when calling postCustomerCariHareket().',
+      );
+    }
+
+    if (requestParameters["musteriId"] == null) {
+      throw new runtime.RequiredError(
+        "musteriId",
+        'Required parameter "musteriId" was null or undefined when calling postCustomerCariHareket().',
+      );
+    }
+
+    if (requestParameters["cariHareketIstegi"] == null) {
+      throw new runtime.RequiredError(
+        "cariHareketIstegi",
+        'Required parameter "cariHareketIstegi" was null or undefined when calling postCustomerCariHareket().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    headerParameters["Content-Type"] = "application/json";
+
+    if (requestParameters["idempotencyKey"] != null) {
+      headerParameters["Idempotency-Key"] = String(
+        requestParameters["idempotencyKey"],
+      );
+    }
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/musteriler/{musteriId}/cari-hareketler`;
+    urlPath = urlPath.replace(
+      `{${"musteriId"}}`,
+      encodeURIComponent(String(requestParameters["musteriId"])),
+    );
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "POST",
+        headers: headerParameters,
+        query: queryParameters,
+        body: CariHareketIstegiToJSON(requestParameters["cariHareketIstegi"]),
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      CariHareketFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Cari hareket (borc/alacak) yaz (TBP-102)
+   */
+  async postCustomerCariHareket(
+    requestParameters: PostCustomerCariHareketRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<CariHareket> {
+    const response = await this.postCustomerCariHareketRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
    * Yalniz Hatali durumundaki is Kuyrukta\'ya alinir; diger durumlarda kararli PRV_GECIS_GECERSIZ ile 409 doner. Control-plane operasyonu; SaaS operator yetkilendirme modeli ayri karar konusudur (todo.md acik sorular).
    * Hatali provisioning isini yeniden kuyrula (TBP-69)
    */
@@ -1594,6 +2148,92 @@ export class DefaultApi extends runtime.BaseAPI {
     initOverrides?: RequestInit | runtime.InitOverrideFunction,
   ): Promise<TenantProvisioningDurum> {
     const response = await this.retryTenantProvisioningRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
+   * Cari hareket icin bagli ters kayit yaz (INV-FIN-002) (TBP-102)
+   */
+  async reverseCustomerCariHareketRaw(
+    requestParameters: ReverseCustomerCariHareketRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<CariHareket>> {
+    if (requestParameters["idempotencyKey"] == null) {
+      throw new runtime.RequiredError(
+        "idempotencyKey",
+        'Required parameter "idempotencyKey" was null or undefined when calling reverseCustomerCariHareket().',
+      );
+    }
+
+    if (requestParameters["musteriId"] == null) {
+      throw new runtime.RequiredError(
+        "musteriId",
+        'Required parameter "musteriId" was null or undefined when calling reverseCustomerCariHareket().',
+      );
+    }
+
+    if (requestParameters["hareketId"] == null) {
+      throw new runtime.RequiredError(
+        "hareketId",
+        'Required parameter "hareketId" was null or undefined when calling reverseCustomerCariHareket().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (requestParameters["idempotencyKey"] != null) {
+      headerParameters["Idempotency-Key"] = String(
+        requestParameters["idempotencyKey"],
+      );
+    }
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/musteriler/{musteriId}/cari-hareketler/{hareketId}/ters-kayit`;
+    urlPath = urlPath.replace(
+      `{${"musteriId"}}`,
+      encodeURIComponent(String(requestParameters["musteriId"])),
+    );
+    urlPath = urlPath.replace(
+      `{${"hareketId"}}`,
+      encodeURIComponent(String(requestParameters["hareketId"])),
+    );
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "POST",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      CariHareketFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Cari hareket icin bagli ters kayit yaz (INV-FIN-002) (TBP-102)
+   */
+  async reverseCustomerCariHareket(
+    requestParameters: ReverseCustomerCariHareketRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<CariHareket> {
+    const response = await this.reverseCustomerCariHareketRaw(
       requestParameters,
       initOverrides,
     );
@@ -1728,6 +2368,78 @@ export class DefaultApi extends runtime.BaseAPI {
     initOverrides?: RequestInit | runtime.InitOverrideFunction,
   ): Promise<SearchCustomersByPhone200Response> {
     const response = await this.searchCustomersByPhoneRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
+   * Musteri kredi sarti kur/guncelle (TBP-102)
+   */
+  async setCustomerKrediSartiRaw(
+    requestParameters: SetCustomerKrediSartiRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<KrediSarti>> {
+    if (requestParameters["musteriId"] == null) {
+      throw new runtime.RequiredError(
+        "musteriId",
+        'Required parameter "musteriId" was null or undefined when calling setCustomerKrediSarti().',
+      );
+    }
+
+    if (requestParameters["krediSartiIstegi"] == null) {
+      throw new runtime.RequiredError(
+        "krediSartiIstegi",
+        'Required parameter "krediSartiIstegi" was null or undefined when calling setCustomerKrediSarti().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    headerParameters["Content-Type"] = "application/json";
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/musteriler/{musteriId}/kredi-sarti`;
+    urlPath = urlPath.replace(
+      `{${"musteriId"}}`,
+      encodeURIComponent(String(requestParameters["musteriId"])),
+    );
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "PUT",
+        headers: headerParameters,
+        query: queryParameters,
+        body: KrediSartiIstegiToJSON(requestParameters["krediSartiIstegi"]),
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      KrediSartiFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Musteri kredi sarti kur/guncelle (TBP-102)
+   */
+  async setCustomerKrediSarti(
+    requestParameters: SetCustomerKrediSartiRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<KrediSarti> {
+    const response = await this.setCustomerKrediSartiRaw(
       requestParameters,
       initOverrides,
     );
