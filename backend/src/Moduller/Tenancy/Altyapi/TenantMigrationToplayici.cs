@@ -52,6 +52,11 @@ public sealed class TenantMigrationToplayici(
                         yonetimBaglantiDizesi, uygulayici, cancellationToken)
                     .ConfigureAwait(false);
             }
+            catch (DbUpdateConcurrencyException)
+            {
+                // xmin kaybettiren yaris sessizce ezilemez — tur fail-closed kesilir.
+                throw;
+            }
             catch (Exception) when (!cancellationToken.IsCancellationRequested)
             {
                 // Is basina izolasyon: tek isin istisnasi (or. claim sonrasi
