@@ -77,7 +77,7 @@ public sealed class TenantMigrationIsleyici(MasterVeritabaniBaglami baglam, Time
                     ORDER BY olusturma_zamani, id
                     LIMIT 1
                     FOR UPDATE SKIP LOCKED)
-                RETURNING id
+                RETURNING id AS "Value"
                 """)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
