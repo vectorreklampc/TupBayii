@@ -210,3 +210,11 @@ unique index (negatif senaryo ux_isletme_tek nedeniyle şema gereği
 ulaşılamaz; savunma olarak kaldı); tur-2 "no actionable defect". Migration
 adımı içi DDL sırası düzeltildi (unique index depo'dan önce). Tam süit:
 Birim 163, Mimari 69, Entegrasyon 649. CI 6/6, PR #60 merged.
+
+## REVIEW — TBP-88 (2026-12-12) — ACCEPTED
+
+codex exec review: "no actionable defect". kullanici_id bilerek FK'siz
+mantiksal referans (sözleşme §2.3 tenant-Master DB FK yasağı); bileşik FK
+işletme/şube tutarlılığını koruyor; kısmi unique index aktif atama
+tekliğini zorluyor. Tam süit: Birim 168, Mimari 69, Entegrasyon 654.
+CI 6/6, PR #61 merged.

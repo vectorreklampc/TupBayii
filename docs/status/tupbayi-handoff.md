@@ -501,3 +501,24 @@ endpoint). Kod değişikliği yok — TBP-74 kalıbı. Codex review temiz, CI 6/
 - Kanıt: Birim 11 yeni test (DepoTests), Entegrasyon +5 test (persist
   roundtrip, varchar turu, DB check/FK reddi); tam süit 163 + 69 + 649
   yeşil; codex tur-2 "no actionable defect"; CI 6/6.
+
+## WORK_DONE — TBP-88 Tenant kullanıcı referansı ve şube atama modeli (PR #61, `8c1f913`)
+
+- `Domain`: `KullaniciSubeAtamasi` (SOT-OPS-003) — `KullaniciId` Identity
+  `kullanici`'sine mantiksal referanstır; tenant–Master DB arası fiziksel FK
+  sözleşme §2.3 ile yasak olduğundan bilerek FK'siz bırakıldı. Boş kimlikler
+  reddedilir; `Pasiflestir` idempotent, `AktifMi` türetilmiş.
+- `Altyapi`: `tup.kullanici_sube_atamasi` — `KullaniciAtamaSurumu`
+  (20261212020000_KullaniciAtamaSema) migration adımı; `ck_atama_id_v7`,
+  `ck_atama_pasif`, `fk_atama_isletme`, bileşik `fk_atama_sube`
+  (isletme_id, sube_id) — depo kalıbıyla aynı işletme tutarlılığı.
+- `ux_atama_kullanici_sube_aktif` kısmi unique index: aynı (kullanici, sube)
+  çifti tek aktif kayıtla tutulur; pasifleştirme sonrası yeniden atamaya
+  izin verir. Kullanıcı başına çoklu şube ataması desteklenir (TBP-78 scope
+  modelinin tabanı).
+- Defer: rol ve depo scope authorization TBP-78'e bırakıldı; sözleşme defer
+  tablosu güncellendi.
+- Kanıt: Birim +5 test, Entegrasyon +5 test (persist, FK'siz kimlik
+  referansı, çift aktif atama 23505, pasif-sonrası yeniden atama, olmayan
+  şube 23503); tam süit 168 + 69 + 654 yeşil; codex "no actionable
+  defect"; CI 6/6.
