@@ -15,6 +15,8 @@ public static class TenantOperationsMigrationAdimlari
 
     public const string OperasyonAyarSurumu = "20261212040000_OperasyonAyarSema";
 
+    public const string BelgeNumaraSurumu = "20261212050000_BelgeNumaraSema";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         new TenantMigrationAdimi(
@@ -177,6 +179,28 @@ public static class TenantOperationsMigrationAdimlari
 
                 "CREATE UNIQUE INDEX IF NOT EXISTS ux_ayar_isletme " +
                 "ON tup.isletme_operasyon_ayarlari (isletme_id)",
+            ]),
+
+        // TBP-91 / SOT sozlesmesi 2 madde: insan okunabilir belge
+        // numaralandirmasi — isletme + tur + yil basina tek sayac. turu
+        // kolonunda numara metnine yazilan prefix tutulur (SAT/ORD/TAH/IA/DUZ).
+        new TenantMigrationAdimi(
+            BelgeNumaraSurumu,
+            [
+                "CREATE TABLE IF NOT EXISTS tup.belge_numara_sayaci (" +
+                "id uuid CONSTRAINT pk_belge_numara_sayaci PRIMARY KEY, " +
+                "isletme_id uuid NOT NULL, " +
+                "turu varchar(4) NOT NULL, " +
+                "yil integer NOT NULL, " +
+                "son_sira bigint NOT NULL, " +
+                "olusturma_zamani timestamptz NOT NULL, " +
+                "CONSTRAINT ck_belge_sayac_id_v7 CHECK (uuid_extract_version(id) = 7), " +
+                "CONSTRAINT ck_belge_sayac_turu CHECK (turu IN ('SAT', 'ORD', 'TAH', 'IA', 'DUZ')), " +
+                "CONSTRAINT ck_belge_sayac_sira CHECK (son_sira > 0), " +
+                "CONSTRAINT fk_belge_sayac_isletme FOREIGN KEY (isletme_id) REFERENCES tup.isletme(id))",
+
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_belge_sayac " +
+                "ON tup.belge_numara_sayaci (isletme_id, turu, yil)",
             ]),
     ];
 }

@@ -608,6 +608,81 @@ public sealed class TenantOperationsVeritabaniTests(PostgreSqlKonteyneri postgre
         Assert.Equal("23505", hata.SqlState);
     }
 
+    [Fact]
+    public async Task Uretici_SiraliVeBicimliNumaraUretir()
+    {
+        var (dize, tenantBaglami) = await BelgeSemaKurAsync();
+        var isletme = Isletme.Olustur("Bayii", Simdi);
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.Isletmeler.Add(isletme);
+            await baglam.SaveChangesAsync();
+        }
+
+        await using var yazici = BaglamOlustur(dize, tenantBaglami);
+        var uretici = new BelgeNumaraUretici(yazici);
+
+        Assert.Equal("ORD-2026-000001", await uretici.SonrakiNumaraAsync(isletme.Id, BelgeTuru.Siparis, 2026));
+        Assert.Equal("ORD-2026-000002", await uretici.SonrakiNumaraAsync(isletme.Id, BelgeTuru.Siparis, 2026));
+        // Tur ve yil basina ayri sayac: farkli tur ve yil kendi serisini baslatir.
+        Assert.Equal("SAT-2026-000001", await uretici.SonrakiNumaraAsync(isletme.Id, BelgeTuru.Satis, 2026));
+        Assert.Equal("ORD-2027-000001", await uretici.SonrakiNumaraAsync(isletme.Id, BelgeTuru.Siparis, 2027));
+    }
+
+    [Fact]
+    public async Task Uretici_EszamanliCagrilarda_TekrarVeAtlamaUretmez()
+    {
+        var (dize, tenantBaglami) = await BelgeSemaKurAsync();
+        var isletme = Isletme.Olustur("Bayii", Simdi);
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.Isletmeler.Add(isletme);
+            await baglam.SaveChangesAsync();
+        }
+
+        // Atomik ON CONFLICT DO UPDATE: 8 paralel istek 1..8 araligini
+        // tekrarsiz ve atlama olmadan bolusur.
+        var numaralar = await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ =>
+        {
+            await using var es = BaglamOlustur(dize, tenantBaglami);
+            return await new BelgeNumaraUretici(es).SonrakiNumaraAsync(isletme.Id, BelgeTuru.Siparis, 2026);
+        }));
+
+        var siralar = numaralar
+            .Select(n => int.Parse(n["ORD-2026-".Length..], System.Globalization.CultureInfo.InvariantCulture))
+            .OrderBy(s => s)
+            .ToArray();
+        Assert.Equal(Enumerable.Range(1, 8), siralar);
+    }
+
+    [Fact]
+    public async Task SayacTablosu_BilinmeyenTuru_DbKisitiReddeder()
+    {
+        var (dize, tenantBaglami) = await BelgeSemaKurAsync();
+        var isletme = Isletme.Olustur("Bayii", Simdi);
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.Isletmeler.Add(isletme);
+            await baglam.SaveChangesAsync();
+        }
+
+        var hata = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                "INSERT INTO tup.belge_numara_sayaci (id, isletme_id, turu, yil, son_sira, olusturma_zamani) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', 'XYZ', 2026, 1, now())"));
+        Assert.Equal("23514", hata.SqlState);
+    }
+
+    private async Task<(string, TupBayiProje.Moduller.Tenancy.Sozlesmeler.DogrulanmisTenantBaglami)>
+        BelgeSemaKurAsync()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
+        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.BelgeNumaraSurumu);
+        return (dize, SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur()));
+    }
+
     private static TenantOperationsTenantVeritabaniBaglami BaglamOlustur(
         string baglantiDizesi, TupBayiProje.Moduller.Tenancy.Sozlesmeler.DogrulanmisTenantBaglami tenantBaglami) =>
         new(new DbContextOptionsBuilder<TenantOperationsTenantVeritabaniBaglami>()
