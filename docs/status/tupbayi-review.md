@@ -150,3 +150,9 @@ CI 6/6 yesil ama PR'in kendi normatif metni (spec son paragraf) merge'i
 4 karar + 23 alanli Jira DoR insan onayina bagliyor. Sentetik runner kodu
 zararsiz ve iyi testli (8 test, fail-closed); sorun teknik degil yonetisim.
 PR acik birakildi; merge karari insana ait.
+
+## REVIEW — TBP-269 (2026-12-11) — ACCEPTED
+
+codex exec review --commit: "no definite, actionable bugs." Modul kendi
+sinirlarini durust belgeliyor (kanit dogrulama iddiasi yok); AC-1/AC-7
+kapanisi TBP-38 + Jira kararina bagli.
