@@ -690,3 +690,20 @@ Kanit: Birim 12/12 Accounting, Entegrasyon 7/7 (round-trip, reversal
 bakiye=0, 23505 idempotency + ikinci reversal, 23503 bilesik FK, append-only
 P0001 x3), tam suit 242+69+701, codex tur-2 temiz (P2 -> ux_cari_ters_tek),
 CI 6/6, squash merge b74e15c.
+
+## WORK_DONE — TBP-101 (PR #72)
+
+`MusteriKrediSarti` (tup.musteri_kredi_sarti): musteri basina tek kayitlik
+ayar — kredi_limiti null=limitsiz (numeric 19,4, >=0), vade_gunu null=pesin
+(0-3650); bilesik PK + bilesik FK musteri'ye. `CariHareket.VadeTarihi`
+(nullable date, ix_cari_vade): posting'de kredi sartindan hesaplanir; vade
+yalniz Borc kaydinda (domain reddi + ck_cari_vade_borc — codex P2 fix).
+`VadeAsimDilimi` kapali kumesi (VadesiGelmemis/1-30/31-60/61-90/90+) +
+`VadeAsimi.Dilim` siniflandiricisi; `KrediDurumu` degerlendiricisi
+(LimitTanimliDegil/Dahilinde/Asiminda). Asim aksiyonu TenantOps
+KrediLimitAsimiYoneticiOnayiZorunlu politikasina ait (defer). KrediSurumu
+zincirin 13. surumu.
+
+Kanit: Birim 35/35 Accounting, Entegrasyon 11/11 (round-trip, vade yazimi,
+23514 x2, 23505 PK), tam suit 264+69+705, codex tur-2 temiz, CI 6/6,
+squash merge e0bd72a.

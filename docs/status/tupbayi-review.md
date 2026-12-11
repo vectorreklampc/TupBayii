@@ -289,3 +289,12 @@ SOT-ACC-001 ile birebir: borc/alacak sonucunun tek kaynagi append-only
 cari_hareket defteri; bakiye turetilir, overwrite/hard-delete trigger'la
 engelli, reversal bagli ve kayit basina tek. Idempotency anahtari tenant
 icinde tekil. Kapilar: 242+69+701, codex tur-2 temiz, CI 6/6.
+
+## ACCEPTED — TBP-101 (PR #72)
+
+SOT-ACC-001 genisletmesi birebir: kredi limiti/vade sarti musteri basina tek
+ayar kaydi; vade tarihi borc posting'ine yazilir ve yalniz borc tasinir
+(domain + ck_cari_vade_borc); aging kapali dilim kumesinden turetilir; kredi
+durumu bakiyeyi limitle karsilastiran saf kural — bakiye ledger'dan
+turetilmeye devam eder (INV-FIN-001). Kapilar: 264+69+705, codex tur-2
+temiz, CI 6/6.
