@@ -51,6 +51,7 @@ public sealed class OturumServisi(
         await using var islem = await baglam.Database.BeginTransactionAsync(cancellationToken);
         var sifirlanan = await baglam.Set<Kullanici>()
             .Where(k => k.Id == kullanici.Id
+                && k.PasiflestirmeZamani == null
                 && (k.GirisKilidiBitisZamani == null
                     || k.GirisKilidiBitisZamani <= simdi
                     || (kendiKilidi != null && k.GirisKilidiBitisZamani == kendiKilidi)))

@@ -518,6 +518,30 @@ public sealed class OturumApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         Assert.Equal(HttpStatusCode.OK, yanit.StatusCode);
     }
 
+    // Pasiflik kontrolu tenant dogrulamasindan once yapilir; dogrulama beklerken pasifleştirilen hesap
+    // kosullu UPDATE'teki PasiflestirmeZamani == null sarti sayesinde oturum acamaz (yarisa dayanikli).
+    [Fact]
+    public async Task Login_TenantDogrulamasiSirasindaPasifleştirilenHesap_OturumAcmaz()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var kullaniciId = await ortam.KullaniciEkleAsync("bayi", await ortam.TenantEkleAsync());
+        var bariyer = new TenantDogrulamaBariyeri();
+        var bariyerliFabrika = ortam.Fabrika.WithWebHostBuilder(builder => builder.ConfigureTestServices(
+            servisler => servisler.AddScoped<ITenantKaydiDogrulayici>(sp => new BariyerliTenantDogrulayici(
+                new TenantKaydiDogrulayici(sp.GetRequiredService<MasterVeritabaniBaglami>()), bariyer))));
+        using var istemci = bariyerliFabrika.CreateClient();
+
+        var bekleyen = istemci.PostAsJsonAsync(OturumlarYolu, new { kullaniciAdi = "bayi", parola = Parola });
+        await bariyer.Girildi.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+        await ortam.KullaniciPasiflestirAsync(kullaniciId);
+        bariyer.Birak.SetResult();
+
+        using var yanit = await bekleyen;
+        await GenelKimlikHatasiDogrulaAsync(yanit);
+        Assert.Equal(0L, await OturumSayisiAsync(ortam.BaglantiDizesi));
+    }
+
     public enum TenantBagiSonu
     {
         TenantYok,
