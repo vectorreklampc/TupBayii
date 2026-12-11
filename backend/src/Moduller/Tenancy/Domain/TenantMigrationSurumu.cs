@@ -1,5 +1,3 @@
-using System.Text.RegularExpressions;
-
 namespace TupBayiProje.Moduller.Tenancy.Domain;
 
 // TBP-66 / ADR-016 / SOT-TEN-001: her tenant'in fiziksel veritabanina uygulanmis son
@@ -11,12 +9,10 @@ public sealed class TenantMigrationSurumu
     public const string HataKoduSurumGecersiz = "MIG_SURUM_GECERSIZ";
     public const string HataKoduSurumGeri = "MIG_SURUM_GERI";
 
-    // surum_id kolon siniri (varchar(128)). Kimlikler kanonik EF migration biçimindedir
+    // surum_id kolon siniri (varchar(128)). Kimlikler kanonik EF migration bicimindedir
     // (yyyyMMddHHmmss_Ad); sabit genislikli zaman damgasi on eki ordinal karsilastirmayi
     // monoton ilerleme ile esdeger kilar — bicim disi kimlik dogrulamada reddedilir.
-    public const int MaxSurumIdUzunlugu = 128;
-
-    private static readonly Regex SurumIdKalibi = new(@"^\d{14}_[A-Za-z][A-Za-z0-9_]*$", RegexOptions.Compiled);
+    public const int MaxSurumIdUzunlugu = SurumKimligiDogrulayici.MaxUzunluk;
 
     private TenantMigrationSurumu(Guid id, Guid tenantId, string surumId, DateTimeOffset olusturmaZamani)
     {
@@ -65,11 +61,6 @@ public sealed class TenantMigrationSurumu
 
     private static void SurumIdDogrula(string surumId)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(surumId);
-        if (surumId.Length > MaxSurumIdUzunlugu || !SurumIdKalibi.IsMatch(surumId))
-        {
-            throw new ArgumentException(
-                $"{HataKoduSurumGecersiz}: surum kimligi yyyyMMddHHmmss_Ad biciminde ve {MaxSurumIdUzunlugu} karakteri asmamali olmalidir.", nameof(surumId));
-        }
+        SurumKimligiDogrulayici.Dogrula(surumId, HataKoduSurumGecersiz, nameof(surumId));
     }
 }

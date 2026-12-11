@@ -26,6 +26,7 @@ public sealed class MasterVeritabaniGocTests
                 "20261014000000_TenantVeritabaniBaglantiMetadatasi",
                 "20261210192018_TenantProvisioningIsiDurumMakinesi",
                 "20261210205507_TenantMigrationSurumuKaydi",
+                "20261211044824_TenantMigrationIsiKuyrugu",
             ],
             baglam.Database.GetMigrations());
     }
