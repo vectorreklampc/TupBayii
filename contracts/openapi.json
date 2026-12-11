@@ -2622,7 +2622,6 @@
           },
           "telefon": {
             "type": "string",
-            "nullable": true,
             "description": "Kanonik rakam bicimi (10-15 rakam)."
           },
           "vergiNumarasi": {
