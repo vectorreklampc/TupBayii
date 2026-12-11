@@ -94,7 +94,7 @@ kaynağı değildir.
 | Ürün/tüp ürün kataloğu entity'leri | TBP-89'da implemente edildi | `tup.urun`; fiyat Pricing'e, stok Inventory'ye, tüp türü registry'si Cylinders'e ait |
 | Operasyon ayarları yüzeyi | TBP-90'da implemente edildi | `tup.isletme_operasyon_ayarlari` — işletme başına tek kayıt; politika kümesi Figma 'Ayarlar / İşletme ve Operasyon' ekranının kapalı listesi; marka değişim eşleşme tablosu Cylinders'e ait |
 | Belge numaralandırma kuralları | TBP-91'de implemente edildi | `tup.belge_numara_sayaci` + `BelgeNumaraUretici`; format `{ONEK}-{YYYY}-{NNNNNN}`, kapalı tür kümesi SAT/ORD/TAH/IA/DUZ; atomik `ON CONFLICT DO UPDATE ... RETURNING` artışı |
-| Sınır negatif testleri | TBP-92 | Şube/depo/ürün/kullanıcı sınırı kanıtları |
+| Sınır negatif testleri | TBP-92'de tamamlandı | FK 23503 (sube/urun/ayar→isletme), ck 23514 (depo tür-şube ters yön, pasif<oluşturma, sayaç≤0) kanıtları `TenantOperationsVeritabaniTests`'te |
 | Tenant business audit hedefi | Normatif karar bekliyor | `SOT-AUD-001` notu: hedef TBP-202'ye bağlı |
 | Business event yayını (outbox) | Henüz tanımlı değil | ADR-008 offline outbox istemci tarafı; sunucu outbox ayrı karar |
 | 18 pilot endpoint implementasyonu | P06 sonrası sıra | 2026-12-11 insan kararı; operatör authz modeli hazır |
