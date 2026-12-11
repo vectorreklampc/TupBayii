@@ -188,3 +188,8 @@ Son tur "no actionable defect". Tam suite: Birim 136, Mimari 69, Entegrasyon 635
 
 Kanıt paketi (TBP-74…82, PR #50-57, tum codex-temiz, suite yesil)
 sunuldu; insan onayladi. P05 DONE, P06 acildi.
+
+## REVIEW — TBP-85 (2026-12-11) — ACCEPTED
+
+codex exec review: "no actionable defect" — her iddia SOT/INV/ADR +
+koda karsi dogrulandi; defer listesi todo ile uyumlu. Doc-only, CI 6/6.

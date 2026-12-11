@@ -450,3 +450,13 @@ Karar istenen: P05-GATE ONAYLANDI mı? Onay → P06 Tenant Operasyon
 P05-GATE **ONAYLANDI**. TBP-83 DONE; P06 Tenant Operasyon Çekirdeği
 (TBP-84+) açıldı. Sıradaki iş sırası kararı: P06 önce, pilot endpoint'ler
 ve tenant audit kararı P06 sonrasına.
+
+## WORK_DONE — TBP-85 Tenant Operations SOT ve sahiplik sözleşmesi (PR #58)
+
+`docs/mimari/Tenant-Operasyon-SOT-ve-Sahiplik-Sozlesmesi.md` eklendi:
+SOT-OPS-001..004 authoritative kapsam tablosu; per-tenant DB `tup` şeması
+ve Master-DB yasağı; cross-DB FK'siz kimlik referansları; modül sınırı
+(`Moduller/TenantOperations`, yalnız Sozlesmeler erişimi);
+`TenantOturumuPolitikasi` + `DogrulanmisTenantBaglami` tek authority;
+defer kayıtları (TBP-86…92, audit hedefi, sunucu outbox, 18 pilot
+endpoint). Kod değişikliği yok — TBP-74 kalıbı. Codex review temiz, CI 6/6.
