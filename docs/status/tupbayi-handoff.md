@@ -200,3 +200,14 @@ tenantId/provisioningIsiId/oncekiDurum/yeniDurum/hataKodu), ornek payload,
 registry girdisi. Test listesi 6 olaya guncellendi.
 Kanit: npm run validate 6 olay PASS; npm test 17/17 PASS.
 Codex review: tek turda temiz. PR #47.
+
+## WORK_DONE — TBP-71 (2026-12-11)
+
+100+ tenant connection PoC tamamlandi; onbellek parametreleri kesinlesti
+(docs/mimari/Tenant-Veritabani-Onbellek-Parametreleri.md §5). Olcumler:
+120 tenant DB, kapasite 100, MaxPoolSize 10 — sunucu baglantisi 100'de
+sabitlendi (ardisik) / havuz basina 10 hicbir ornekte asilmadi (eszamanli
+faz, bariyer ile deterministik saturasyon); bellek ~13 MB; 120/120
+current_database izolasyonu.
+Kanit: Entegrasyon 596 (2 yeni PoC testi), Birim 121, Mimari 69;
+Codex review 4 tur -> temiz. PR #48.

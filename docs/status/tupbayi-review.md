@@ -136,3 +136,10 @@ pinli-SDK flutter hatlari dahil). PR #46.
 codex exec review --commit e564884: "No actionable defects." Contract-first
 modelle tutarli; olay uretici/yayici runtime tarafi ayri is kapsamidir
 (outbox/yayin mekanizmasi henuz tanimli degil).
+
+## REVIEW — TBP-71 (2026-12-11) — ACCEPTED
+
+codex exec review 4 tur: P1 ardisik-faz butce iddiasi -> eszamanli saturasyon
+testi eklendi; P2 sessiz bekleme -> assert'li bekleme; P2 doygunluk assert'siz
+-> 8x10 sabit assert; P1 bariyer kilitlenme riski -> 30 sn zaman asimi.
+Son tur temiz. Tam suite yuku altinda 596/596.
