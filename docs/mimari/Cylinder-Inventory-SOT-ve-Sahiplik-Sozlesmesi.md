@@ -85,8 +85,12 @@ authoritative kaynağı değildir.
   ve movement olmadan değiştirilemez. Projection movement ile aynı
   transaction'da güncellenir veya ledger'dan deterministik rebuild edilir;
   projection hatası ledger'ı değiştiremez. Drift'in tespiti ve onarımı
-  Inventory'nin sorumluluğundadır: drift gözlemlenir (rebuild karşılaşması)
-  ve ledger esas alınarak düzeltilir.
+  Inventory'nin sorumluluğundadır: Inventory, projection'ı ledger'dan
+  yeniden hesaplayıp farkı raporlayan bir reconciliation işlemi sunar
+  (owner contract); tetikleme sıklığı (zamanlanmış/istek üzerine)
+  TBP-115'in implementasyon kararıdır. Drift sessizce düzeltilemez —
+  reconciliation sonucu (drift var/yok, onarıldı) kayıt altına alınan
+  görünür bir çıktı üretir ve düzeltme yalnızca rebuild ile yapılır.
 - **Atomiklik** (`INV-STK-005`): bir iş işleminin stok üzerindeki bütün
   etkileri tek transaction sınırında commit/rollback olur. Duplicate
   movement, oversell ve eşzamanlı güncelleme yarışları veri katmanında
@@ -94,12 +98,14 @@ authoritative kaynağı değildir.
 - **Cross-owner iş etkileri**: satış/teslimat gibi tek iş işleminin birden
   fazla sahip domain'e (ör. Sales state + Inventory movement + Accounting
   posting) dokunan etkileri `TupBayiProje_Source_of_Truth_ve_Domain_Ownership.md`
-  §5'in atomik orchestration kuralına girer — sahipler tanımlı
-  contract'ları üzerinden **aynı transaction sınırında** çağrılır ve
-  kısmi-commit görünür state üretemez. Orkestrasyonun mekanik
-  gerçekleştirimi (tek tenant-DB transaction vs. durable outbox
-  protokolü) Sales fazının kararıdır; bu sözleşme yalnız şunu
-  sabitler: movement/cari etkisi yarım kalmış bir satış `BLOCKED`'tur.
+  §5'in atomik orchestration kuralına girer. Bu sözleşmenin bağlayıcı
+  kuralı: bütün sahip yazıları tek commit sınırında olur (sahipler aynı
+  tenant DB'yi paylaştığından tek transaction teknik olarak mevcuttur) ve
+  görünür kısmi-commit state'i yasaktır. Sales fazı bunun yerine ertelenmiş
+  (outbox/inbox) koreografi seçerse, ara durumların açık ve görünür
+  state'ler, telafi kayıtlarının ve tamamlanma yolunun tanımlı olması
+  gerekir — bu seçim Sales fazının kendi kararıdır, bu sözleşmeden
+  türetilemez ve sözleşmeyi gevşetmeden yapılamaz.
 
 ## 4. Erişim ve authorization kuralları
 
