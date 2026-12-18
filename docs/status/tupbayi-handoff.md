@@ -867,3 +867,24 @@ Soru: P07-GATE onaylanıyor mu? Onayla P08 açılır.
 - Kanit: 10 Birim + 14 Entegrasyon odakli; tam suit 296 Birim + 69
   Mimari + 752 Entegrasyon (2 dusen bilinen yuk-alti flaky, izole 2/2
   yesil); CI 6/6; squash 3cb1d48.
+
+## WORK_DONE — TBP-110 (PR #79, squash a192aba)
+
+Stok sayimi ve fark duzeltme is akisi (SOT-INV-004, Figma 8:87 'Sayim
+farki' VERIFIED):
+
+- `tup.stok_sayim` tutanagi + `tup.stok_sayim_kalemi` satirlari; kapali
+  `SayimDurumu` (Acik->OnayBekliyor->Onaylandi->Uygulandi|Iptal);
+  farksiz sayim dogrudan Uygulandi'ya gecer; zaman-damga tutarliligi
+  ck'si, terminal-durum ve kalem-kilit trigger'lari.
+- `StokSayimServisi`: farklar onay sonrasi SayimFarkDuzeltme
+  hareketleriyle tek transaction'da deftere yazilir (INV-STK-005);
+  deterministik `sayim:{id}:{sira}` anahtarlari.
+- Gerekce zorunlulugu TenantOps politikasi servis parametresi olarak
+  uygulanir (modul siniri); API ucu ayri pakette.
+- Codex 4 tur: P2 kalem-kilidi yarisi (FOR SHARE trigger + servis FOR
+  UPDATE ile serilestirildi), P2 anahtar cakismasi (deterministik sira
+  no ile sifirlandi), P2 ozet uzunlugu -> nihai cozumle gecti -> temiz.
+- Kanit: 15 Birim + 11 Entegrasyon odakli (eszamanlilik serilestirme
+  testi dahil); tam suit 311 + 69 + 763 (tek dusen bilinen flaky,
+  izole 2/2 yesil); CI 6/6.

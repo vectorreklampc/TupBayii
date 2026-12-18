@@ -359,3 +359,13 @@ yonden engelli. Taraf-basi durum modeli (musteri emaneti Dolu, iade Bos)
 fiziksel semantigi dogru tasir. Migration adimi bu PR'da yeni — codex'in
 tur-2 upgrade-path itirazi yerinde degildi ve reddedildi; kalan uc bulgu
 kapatildi. Tam suit + CI 6/6.
+
+## ACCEPTED — TBP-110 (PR #79)
+
+SOT-INV-004 kapsami birebir: sayim farklari yalniz onayli akisla ve
+SayimFarkDuzeltme hareketleri olarak deftere yazilir; tutanak terminal
+durumlarda degisime kapali ve silinemez. Codex tur-1'in yarislama
+bulgusu gercekti — kalem trigger'i kilitsiz okuyordu; FOR SHARE +
+servis FOR UPDATE serilestirmesiyle kapatildi ve eszamanlilik testiyle
+kanitlandi. Anahtar deterministik sira numarasi — cakisma sifir.
+Tam suit + CI 6/6.
