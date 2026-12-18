@@ -13,6 +13,8 @@ public static class InventoryMigrationAdimlari
 
     public const string StokHareketSurumu = "20261218100000_StokHareketSema";
 
+    public const string StokSayimSurumu = "20261218110000_StokSayimSema";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // TBP-108 / SOT-INV-001 / INV-STK-003: kapali lokasyon kumesi —
@@ -229,6 +231,123 @@ public static class InventoryMigrationAdimlari
                 "CREATE TRIGGER trg_bakiye_truncate BEFORE TRUNCATE " +
                 "ON tup.stok_bakiye FOR EACH STATEMENT " +
                 "EXECUTE FUNCTION tup.stok_bakiye_dogrudan_yazim_engelle()",
+            ]),
+
+        // TBP-110 / SOT-INV-004: sayim tutanagi ve sayim kalemleri.
+        // Stok dogrudan degistirilmez; farklar onay sonrasi
+        // SayimFarkDuzeltme hareketleriyle deftere yazilir. Tutanak
+        // terminal durumlarda degisime kapali ve silinemez; kalem
+        // satirlari sayim Acik'tan ciktiktan sonra dondurulur.
+        new TenantMigrationAdimi(
+            StokSayimSurumu,
+            [
+                "CREATE TABLE IF NOT EXISTS tup.stok_sayim (" +
+                "id uuid CONSTRAINT pk_stok_sayim PRIMARY KEY, " +
+                "isletme_id uuid NOT NULL, " +
+                "lokasyon_id uuid NOT NULL, " +
+                "durum varchar(12) NOT NULL, " +
+                "gerekce varchar(200), " +
+                "olusturma_zamani timestamptz NOT NULL, " +
+                "gonderme_zamani timestamptz, " +
+                "onay_zamani timestamptz, " +
+                "uygulama_zamani timestamptz, " +
+                "iptal_zamani timestamptz, " +
+                "CONSTRAINT ck_sayim_id_v7 CHECK (uuid_extract_version(id) = 7), " +
+                "CONSTRAINT ck_sayim_durum CHECK (" +
+                "durum IN ('Acik', 'OnayBekliyor', 'Onaylandi', 'Uygulandi', 'Iptal')), " +
+                "CONSTRAINT ck_sayim_gerekce CHECK (gerekce IS NULL OR " +
+                "char_length(btrim(gerekce, E' \\t\\n\\r\\f\\v')) BETWEEN 1 AND 200), " +
+                // Durum ile zaman damgalari tutarli kalir ve onay/uygulama
+                // sirasi bozulamaz (kapali gecis kumesi domain'de; bu
+                // kisit yazici bypass'ina karsi derinlemesine savunmadir).
+                "CONSTRAINT ck_sayim_zamanlar CHECK (" +
+                "(durum <> 'Acik' OR (gonderme_zamani IS NULL AND onay_zamani IS NULL " +
+                "AND uygulama_zamani IS NULL AND iptal_zamani IS NULL)) AND " +
+                "(durum <> 'OnayBekliyor' OR (gonderme_zamani IS NOT NULL AND " +
+                "onay_zamani IS NULL AND uygulama_zamani IS NULL AND iptal_zamani IS NULL)) AND " +
+                "(durum <> 'Onaylandi' OR (gonderme_zamani IS NOT NULL AND " +
+                "onay_zamani IS NOT NULL AND uygulama_zamani IS NULL AND iptal_zamani IS NULL)) AND " +
+                "(durum <> 'Uygulandi' OR (gonderme_zamani IS NOT NULL AND " +
+                "uygulama_zamani IS NOT NULL AND iptal_zamani IS NULL)) AND " +
+                "(durum <> 'Iptal' OR (iptal_zamani IS NOT NULL AND uygulama_zamani IS NULL)) AND " +
+                "(gonderme_zamani IS NULL OR gonderme_zamani >= olusturma_zamani) AND " +
+                "(onay_zamani IS NULL OR gonderme_zamani IS NULL OR " +
+                "onay_zamani >= gonderme_zamani) AND " +
+                "(uygulama_zamani IS NULL OR gonderme_zamani IS NULL OR " +
+                "uygulama_zamani >= gonderme_zamani) AND " +
+                "(iptal_zamani IS NULL OR iptal_zamani >= olusturma_zamani)), " +
+                "CONSTRAINT fk_sayim_isletme FOREIGN KEY (isletme_id) " +
+                "REFERENCES tup.isletme(id), " +
+                "CONSTRAINT fk_sayim_lokasyon FOREIGN KEY (isletme_id, lokasyon_id) " +
+                "REFERENCES tup.stok_lokasyon (isletme_id, id))",
+
+                // Kalem satiri (isletme_id, sayim_id) bilesik anahtariyla
+                // tutanaga baglanir — isletme uyumu DB'de de zorlanir.
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_sayim_isletme_id " +
+                "ON tup.stok_sayim (isletme_id, id)",
+
+                "CREATE INDEX IF NOT EXISTS ix_sayim_lokasyon " +
+                "ON tup.stok_sayim (lokasyon_id)",
+
+                "CREATE TABLE IF NOT EXISTS tup.stok_sayim_kalemi (" +
+                "sayim_id uuid NOT NULL, " +
+                "isletme_id uuid NOT NULL, " +
+                "tup_turu_id uuid NOT NULL, " +
+                "stok_durumu varchar(10) NOT NULL, " +
+                "sayilan_miktar integer NOT NULL, " +
+                "sistem_miktari integer NOT NULL, " +
+                "fark integer NOT NULL, " +
+                "CONSTRAINT pk_sayim_kalemi " +
+                "PRIMARY KEY (sayim_id, tup_turu_id, stok_durumu), " +
+                "CONSTRAINT ck_kalem_durum CHECK (stok_durumu IN ('Dolu', 'Bos')), " +
+                "CONSTRAINT ck_kalem_sayilan CHECK (sayilan_miktar >= 0), " +
+                "CONSTRAINT ck_kalem_sistem CHECK (sistem_miktari >= 0), " +
+                "CONSTRAINT ck_kalem_fark " +
+                "CHECK (fark = sayilan_miktar - sistem_miktari), " +
+                "CONSTRAINT fk_kalem_isletme FOREIGN KEY (isletme_id) " +
+                "REFERENCES tup.isletme(id), " +
+                "CONSTRAINT fk_kalem_sayim FOREIGN KEY (isletme_id, sayim_id) " +
+                "REFERENCES tup.stok_sayim (isletme_id, id), " +
+                "CONSTRAINT fk_kalem_tup_turu FOREIGN KEY (isletme_id, tup_turu_id) " +
+                "REFERENCES tup.tup_turu (isletme_id, id))",
+
+                // Tutanak silinemez; Uygulandi/Iptal durumlari degisime
+                // kapalidir (audit butunlugu).
+                "CREATE OR REPLACE FUNCTION tup.stok_sayim_kilit_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "RAISE EXCEPTION 'stok_sayim kaydi silinemez (tutanak korunur)'; " +
+                "END IF; " +
+                "IF OLD.durum IN ('Uygulandi', 'Iptal') THEN " +
+                "RAISE EXCEPTION 'terminal durumdaki sayim degistirilemez'; " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_sayim_kilit ON tup.stok_sayim",
+                "CREATE TRIGGER trg_sayim_kilit BEFORE UPDATE OR DELETE " +
+                "ON tup.stok_sayim FOR EACH ROW " +
+                "EXECUTE FUNCTION tup.stok_sayim_kilit_engelle()",
+
+                // Kalem satirlari yalniz sayim Acik'tayken eklenebilir veya
+                // degistirilebilir; gonderim sonrasi satirlar karar
+                // kaydidir ve dondurulur.
+                "CREATE OR REPLACE FUNCTION tup.stok_sayim_kalem_kilit_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "DECLARE ust_sayim_id uuid; " +
+                "BEGIN " +
+                "ust_sayim_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.sayim_id " +
+                "ELSE NEW.sayim_id END; " +
+                "IF (SELECT durum FROM tup.stok_sayim WHERE id = ust_sayim_id) " +
+                "IS DISTINCT FROM 'Acik' THEN " +
+                "RAISE EXCEPTION 'sayim kalemleri yalniz Acik durumdayken degistirilebilir'; " +
+                "END IF; " +
+                "IF TG_OP = 'DELETE' THEN RETURN OLD; END IF; " +
+                "RETURN NEW; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_kalem_kilit ON tup.stok_sayim_kalemi",
+                "CREATE TRIGGER trg_kalem_kilit BEFORE INSERT OR UPDATE OR DELETE " +
+                "ON tup.stok_sayim_kalemi FOR EACH ROW " +
+                "EXECUTE FUNCTION tup.stok_sayim_kalem_kilit_engelle()",
             ]),
     ];
 }

@@ -128,7 +128,7 @@ authoritative kaynağı değildir.
 | Tüp türleri ve canonical movement sözlüğü | TBP-107'de implemente edildi | `tup.tup_turu` (marka+kapasite+ad; işletme başına aktif tekil ad) + `HareketTuru` kapalı kümesi `Cylinders.Sozlesmeler`'de — Inventory türleri bu sözlükten tüketir |
 | Stok lokasyon modeli | TBP-108'de implemente edildi | `tup.stok_lokasyon` — kapalı `LokasyonTuru` (Depo/Araç/Müşteri); her fiziksel hedefin tek aktif lokasyon kaydı kısmi unique ile zorlanır; depo/müşteri bileşik FK, araç Fleet kimliği (fiziksel FK sonraki faz) |
 | Movement ledger → envanter projection | TBP-109'da implemente edildi | `tup.stok_hareket` append-only defter + `tup.stok_bakiye` projection (trigger ile aynı transaction); taraf başına `kaynak_durumu`/`hedef_durumu`; `SOT-INV-002/003`; rebuild yeteneği ADR-005 gereği |
-| Stok sayımı, adjustment, fark iş akışı | TBP-110 | `SOT-INV-004` + onay contract'ı |
+| Stok sayımı, adjustment, fark iş akışı | TBP-110'da implemente edildi | `tup.stok_sayim` tutanağı + `tup.stok_sayim_kalemi` — kapalı `SayimDurumu` (Acik→OnayBekliyor→Onaylandi→Uygulandi|Iptal); farklar onay sonrası `SayimFarkDuzeltme` hareketleriyle ve tek transaction'da deftere yazılır; gerekçe zorunluluğu `IsletmeOperasyonAyarlari.SayimFarkiGerekceZorunlu` politikası servis parametresi olarak uygulanır; API ucu sonraki paket |
 | Müşterideki tüp ve depozito takibi | TBP-111 | `SOT-CYL-003` |
 | Cross-brand CylinderExchangePolicy | TBP-112 | `SOT-CYL-002`; policy evaluation contract'ı Sales'e |
 | Tedarikçi dolu kabul / boş iade | TBP-113 | Movement türleri sözlük uzantısı |
