@@ -19,6 +19,8 @@ public static class TenantOperationsMigrationAdimlari
 
     public const string UrunBilesikAnahtarSurumu = "20261213110000_UrunBilesikAnahtar";
 
+    public const string DepoBilesikAnahtarSurumu = "20261218080000_DepoBilesikAnahtar";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         new TenantMigrationAdimi(
@@ -213,6 +215,16 @@ public static class TenantOperationsMigrationAdimlari
             [
                 "CREATE UNIQUE INDEX IF NOT EXISTS ux_urun_isletme_id " +
                 "ON tup.urun (isletme_id, id)",
+            ]),
+
+        // TBP-108: stok lokasyonu depoyu (isletme_id, id) bilesik anahtariyla
+        // referanslar — baska isletmenin deposuna lokasyon kurulamaz
+        // (urun->bilesik anahtar kalibi).
+        new TenantMigrationAdimi(
+            DepoBilesikAnahtarSurumu,
+            [
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_depo_isletme_id " +
+                "ON tup.depo (isletme_id, id)",
             ]),
     ];
 }

@@ -26,6 +26,10 @@
     <Project Path="src/Moduller/Cylinders/Domain/TupBayiProje.Moduller.Cylinders.Domain.csproj" />
     <Project Path="src/Moduller/Cylinders/Altyapi/TupBayiProje.Moduller.Cylinders.Altyapi.csproj" />
   </Folder>
+  <Folder Name="/src/Moduller/Inventory/">
+    <Project Path="src/Moduller/Inventory/Domain/TupBayiProje.Moduller.Inventory.Domain.csproj" />
+    <Project Path="src/Moduller/Inventory/Altyapi/TupBayiProje.Moduller.Inventory.Altyapi.csproj" />
+  </Folder>
   <Folder Name="/src/Moduller/Accounting/">
     <Project Path="src/Moduller/Accounting/Altyapi/TupBayiProje.Moduller.Accounting.Altyapi.csproj" />
     <Project Path="src/Moduller/Accounting/Domain/TupBayiProje.Moduller.Accounting.Domain.csproj" />
