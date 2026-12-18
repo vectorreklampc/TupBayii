@@ -145,10 +145,12 @@ public static class CylindersMigrationAdimlari
                 "CREATE INDEX IF NOT EXISTS ix_degisim_kabul_isletme_id " +
                 "ON tup.tup_degisim_kabul (isletme_id)",
 
-                // Ayni isletmede ayni marka icin tek aktif kabul;
-                // pasif kayit markayi serbest birakir.
+                // Ayni isletmede ayni marka icin tek aktif kabul — harf
+                // duyarsiz tekillik (lower(marka)): evaluation da
+                // markayi harf duyarsiz eslestirir. Pasif kayit
+                // markayi serbest birakir.
                 "CREATE UNIQUE INDEX IF NOT EXISTS ux_degisim_kabul_marka " +
-                "ON tup.tup_degisim_kabul (isletme_id, marka) " +
+                "ON tup.tup_degisim_kabul (isletme_id, lower(marka)) " +
                 "WHERE pasiflestirme_zamani IS NULL",
             ]),
     ];

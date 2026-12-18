@@ -12,6 +12,8 @@ namespace TupBayiProje.Moduller.Cylinders.Domain;
 //   2. Farkli turlerde ancak iade tup turunun markasi isletmenin aktif
 //      kabul listesindeyse ve iade/satis kapasiteleri esitse izin
 //      verilir — fiziksel degisim kapasite esitligi gerektirir.
+//      Marka eslestirmesi buyuk/kucuk harf duyarsizdir; aktif kabul
+//      tekilligi de (isletme, lower(marka)) uzerinden zorlanir.
 public sealed class TupDegisimKabul
 {
     public const int MarkaAzamiUzunlugu = TupTuru.MarkaAzamiUzunlugu;

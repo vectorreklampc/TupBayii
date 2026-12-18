@@ -88,6 +88,10 @@ public sealed class TupDegisimKabulVeritabaniTests(PostgreSqlKonteyneri postgreS
         await AssertSqlHatasiAsync(dize, "23505",
             "INSERT INTO tup.tup_degisim_kabul (id, isletme_id, marka, olusturma_zamani) VALUES (" +
             $"'{Guid.CreateVersion7()}', '{isletmeId}', 'Ipragaz', now())");
+        // Harf duyarsiz tekillik: 'IPRAGAZ' de ayni kabul sayilir.
+        await AssertSqlHatasiAsync(dize, "23505",
+            "INSERT INTO tup.tup_degisim_kabul (id, isletme_id, marka, olusturma_zamani) VALUES (" +
+            $"'{Guid.CreateVersion7()}', '{isletmeId}', 'IPRAGAZ', now())");
         // Bos marka metni.
         await AssertSqlHatasiAsync(dize, "23514",
             "INSERT INTO tup.tup_degisim_kabul (id, isletme_id, marka, olusturma_zamani) VALUES (" +
