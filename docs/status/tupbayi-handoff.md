@@ -904,3 +904,21 @@ Musteri-tup emaneti ve depozito kaydi (SOT-CYL-003):
   (no-delete disiplini).
 - Kanit: 6 Birim + 4 Entegrasyon odakli; tam suit 317 + 69 + 767
   sifir dusen; CI 6/6.
+
+## WORK_DONE — TBP-112 (PR #81, squash f717ad9)
+
+Cross-brand CylinderExchangePolicy veri modeli (SOT-CYL-002):
+
+- `tup.tup_degisim_kabul`: isletme basina marka kabul listesi — hangi
+  markanin bos tupu takas kabul ediliyor. Aktif kabul
+  (isletme_id, lower(marka)) harf-duyarsiz kismi unique; pasif kayit
+  markayi serbest birakir.
+- Evaluation semantigi domain doc'unda: ayni tur degisimi implicit
+  izin; capraz markada iade markasi aktif kabulde + kapasite esit.
+  Policy evaluation contract'i Sales'e sonraki pakette acilir
+  (defer tablosunda acik kalir).
+- Codex 2 tur: tur-1 P2 (raw marka tekilligi harf-duyarliydi)
+  lower(marka) unique ile giderildi; tur-2 P2 (evaluation kodu
+  yok) kapsam disi — ticket veri modeli, contract defer'da.
+- Kanit: 5 Birim + 4 Entegrasyon odakli; tam suit 322 + 69 + 771
+  sifir dusen; CI 6/6.

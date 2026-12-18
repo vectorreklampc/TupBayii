@@ -378,3 +378,13 @@ yok. Codex'in tek bulgusu (Aktif kayit da silinemiyor) kabul
 olcutunun otesinde bir sertlestirme degil audit-disiplin
 kararidir; depozito yukumlulugu tasiyan kaydin silinmesi sessiz
 veri kaybi olurdu. Reddedildi. Tam suit + CI 6/6.
+
+## ACCEPTED — TBP-112 (PR #81)
+
+SOT-CYL-002 veri modeli kapsami karsilandi: kabul listesi
+Cylinders sahipliginde tenant DB'de; harf-duyarsiz tekillik
+degistirme belirsizligini DB'de kapatiyor; evaluation semantigi
+(ayni tur implicit, marka+kapasite esleme) domain doc'unda izlenebilir.
+Codex tur-2'nin "evaluation kodu yok" notu kabul olcutu disi — todo
+acceptance "veri modeli" ile sinirli, contract implementasyonu
+defer tablosunda kayitli. Tam suit + CI 6/6.
