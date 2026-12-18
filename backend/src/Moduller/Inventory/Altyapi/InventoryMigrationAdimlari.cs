@@ -17,6 +17,8 @@ public static class InventoryMigrationAdimlari
 
     public const string StokHareketTekTarafSurumu = "20261218190000_StokHareketTekTaraf";
 
+    public const string StokKilitSirasiSurumu = "20261218200000_StokBakiyeKilitSirasi";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // TBP-108 / SOT-INV-001 / INV-STK-003: kapali lokasyon kumesi —
@@ -382,6 +384,83 @@ public static class InventoryMigrationAdimlari
                 "ALTER TABLE tup.stok_hareket ADD CONSTRAINT ck_hareket_tedarik_durum CHECK (" +
                 "(hareket_turu <> 'TedariktenDoluKabul' OR hedef_durumu = 'Dolu') AND " +
                 "(hareket_turu <> 'TedarikciyeBosIade' OR kaynak_durumu = 'Bos'))",
+            ]),
+
+        // TBP-114 / INV-STK-005: deterministik kilit sirasi. Sabit
+        // "kaynak once" sirasi kutuplu transferlerde (A->B ve B->A
+        // eszamanli) circular wait — deadlock uretir; Postgres 40P01 ile
+        // guvenli cozer ama koruma yarisa birakilmaz. Iki taraf bakiye
+        // anahtarinin lexicographic sirasina gore islenir: her
+        // transaction ayni sirada satir kilidi aldigi icin circular
+        // wait imkansizdir. Hedef taraf da UPDATE-first'e cevrildi —
+        // NOT FOUND'da INSERT..ON CONFLICT eszamanli insert'i yakalayip
+        // update yoluna doner (race-safe).
+        new TenantMigrationAdimi(
+            StokKilitSirasiSurumu,
+            [
+                // Kaynak taraf: UPDATE-first; NOT FOUND'da eksi aday
+                // satir ck_bakiye_miktar'a takilir (INSERT..ON CONFLICT'te
+                // CHECK arbiter index'ten once degerlendirildigi icin
+                // ON CONFLICT burada kullanilmaz).
+                "CREATE OR REPLACE FUNCTION tup.stok_bakiye_dus(" +
+                "p_isletme_id uuid, p_lokasyon_id uuid, p_tup_turu_id uuid, " +
+                "p_durum varchar, p_miktar integer, p_zaman timestamptz) " +
+                "RETURNS void LANGUAGE plpgsql AS $$ BEGIN " +
+                "UPDATE tup.stok_bakiye " +
+                "SET miktar = miktar - p_miktar, guncelleme_zamani = p_zaman " +
+                "WHERE isletme_id = p_isletme_id AND lokasyon_id = p_lokasyon_id " +
+                "AND tup_turu_id = p_tup_turu_id AND stok_durumu = p_durum; " +
+                "IF NOT FOUND THEN " +
+                "INSERT INTO tup.stok_bakiye " +
+                "(isletme_id, lokasyon_id, tup_turu_id, stok_durumu, miktar, guncelleme_zamani) " +
+                "VALUES (p_isletme_id, p_lokasyon_id, p_tup_turu_id, p_durum, " +
+                "-p_miktar, p_zaman); " +
+                "END IF; END $$",
+
+                // Hedef taraf: UPDATE-first + NOT FOUND'da
+                // INSERT..ON CONFLICT — satir yoksa eszamanli insert'i
+                // yakalar ve update yoluna doner.
+                "CREATE OR REPLACE FUNCTION tup.stok_bakiye_ekle(" +
+                "p_isletme_id uuid, p_lokasyon_id uuid, p_tup_turu_id uuid, " +
+                "p_durum varchar, p_miktar integer, p_zaman timestamptz) " +
+                "RETURNS void LANGUAGE plpgsql AS $$ BEGIN " +
+                "UPDATE tup.stok_bakiye " +
+                "SET miktar = miktar + p_miktar, guncelleme_zamani = p_zaman " +
+                "WHERE isletme_id = p_isletme_id AND lokasyon_id = p_lokasyon_id " +
+                "AND tup_turu_id = p_tup_turu_id AND stok_durumu = p_durum; " +
+                "IF NOT FOUND THEN " +
+                "INSERT INTO tup.stok_bakiye " +
+                "(isletme_id, lokasyon_id, tup_turu_id, stok_durumu, miktar, guncelleme_zamani) " +
+                "VALUES (p_isletme_id, p_lokasyon_id, p_tup_turu_id, p_durum, " +
+                "p_miktar, p_zaman) " +
+                "ON CONFLICT (isletme_id, lokasyon_id, tup_turu_id, stok_durumu) " +
+                "DO UPDATE SET miktar = tup.stok_bakiye.miktar + p_miktar, " +
+                "guncelleme_zamani = p_zaman; " +
+                "END IF; END $$",
+
+                // Siralama: iki-tarafli hareketlerde kucuk
+                // (lokasyon_id, durum) anahtari once islenir. Kaynak ve
+                // hedef ayni anahtara denk gelemez (yon kurallari).
+                "CREATE OR REPLACE FUNCTION tup.stok_bakiye_uygula() RETURNS trigger " +
+                "LANGUAGE plpgsql AS $$ BEGIN " +
+                "IF NEW.kaynak_lokasyon_id IS NOT NULL AND NEW.hedef_lokasyon_id IS NOT NULL AND " +
+                "(NEW.hedef_lokasyon_id, NEW.hedef_durumu) < " +
+                "(NEW.kaynak_lokasyon_id, NEW.kaynak_durumu) THEN " +
+                "PERFORM tup.stok_bakiye_ekle(NEW.isletme_id, NEW.hedef_lokasyon_id, " +
+                "NEW.tup_turu_id, NEW.hedef_durumu, NEW.miktar, NEW.olusturma_zamani); " +
+                "PERFORM tup.stok_bakiye_dus(NEW.isletme_id, NEW.kaynak_lokasyon_id, " +
+                "NEW.tup_turu_id, NEW.kaynak_durumu, NEW.miktar, NEW.olusturma_zamani); " +
+                "ELSE " +
+                "IF NEW.kaynak_lokasyon_id IS NOT NULL THEN " +
+                "PERFORM tup.stok_bakiye_dus(NEW.isletme_id, NEW.kaynak_lokasyon_id, " +
+                "NEW.tup_turu_id, NEW.kaynak_durumu, NEW.miktar, NEW.olusturma_zamani); " +
+                "END IF; " +
+                "IF NEW.hedef_lokasyon_id IS NOT NULL THEN " +
+                "PERFORM tup.stok_bakiye_ekle(NEW.isletme_id, NEW.hedef_lokasyon_id, " +
+                "NEW.tup_turu_id, NEW.hedef_durumu, NEW.miktar, NEW.olusturma_zamani); " +
+                "END IF; " +
+                "END IF; " +
+                "RETURN NEW; END $$",
             ]),
     ];
 }
