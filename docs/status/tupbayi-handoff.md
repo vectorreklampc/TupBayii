@@ -941,3 +941,23 @@ Tedarikci dolu kabul / bos iade hareketleri (SOT-INV-002):
   yazici hep tek taraf yaziyordu, uretim tenant'i yok.
 - Kanit: 6 Entegrasyon odakli; tam suit 322 + 69 + 777 sifir
   dusen; CI 6/6.
+
+## WORK_DONE — TBP-114 (PR #83, squash 893cef4)
+
+Concurrency ve oversell korumasi (INV-STK-005):
+
+- Gercek bulgu: kutuplu transferde (A->B ve B->A eszamanli) sabit
+  'kaynak once' islemi circular wait uretiyordu — uykulu trigger
+  kopyasiyla deterministik 40P01 deadlock kanitlandi (red).
+- Fix: Inventory 5. migration adimi StokKilitSirasiSurumu — bakiye
+  anahtarlari (lokasyon_id, durum) lexicographic sirada islenir;
+  circular wait imkansiz. stok_bakiye_dus/stok_bakiye_ekle helper'lari;
+  hedef taraf UPDATE-first + NOT FOUND'da race-safe INSERT..ON CONFLICT.
+- StokEszamanlilikTests (6): eszamanli oversell (23514), duplicate
+  claim (23505), lost-update yok, olmayan bakiyede ilk cekim reddi,
+  deadlock'suz kutuplu transfer (uykulu override ile deterministik).
+- Codex 1 tur: temiz.
+- Kanit: 6/6 odakli; tam suit 322 + 69 + 783 sifir dusen; CI 6/6.
+- Not: disaridan sirasiz satir kilidi alan (SELECT..FOR UPDATE)
+  cagiranlar ordering'i bozabilir — dogrudan bakiye yazimi zaten
+  trigger'la yasak; sinir review kaydina islendi.

@@ -396,3 +396,13 @@ yonu artik yazici + DB'de cift katman zorlaniyor; tek-tarafli
 turlerde fazladan taraf yazimi (gizli transfer) iki katmanda da
 reddediliyor. Tedarikci dis taraftir, lokasyon kumesine girmez —
 SOT-INV-001 kapali kumesiyle tutarli. Codex temiz. Tam suit + CI 6/6.
+
+## ACCEPTED — TBP-114 (PR #83)
+
+INV-STK-005 veri-katmani kanitlari tamamlandi: oversell, duplicate
+claim, lost-update ve ilk-cekim yarislari kisitlarla engelleniyor;
+kutuplu transfer deadlock'u deterministik kilit sirasiyla tamamen
+onlendi (sadece Postgres'in guvenli cozumune birakilmadi). Sinir:
+cagiran tarafindan elle sirasiz FOR UPDATE alinmasi ordering'i
+bozabilir — dogrudan yazim yasagi bu yuzeyi kapatiyor. Codex temiz.
+Tam suit + CI 6/6.
