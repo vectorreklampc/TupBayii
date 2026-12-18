@@ -827,3 +827,19 @@ Soru: P07-GATE onaylanıyor mu? Onayla P08 açılır.
 - Kanıt: 15 Birim + 5 Entegrasyon odaklı; tam süit 278 Birim + 69
   Mimari + 738 Entegrasyon (tek düşen bilinen flaky
   TenantBaglantiPocTests, izole 1/1 yeşil); CI 6/6; squash 3440481.
+
+## WORK_DONE — TBP-108 Inventory: stok lokasyon modeli (PR #77)
+
+- Yeni `Inventory` modülü (Domain + Altyapi); `tup.stok_lokasyon` kapali
+  lokasyon kümesi: `LokasyonTuru` (Depo/Arac/Musteri, SOT-INV-001 /
+  INV-STK-003). `ck_lokasyon_tek_hedef` tur-hedef kolon uyumu,
+  `ck_lokasyon_pasif` zaman tutarliligi.
+- Her fiziksel hedefin tek aktif lokasyon kaydi:
+  `ux_lokasyon_{depo,arac,musteri}_aktif` kismi unique'leri; pasif kayit
+  hedefi serbest birakir.
+- Bilesik FK'ler: (isletme_id, depo_id) -> tup.depo ve
+  (isletme_id, musteri_id) -> tup.musteri; `ux_depo_isletme_id` TenantOps
+  kataloguna `DepoBilesikAnahtarSurumu` adimiyla eklendi (TBP-99 emsali).
+  arac_id fiziksel FK'siz — Fleet modulu sonraki faz (SOT doc'ta kayitli).
+- Kanit: 6 Birim + 6 Entegrasyon odakli; tam suit 286 Birim + 69 Mimari +
+  744 Entegrasyon sifir dusen; codex tur-1 temiz; CI 6/6; squash bc9243f.

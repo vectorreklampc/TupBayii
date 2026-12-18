@@ -342,3 +342,11 @@ Inventory'nin yerel tür üretmesi BLOCKED kuralıyla uyumlu. Kod tarafı
 modül sınırı ve migration zincirine temiz oturuyor; codex'in yakaladığı
 iki P2 (kapasite doğrulama boşluğu, Guncelle kısmi mutasyonu) giderildi.
 Tam süit yeşil, CI 6/6.
+
+## ACCEPTED — TBP-108 (PR #77)
+
+SOT-INV-001 kapsami birebir: kapali lokasyon kumesi, hedef basina tek aktif
+kayit, bilesik FK izolasyonu (depo/musteri) ve arac kimliginin Fleet'e
+defer'i sozlesmeyle uyumlu. DepoBilesikAnahtar adimi sahip modul
+katalogunda dogru konumda (UrunBilesikAnahtar emsali). Codex tur-1 temiz,
+CI 6/6.
