@@ -843,3 +843,27 @@ Soru: P07-GATE onaylanıyor mu? Onayla P08 açılır.
   arac_id fiziksel FK'siz — Fleet modulu sonraki faz (SOT doc'ta kayitli).
 - Kanit: 6 Birim + 6 Entegrasyon odakli; tam suit 286 Birim + 69 Mimari +
   744 Entegrasyon sifir dusen; codex tur-1 temiz; CI 6/6; squash bc9243f.
+
+## WORK_DONE — TBP-109 Inventory: hareket defteri + envanter projection (PR #78)
+
+- `tup.stok_hareket` append-only defter: id v7, `hareket_turu` varchar(40)
+  (canonical sozluk `StokHareketYazici`'de enum parametresiyle zorlanir;
+  MimariKuralMotoru Domain->Sozlesmeler'i yasaklar), taraf basina
+  `kaynak_durumu`/`hedef_durumu` (musteri emaneti Dolu duser, araca Bos
+  girer), `miktar>0`, bilesik FK'ler, `ux_hareket_anahtar` idempotency +
+  `ux_hareket_ters_tek` tek reversal; UPDATE/DELETE/TRUNCATE engelli.
+- `tup.stok_bakiye` projection: AFTER INSERT trigger ile ayni
+  transaction; kaynak UPDATE-first (CHECK kisiti ON CONFLICT
+  arbiter'inden once calisir — eksi aday satir conflict'e ulasmaz,
+  scratch postgres'te dogrulandi); dogrudan INSERT/UPDATE/DELETE/
+  TRUNCATE engelli (SOT-INV-003).
+- Yon kurallari yazicida kapali (TedariktenDoluKabul->Depo/Dolu,
+  MusteridenBosAlim: Musteri Dolu->Arac Bos vb.); `ck_hareket_iki_uclu`
+  eksik ucu DB'de reddeder; `ck_hareket_transfer_durum` transferde durum
+  esitligi. Yeni Cylinders adimi `ux_tup_turu_isletme_id` bilesik FK icin.
+- Codex 3 tur: P1 bakiye INSERT engeli, P1 transfer durum esitligi,
+  P2 iki-uclu eksik uc duzeltildi; tur-2 "var olan surumu degistirme"
+  bulgusu reddedildi (adim bu PR'da yeni, hic uygulanmadi).
+- Kanit: 10 Birim + 14 Entegrasyon odakli; tam suit 296 Birim + 69
+  Mimari + 752 Entegrasyon (2 dusen bilinen yuk-alti flaky, izole 2/2
+  yesil); CI 6/6; squash 3cb1d48.

@@ -350,3 +350,12 @@ kayit, bilesik FK izolasyonu (depo/musteri) ve arac kimliginin Fleet'e
 defer'i sozlesmeyle uyumlu. DepoBilesikAnahtar adimi sahip modul
 katalogunda dogru konumda (UrunBilesikAnahtar emsali). Codex tur-1 temiz,
 CI 6/6.
+
+## ACCEPTED — TBP-109 (PR #78)
+
+SOT-INV-002/003 kapsami birebir: defter append-only, projection yalniz
+defterden ve ayni transaction'da uretilir; dogrudan bakiye yazimi her
+yonden engelli. Taraf-basi durum modeli (musteri emaneti Dolu, iade Bos)
+fiziksel semantigi dogru tasir. Migration adimi bu PR'da yeni — codex'in
+tur-2 upgrade-path itirazi yerinde degildi ve reddedildi; kalan uc bulgu
+kapatildi. Tam suit + CI 6/6.
