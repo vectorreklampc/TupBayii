@@ -888,3 +888,19 @@ farki' VERIFIED):
 - Kanit: 15 Birim + 11 Entegrasyon odakli (eszamanlilik serilestirme
   testi dahil); tam suit 311 + 69 + 763 (tek dusen bilinen flaky,
   izole 2/2 yesil); CI 6/6.
+
+## WORK_DONE — TBP-111 (PR #80, squash 264417b)
+
+Musteri-tup emaneti ve depozito kaydi (SOT-CYL-003):
+
+- `tup.musteri_tup_emaneti`: iliski + depozito sorumlulugu; adet basina
+  depozito_birim_tutari (numeric(19,4), >=0, 0=depozitosuz); fiziksel
+  adet tutulmaz — Inventory ledger'indan turetilir (sinir kurali).
+- Kapali EmanetDurumu (Aktif->Kapali); tek aktif donem kismi unique;
+  Kapali kayit degisime kapali ve kayit silinemez (trigger); bilesik
+  FK'ler musteri + tup_turu'yu ayni isletmeye baglar.
+- Codex 1 tur: P2 "Aktif kayit da silinemiyor" reddedildi — depozito
+  yukumlulugu finansal iz tasir, yanlis kayit Kapat ile kapanir
+  (no-delete disiplini).
+- Kanit: 6 Birim + 4 Entegrasyon odakli; tam suit 317 + 69 + 767
+  sifir dusen; CI 6/6.

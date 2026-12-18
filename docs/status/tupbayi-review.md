@@ -369,3 +369,12 @@ bulgusu gercekti — kalem trigger'i kilitsiz okuyordu; FOR SHARE +
 servis FOR UPDATE serilestirmesiyle kapatildi ve eszamanlilik testiyle
 kanitlandi. Anahtar deterministik sira numarasi — cakisma sifir.
 Tam suit + CI 6/6.
+
+## ACCEPTED — TBP-111 (PR #80)
+
+SOT-CYL-003 kapsami birebir: iliski + depozito sorumlulugu kaydi
+Cylinders'ta, fiziksel adet Inventory ledger'inda — paralel bakiye
+yok. Codex'in tek bulgusu (Aktif kayit da silinemiyor) kabul
+olcutunun otesinde bir sertlestirme degil audit-disiplin
+kararidir; depozito yukumlulugu tasiyan kaydin silinmesi sessiz
+veri kaybi olurdu. Reddedildi. Tam suit + CI 6/6.
