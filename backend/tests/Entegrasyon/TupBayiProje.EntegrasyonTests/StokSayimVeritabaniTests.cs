@@ -361,6 +361,74 @@ public sealed class StokSayimVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         await Assert.ThrowsAsync<InvalidOperationException>(() => servis.OnaylaAsync(sayim.Id));
     }
 
+    [Fact]
+    public async Task DbTriggerlari_KalemYazimi_SayimGecisiyleSerilestirilir()
+    {
+        // Kalem trigger'i sayim satirini FOR SHARE kilitler: eszamanli
+        // sayim UPDATE'i kalem commit'ini bekler. Kilitsiz okuma
+        // olsaydi UPDATE aninda commit'lenir, kalem satiri onaya
+        // sunulmus icerigi sonradan degistirirdi.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+
+        Guid sayimId;
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = new StokSayimServisi(baglam);
+            sayimId = (await servis.KaydetAsync(
+                fikstur.IsletmeId,
+                fikstur.DepoLokasyonId,
+                [new SayimKalemiGirdisi(fikstur.TupTuruId, StokDurumu.Dolu, 8, 10)],
+                "Fark")).Id;
+        }
+
+        // conn1: Acik sayima ikinci kalem — trigger FOR SHARE kilit alir,
+        // transaction acik birakilir.
+        await using var baglanti1 = new NpgsqlConnection(dize);
+        await baglanti1.OpenAsync();
+        var transaction = await baglanti1.BeginTransactionAsync();
+        await using (var ekle = new NpgsqlCommand(
+            "INSERT INTO tup.stok_sayim_kalemi (sayim_id, isletme_id, tup_turu_id, " +
+            "stok_durumu, sayilan_miktar, sistem_miktari, fark) VALUES (" +
+            $"'{sayimId}', '{fikstur.IsletmeId}', '{fikstur.TupTuruId}', 'Bos', 41, 40, 1)",
+            baglanti1,
+            transaction))
+        {
+            await ekle.ExecuteNonQueryAsync();
+        }
+
+        // conn2: sayimi OnayBekliyor'a gecirmeye calisir — FOR SHARE
+        // kilidiyle bloklanir (statement_timeout ile kanitlanir).
+        await using var baglanti2 = new NpgsqlConnection(dize);
+        await baglanti2.OpenAsync();
+        await using (var ayar = new NpgsqlCommand(
+            "SET statement_timeout = '1500ms'", baglanti2))
+        {
+            await ayar.ExecuteNonQueryAsync();
+        }
+
+        var gecis =
+            $"UPDATE tup.stok_sayim SET durum = 'OnayBekliyor', gonderme_zamani = now() " +
+            $"WHERE id = '{sayimId}'";
+        var hata = await Assert.ThrowsAsync<PostgresException>(async () =>
+        {
+            await using var guncelle = new NpgsqlCommand(gecis, baglanti2);
+            await guncelle.ExecuteNonQueryAsync();
+        });
+        Assert.Equal("57014", hata.SqlState); // query_canceled — bloklandi
+
+        // conn1 commit sonrasi gecis gerceklesir ve yeni kalem de
+        // sayima dahil olur (hangi taraf once kilitlenirse o kazanir).
+        await transaction.CommitAsync();
+        await KomutCalistirAsync(dize, gecis);
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        Assert.Equal(
+            SayimDurumu.OnayBekliyor, (await oku.StokSayimlar.SingleAsync()).Durum);
+        Assert.Equal(2, await oku.StokSayimKalemleri.CountAsync());
+    }
+
     private static async Task DoluKabulAsync(
         string dize, DogrulanmisTenantBaglami tenantBaglami, Fikstur fikstur, int miktar)
     {

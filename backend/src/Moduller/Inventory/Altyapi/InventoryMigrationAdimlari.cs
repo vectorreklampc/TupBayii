@@ -331,14 +331,20 @@ public static class InventoryMigrationAdimlari
                 // Kalem satirlari yalniz sayim Acik'tayken eklenebilir veya
                 // degistirilebilir; gonderim sonrasi satirlar karar
                 // kaydidir ve dondurulur.
+                // FOR SHARE satir kilidi durum okumasini eszamanli sayim
+                // UPDATE'iyle serilestirir — kalem yazimi sayim
+                // gecisinin commit'ini bekler ve yeni durumu gorur
+                // (yaris kosulunda Acik gorulup onaya sunulan icerigin
+                // sonradan degismesi engellenir).
                 "CREATE OR REPLACE FUNCTION tup.stok_sayim_kalem_kilit_engelle() " +
                 "RETURNS trigger LANGUAGE plpgsql AS $$ " +
-                "DECLARE ust_sayim_id uuid; " +
+                "DECLARE ust_sayim_id uuid; ust_durum varchar(12); " +
                 "BEGIN " +
                 "ust_sayim_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.sayim_id " +
                 "ELSE NEW.sayim_id END; " +
-                "IF (SELECT durum FROM tup.stok_sayim WHERE id = ust_sayim_id) " +
-                "IS DISTINCT FROM 'Acik' THEN " +
+                "SELECT durum INTO ust_durum FROM tup.stok_sayim " +
+                "WHERE id = ust_sayim_id FOR SHARE; " +
+                "IF ust_durum IS DISTINCT FROM 'Acik' THEN " +
                 "RAISE EXCEPTION 'sayim kalemleri yalniz Acik durumdayken degistirilebilir'; " +
                 "END IF; " +
                 "IF TG_OP = 'DELETE' THEN RETURN OLD; END IF; " +

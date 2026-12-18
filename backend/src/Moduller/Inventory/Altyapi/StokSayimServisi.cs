@@ -59,23 +59,29 @@ public sealed class StokSayimServisi(InventoryTenantVeritabaniBaglami baglam)
     public async Task OnayaGonderAsync(
         Guid sayimId, bool gerekceZorunlu, CancellationToken iptal = default)
     {
+        await using var transaction = await KilitliTransactionAsync(sayimId, iptal);
         var sayim = await YukleIleKalemlerAsync(sayimId, iptal);
         sayim.OnayaGonder(DateTimeOffset.UtcNow, gerekceZorunlu);
         await baglam.SaveChangesAsync(iptal);
+        await transaction.CommitAsync(iptal);
     }
 
     public async Task OnaylaAsync(Guid sayimId, CancellationToken iptal = default)
     {
+        await using var transaction = await KilitliTransactionAsync(sayimId, iptal);
         var sayim = await YukleIleKalemlerAsync(sayimId, iptal);
         sayim.Onayla(DateTimeOffset.UtcNow);
         await baglam.SaveChangesAsync(iptal);
+        await transaction.CommitAsync(iptal);
     }
 
     public async Task IptalEtAsync(Guid sayimId, CancellationToken iptal = default)
     {
+        await using var transaction = await KilitliTransactionAsync(sayimId, iptal);
         var sayim = await YukleIleKalemlerAsync(sayimId, iptal);
         sayim.IptalEt(DateTimeOffset.UtcNow);
         await baglam.SaveChangesAsync(iptal);
+        await transaction.CommitAsync(iptal);
     }
 
     // Onayli sayimin farklarini SayimFarkDuzeltme hareketleri olarak
@@ -84,6 +90,10 @@ public sealed class StokSayimServisi(InventoryTenantVeritabaniBaglami baglam)
     // claim'e carparak ikinci etki uretemez.
     public async Task UygulaAsync(Guid sayimId, CancellationToken iptal = default)
     {
+        // Tutanak satir kilidi + transaction: kalem yazimlari sayim
+        // gecisini bekler, sayim gecisi kalem yazimini bekler — fark
+        // hesabi kalemlerin guncel snapshot'i uzerinden yapilir.
+        await using var transaction = await KilitliTransactionAsync(sayimId, iptal);
         var sayim = await YukleIleKalemlerAsync(sayimId, iptal);
         // Erken kapi: hareket yazim denemesinden once durum zorlanir —
         // aksi halde iptal/uygulanmis sayimda bakiye degisikligi veya
@@ -93,8 +103,6 @@ public sealed class StokSayimServisi(InventoryTenantVeritabaniBaglami baglam)
             throw new InvalidOperationException(
                 $"SAYIM_DURUM: uygulama Onaylandi durumu gerektirir, {sayim.Durum} durumunda.");
         }
-
-        await using var transaction = await baglam.Database.BeginTransactionAsync(iptal);
 
         var yazici = new StokHareketYazici(baglam);
         foreach (var kalem in sayim.Kalemler.Where(kalem => kalem.Fark != 0))
@@ -123,6 +131,17 @@ public sealed class StokSayimServisi(InventoryTenantVeritabaniBaglami baglam)
         sayim.UygulamaTamamlandi(DateTimeOffset.UtcNow);
         await baglam.SaveChangesAsync(iptal);
         await transaction.CommitAsync(iptal);
+    }
+
+    // Sayim satirini FOR UPDATE kilitler — eszamanli mutasyonlar ve
+    // kalem trigger'inin FOR SHARE okumasi bu kilitle serilestirilir.
+    private async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction>
+        KilitliTransactionAsync(Guid sayimId, CancellationToken iptal)
+    {
+        var transaction = await baglam.Database.BeginTransactionAsync(iptal);
+        await baglam.Database.ExecuteSqlAsync(
+            $"SELECT 1 FROM tup.stok_sayim WHERE id = {sayimId} FOR UPDATE", iptal);
+        return transaction;
     }
 
     private async Task<StokSayim> YukleIleKalemlerAsync(Guid sayimId, CancellationToken iptal)
