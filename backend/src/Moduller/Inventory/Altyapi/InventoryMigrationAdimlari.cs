@@ -15,6 +15,8 @@ public static class InventoryMigrationAdimlari
 
     public const string StokSayimSurumu = "20261218110000_StokSayimSema";
 
+    public const string StokHareketTekTarafSurumu = "20261218190000_StokHareketTekTaraf";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // TBP-108 / SOT-INV-001 / INV-STK-003: kapali lokasyon kumesi —
@@ -354,6 +356,32 @@ public static class InventoryMigrationAdimlari
                 "CREATE TRIGGER trg_kalem_kilit BEFORE INSERT OR UPDATE OR DELETE " +
                 "ON tup.stok_sayim_kalemi FOR EACH ROW " +
                 "EXECUTE FUNCTION tup.stok_sayim_kalem_kilit_engelle()",
+            ]),
+
+        // TBP-113 / SOT-INV-002: tek-tarafli turlerin yon disiplininin
+        // DB savunmasi. ck_hareket_iki_uclu iki-uclu turlerde eksik ucu
+        // engelliyor; bu adim tersini zorlar — tedarik turlerinde
+        // fazladan taraf ve sayim duzeltmesinde iki-tarafli (transfer
+        // gorunumlu) kayit yazilamaz. Tur bazli zorunlu durum da
+        // kisitlanir (kabul hedefi Dolu, iade kaynagi Bos).
+        new TenantMigrationAdimi(
+            StokHareketTekTarafSurumu,
+            [
+                "ALTER TABLE tup.stok_hareket " +
+                "DROP CONSTRAINT IF EXISTS ck_hareket_tek_uclu",
+                "ALTER TABLE tup.stok_hareket ADD CONSTRAINT ck_hareket_tek_uclu CHECK (" +
+                "(hareket_turu <> 'TedariktenDoluKabul' OR " +
+                "(kaynak_lokasyon_id IS NULL AND hedef_lokasyon_id IS NOT NULL)) AND " +
+                "(hareket_turu <> 'TedarikciyeBosIade' OR " +
+                "(hedef_lokasyon_id IS NULL AND kaynak_lokasyon_id IS NOT NULL)) AND " +
+                "(hareket_turu <> 'SayimFarkDuzeltme' OR " +
+                "(kaynak_lokasyon_id IS NULL) <> (hedef_lokasyon_id IS NULL)))",
+
+                "ALTER TABLE tup.stok_hareket " +
+                "DROP CONSTRAINT IF EXISTS ck_hareket_tedarik_durum",
+                "ALTER TABLE tup.stok_hareket ADD CONSTRAINT ck_hareket_tedarik_durum CHECK (" +
+                "(hareket_turu <> 'TedariktenDoluKabul' OR hedef_durumu = 'Dolu') AND " +
+                "(hareket_turu <> 'TedarikciyeBosIade' OR kaynak_durumu = 'Bos'))",
             ]),
     ];
 }

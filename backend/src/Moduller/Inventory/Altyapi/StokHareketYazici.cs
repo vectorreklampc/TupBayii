@@ -25,6 +25,28 @@ public sealed class StokHareketYazici(InventoryTenantVeritabaniBaglami baglam)
         CancellationToken cancellationToken = default)
     {
         var kural = YonKurali(turu);
+        // Yasak taraf: tek-tarafli turlerde fazladan lokasyon verilemez;
+        // aksi halde kayit canonical turunde gizli bir transfere donusur.
+        if (kural.KaynakYasak && kaynakLokasyonId.HasValue)
+        {
+            throw new InvalidOperationException(
+                $"STOK_YON: {turu} hareket turunde kaynak lokasyonu kullanilamaz.");
+        }
+
+        if (kural.HedefYasak && hedefLokasyonId.HasValue)
+        {
+            throw new InvalidOperationException(
+                $"STOK_YON: {turu} hareket turunde hedef lokasyonu kullanilamaz.");
+        }
+
+        // TekTaraf: tam bir taraf zorunludur (sayim duzeltmesi ya kaynaktan
+        // duser ya hedefe ekler; iki tarafli yazim transfer demektir).
+        if (kural.TekTaraf && kaynakLokasyonId.HasValue == hedefLokasyonId.HasValue)
+        {
+            throw new InvalidOperationException(
+                $"STOK_YON: {turu} hareket turu tam bir taraf gerektirir.");
+        }
+
         await TarafDogrulaAsync(kaynakLokasyonId, kaynakDurumu, kural.Kaynak, "kaynak", cancellationToken);
         await TarafDogrulaAsync(hedefLokasyonId, hedefDurumu, kural.Hedef, "hedef", cancellationToken);
 
@@ -61,10 +83,10 @@ public sealed class StokHareketYazici(InventoryTenantVeritabaniBaglami baglam)
     {
         // Tedarikciden depoya dolu kabul — yalniz hedef taraf.
         HareketTuru.TedariktenDoluKabul => new TarafKurali(
-            null, new TarafBeklenti(LokasyonTuru.Depo, StokDurumu.Dolu)),
+            null, new TarafBeklenti(LokasyonTuru.Depo, StokDurumu.Dolu), KaynakYasak: true),
         // Depodan tedarikciye bos iade — yalniz kaynak taraf.
         HareketTuru.TedarikciyeBosIade => new TarafKurali(
-            new TarafBeklenti(LokasyonTuru.Depo, StokDurumu.Bos), null),
+            new TarafBeklenti(LokasyonTuru.Depo, StokDurumu.Bos), null, HedefYasak: true),
         // Transferlerde tup durumu iki tarafta aynidir (dolu veya bos);
         // esitlik AyniDurum bayragiyla zorlanir.
         HareketTuru.DepodanAraca => new TarafKurali(
@@ -80,7 +102,7 @@ public sealed class StokHareketYazici(InventoryTenantVeritabaniBaglami baglam)
             new TarafBeklenti(LokasyonTuru.Musteri, StokDurumu.Dolu),
             new TarafBeklenti(LokasyonTuru.Arac, StokDurumu.Bos)),
         // Sayim farki tek tarafli duzeltmedir (SOT-INV-004).
-        HareketTuru.SayimFarkDuzeltme => new TarafKurali(null, null),
+        HareketTuru.SayimFarkDuzeltme => new TarafKurali(null, null, TekTaraf: true),
         // Ters kayit orijinal hareketin lokasyon ciftini tasir.
         HareketTuru.TersKayit => new TarafKurali(null, null),
         _ => throw new ArgumentOutOfRangeException(nameof(turu), "Bilinmeyen hareket turu."),
@@ -124,7 +146,13 @@ public sealed class StokHareketYazici(InventoryTenantVeritabaniBaglami baglam)
         }
     }
 
-    private readonly record struct TarafKurali(TarafBeklenti? Kaynak, TarafBeklenti? Hedef, bool AyniDurum = false);
+    private readonly record struct TarafKurali(
+        TarafBeklenti? Kaynak,
+        TarafBeklenti? Hedef,
+        bool AyniDurum = false,
+        bool KaynakYasak = false,
+        bool HedefYasak = false,
+        bool TekTaraf = false);
 
     private readonly record struct TarafBeklenti(LokasyonTuru? LokasyonTuru, StokDurumu? Durum);
 }
