@@ -28,6 +28,10 @@ public sealed class InventoryTenantVeritabaniBaglami : DbContext
 
     public DbSet<StokBakiye> StokBakiyeler => Set<StokBakiye>();
 
+    public DbSet<StokSayim> StokSayimlar => Set<StokSayim>();
+
+    public DbSet<StokSayimKalemi> StokSayimKalemleri => Set<StokSayimKalemi>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Sema);
@@ -152,6 +156,91 @@ public sealed class InventoryTenantVeritabaniBaglami : DbContext
             varlik.Property(bakiye => bakiye.GuncellemeZamani).HasColumnName("guncelleme_zamani");
             // Projection salt-okunurdur; trigger'li yazi kanali EF
             // iliskisiyle modellenmez.
+        });
+
+        modelBuilder.Entity<StokSayim>(varlik =>
+        {
+            varlik.ToTable("stok_sayim", tablo =>
+            {
+                tablo.HasCheckConstraint("ck_sayim_id_v7", "uuid_extract_version(id) = 7");
+                tablo.HasCheckConstraint(
+                    "ck_sayim_durum",
+                    "durum IN ('Acik', 'OnayBekliyor', 'Onaylandi', 'Uygulandi', 'Iptal')");
+                tablo.HasCheckConstraint(
+                    "ck_sayim_gerekce",
+                    $"gerekce IS NULL OR char_length(btrim(gerekce, E' \t\n\r\f\v')) " +
+                    $"BETWEEN 1 AND {StokSayim.GerekceAzamiUzunlugu}");
+                tablo.HasCheckConstraint(
+                    "ck_sayim_zamanlar",
+                    "(durum <> 'Acik' OR (gonderme_zamani IS NULL AND onay_zamani IS NULL " +
+                    "AND uygulama_zamani IS NULL AND iptal_zamani IS NULL)) AND " +
+                    "(durum <> 'OnayBekliyor' OR (gonderme_zamani IS NOT NULL AND " +
+                    "onay_zamani IS NULL AND uygulama_zamani IS NULL AND iptal_zamani IS NULL)) AND " +
+                    "(durum <> 'Onaylandi' OR (gonderme_zamani IS NOT NULL AND " +
+                    "onay_zamani IS NOT NULL AND uygulama_zamani IS NULL AND iptal_zamani IS NULL)) AND " +
+                    "(durum <> 'Uygulandi' OR (gonderme_zamani IS NOT NULL AND " +
+                    "uygulama_zamani IS NOT NULL AND iptal_zamani IS NULL)) AND " +
+                    "(durum <> 'Iptal' OR (iptal_zamani IS NOT NULL AND uygulama_zamani IS NULL)) AND " +
+                    "(gonderme_zamani IS NULL OR gonderme_zamani >= olusturma_zamani) AND " +
+                    "(onay_zamani IS NULL OR gonderme_zamani IS NULL OR " +
+                    "onay_zamani >= gonderme_zamani) AND " +
+                    "(uygulama_zamani IS NULL OR gonderme_zamani IS NULL OR " +
+                    "uygulama_zamani >= gonderme_zamani) AND " +
+                    "(iptal_zamani IS NULL OR iptal_zamani >= olusturma_zamani)");
+            });
+            varlik.HasKey(sayim => sayim.Id).HasName("pk_stok_sayim");
+            varlik.Property(sayim => sayim.Id).HasColumnName("id").ValueGeneratedNever();
+            varlik.Property(sayim => sayim.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(sayim => sayim.LokasyonId).HasColumnName("lokasyon_id");
+            varlik.Property(sayim => sayim.Durum)
+                .HasColumnName("durum")
+                .HasMaxLength(12)
+                .HasConversion<string>();
+            varlik.Property(sayim => sayim.Gerekce)
+                .HasColumnName("gerekce")
+                .HasMaxLength(StokSayim.GerekceAzamiUzunlugu);
+            varlik.Property(sayim => sayim.OlusturmaZamani).HasColumnName("olusturma_zamani");
+            varlik.Property(sayim => sayim.GondermeZamani).HasColumnName("gonderme_zamani");
+            varlik.Property(sayim => sayim.OnayZamani).HasColumnName("onay_zamani");
+            varlik.Property(sayim => sayim.UygulamaZamani).HasColumnName("uygulama_zamani");
+            varlik.Property(sayim => sayim.IptalZamani).HasColumnName("iptal_zamani");
+            varlik.HasIndex(sayim => sayim.LokasyonId).HasDatabaseName("ix_sayim_lokasyon");
+            varlik.HasMany(sayim => sayim.Kalemler)
+                .WithOne()
+                .HasForeignKey(kalem => kalem.SayimId)
+                .OnDelete(DeleteBehavior.Restrict);
+            varlik.Navigation(sayim => sayim.Kalemler)
+                .UsePropertyAccessMode(PropertyAccessMode.Field);
+            // ux_sayim_isletme_id, bilesik FK'ler ve kilit trigger'lari
+            // yalniz DDL'de kurulur.
+        });
+
+        modelBuilder.Entity<StokSayimKalemi>(varlik =>
+        {
+            varlik.ToTable("stok_sayim_kalemi", tablo =>
+            {
+                tablo.HasCheckConstraint("ck_kalem_durum", "stok_durumu IN ('Dolu', 'Bos')");
+                tablo.HasCheckConstraint("ck_kalem_sayilan", "sayilan_miktar >= 0");
+                tablo.HasCheckConstraint("ck_kalem_sistem", "sistem_miktari >= 0");
+                tablo.HasCheckConstraint(
+                    "ck_kalem_fark", "fark = sayilan_miktar - sistem_miktari");
+            });
+            varlik.HasKey(kalem => new
+            {
+                kalem.SayimId,
+                kalem.TupTuruId,
+                kalem.StokDurumu,
+            }).HasName("pk_sayim_kalemi");
+            varlik.Property(kalem => kalem.SayimId).HasColumnName("sayim_id");
+            varlik.Property(kalem => kalem.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(kalem => kalem.TupTuruId).HasColumnName("tup_turu_id");
+            varlik.Property(kalem => kalem.StokDurumu)
+                .HasColumnName("stok_durumu")
+                .HasMaxLength(10)
+                .HasConversion<string>();
+            varlik.Property(kalem => kalem.SayilanMiktar).HasColumnName("sayilan_miktar");
+            varlik.Property(kalem => kalem.SistemMiktari).HasColumnName("sistem_miktari");
+            varlik.Property(kalem => kalem.Fark).HasColumnName("fark");
         });
     }
 }
