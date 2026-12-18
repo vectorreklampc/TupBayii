@@ -151,6 +151,13 @@ public sealed class StokHareketVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 fikstur.IsletmeId, fikstur.TupTuruId, HareketTuru.DepodanAraca,
                 Guid.CreateVersion7(), StokDurumu.Dolu,
                 fikstur.AracLokasyonId, StokDurumu.Dolu, 1, "k3"));
+        // Transferde iki tarafin durumu esit olmalidir — ayni tupler
+        // durum degistirmez.
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => yazici.YazAsync(
+                fikstur.IsletmeId, fikstur.TupTuruId, HareketTuru.DepodanAraca,
+                fikstur.DepoLokasyonId, StokDurumu.Dolu,
+                fikstur.AracLokasyonId, StokDurumu.Bos, 1, "k4"));
 
         Assert.Equal(0, await baglam.StokHareketler.CountAsync());
     }
@@ -200,6 +207,13 @@ public sealed class StokHareketVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 dize,
                 $"UPDATE tup.stok_bakiye SET miktar = 0 WHERE lokasyon_id = '{fikstur.DepoLokasyonId}'"));
         Assert.Equal("P0001", guncelle.SqlState);
+        // Ledger disi bakiye satiri eklemek de engelli.
+        var ekle = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                "INSERT INTO tup.stok_bakiye (isletme_id, lokasyon_id, tup_turu_id, stok_durumu, miktar, guncelleme_zamani) VALUES " +
+                $"('{fikstur.IsletmeId}', '{fikstur.DepoLokasyonId}', '{fikstur.TupTuruId}', 'Bos', 99, now())"));
+        Assert.Equal("P0001", ekle.SqlState);
         var sil = await Assert.ThrowsAsync<PostgresException>(
             () => KomutCalistirAsync(
                 dize,
@@ -283,6 +297,12 @@ public sealed class StokHareketVeritabaniTests(PostgreSqlKonteyneri postgreSql)
              $"hedef_lokasyon_id, hedef_durumu, miktar, hareket_anahtari, olusturma_zamani) VALUES " +
              $"('{Guid.CreateVersion7()}', '{Guid.CreateVersion7()}', '{fikstur.TupTuruId}', " +
              $"'TedariktenDoluKabul', '{fikstur.DepoLokasyonId}', 'Dolu', 1, 'y4', now())", "23503"),
+            // ck_hareket_transfer_durum: transferde iki tarafin durumu
+            // aynidir — Dolu->Bos transfer reddedilir.
+            ("INSERT INTO tup.stok_hareket (id, isletme_id, tup_turu_id, hareket_turu, " +
+             $"kaynak_lokasyon_id, kaynak_durumu, hedef_lokasyon_id, hedef_durumu, miktar, hareket_anahtari, olusturma_zamani) VALUES " +
+             $"('{Guid.CreateVersion7()}', '{fikstur.IsletmeId}', '{fikstur.TupTuruId}', " +
+             $"'DepodanAraca', '{fikstur.DepoLokasyonId}', 'Dolu', '{fikstur.AracLokasyonId}', 'Bos', 1, 'y5', now())", "23514"),
         })
         {
             var hata = await Assert.ThrowsAsync<PostgresException>(() => KomutCalistirAsync(dize, sql));

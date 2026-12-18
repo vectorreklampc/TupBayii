@@ -28,6 +28,13 @@ public sealed class StokHareketYazici(InventoryTenantVeritabaniBaglami baglam)
         await TarafDogrulaAsync(kaynakLokasyonId, kaynakDurumu, kural.Kaynak, "kaynak", cancellationToken);
         await TarafDogrulaAsync(hedefLokasyonId, hedefDurumu, kural.Hedef, "hedef", cancellationToken);
 
+        if (kural.AyniDurum && kaynakDurumu != hedefDurumu)
+        {
+            // Transferde tasianan tupler aynidir; durumlari esit olmalidir.
+            throw new InvalidOperationException(
+                "STOK_DURUM: transfer hareketinde kaynak ve hedef durumu ayni olmalidir.");
+        }
+
         var hareket = StokHareket.Olustur(
             isletmeId,
             tupTuruId,
@@ -58,11 +65,12 @@ public sealed class StokHareketYazici(InventoryTenantVeritabaniBaglami baglam)
         // Depodan tedarikciye bos iade — yalniz kaynak taraf.
         HareketTuru.TedarikciyeBosIade => new TarafKurali(
             new TarafBeklenti(LokasyonTuru.Depo, StokDurumu.Bos), null),
-        // Transferlerde tup durumu iki tarafta aynidir (dolu veya bos).
+        // Transferlerde tup durumu iki tarafta aynidir (dolu veya bos);
+        // esitlik AyniDurum bayragiyla zorlanir.
         HareketTuru.DepodanAraca => new TarafKurali(
-            new TarafBeklenti(LokasyonTuru.Depo, null), new TarafBeklenti(LokasyonTuru.Arac, null)),
+            new TarafBeklenti(LokasyonTuru.Depo, null), new TarafBeklenti(LokasyonTuru.Arac, null), AyniDurum: true),
         HareketTuru.AractanDepoya => new TarafKurali(
-            new TarafBeklenti(LokasyonTuru.Arac, null), new TarafBeklenti(LokasyonTuru.Depo, null)),
+            new TarafBeklenti(LokasyonTuru.Arac, null), new TarafBeklenti(LokasyonTuru.Depo, null), AyniDurum: true),
         // Teslim: arac dolu duser, musterinin dolu emaneti artar.
         HareketTuru.AractanMusteriyeTeslim => new TarafKurali(
             new TarafBeklenti(LokasyonTuru.Arac, StokDurumu.Dolu),
@@ -116,7 +124,7 @@ public sealed class StokHareketYazici(InventoryTenantVeritabaniBaglami baglam)
         }
     }
 
-    private readonly record struct TarafKurali(TarafBeklenti? Kaynak, TarafBeklenti? Hedef);
+    private readonly record struct TarafKurali(TarafBeklenti? Kaynak, TarafBeklenti? Hedef, bool AyniDurum = false);
 
     private readonly record struct TarafBeklenti(LokasyonTuru? LokasyonTuru, StokDurumu? Durum);
 }

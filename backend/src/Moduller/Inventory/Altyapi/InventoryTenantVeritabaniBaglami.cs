@@ -89,6 +89,10 @@ public sealed class InventoryTenantVeritabaniBaglami : DbContext
                     "ck_hareket_hedef_durum",
                     "(hedef_lokasyon_id IS NULL) = (hedef_durumu IS NULL) AND " +
                     "(hedef_durumu IS NULL OR hedef_durumu IN ('Dolu', 'Bos'))");
+                tablo.HasCheckConstraint(
+                    "ck_hareket_transfer_durum",
+                    "hareket_turu NOT IN ('DepodanAraca', 'AractanDepoya') OR " +
+                    "kaynak_durumu = hedef_durumu");
             });
             varlik.HasKey(hareket => hareket.Id).HasName("pk_stok_hareket");
             varlik.Property(hareket => hareket.Id).HasColumnName("id").ValueGeneratedNever();

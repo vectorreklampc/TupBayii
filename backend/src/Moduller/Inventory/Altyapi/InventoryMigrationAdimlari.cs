@@ -105,6 +105,11 @@ public static class InventoryMigrationAdimlari
                 "CONSTRAINT ck_hareket_hedef_durum CHECK (" +
                 "(hedef_lokasyon_id IS NULL) = (hedef_durumu IS NULL) AND " +
                 "(hedef_durumu IS NULL OR hedef_durumu IN ('Dolu', 'Bos'))), " +
+                // Transfer hareketlerinde ayni tupler tasidigindan iki
+                // tarafin durumu aynidir (SOT-CYL-001 tur sozlugu).
+                "CONSTRAINT ck_hareket_transfer_durum CHECK (" +
+                "hareket_turu NOT IN ('DepodanAraca', 'AractanDepoya') OR " +
+                "kaynak_durumu = hedef_durumu), " +
                 "CONSTRAINT fk_hareket_isletme FOREIGN KEY (isletme_id) REFERENCES tup.isletme(id), " +
                 "CONSTRAINT fk_hareket_tup_turu FOREIGN KEY (isletme_id, tup_turu_id) " +
                 "REFERENCES tup.tup_turu (isletme_id, id), " +
@@ -210,7 +215,7 @@ public static class InventoryMigrationAdimlari
                 "RAISE EXCEPTION 'stok_bakiye yalniz hareket defteri uzerinden yazilir'; " +
                 "END $$",
                 "DROP TRIGGER IF EXISTS trg_bakiye_dogrudan ON tup.stok_bakiye",
-                "CREATE TRIGGER trg_bakiye_dogrudan BEFORE UPDATE OR DELETE " +
+                "CREATE TRIGGER trg_bakiye_dogrudan BEFORE INSERT OR UPDATE OR DELETE " +
                 "ON tup.stok_bakiye FOR EACH ROW WHEN (pg_trigger_depth() = 0) " +
                 "EXECUTE FUNCTION tup.stok_bakiye_dogrudan_yazim_engelle()",
                 "DROP TRIGGER IF EXISTS trg_bakiye_truncate ON tup.stok_bakiye",
