@@ -130,7 +130,7 @@ authoritative kaynağı değildir.
 | Movement ledger → envanter projection | TBP-109'da implemente edildi | `tup.stok_hareket` append-only defter + `tup.stok_bakiye` projection (trigger ile aynı transaction); taraf başına `kaynak_durumu`/`hedef_durumu`; `SOT-INV-002/003`; rebuild yeteneği ADR-005 gereği |
 | Stok sayımı, adjustment, fark iş akışı | TBP-110'da implemente edildi | `tup.stok_sayim` tutanağı + `tup.stok_sayim_kalemi` — kapalı `SayimDurumu` (Acik→OnayBekliyor→Onaylandi→Uygulandi|Iptal); farklar onay sonrası `SayimFarkDuzeltme` hareketleriyle ve tek transaction'da deftere yazılır; gerekçe zorunluluğu `IsletmeOperasyonAyarlari.SayimFarkiGerekceZorunlu` politikası servis parametresi olarak uygulanır; API ucu sonraki paket |
 | Müşterideki tüp ve depozito takibi | TBP-111'de implemente edildi | `tup.musteri_tup_emaneti` — ilişki + depozito sorumluluğu (adet başına `depozito_birim_tutari`, 0=depozitosuz); kapalı `EmanetDurumu`, tek aktif dönem kısmi unique, Kapalı terminal+silinemez; fiziksel adet tutulmaz (Inventory ledger'ından türetilir) |
-| Cross-brand CylinderExchangePolicy | TBP-112 | `SOT-CYL-002`; policy evaluation contract'ı Sales'e |
+| Cross-brand CylinderExchangePolicy | TBP-112'de implemente edildi | `tup.tup_degisim_kabul` — marka kabul listesi (isletme+marka, aktif kabul tekil); evaluation kuralı: aynı tür implicit izin, çapraz markada iade markası aktif kabulde + kapasite eşit; `SOT-CYL-002`; policy evaluation contract'ı Sales'e sonraki pakette açılır |
 | Tedarikçi dolu kabul / boş iade | TBP-113 | Movement türleri sözlük uzantısı |
 | Concurrency ve oversell koruması | TBP-114 | `INV-STK-005` veri-katmanı kanıtları |
 | Ledger rebuild, duplicate, izolasyon testleri | TBP-115 | Rebuild determinizmi + negatif kanıtlar |

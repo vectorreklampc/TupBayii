@@ -26,6 +26,8 @@ public sealed class CylindersTenantVeritabaniBaglami : DbContext
 
     public DbSet<MusteriTupEmaneti> MusteriTupEmanetleri => Set<MusteriTupEmaneti>();
 
+    public DbSet<TupDegisimKabul> TupDegisimKabulleri => Set<TupDegisimKabul>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Sema);
@@ -96,6 +98,32 @@ public sealed class CylindersTenantVeritabaniBaglami : DbContext
             varlik.HasIndex(emanet => emanet.MusteriId).HasDatabaseName("ix_emanet_musteri");
             // ux_emanet_aktif kismi indeksi, bilesik FK'ler ve kilit
             // trigger'i yalniz DDL'de kurulur.
+        });
+
+        modelBuilder.Entity<TupDegisimKabul>(varlik =>
+        {
+            varlik.ToTable("tup_degisim_kabul", tablo =>
+            {
+                tablo.HasCheckConstraint("ck_degisim_kabul_id_v7", "uuid_extract_version(id) = 7");
+                tablo.HasCheckConstraint(
+                    "ck_degisim_kabul_marka",
+                    $"char_length(btrim(marka, E' \t\n\r\f\v')) BETWEEN 1 AND {TupDegisimKabul.MarkaAzamiUzunlugu}");
+                tablo.HasCheckConstraint(
+                    "ck_degisim_kabul_pasif",
+                    "pasiflestirme_zamani IS NULL OR pasiflestirme_zamani >= olusturma_zamani");
+            });
+            varlik.HasKey(kabul => kabul.Id).HasName("pk_degisim_kabul");
+            varlik.Property(kabul => kabul.Id).HasColumnName("id").ValueGeneratedNever();
+            varlik.Property(kabul => kabul.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(kabul => kabul.Marka)
+                .HasColumnName("marka")
+                .HasMaxLength(TupDegisimKabul.MarkaAzamiUzunlugu);
+            varlik.Property(kabul => kabul.OlusturmaZamani).HasColumnName("olusturma_zamani");
+            varlik.Property(kabul => kabul.PasiflestirmeZamani).HasColumnName("pasiflestirme_zamani");
+            varlik.Ignore(kabul => kabul.Aktif);
+            varlik.HasIndex(kabul => kabul.IsletmeId).HasDatabaseName("ix_degisim_kabul_isletme_id");
+            // ux_degisim_kabul_marka kismi indeks ve fk_degisim_kabul_isletme
+            // fiziksel FK'si yalniz DDL'de kurulur.
         });
     }
 }

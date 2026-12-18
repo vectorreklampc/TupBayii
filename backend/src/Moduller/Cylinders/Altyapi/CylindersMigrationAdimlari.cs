@@ -15,6 +15,8 @@ public static class CylindersMigrationAdimlari
 
     public const string MusteriTupEmanetiSurumu = "20261218120000_MusteriTupEmanetiSema";
 
+    public const string DegisimKabulSurumu = "20261218180000_TupDegisimKabulSema";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // TBP-107 / SOT-CYL-001: tup turu katalogu — marka + kapasite + ad.
@@ -116,6 +118,38 @@ public static class CylindersMigrationAdimlari
                 "CREATE TRIGGER trg_emanet_kilit BEFORE UPDATE OR DELETE " +
                 "ON tup.musteri_tup_emaneti FOR EACH ROW " +
                 "EXECUTE FUNCTION tup.emanet_kilit_engelle()",
+            ]),
+
+        // TBP-112 / SOT-CYL-002: cross-brand degisim kabul listesi —
+        // isletme hangi markanin bos tupunu takas kabul ediyor. Aktif
+        // kabul (isletme, marka) basina tektir; pasif kayit markayi
+        // serbest birakir. Eslesme evaluation'da TupTuru.marka
+        // uzerinden yapilir (kapasite esitligi de evaluation kurali).
+        new TenantMigrationAdimi(
+            DegisimKabulSurumu,
+            [
+                "CREATE TABLE IF NOT EXISTS tup.tup_degisim_kabul (" +
+                "id uuid CONSTRAINT pk_degisim_kabul PRIMARY KEY, " +
+                "isletme_id uuid NOT NULL, " +
+                "marka varchar(60) NOT NULL, " +
+                "olusturma_zamani timestamptz NOT NULL, " +
+                "pasiflestirme_zamani timestamptz, " +
+                "CONSTRAINT ck_degisim_kabul_id_v7 CHECK (uuid_extract_version(id) = 7), " +
+                "CONSTRAINT ck_degisim_kabul_marka " +
+                "CHECK (char_length(btrim(marka, E' \t\n\r\f\v')) BETWEEN 1 AND 60), " +
+                "CONSTRAINT ck_degisim_kabul_pasif " +
+                "CHECK (pasiflestirme_zamani IS NULL OR pasiflestirme_zamani >= olusturma_zamani), " +
+                "CONSTRAINT fk_degisim_kabul_isletme FOREIGN KEY (isletme_id) " +
+                "REFERENCES tup.isletme(id))",
+
+                "CREATE INDEX IF NOT EXISTS ix_degisim_kabul_isletme_id " +
+                "ON tup.tup_degisim_kabul (isletme_id)",
+
+                // Ayni isletmede ayni marka icin tek aktif kabul;
+                // pasif kayit markayi serbest birakir.
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_degisim_kabul_marka " +
+                "ON tup.tup_degisim_kabul (isletme_id, marka) " +
+                "WHERE pasiflestirme_zamani IS NULL",
             ]),
     ];
 }
