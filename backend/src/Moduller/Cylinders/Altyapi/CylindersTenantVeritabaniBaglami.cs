@@ -24,6 +24,8 @@ public sealed class CylindersTenantVeritabaniBaglami : DbContext
 
     public DbSet<TupTuru> TupTurleri => Set<TupTuru>();
 
+    public DbSet<MusteriTupEmaneti> MusteriTupEmanetleri => Set<MusteriTupEmaneti>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Sema);
@@ -62,6 +64,38 @@ public sealed class CylindersTenantVeritabaniBaglami : DbContext
             // eslenemez, yalniz DDL'de kurulur.
             // fk_tup_turu_isletme yalniz DDL'de: modul sinirini asmamak icin
             // EF tarafinda Tenant Operations entity'sine iliski kurulmaz.
+        });
+
+        modelBuilder.Entity<MusteriTupEmaneti>(varlik =>
+        {
+            varlik.ToTable("musteri_tup_emaneti", tablo =>
+            {
+                tablo.HasCheckConstraint("ck_emanet_id_v7", "uuid_extract_version(id) = 7");
+                tablo.HasCheckConstraint("ck_emanet_durum", "durum IN ('Aktif', 'Kapali')");
+                tablo.HasCheckConstraint("ck_emanet_depozito", "depozito_birim_tutari >= 0");
+                tablo.HasCheckConstraint(
+                    "ck_emanet_kapanis",
+                    "(durum = 'Kapali') = (kapanis_zamani IS NOT NULL) AND " +
+                    "(kapanis_zamani IS NULL OR kapanis_zamani >= olusturma_zamani)");
+            });
+            varlik.HasKey(emanet => emanet.Id).HasName("pk_emanet");
+            varlik.Property(emanet => emanet.Id).HasColumnName("id").ValueGeneratedNever();
+            varlik.Property(emanet => emanet.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(emanet => emanet.MusteriId).HasColumnName("musteri_id");
+            varlik.Property(emanet => emanet.TupTuruId).HasColumnName("tup_turu_id");
+            varlik.Property(emanet => emanet.DepozitoBirimTutari)
+                .HasColumnName("depozito_birim_tutari")
+                .HasColumnType("numeric(19,4)");
+            varlik.Property(emanet => emanet.Durum)
+                .HasColumnName("durum")
+                .HasMaxLength(10)
+                .HasConversion<string>();
+            varlik.Property(emanet => emanet.OlusturmaZamani).HasColumnName("olusturma_zamani");
+            varlik.Property(emanet => emanet.KapanisZamani).HasColumnName("kapanis_zamani");
+            varlik.HasIndex(emanet => emanet.IsletmeId).HasDatabaseName("ix_emanet_isletme_id");
+            varlik.HasIndex(emanet => emanet.MusteriId).HasDatabaseName("ix_emanet_musteri");
+            // ux_emanet_aktif kismi indeksi, bilesik FK'ler ve kilit
+            // trigger'i yalniz DDL'de kurulur.
         });
     }
 }

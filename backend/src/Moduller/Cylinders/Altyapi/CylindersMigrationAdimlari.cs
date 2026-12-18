@@ -13,6 +13,8 @@ public static class CylindersMigrationAdimlari
 
     public const string TupTuruBilesikAnahtarSurumu = "20261218070000_TupTuruBilesikAnahtar";
 
+    public const string MusteriTupEmanetiSurumu = "20261218120000_MusteriTupEmanetiSema";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // TBP-107 / SOT-CYL-001: tup turu katalogu — marka + kapasite + ad.
@@ -55,6 +57,65 @@ public static class CylindersMigrationAdimlari
             [
                 "CREATE UNIQUE INDEX IF NOT EXISTS ux_tup_turu_isletme_id " +
                 "ON tup.tup_turu (isletme_id, id)",
+            ]),
+
+        // TBP-111 / SOT-CYL-003: musteri-tup iliskisi ve depozito
+        // sorumlulugu. Fiziksel adet burada tutulmaz — Inventory
+        // ledger'indan turetilir. Aktif emanet (musteri, tup turu)
+        // basina tektir; Kapali kayit degisime kapali ve silinemez.
+        new TenantMigrationAdimi(
+            MusteriTupEmanetiSurumu,
+            [
+                "CREATE TABLE IF NOT EXISTS tup.musteri_tup_emaneti (" +
+                "id uuid CONSTRAINT pk_emanet PRIMARY KEY, " +
+                "isletme_id uuid NOT NULL, " +
+                "musteri_id uuid NOT NULL, " +
+                "tup_turu_id uuid NOT NULL, " +
+                "depozito_birim_tutari numeric(19,4) NOT NULL, " +
+                "durum varchar(10) NOT NULL, " +
+                "olusturma_zamani timestamptz NOT NULL, " +
+                "kapanis_zamani timestamptz, " +
+                "CONSTRAINT ck_emanet_id_v7 CHECK (uuid_extract_version(id) = 7), " +
+                "CONSTRAINT ck_emanet_durum CHECK (durum IN ('Aktif', 'Kapali')), " +
+                "CONSTRAINT ck_emanet_depozito CHECK (depozito_birim_tutari >= 0), " +
+                "CONSTRAINT ck_emanet_kapanis CHECK (" +
+                "(durum = 'Kapali') = (kapanis_zamani IS NOT NULL) AND " +
+                "(kapanis_zamani IS NULL OR kapanis_zamani >= olusturma_zamani)), " +
+                "CONSTRAINT fk_emanet_isletme FOREIGN KEY (isletme_id) " +
+                "REFERENCES tup.isletme(id), " +
+                "CONSTRAINT fk_emanet_musteri FOREIGN KEY (isletme_id, musteri_id) " +
+                "REFERENCES tup.musteri (isletme_id, id), " +
+                "CONSTRAINT fk_emanet_tup_turu FOREIGN KEY (isletme_id, tup_turu_id) " +
+                "REFERENCES tup.tup_turu (isletme_id, id))",
+
+                "CREATE INDEX IF NOT EXISTS ix_emanet_isletme_id " +
+                "ON tup.musteri_tup_emaneti (isletme_id)",
+
+                "CREATE INDEX IF NOT EXISTS ix_emanet_musteri " +
+                "ON tup.musteri_tup_emaneti (musteri_id)",
+
+                // Ayni musteride ayni tup turu icin tek aktif emanet
+                // donemi; Kapali kayitlar yeni donemi engellemez.
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_emanet_aktif " +
+                "ON tup.musteri_tup_emaneti (isletme_id, musteri_id, tup_turu_id) " +
+                "WHERE durum = 'Aktif'",
+
+                // Kapali emanet degisime kapalidir; kayit silinemez
+                // (iliski gecmisi audit butunlugudur).
+                "CREATE OR REPLACE FUNCTION tup.emanet_kilit_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "RAISE EXCEPTION 'musteri_tup_emaneti kaydi silinemez'; " +
+                "END IF; " +
+                "IF OLD.durum = 'Kapali' THEN " +
+                "RAISE EXCEPTION 'kapali emanet kaydi degistirilemez'; " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_emanet_kilit ON tup.musteri_tup_emaneti",
+                "CREATE TRIGGER trg_emanet_kilit BEFORE UPDATE OR DELETE " +
+                "ON tup.musteri_tup_emaneti FOR EACH ROW " +
+                "EXECUTE FUNCTION tup.emanet_kilit_engelle()",
             ]),
     ];
 }
