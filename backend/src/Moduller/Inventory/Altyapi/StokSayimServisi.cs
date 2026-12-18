@@ -114,7 +114,7 @@ public sealed class StokSayimServisi(InventoryTenantVeritabaniBaglami baglam)
             var ozet = Convert.ToHexString(
                 System.Security.Cryptography.SHA256.HashData(
                     System.Text.Encoding.UTF8.GetBytes(
-                        $"{kalem.TupTuruId:N}:{kalem.StokDurumu}")))[..12]
+                        $"{kalem.TupTuruId:N}:{kalem.StokDurumu}")))[..24]
                 .ToLowerInvariant();
             var anahtar = $"sayim:{sayim.Id:N}:{ozet}";
             if (kalem.Fark > 0)
