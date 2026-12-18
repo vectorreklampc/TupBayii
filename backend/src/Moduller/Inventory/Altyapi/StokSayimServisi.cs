@@ -107,11 +107,16 @@ public sealed class StokSayimServisi(InventoryTenantVeritabaniBaglami baglam)
         var yazici = new StokHareketYazici(baglam);
         foreach (var kalem in sayim.Kalemler.Where(kalem => kalem.Fark != 0))
         {
-            // Anahtar 64 karakter limitine sigar; tup turu kimliginin ilk
-            // 8 hex'i sayim icindeki kalem sayisina karsi yeterli ayrt
-            // ediciliktir (sayim basina sinirli satir, v7 rastgele).
-            var anahtar =
-                $"sayim:{sayim.Id:N}:{kalem.TupTuruId.ToString("N")[..8]}:{kalem.StokDurumu}";
+            // Anahtar 64 karakter limitine sigar; kalem kimligi (tup turu +
+            // durum) tam degerin SHA-256 ozetiyle kodlanir — v7 kimlik
+            // oneki zaman damgasi tasidigindan kisaltma ayni dilimdeki
+            // turleri cakistirabilirdi.
+            var ozet = Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes(
+                        $"{kalem.TupTuruId:N}:{kalem.StokDurumu}")))[..12]
+                .ToLowerInvariant();
+            var anahtar = $"sayim:{sayim.Id:N}:{ozet}";
             if (kalem.Fark > 0)
             {
                 await yazici.YazAsync(
