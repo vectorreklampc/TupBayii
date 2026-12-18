@@ -388,3 +388,11 @@ degistirme belirsizligini DB'de kapatiyor; evaluation semantigi
 Codex tur-2'nin "evaluation kodu yok" notu kabul olcutu disi — todo
 acceptance "veri modeli" ile sinirli, contract implementasyonu
 defer tablosunda kayitli. Tam suit + CI 6/6.
+
+## ACCEPTED — TBP-113 (PR #82)
+
+SOT-INV-002 yon disiplini tamamlandi: canonical turun lokasyon
+yonu artik yazici + DB'de cift katman zorlaniyor; tek-tarafli
+turlerde fazladan taraf yazimi (gizli transfer) iki katmanda da
+reddediliyor. Tedarikci dis taraftir, lokasyon kumesine girmez —
+SOT-INV-001 kapali kumesiyle tutarli. Codex temiz. Tam suit + CI 6/6.

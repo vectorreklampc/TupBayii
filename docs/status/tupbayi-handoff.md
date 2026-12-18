@@ -922,3 +922,22 @@ Cross-brand CylinderExchangePolicy veri modeli (SOT-CYL-002):
   yok) kapsam disi — ticket veri modeli, contract defer'da.
 - Kanit: 5 Birim + 4 Entegrasyon odakli; tam suit 322 + 69 + 771
   sifir dusen; CI 6/6.
+
+## WORK_DONE — TBP-113 (PR #82, squash 0059ca4)
+
+Tedarikci dolu kabul / bos iade hareketleri (SOT-INV-002):
+
+- StokHareketYazici tek-tarafli turlerde fazladan taraf kabul
+  ediyordu — kaynakli TedariktenDoluKabul fiilen gizli transfer
+  yaziyordu (canonical tur semantigi, INV-STK-001). KaynakYasak/
+  HedefYasak/TekTaraf kural modlari eklendi; SayimFarkDuzeltme
+  tam bir taraf gerektiriyor.
+- Inventory 4. migration adimi StokHareketTekTarafSurumu:
+  ck_hareket_tek_uclu (tek-tarafli turlerde fazladan taraf ret) +
+  ck_hareket_tedarik_durum (kabul Dolu / iade Bos) DB savunmasi.
+- TedarikciyeBosIade davranis kanitlari tamamlandi (oncesi yalniz
+  enum varlik testiydi).
+- Codex 1 tur: temiz. Not — tarihsel kayit ihlali riski teorik;
+  yazici hep tek taraf yaziyordu, uretim tenant'i yok.
+- Kanit: 6 Entegrasyon odakli; tam suit 322 + 69 + 777 sifir
+  dusen; CI 6/6.
