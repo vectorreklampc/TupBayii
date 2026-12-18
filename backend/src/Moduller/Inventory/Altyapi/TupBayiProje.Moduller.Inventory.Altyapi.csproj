@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../Domain/TupBayiProje.Moduller.Inventory.Domain.csproj" />
+    <ProjectReference Include="../../Cylinders/Sozlesmeler/TupBayiProje.Moduller.Cylinders.Sozlesmeler.csproj" />
     <ProjectReference Include="../../Tenancy/Sozlesmeler/TupBayiProje.Moduller.Tenancy.Sozlesmeler.csproj" />
   </ItemGroup>
 </Project>

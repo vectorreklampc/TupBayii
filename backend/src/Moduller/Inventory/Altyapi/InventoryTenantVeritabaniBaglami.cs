@@ -24,6 +24,10 @@ public sealed class InventoryTenantVeritabaniBaglami : DbContext
 
     public DbSet<StokLokasyon> StokLokasyonlar => Set<StokLokasyon>();
 
+    public DbSet<StokHareket> StokHareketler => Set<StokHareket>();
+
+    public DbSet<StokBakiye> StokBakiyeler => Set<StokBakiye>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Sema);
@@ -63,6 +67,91 @@ public sealed class InventoryTenantVeritabaniBaglami : DbContext
             // eslenemez, yalniz DDL'de kurulur. fk_lokasyon_depo ve
             // fk_lokasyon_musteri yalniz DDL'de: modul sinirini asmamak icin
             // EF tarafinda sahip modul entity'lerine iliski kurulmaz.
+        });
+
+        modelBuilder.Entity<StokHareket>(varlik =>
+        {
+            varlik.ToTable("stok_hareket", tablo =>
+            {
+                tablo.HasCheckConstraint("ck_hareket_id_v7", "uuid_extract_version(id) = 7");
+                tablo.HasCheckConstraint(
+                    "ck_hareket_turu",
+                    $"char_length(btrim(hareket_turu, E' \t\n\r\f\v')) BETWEEN 1 AND {StokHareket.HareketTuruAzamiUzunlugu}");
+                tablo.HasCheckConstraint("ck_hareket_miktar", "miktar > 0");
+                tablo.HasCheckConstraint(
+                    "ck_hareket_yon",
+                    "kaynak_lokasyon_id IS NOT NULL OR hedef_lokasyon_id IS NOT NULL");
+                tablo.HasCheckConstraint(
+                    "ck_hareket_kaynak_durum",
+                    "(kaynak_lokasyon_id IS NULL) = (kaynak_durumu IS NULL) AND " +
+                    "(kaynak_durumu IS NULL OR kaynak_durumu IN ('Dolu', 'Bos'))");
+                tablo.HasCheckConstraint(
+                    "ck_hareket_hedef_durum",
+                    "(hedef_lokasyon_id IS NULL) = (hedef_durumu IS NULL) AND " +
+                    "(hedef_durumu IS NULL OR hedef_durumu IN ('Dolu', 'Bos'))");
+                tablo.HasCheckConstraint(
+                    "ck_hareket_iki_uclu",
+                    "hareket_turu NOT IN ('DepodanAraca', 'AractanDepoya', " +
+                    "'AractanMusteriyeTeslim', 'MusteridenBosAlim') OR " +
+                    "(kaynak_lokasyon_id IS NOT NULL AND hedef_lokasyon_id IS NOT NULL)");
+                tablo.HasCheckConstraint(
+                    "ck_hareket_transfer_durum",
+                    "hareket_turu NOT IN ('DepodanAraca', 'AractanDepoya') OR " +
+                    "kaynak_durumu = hedef_durumu");
+            });
+            varlik.HasKey(hareket => hareket.Id).HasName("pk_stok_hareket");
+            varlik.Property(hareket => hareket.Id).HasColumnName("id").ValueGeneratedNever();
+            varlik.Property(hareket => hareket.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(hareket => hareket.TupTuruId).HasColumnName("tup_turu_id");
+            varlik.Property(hareket => hareket.HareketTuru)
+                .HasColumnName("hareket_turu")
+                .HasMaxLength(StokHareket.HareketTuruAzamiUzunlugu);
+            varlik.Property(hareket => hareket.KaynakLokasyonId).HasColumnName("kaynak_lokasyon_id");
+            varlik.Property(hareket => hareket.KaynakDurumu)
+                .HasColumnName("kaynak_durumu")
+                .HasMaxLength(10)
+                .HasConversion<string>();
+            varlik.Property(hareket => hareket.HedefLokasyonId).HasColumnName("hedef_lokasyon_id");
+            varlik.Property(hareket => hareket.HedefDurumu)
+                .HasColumnName("hedef_durumu")
+                .HasMaxLength(10)
+                .HasConversion<string>();
+            varlik.Property(hareket => hareket.Miktar).HasColumnName("miktar");
+            varlik.Property(hareket => hareket.HareketAnahtari)
+                .HasColumnName("hareket_anahtari")
+                .HasMaxLength(StokHareket.HareketAnahtariAzamiUzunlugu);
+            varlik.Property(hareket => hareket.TersKayitId).HasColumnName("ters_kayit_id");
+            varlik.Property(hareket => hareket.OlusturmaZamani).HasColumnName("olusturma_zamani");
+            varlik.HasIndex(hareket => hareket.IsletmeId).HasDatabaseName("ix_hareket_isletme_id");
+            // ux_hareket_anahtar, ux_hareket_ters_tek, append-only trigger
+            // ve bilesik FK'ler yalniz DDL'de kurulur.
+        });
+
+        modelBuilder.Entity<StokBakiye>(varlik =>
+        {
+            varlik.ToTable("stok_bakiye", tablo =>
+            {
+                tablo.HasCheckConstraint("ck_bakiye_durum", "stok_durumu IN ('Dolu', 'Bos')");
+                tablo.HasCheckConstraint("ck_bakiye_miktar", "miktar >= 0");
+            });
+            varlik.HasKey(bakiye => new
+            {
+                bakiye.IsletmeId,
+                bakiye.LokasyonId,
+                bakiye.TupTuruId,
+                bakiye.StokDurumu,
+            }).HasName("pk_stok_bakiye");
+            varlik.Property(bakiye => bakiye.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(bakiye => bakiye.LokasyonId).HasColumnName("lokasyon_id");
+            varlik.Property(bakiye => bakiye.TupTuruId).HasColumnName("tup_turu_id");
+            varlik.Property(bakiye => bakiye.StokDurumu)
+                .HasColumnName("stok_durumu")
+                .HasMaxLength(10)
+                .HasConversion<string>();
+            varlik.Property(bakiye => bakiye.Miktar).HasColumnName("miktar");
+            varlik.Property(bakiye => bakiye.GuncellemeZamani).HasColumnName("guncelleme_zamani");
+            // Projection salt-okunurdur; trigger'li yazi kanali EF
+            // iliskisiyle modellenmez.
         });
     }
 }

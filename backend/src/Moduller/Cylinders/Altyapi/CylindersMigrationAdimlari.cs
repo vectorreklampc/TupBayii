@@ -11,6 +11,8 @@ public static class CylindersMigrationAdimlari
 {
     public const string TupTuruSurumu = "20261215100000_TupTuruSema";
 
+    public const string TupTuruBilesikAnahtarSurumu = "20261218070000_TupTuruBilesikAnahtar";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // TBP-107 / SOT-CYL-001: tup turu katalogu — marka + kapasite + ad.
@@ -44,6 +46,15 @@ public static class CylindersMigrationAdimlari
                 // pasif kayit adi serbest birakir (duplicate ad kurali).
                 "CREATE UNIQUE INDEX IF NOT EXISTS ux_tup_turu_isletme_ad " +
                 "ON tup.tup_turu (isletme_id, ad) WHERE pasiflestirme_zamani IS NULL",
+            ]),
+
+        // TBP-109: hareket ve bakiye kayitlari tup turunu (isletme_id, id)
+        // bilesik anahtariyla referanslar (depo/urun emsali).
+        new TenantMigrationAdimi(
+            TupTuruBilesikAnahtarSurumu,
+            [
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_tup_turu_isletme_id " +
+                "ON tup.tup_turu (isletme_id, id)",
             ]),
     ];
 }

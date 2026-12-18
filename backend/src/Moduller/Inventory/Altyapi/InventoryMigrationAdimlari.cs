@@ -11,6 +11,8 @@ public static class InventoryMigrationAdimlari
 {
     public const string StokLokasyonSurumu = "20261218090000_StokLokasyonSema";
 
+    public const string StokHareketSurumu = "20261218100000_StokHareketSema";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // TBP-108 / SOT-INV-001 / INV-STK-003: kapali lokasyon kumesi —
@@ -61,6 +63,172 @@ public static class InventoryMigrationAdimlari
                 "CREATE UNIQUE INDEX IF NOT EXISTS ux_lokasyon_musteri_aktif " +
                 "ON tup.stok_lokasyon (musteri_id) " +
                 "WHERE musteri_id IS NOT NULL AND pasiflestirme_zamani IS NULL",
+            ]),
+
+        // TBP-109 / SOT-INV-002..003 / INV-STK-001..005: hareket defteri ve
+        // stok projection'i. Defter append-only'dir; projection yalniz
+        // hareket trigger'i uzerinden yazilir (dogrudan yazim
+        // pg_trigger_depth()=0 kosuluyla engellenir). Bilesik FK'ler kayit
+        // ve hedefleri ayni isletmeye baglar.
+        new TenantMigrationAdimi(
+            StokHareketSurumu,
+            [
+                // Hareket kayitlari lokasyonu (isletme_id, id) bilesik
+                // anahtariyla referanslar (kendi modul tablomuz).
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_lokasyon_isletme_id " +
+                "ON tup.stok_lokasyon (isletme_id, id)",
+
+                "CREATE TABLE IF NOT EXISTS tup.stok_hareket (" +
+                "id uuid CONSTRAINT pk_stok_hareket PRIMARY KEY, " +
+                "isletme_id uuid NOT NULL, " +
+                "tup_turu_id uuid NOT NULL, " +
+                "hareket_turu varchar(40) NOT NULL, " +
+                "kaynak_lokasyon_id uuid, " +
+                "kaynak_durumu varchar(10), " +
+                "hedef_lokasyon_id uuid, " +
+                "hedef_durumu varchar(10), " +
+                "miktar integer NOT NULL, " +
+                "hareket_anahtari varchar(64) NOT NULL, " +
+                "ters_kayit_id uuid, " +
+                "olusturma_zamani timestamptz NOT NULL, " +
+                "CONSTRAINT ck_hareket_id_v7 CHECK (uuid_extract_version(id) = 7), " +
+                "CONSTRAINT ck_hareket_turu " +
+                "CHECK (char_length(btrim(hareket_turu, E' \\t\\n\\r\\f\\v')) BETWEEN 1 AND 40), " +
+                "CONSTRAINT ck_hareket_miktar CHECK (miktar > 0), " +
+                "CONSTRAINT ck_hareket_yon " +
+                "CHECK (kaynak_lokasyon_id IS NOT NULL OR hedef_lokasyon_id IS NOT NULL), " +
+                // Kaynak durumu ancak kaynak lokasyonuyla birlikte gelir;
+                // deger kapali kumedendir (INV-STK-002).
+                "CONSTRAINT ck_hareket_kaynak_durum CHECK (" +
+                "(kaynak_lokasyon_id IS NULL) = (kaynak_durumu IS NULL) AND " +
+                "(kaynak_durumu IS NULL OR kaynak_durumu IN ('Dolu', 'Bos'))), " +
+                "CONSTRAINT ck_hareket_hedef_durum CHECK (" +
+                "(hedef_lokasyon_id IS NULL) = (hedef_durumu IS NULL) AND " +
+                "(hedef_durumu IS NULL OR hedef_durumu IN ('Dolu', 'Bos'))), " +
+                // Iki-uclu turlerin (transfer + musteri teslim/alim) iki
+                // lokasyonu da dolu olmak zorundadir; tek tarafli yazim
+                // tulerin sessizce kaybolmasina yol acar (INV-STK-001).
+                "CONSTRAINT ck_hareket_iki_uclu CHECK (" +
+                "hareket_turu NOT IN ('DepodanAraca', 'AractanDepoya', " +
+                "'AractanMusteriyeTeslim', 'MusteridenBosAlim') OR " +
+                "(kaynak_lokasyon_id IS NOT NULL AND hedef_lokasyon_id IS NOT NULL)), " +
+                // Transfer hareketlerinde ayni tupler tasidigindan iki
+                // tarafin durumu aynidir (SOT-CYL-001 tur sozlugu).
+                "CONSTRAINT ck_hareket_transfer_durum CHECK (" +
+                "hareket_turu NOT IN ('DepodanAraca', 'AractanDepoya') OR " +
+                "kaynak_durumu = hedef_durumu), " +
+                "CONSTRAINT fk_hareket_isletme FOREIGN KEY (isletme_id) REFERENCES tup.isletme(id), " +
+                "CONSTRAINT fk_hareket_tup_turu FOREIGN KEY (isletme_id, tup_turu_id) " +
+                "REFERENCES tup.tup_turu (isletme_id, id), " +
+                "CONSTRAINT fk_hareket_kaynak FOREIGN KEY (isletme_id, kaynak_lokasyon_id) " +
+                "REFERENCES tup.stok_lokasyon (isletme_id, id), " +
+                "CONSTRAINT fk_hareket_hedef FOREIGN KEY (isletme_id, hedef_lokasyon_id) " +
+                "REFERENCES tup.stok_lokasyon (isletme_id, id), " +
+                "CONSTRAINT fk_hareket_ters FOREIGN KEY (ters_kayit_id) " +
+                "REFERENCES tup.stok_hareket (id))",
+
+                "CREATE INDEX IF NOT EXISTS ix_hareket_isletme_id " +
+                "ON tup.stok_hareket (isletme_id)",
+
+                "CREATE INDEX IF NOT EXISTS ix_hareket_kaynak " +
+                "ON tup.stok_hareket (kaynak_lokasyon_id) WHERE kaynak_lokasyon_id IS NOT NULL",
+
+                "CREATE INDEX IF NOT EXISTS ix_hareket_hedef " +
+                "ON tup.stok_hareket (hedef_lokasyon_id) WHERE hedef_lokasyon_id IS NOT NULL",
+
+                // INV-FIN/INV-STK-005: hareket anahtari intent'ten gelir;
+                // ayni isletmede ayni anahtar tek kayit uretir (atomik
+                // unique claim — check-then-act yok).
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_hareket_anahtar " +
+                "ON tup.stok_hareket (isletme_id, hareket_anahtari)",
+
+                // INV-STK-004: bir hareketin tek bagli ters kaydi olur.
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_hareket_ters_tek " +
+                "ON tup.stok_hareket (ters_kayit_id) WHERE ters_kayit_id IS NOT NULL",
+
+                // INV-STK-001/004: defter append-only'dir (Pricing'in
+                // append_only_engelle fonksiyonu bu surumden once kurulur).
+                "DROP TRIGGER IF EXISTS trg_hareket_append_only ON tup.stok_hareket",
+                "CREATE TRIGGER trg_hareket_append_only BEFORE UPDATE OR DELETE " +
+                "ON tup.stok_hareket FOR EACH ROW EXECUTE FUNCTION tup.append_only_engelle()",
+                "DROP TRIGGER IF EXISTS trg_hareket_truncate ON tup.stok_hareket",
+                "CREATE TRIGGER trg_hareket_truncate BEFORE TRUNCATE " +
+                "ON tup.stok_hareket FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
+
+                // SOT-INV-003: projection (lokasyon, tup turu, durum) bazinda
+                // net miktar; ledger'dan uretilir, authoritative degildir.
+                "CREATE TABLE IF NOT EXISTS tup.stok_bakiye (" +
+                "isletme_id uuid NOT NULL, " +
+                "lokasyon_id uuid NOT NULL, " +
+                "tup_turu_id uuid NOT NULL, " +
+                "stok_durumu varchar(10) NOT NULL, " +
+                "miktar integer NOT NULL, " +
+                "guncelleme_zamani timestamptz NOT NULL, " +
+                "CONSTRAINT pk_stok_bakiye " +
+                "PRIMARY KEY (isletme_id, lokasyon_id, tup_turu_id, stok_durumu), " +
+                "CONSTRAINT ck_bakiye_durum CHECK (stok_durumu IN ('Dolu', 'Bos')), " +
+                "CONSTRAINT ck_bakiye_miktar CHECK (miktar >= 0), " +
+                "CONSTRAINT fk_bakiye_lokasyon FOREIGN KEY (isletme_id, lokasyon_id) " +
+                "REFERENCES tup.stok_lokasyon (isletme_id, id), " +
+                "CONSTRAINT fk_bakiye_tup_turu FOREIGN KEY (isletme_id, tup_turu_id) " +
+                "REFERENCES tup.tup_turu (isletme_id, id))",
+
+                // Projection defterle ayni transaction'da guncellenir:
+                // kaynak lokasyondan miktar duser, hedef lokasyona eklenir.
+                // Kaynak taraf UPDATE-first calisir: INSERT..ON CONFLICT'te
+                // CHECK kisiti conflict tespitinden once degerlendirilir,
+                // eksi aday satir arbiter index'e ulasmadan reddedilir.
+                // Mevcut olmayan bakiyeden dusum NOT FOUND daliyla yine
+                // eksi insert'e duser ve ck_bakiye_miktar ile reddedilir.
+                "CREATE OR REPLACE FUNCTION tup.stok_bakiye_uygula() RETURNS trigger " +
+                "LANGUAGE plpgsql AS $$ BEGIN " +
+                "IF NEW.kaynak_lokasyon_id IS NOT NULL THEN " +
+                "UPDATE tup.stok_bakiye " +
+                "SET miktar = miktar - NEW.miktar, " +
+                "guncelleme_zamani = NEW.olusturma_zamani " +
+                "WHERE isletme_id = NEW.isletme_id " +
+                "AND lokasyon_id = NEW.kaynak_lokasyon_id " +
+                "AND tup_turu_id = NEW.tup_turu_id " +
+                "AND stok_durumu = NEW.kaynak_durumu; " +
+                "IF NOT FOUND THEN " +
+                "INSERT INTO tup.stok_bakiye " +
+                "(isletme_id, lokasyon_id, tup_turu_id, stok_durumu, miktar, guncelleme_zamani) " +
+                "VALUES (NEW.isletme_id, NEW.kaynak_lokasyon_id, NEW.tup_turu_id, " +
+                "NEW.kaynak_durumu, -NEW.miktar, NEW.olusturma_zamani); " +
+                "END IF; " +
+                "END IF; " +
+                "IF NEW.hedef_lokasyon_id IS NOT NULL THEN " +
+                "INSERT INTO tup.stok_bakiye " +
+                "(isletme_id, lokasyon_id, tup_turu_id, stok_durumu, miktar, guncelleme_zamani) " +
+                "VALUES (NEW.isletme_id, NEW.hedef_lokasyon_id, NEW.tup_turu_id, " +
+                "NEW.hedef_durumu, NEW.miktar, NEW.olusturma_zamani) " +
+                "ON CONFLICT (isletme_id, lokasyon_id, tup_turu_id, stok_durumu) " +
+                "DO UPDATE SET miktar = tup.stok_bakiye.miktar + NEW.miktar, " +
+                "guncelleme_zamani = NEW.olusturma_zamani; " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
+
+                "DROP TRIGGER IF EXISTS trg_hareket_bakiye ON tup.stok_hareket",
+                "CREATE TRIGGER trg_hareket_bakiye AFTER INSERT " +
+                "ON tup.stok_hareket FOR EACH ROW EXECUTE FUNCTION tup.stok_bakiye_uygula()",
+
+                // Projection'a dogrudan yazim yasaktir (SOT-INV-003):
+                // ledger disi bakiye set etme BLOCKED. pg_trigger_depth()
+                // = 0 kosulu yalniz dogrudan yazimlari yakalar; hareket
+                // trigger'inin (derinlik >= 1) yazimlari serbesttir.
+                "CREATE OR REPLACE FUNCTION tup.stok_bakiye_dogrudan_yazim_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN " +
+                "RAISE EXCEPTION 'stok_bakiye yalniz hareket defteri uzerinden yazilir'; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_bakiye_dogrudan ON tup.stok_bakiye",
+                "CREATE TRIGGER trg_bakiye_dogrudan BEFORE INSERT OR UPDATE OR DELETE " +
+                "ON tup.stok_bakiye FOR EACH ROW WHEN (pg_trigger_depth() = 0) " +
+                "EXECUTE FUNCTION tup.stok_bakiye_dogrudan_yazim_engelle()",
+                "DROP TRIGGER IF EXISTS trg_bakiye_truncate ON tup.stok_bakiye",
+                "CREATE TRIGGER trg_bakiye_truncate BEFORE TRUNCATE " +
+                "ON tup.stok_bakiye FOR EACH STATEMENT " +
+                "EXECUTE FUNCTION tup.stok_bakiye_dogrudan_yazim_engelle()",
             ]),
     ];
 }
