@@ -90,6 +90,11 @@ public sealed class InventoryTenantVeritabaniBaglami : DbContext
                     "(hedef_lokasyon_id IS NULL) = (hedef_durumu IS NULL) AND " +
                     "(hedef_durumu IS NULL OR hedef_durumu IN ('Dolu', 'Bos'))");
                 tablo.HasCheckConstraint(
+                    "ck_hareket_iki_uclu",
+                    "hareket_turu NOT IN ('DepodanAraca', 'AractanDepoya', " +
+                    "'AractanMusteriyeTeslim', 'MusteridenBosAlim') OR " +
+                    "(kaynak_lokasyon_id IS NOT NULL AND hedef_lokasyon_id IS NOT NULL)");
+                tablo.HasCheckConstraint(
                     "ck_hareket_transfer_durum",
                     "hareket_turu NOT IN ('DepodanAraca', 'AractanDepoya') OR " +
                     "kaynak_durumu = hedef_durumu");

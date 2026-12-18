@@ -303,6 +303,17 @@ public sealed class StokHareketVeritabaniTests(PostgreSqlKonteyneri postgreSql)
              $"kaynak_lokasyon_id, kaynak_durumu, hedef_lokasyon_id, hedef_durumu, miktar, hareket_anahtari, olusturma_zamani) VALUES " +
              $"('{Guid.CreateVersion7()}', '{fikstur.IsletmeId}', '{fikstur.TupTuruId}', " +
              $"'DepodanAraca', '{fikstur.DepoLokasyonId}', 'Dolu', '{fikstur.AracLokasyonId}', 'Bos', 1, 'y5', now())", "23514"),
+            // ck_hareket_iki_uclu: iki-uclu turlerde hedefsiz kaynak yazimi
+            // reddedilir (NULL karsilastirma acik kapisini kapatir).
+            ("INSERT INTO tup.stok_hareket (id, isletme_id, tup_turu_id, hareket_turu, " +
+             $"kaynak_lokasyon_id, kaynak_durumu, miktar, hareket_anahtari, olusturma_zamani) VALUES " +
+             $"('{Guid.CreateVersion7()}', '{fikstur.IsletmeId}', '{fikstur.TupTuruId}', " +
+             $"'DepodanAraca', '{fikstur.DepoLokasyonId}', 'Dolu', 1, 'y6', now())", "23514"),
+            // ck_hareket_iki_uclu: teslimde kaynaksiz hedef de reddedilir.
+            ("INSERT INTO tup.stok_hareket (id, isletme_id, tup_turu_id, hareket_turu, " +
+             $"hedef_lokasyon_id, hedef_durumu, miktar, hareket_anahtari, olusturma_zamani) VALUES " +
+             $"('{Guid.CreateVersion7()}', '{fikstur.IsletmeId}', '{fikstur.TupTuruId}', " +
+             $"'AractanMusteriyeTeslim', '{fikstur.MusteriLokasyonId}', 'Dolu', 1, 'y7', now())", "23514"),
         })
         {
             var hata = await Assert.ThrowsAsync<PostgresException>(() => KomutCalistirAsync(dize, sql));

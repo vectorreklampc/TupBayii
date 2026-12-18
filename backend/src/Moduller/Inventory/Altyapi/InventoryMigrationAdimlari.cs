@@ -105,6 +105,13 @@ public static class InventoryMigrationAdimlari
                 "CONSTRAINT ck_hareket_hedef_durum CHECK (" +
                 "(hedef_lokasyon_id IS NULL) = (hedef_durumu IS NULL) AND " +
                 "(hedef_durumu IS NULL OR hedef_durumu IN ('Dolu', 'Bos'))), " +
+                // Iki-uclu turlerin (transfer + musteri teslim/alim) iki
+                // lokasyonu da dolu olmak zorundadir; tek tarafli yazim
+                // tulerin sessizce kaybolmasina yol acar (INV-STK-001).
+                "CONSTRAINT ck_hareket_iki_uclu CHECK (" +
+                "hareket_turu NOT IN ('DepodanAraca', 'AractanDepoya', " +
+                "'AractanMusteriyeTeslim', 'MusteridenBosAlim') OR " +
+                "(kaynak_lokasyon_id IS NOT NULL AND hedef_lokasyon_id IS NOT NULL)), " +
                 // Transfer hareketlerinde ayni tupler tasidigindan iki
                 // tarafin durumu aynidir (SOT-CYL-001 tur sozlugu).
                 "CONSTRAINT ck_hareket_transfer_durum CHECK (" +
