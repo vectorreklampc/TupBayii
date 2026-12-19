@@ -44,6 +44,41 @@ public interface IStokHareketSozlesmesi
         string hareketAnahtari,
         CancellationToken iptal = default);
 
+    // Arac yukleme: depo -> arac transferi (DepodanAraca;
+    // SOT-INV-002 / Siparis-Teslimat-Filo sozlesmesi 2.5). Iki tarafta
+    // da tup durumu doluMu ile aynidir; yeterli depo stoğu sahibin
+    // bakiye kisitiyla zorlanir — yetersizde cagri ve dolayisiyla
+    // cagiranin transaction'i rollback olur. hareketAnahtari cagiranin
+    // deterministik anahtaridir ('yukle:{teslimatId}:{sira}' kalibi).
+    Task<Guid> YuklemeYazAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid tupTuruId,
+        Guid depoLokasyonId,
+        Guid aracLokasyonId,
+        bool doluMu,
+        int miktar,
+        string hareketAnahtari,
+        CancellationToken iptal = default);
+
+    // Arac bosaltma: arac -> depo transferi (AractanDepoya;
+    // SOT-INV-002 / Siparis-Teslimat-Filo sozlesmesi 2.5). Iade
+    // kapanisinin fiziksel yuzu — gorev/teslimat kapanis kaydi
+    // cagiranin sorumlulugudur. hareketAnahtari cagiranin
+    // deterministik anahtaridir ('bosalt:{gorevId}:{sira}' kalibi).
+    Task<Guid> BosaltmaYazAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid tupTuruId,
+        Guid aracLokasyonId,
+        Guid depoLokasyonId,
+        bool doluMu,
+        int miktar,
+        string hareketAnahtari,
+        CancellationToken iptal = default);
+
     // Ters kayit: orijinal hareketin kaynak/hedef taraflari yer
     // degistirilmis TersKayit turunde satir yazar — ledger etkisi
     // ters satirla geri alinir (INV-STK-004 kayit-koruma; orijinal

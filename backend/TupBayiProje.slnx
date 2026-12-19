@@ -21,6 +21,11 @@
     <Project Path="src/Moduller/Orders/Domain/TupBayiProje.Moduller.Orders.Domain.csproj" />
     <Project Path="src/Moduller/Orders/Altyapi/TupBayiProje.Moduller.Orders.Altyapi.csproj" />
   </Folder>
+  <Folder Name="/src/Moduller/Delivery/">
+    <Project Path="src/Moduller/Delivery/Altyapi/TupBayiProje.Moduller.Delivery.Altyapi.csproj" />
+    <Project Path="src/Moduller/Delivery/Domain/TupBayiProje.Moduller.Delivery.Domain.csproj" />
+    <Project Path="src/Moduller/Delivery/Sozlesmeler/TupBayiProje.Moduller.Delivery.Sozlesmeler.csproj" />
+  </Folder>
   <Folder Name="/src/Moduller/Fleet/">
     <Project Path="src/Moduller/Fleet/Altyapi/TupBayiProje.Moduller.Fleet.Altyapi.csproj" />
     <Project Path="src/Moduller/Fleet/Domain/TupBayiProje.Moduller.Fleet.Domain.csproj" />

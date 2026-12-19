@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using TupBayiProje.Moduller.Delivery.Sozlesmeler;
 using TupBayiProje.Moduller.Fleet.Sozlesmeler;
+using TupBayiProje.Moduller.Inventory.Sozlesmeler;
 using TupBayiProje.Moduller.Orders.Domain;
 
 namespace TupBayiProje.Moduller.Orders.Altyapi;
@@ -15,10 +17,22 @@ namespace TupBayiProje.Moduller.Orders.Altyapi;
 // snapshot'lanir, gorev Atandi + siparis Atandi ayni commit'te yazilir.
 // Yarismada unique ihlalleri (ux_gorev_kurye_aktif / ux_gorev_arac_aktif)
 // ve kaybeden atama durumu kararli ATAMA_CAKISMA'ya cevrilir.
+// TBP-133 / sozlesme 2.5: GorevYukle tek-tx orchestration — gorev
+// Atandi'da kalir, teslimat Planlandi->Yuklendi (ITeslimatSozlesmesi),
+// her kalem icin depo->arac hareketi (IStokHareketSozlesmesi,
+// 'yukle:{teslimatId}:{sira}'); teslimat zaten Yuklendi ise replay
+// no-op. GorevBosalt fiziksel arac->depo transferi yazar; gorev/
+// teslimat kapanisi uretmez (iade kapanis TBP-138).
 public sealed class DispatchServisi(
     OrdersTenantVeritabaniBaglami baglam,
-    IAracUygunlukSozlesmesi aracUygunluk)
+    IAracUygunlukSozlesmesi aracUygunluk,
+    IStokHareketSozlesmesi stokHareket,
+    ITeslimatSozlesmesi teslimat)
 {
+    // Bosaltma kalemi: hangi tup turunden hangi durumda kac adet depoya
+    // donecek. Durum gerekir — arac hem dolu hem bos tasiyabilir.
+    public sealed record BosaltmaKalemiGirdisi(Guid TupTuruId, bool DoluMu, int Miktar);
+
     public async Task<TeslimatGorevi> GorevOlusturAsync(
         Guid isletmeId,
         Guid siparisId,
@@ -244,6 +258,222 @@ public sealed class DispatchServisi(
             await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
             throw;
         }
+    }
+
+    // Yukle adimi (sozlesme 2.5): gorev Atandi'da kalir — fiziksel
+    // yukleme tamamlaninca teslimat Planlandi->Yuklendi ve her siparis
+    // kalemi icin depo->arac DepodanAraca hareketi ayni tx'te yazilir.
+    // Yetersiz depo stogu stok_bakiye kisitiyla tx'i rollback eder —
+    // kismi yukleme kalamaz. Teslimat zaten Yuklendi ise ikinci cagri
+    // kararli replay'dir (hareket yeniden yazilmaz); Yolda ve otesi
+    // TESLIMAT_DURUM ret kodu verir.
+    public async Task<TeslimatOzet> GorevYukleAsync(
+        Guid isletmeId,
+        Guid gorevId,
+        Guid depoLokasyonId,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default)
+    {
+        var baglanti = (NpgsqlConnection)baglam.Database.GetDbConnection();
+        if (baglanti.State == System.Data.ConnectionState.Closed)
+        {
+            await baglanti.OpenAsync(iptal);
+        }
+
+        await using var islem = await baglanti.BeginTransactionAsync(iptal);
+        try
+        {
+            // Gorev kilidi + atama snapshot'i (siparis, arac lokasyonu)
+            // ayni okumada alinir.
+            string? kilitDurum = null;
+            Guid? kilitSiparis = null;
+            Guid? kilitAracLokasyon = null;
+            await using (var kilitKomut = new NpgsqlCommand(
+                "SELECT durum, siparis_id, arac_lokasyon_id FROM tup.teslimat_gorev " +
+                "WHERE isletme_id = @i AND id = @g FOR UPDATE",
+                baglanti,
+                islem))
+            {
+                kilitKomut.Parameters.AddWithValue("@i", isletmeId);
+                kilitKomut.Parameters.AddWithValue("@g", gorevId);
+                await using var okuyucu = await kilitKomut.ExecuteReaderAsync(iptal);
+                if (await okuyucu.ReadAsync(iptal))
+                {
+                    kilitDurum = okuyucu.GetString(0);
+                    kilitSiparis = okuyucu.GetGuid(1);
+                    kilitAracLokasyon = okuyucu.IsDBNull(2) ? null : okuyucu.GetGuid(2);
+                }
+            }
+
+            if (kilitDurum is null)
+            {
+                throw new InvalidOperationException(
+                    $"GOREV_YOK: aktif gorev bulunamadi ({gorevId}).");
+            }
+
+            if (kilitDurum != GorevDurumu.Atandi.ToString())
+            {
+                throw new InvalidOperationException(
+                    $"GOREV_DURUM: yukleme yalniz Atandi gorev icin yapilir " +
+                    $"(currentState={kilitDurum}).");
+            }
+
+            var ozet = await teslimat.TeslimatiBaslatAsync(
+                baglanti, islem, isletmeId, kilitSiparis!.Value, gorevId, simdi, iptal);
+
+            if (ozet.Durum == TeslimatDurumuAdi.Planlandi)
+            {
+                await baglam.Database.UseTransactionAsync(islem, iptal);
+                var kalemler = await baglam.SiparisKalemleri
+                    .AsNoTracking()
+                    .Where(k => k.IsletmeId == isletmeId && k.SiparisId == ozet.SiparisId)
+                    .OrderBy(k => k.Sira)
+                    .Select(k => new { k.TupTuruId, k.Miktar, k.Sira })
+                    .ToListAsync(iptal);
+
+                foreach (var kalem in kalemler)
+                {
+                    await stokHareket.YuklemeYazAsync(
+                        baglanti,
+                        islem,
+                        isletmeId,
+                        kalem.TupTuruId,
+                        depoLokasyonId,
+                        kilitAracLokasyon!.Value,
+                        doluMu: true,
+                        kalem.Miktar,
+                        $"yukle:{ozet.Id}:{kalem.Sira}",
+                        iptal);
+                }
+
+                ozet = await teslimat.YuklemeyiTamamlaAsync(
+                    baglanti, islem, isletmeId, ozet.Id, simdi, iptal);
+            }
+            else if (ozet.Durum != TeslimatDurumuAdi.Yuklendi)
+            {
+                // Yolda/TeslimEdildi/Basarisiz — yukleme penceresi kapali.
+                throw new InvalidOperationException(
+                    $"TESLIMAT_DURUM: {ozet.Durum} durumundaki teslimat icin " +
+                    "yukleme yapilamaz (currentState=" + ozet.Durum + ").");
+            }
+
+            await islem.CommitAsync(iptal);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+            return ozet;
+        }
+        catch
+        {
+            await islem.RollbackAsync(CancellationToken.None);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+            throw;
+        }
+    }
+
+    // Bosaltma (sozlesme 2.5): fiziksel arac->depo AractanDepoya
+    // hareketleri yazar — gorev/teslimat durum degisikligi uretmez;
+    // gorev/teslimat kapanisi iade-kapanis akisinin (TBP-138) isidir.
+    // bosaltmaNo ayni gorev icin tekrarlanan fiziksel bosaltmalari
+    // birbirinden ayirir; ayni (gorev, bosaltmaNo) ikinci kez
+    // gonderilirse hareket anahtari unique ihlali BOSALT_CAKISMA'ya
+    // cevrilir — sessiz tekrar yazim yoktur.
+    public async Task GorevBosaltAsync(
+        Guid isletmeId,
+        Guid gorevId,
+        Guid depoLokasyonId,
+        int bosaltmaNo,
+        IReadOnlyList<BosaltmaKalemiGirdisi> kalemler,
+        CancellationToken iptal = default)
+    {
+        if (kalemler.Count == 0)
+        {
+            throw new ArgumentException(
+                "BOSALT_KALEM: bosaltma en az bir kalem gerektirir.", nameof(kalemler));
+        }
+
+        var baglanti = (NpgsqlConnection)baglam.Database.GetDbConnection();
+        if (baglanti.State == System.Data.ConnectionState.Closed)
+        {
+            await baglanti.OpenAsync(iptal);
+        }
+
+        await using var islem = await baglanti.BeginTransactionAsync(iptal);
+        try
+        {
+            string? kilitDurum = null;
+            Guid? kilitAracLokasyon = null;
+            await using (var kilitKomut = new NpgsqlCommand(
+                "SELECT durum, arac_lokasyon_id FROM tup.teslimat_gorev " +
+                "WHERE isletme_id = @i AND id = @g FOR UPDATE",
+                baglanti,
+                islem))
+            {
+                kilitKomut.Parameters.AddWithValue("@i", isletmeId);
+                kilitKomut.Parameters.AddWithValue("@g", gorevId);
+                await using var okuyucu = await kilitKomut.ExecuteReaderAsync(iptal);
+                if (await okuyucu.ReadAsync(iptal))
+                {
+                    kilitDurum = okuyucu.GetString(0);
+                    kilitAracLokasyon = okuyucu.IsDBNull(1) ? null : okuyucu.GetGuid(1);
+                }
+            }
+
+            if (kilitDurum is null)
+            {
+                throw new InvalidOperationException(
+                    $"GOREV_YOK: aktif gorev bulunamadi ({gorevId}).");
+            }
+
+            if (kilitDurum != GorevDurumu.Atandi.ToString())
+            {
+                throw new InvalidOperationException(
+                    $"GOREV_DURUM: bosaltma yalniz Atandi gorev icin yapilir " +
+                    $"(currentState={kilitDurum}).");
+            }
+
+            for (var sira = 0; sira < kalemler.Count; sira++)
+            {
+                var kalem = kalemler[sira];
+                await stokHareket.BosaltmaYazAsync(
+                    baglanti,
+                    islem,
+                    isletmeId,
+                    kalem.TupTuruId,
+                    kilitAracLokasyon!.Value,
+                    depoLokasyonId,
+                    kalem.DoluMu,
+                    kalem.Miktar,
+                    $"bosalt:{gorevId}:{bosaltmaNo}:{sira + 1}",
+                    iptal);
+            }
+
+            await islem.CommitAsync(iptal);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+        }
+        catch (DbUpdateException hata) when (
+            hata.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+            })
+        {
+            await islem.RollbackAsync(CancellationToken.None);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+            throw new InvalidOperationException(
+                $"BOSALT_CAKISMA: gorev {gorevId} bosaltma {bosaltmaNo} " +
+                "hareket anahtariyla zaten yazildi.");
+        }
+        catch
+        {
+            await islem.RollbackAsync(CancellationToken.None);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+            throw;
+        }
+    }
+
+    private static class TeslimatDurumuAdi
+    {
+        public const string Planlandi = "Planlandi";
+
+        public const string Yuklendi = "Yuklendi";
     }
 
     private async Task<TeslimatGorevi?> AktifGorevGetirAsync(

@@ -5,6 +5,7 @@ using TupBayiProje.Api;
 using TupBayiProje.Moduller.Accounting.Altyapi;
 using TupBayiProje.Moduller.Customers.Altyapi;
 using TupBayiProje.Moduller.Cylinders.Altyapi;
+using TupBayiProje.Moduller.Delivery.Altyapi;
 using TupBayiProje.Moduller.Fleet.Altyapi;
 using TupBayiProje.Moduller.Inventory.Altyapi;
 using TupBayiProje.Moduller.Identity.Altyapi;
@@ -52,6 +53,7 @@ builder.Services.AddSingleton<ITenantMigrationUygulayici>(
          .. InventoryMigrationAdimlari.Adimlar,
          .. SalesMigrationAdimlari.Adimlar,
          .. FleetMigrationAdimlari.Adimlar,
+         .. DeliveryMigrationAdimlari.Adimlar,
          .. OrdersMigrationAdimlari.Adimlar]));
 builder.Services.AddTenantSecretOkumaYolu(builder.Configuration);
 if (builder.Configuration.GetValue<bool>("TenantSecret:DeliveryEnabled"))
