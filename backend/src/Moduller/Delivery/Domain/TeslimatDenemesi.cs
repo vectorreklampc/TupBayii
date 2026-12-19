@@ -1,0 +1,115 @@
+namespace TupBayiProje.Moduller.Delivery.Domain;
+
+// TBP-134 / SOT-DEL-001 + sozlesme 2.3: teslimat denemesi — teslimat
+// aggregate'inin alt kaydi. Bir teslimatta ayni anda en fazla bir
+// Acik|Yolda denemesi bulunur (ux_deneme_teslimat_aktif). Basarisiz
+// deneme terminal kalir; retry yeni deneme sira'siyla acilir.
+// neden_kodu kapali kumedir (MUSTERI_YOK, ADRES_HATALI, ODEME_REDDI,
+// DIGER) — BasarisizBildir (TBP-137) yazar; serbest metin state degil.
+public sealed class TeslimatDenemesi
+{
+    private static readonly Dictionary<DenemeDurumu, DenemeDurumu[]> Gecisler =
+        new Dictionary<DenemeDurumu, DenemeDurumu[]>
+        {
+            [DenemeDurumu.Acik] = [DenemeDurumu.Yolda, DenemeDurumu.IptalEdildi],
+            [DenemeDurumu.Yolda] =
+                [DenemeDurumu.TeslimEdildi, DenemeDurumu.Basarisiz,
+                    DenemeDurumu.IptalEdildi],
+            [DenemeDurumu.TeslimEdildi] = [],
+            [DenemeDurumu.Basarisiz] = [],
+            [DenemeDurumu.IptalEdildi] = [],
+        };
+
+    private TeslimatDenemesi(Guid id, Guid isletmeId, Guid teslimatId, int sira)
+    {
+        Id = id;
+        IsletmeId = isletmeId;
+        TeslimatId = teslimatId;
+        Sira = sira;
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid IsletmeId { get; private set; }
+
+    // Teslimat aggregate kokune bilesik FK (isletme_id, teslimat_id).
+    public Guid TeslimatId { get; private set; }
+
+    // Teslimat icindeki deneme numarasi — 1'den baslar, her retry'da
+    // artar (ux_deneme_teslimat_sira).
+    public int Sira { get; private set; }
+
+    public DenemeDurumu Durum { get; private set; }
+
+    public DateTimeOffset OlusturmaZamani { get; private set; }
+
+    public DateTimeOffset GuncellemeZamani { get; private set; }
+
+    // Terminal duruma giris zamani (TeslimEdildi | Basarisiz |
+    // IptalEdildi).
+    public DateTimeOffset? KapanisZamani { get; private set; }
+
+    // Basarisiz denemenin kapali-kume neden kodu (TBP-137
+    // BasarisizBildir yazar); diger durumlarda NULL kalir.
+    public string? NedenKodu { get; private set; }
+
+    // Kurye serbest notu — neden kodunun yerine gecmez.
+    public string? NotMetni { get; private set; }
+
+    internal static TeslimatDenemesi AcikOlustur(
+        Guid isletmeId, Guid teslimatId, int sira, DateTimeOffset simdi)
+    {
+        if (isletmeId == Guid.Empty)
+        {
+            throw new ArgumentException("Isletme kimligi bos olamaz.", nameof(isletmeId));
+        }
+
+        if (teslimatId == Guid.Empty)
+        {
+            throw new ArgumentException("Teslimat kimligi bos olamaz.", nameof(teslimatId));
+        }
+
+        if (sira < 1)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(sira), "DENEME_SIRA: deneme numarasi 1'den kucuk olamaz.");
+        }
+
+        return new TeslimatDenemesi(Guid.CreateVersion7(), isletmeId, teslimatId, sira)
+        {
+            Durum = DenemeDurumu.Acik,
+            OlusturmaZamani = simdi.ToUniversalTime(),
+            GuncellemeZamani = simdi.ToUniversalTime(),
+        };
+    }
+
+    // Kapali gecis haritasi — gecersiz gecis state ve yan etki
+    // birakmadan kararli DENEME_DURUM hatasi firlatir
+    // (Teslimat.DurumDegistir kalibi).
+    public void DurumDegistir(DenemeDurumu yeniDurum, DateTimeOffset simdi)
+    {
+        var utc = simdi.ToUniversalTime();
+        if (utc < OlusturmaZamani)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(simdi),
+                "DENEME_ZAMAN: gecis zamani olusturma zamanindan once olamaz.");
+        }
+
+        var gecerli = Gecisler.TryGetValue(Durum, out var hedefler) &&
+            Array.Exists(hedefler, hedef => hedef == yeniDurum);
+        if (!gecerli)
+        {
+            throw new InvalidOperationException(
+                $"DENEME_DURUM: {Durum} -> {yeniDurum} gecisi kapali kumede degil.");
+        }
+
+        Durum = yeniDurum;
+        GuncellemeZamani = utc;
+        if (yeniDurum is DenemeDurumu.TeslimEdildi or DenemeDurumu.Basarisiz
+            or DenemeDurumu.IptalEdildi)
+        {
+            KapanisZamani = utc;
+        }
+    }
+}

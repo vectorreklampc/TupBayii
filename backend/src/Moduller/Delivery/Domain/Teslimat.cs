@@ -13,6 +13,8 @@ namespace TupBayiProje.Moduller.Delivery.Domain;
 // sinirlari arasinda fiziksel FK kurulmaz — kurye_id emsali).
 public sealed class Teslimat
 {
+    private readonly List<TeslimatDenemesi> denemeler = [];
+
     private static readonly Dictionary<TeslimatDurumu, TeslimatDurumu[]> Gecisler =
         new Dictionary<TeslimatDurumu, TeslimatDurumu[]>
         {
@@ -51,6 +53,45 @@ public sealed class Teslimat
 
     // Terminal duruma giris zamani (TeslimEdildi | Basarisiz).
     public DateTimeOffset? KapanisZamani { get; private set; }
+
+    // Deneme koleksiyonu (SOT-DEL-001: teslimat denemeleri bu
+    // aggregate'in alt kaydidir). Disaridan degistirilemez; yeni deneme
+    // DenemeAc ile acilir.
+    public IReadOnlyList<TeslimatDenemesi> Denemeler => denemeler;
+
+    // Yeni deneme acar — teslimat terminaldeyse reddedilir (sozlesme
+    // 2.3: terminal teslimatta retry yoktur) ve ayni anda en fazla bir
+    // Acik|Yolda denemesi olabilir (ux_deneme_teslimat_aktif cift
+    // katman). Sira mevcut denemelerin en buyugunden bir fazlasidir;
+    // ilk cagrida 1 verir.
+    public TeslimatDenemesi DenemeAc(DateTimeOffset simdi)
+    {
+        if (Durum is TeslimatDurumu.TeslimEdildi or TeslimatDurumu.Basarisiz)
+        {
+            throw new InvalidOperationException(
+                $"TESLIMAT_DURUM: {Durum} durumundaki teslimatta yeni deneme " +
+                "acilamaz (currentState=" + Durum + ").");
+        }
+
+        var aktif = denemeler.Any(
+            d => d.Durum is DenemeDurumu.Acik or DenemeDurumu.Yolda);
+        if (aktif)
+        {
+            throw new InvalidOperationException(
+                "DENEME_AKTIF: teslimatta zaten acik bir deneme var — " +
+                "yeni deneme ancak onceki deneme terminal kapaninca acilir.");
+        }
+
+        var sira = denemeler.Count == 0 ? 1 : denemeler.Max(d => d.Sira) + 1;
+        var deneme = TeslimatDenemesi.AcikOlustur(IsletmeId, Id, sira, simdi);
+        denemeler.Add(deneme);
+        return deneme;
+    }
+
+    // Aktif (Acik|Yolda) denemeyi dondurur; yoksa null.
+    public TeslimatDenemesi? AktifDeneme() =>
+        denemeler.FirstOrDefault(
+            d => d.Durum is DenemeDurumu.Acik or DenemeDurumu.Yolda);
 
     public static Teslimat PlanlandiOlustur(
         Guid isletmeId, Guid siparisId, Guid gorevId, DateTimeOffset simdi)

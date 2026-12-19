@@ -39,6 +39,10 @@ public sealed class TeslimatSozlesmeUyarlayici(DogrulanmisTenantBaglami tenantBa
         }
 
         var teslimat = Teslimat.PlanlandiOlustur(isletmeId, siparisId, gorevId, simdi);
+        // Ilk deneme teslimatla birlikte Acik acilir — teslimat her
+        // zaman en az bir deneme tasir (sozlesme 2.3; retry TBP-137'de
+        // yeni sira ile acilir).
+        teslimat.DenemeAc(simdi);
         baglam.Teslimatlar.Add(teslimat);
         try
         {
@@ -87,6 +91,68 @@ public sealed class TeslimatSozlesmeUyarlayici(DogrulanmisTenantBaglami tenantBa
         }
 
         teslimat.DurumDegistir(TeslimatDurumu.Yuklendi, simdi);
+        await baglam.SaveChangesAsync(iptal);
+        return Ozetle(teslimat);
+    }
+
+    public async Task<TeslimatOzet> YolaCikAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid gorevId,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default)
+    {
+        await using var baglam = BaglamKurAsync(baglanti, islem);
+        await baglam.Database.UseTransactionAsync(islem, iptal);
+
+        var teslimat = await baglam.Teslimatlar
+            .Include(t => t.Denemeler)
+            .SingleOrDefaultAsync(
+                t => t.IsletmeId == isletmeId && t.GorevId == gorevId, iptal);
+        if (teslimat is null)
+        {
+            throw new InvalidOperationException(
+                $"TESLIMAT_YOK: gorev icin teslimat bulunamadi ({gorevId}).");
+        }
+
+        var deneme = teslimat.AktifDeneme();
+        if (teslimat.Durum == TeslimatDurumu.Yolda &&
+            deneme?.Durum == DenemeDurumu.Yolda)
+        {
+            // YolaCik replay'i — teslimat ve deneme zaten Yolda;
+            // ikinci yazim no-op degil kararli replay sonucudur.
+            return Ozetle(teslimat);
+        }
+
+        if (deneme is null &&
+            teslimat.Durum is TeslimatDurumu.Yuklendi or TeslimatDurumu.Yolda)
+        {
+            // Basarisiz denemeden sonra DenemeTekrarla (TBP-137) olmadan
+            // yola cikilamaz.
+            throw new InvalidOperationException(
+                $"DENEME_YOK: teslimat {teslimat.Id} icin acik deneme " +
+                "bulunamadi — once yeni deneme acilmalidir.");
+        }
+
+        if (teslimat.Durum == TeslimatDurumu.Yuklendi)
+        {
+            deneme!.DurumDegistir(DenemeDurumu.Yolda, simdi);
+            teslimat.DurumDegistir(TeslimatDurumu.Yolda, simdi);
+        }
+        else if (teslimat.Durum == TeslimatDurumu.Yolda)
+        {
+            // Teslimat zaten Yolda ama deneme Acik — DenemeTekrarla
+            // sonrasi yeni denemenin yola cikisi (teslimat sabit kalir).
+            deneme!.DurumDegistir(DenemeDurumu.Yolda, simdi);
+        }
+        else
+        {
+            throw new InvalidOperationException(
+                $"TESLIMAT_DURUM: {teslimat.Durum} durumundaki teslimat icin " +
+                $"yola cikis yapilamaz (currentState={teslimat.Durum}).");
+        }
+
         await baglam.SaveChangesAsync(iptal);
         return Ozetle(teslimat);
     }

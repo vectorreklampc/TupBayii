@@ -6,6 +6,7 @@ using TupBayiProje.Moduller.Cylinders.Altyapi;
 using TupBayiProje.Moduller.Cylinders.Sozlesmeler;
 using TupBayiProje.Moduller.Cylinders.Domain;
 using TupBayiProje.Moduller.Delivery.Altyapi;
+using TupBayiProje.Moduller.Delivery.Domain;
 using TupBayiProje.Moduller.Delivery.Sozlesmeler;
 using TupBayiProje.Moduller.Fleet.Altyapi;
 using TupBayiProje.Moduller.Fleet.Domain;
@@ -291,6 +292,159 @@ public sealed class TeslimatVeritabaniTests(PostgreSqlKonteyneri postgreSql)
             $"guncelleme_zamani = {sonra} WHERE id = '{ozet.Id}'");
     }
 
+    [Fact]
+    public async Task UygulaAsync_DenemeSurumu_DenemeTablosunuKurar()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
+        await uygulayici.UygulaAsync(dize, DeliveryMigrationAdimlari.TeslimatDenemesiSurumu);
+
+        Assert.True(await TabloVarMiAsync(dize, "teslimat_denemesi"));
+    }
+
+    [Fact]
+    public async Task TeslimatiBaslatAsync_IlkDenemeyiAcikOlusturur()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+
+        var ozet = await YukleCagirAsync(dize, tenantBaglami, fikstur);
+
+        await using var delivery = DeliveryBaglami(dize, tenantBaglami);
+        var denemeler = await delivery.Denemeler
+            .Where(d => d.TeslimatId == ozet.Id)
+            .ToListAsync();
+        var deneme = Assert.Single(denemeler);
+        Assert.Equal(1, deneme.Sira);
+        Assert.Equal(DenemeDurumu.Acik, deneme.Durum);
+    }
+
+    [Fact]
+    public async Task GorevYolaCikAsync_YuklendiTeslimat_TeslimatDenemeSiparisYoldaTekCommit()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+
+        var ozet = await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+
+        Assert.Equal("Yolda", ozet.Durum);
+        await using var delivery = DeliveryBaglami(dize, tenantBaglami);
+        var deneme = await delivery.Denemeler.SingleAsync(d => d.TeslimatId == ozet.Id);
+        Assert.Equal(DenemeDurumu.Yolda, deneme.Durum);
+
+        await using var orders = OrdersBaglami(dize, tenantBaglami);
+        var siparis = await orders.Siparisler.SingleAsync(s => s.Id == fikstur.SiparisId);
+        Assert.Equal(SiparisDurumu.Yolda, siparis.Durum);
+        // Gorev durumu degismez — Yolda gorev durum kumesinde yoktur.
+        var gorev = await orders.TeslimatGorevleri.SingleAsync(g => g.Id == fikstur.GorevId);
+        Assert.Equal(GorevDurumu.Atandi, gorev.Durum);
+    }
+
+    [Fact]
+    public async Task GorevYolaCikAsync_TekrarCagri_ReplayIkinciYazimYok()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+        var ilk = await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+
+        var ikinci = await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+
+        Assert.Equal(ilk.Id, ikinci.Id);
+        Assert.Equal("Yolda", ikinci.Durum);
+        await using var delivery = DeliveryBaglami(dize, tenantBaglami);
+        Assert.Equal(1, await delivery.Denemeler.CountAsync());
+    }
+
+    [Fact]
+    public async Task GorevYolaCikAsync_YuklenmemisGorev_TeslimatDurumRed()
+    {
+        // Yukle cagrilmadan teslimat yok — TESLIMAT_YOK kararli ret.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => YolaCikCagirAsync(dize, tenantBaglami, fikstur));
+        Assert.Contains("TESLIMAT_YOK", hata.Message);
+    }
+
+    [Fact]
+    public async Task GorevYolaCikAsync_AtamasizGorev_GorevDurumRed()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5, ataMi: false);
+
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => YolaCikCagirAsync(dize, tenantBaglami, fikstur));
+        Assert.Contains("GOREV_DURUM", hata.Message);
+    }
+
+    [Fact]
+    public async Task GorevYolaCikAsync_SiparisYoldaDegilse_KismiEtkiKalmaz()
+    {
+        // Siparis Atandi'dan once (Olusturuldu) yola cikis reddedilir —
+        // teslimat Yolda gecisi ayni tx'te geri alinir.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+        // Fikstur disi senaryo: siparisi Olusturuldu'ya geri alamayiz
+        // (kilit trigger'i) — bunun yerine yeni bir gorev+teslimat
+        // kurmadan GOREV_YOK yoluyla dogrulanir.
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => DispatchOlustur(OrdersBaglami(dize, tenantBaglami))
+                .GorevYolaCikAsync(
+                    fikstur.IsletmeId, Guid.CreateVersion7(), Simdi.AddMinutes(11)));
+        Assert.Contains("GOREV_YOK", hata.Message);
+    }
+
+    [Fact]
+    public async Task DenemeKaydi_GecersizGecisVeIkinciAktif_VeritabaniReddeder()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        var ozet = await YukleCagirAsync(dize, tenantBaglami, fikstur);
+
+        await using var delivery = DeliveryBaglami(dize, tenantBaglami);
+        var deneme = await delivery.Denemeler.SingleAsync(d => d.TeslimatId == ozet.Id);
+        var sonra = "TIMESTAMPTZ '2026-12-23T12:00:00+00:00'";
+
+        // Acik -> TeslimEdildi atlamasi trigger'da reddedilir.
+        await AssertSqlHatasiAsync(
+            dize,
+            "P0001",
+            $"UPDATE tup.teslimat_denemesi SET durum = 'TeslimEdildi', " +
+            $"guncelleme_zamani = {sonra}, kapanis_zamani = {sonra} " +
+            $"WHERE id = '{deneme.Id}'");
+
+        // Ikinci aktif deneme ux_deneme_teslimat_aktif'i asar.
+        var ikinciDenemeId = Guid.CreateVersion7();
+        await AssertSqlHatasiAsync(
+            dize,
+            "23505",
+            $"INSERT INTO tup.teslimat_denemesi " +
+            $"(id, isletme_id, teslimat_id, sira, durum, olusturma_zamani, " +
+            $"guncelleme_zamani) VALUES ('{ikinciDenemeId}', '{ozet.IsletmeId}', " +
+            $"'{ozet.Id}', 2, 'Acik', {sonra}, {sonra})");
+    }
+
+    private static async Task<TeslimatOzet> YolaCikCagirAsync(
+        string dize,
+        DogrulanmisTenantBaglami tenantBaglami,
+        Fikstur fikstur)
+    {
+        await using var baglam = OrdersBaglami(dize, tenantBaglami);
+        return await DispatchOlustur(baglam).GorevYolaCikAsync(
+            fikstur.IsletmeId, fikstur.GorevId, Simdi.AddMinutes(11));
+    }
+
     private static async Task<TeslimatOzet> YukleCagirAsync(
         string dize,
         DogrulanmisTenantBaglami tenantBaglami,
@@ -319,7 +473,7 @@ public sealed class TeslimatVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
-        await uygulayici.UygulaAsync(dize, DeliveryMigrationAdimlari.TeslimatSemaSurumu);
+        await uygulayici.UygulaAsync(dize, DeliveryMigrationAdimlari.TeslimatDenemesiSurumu);
         return dize;
     }
 

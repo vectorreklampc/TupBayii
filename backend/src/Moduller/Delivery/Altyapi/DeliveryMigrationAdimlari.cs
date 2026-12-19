@@ -13,6 +13,8 @@ public static class DeliveryMigrationAdimlari
 {
     public const string TeslimatSemaSurumu = "20261223120000_TeslimatSema";
 
+    public const string TeslimatDenemesiSurumu = "20261223121000_TeslimatDenemesi";
+
     public static IReadOnlyList<TenantMigrationAdimi> Adimlar { get; } =
     [
         new TenantMigrationAdimi(
@@ -89,6 +91,88 @@ public static class DeliveryMigrationAdimlari
                 "CREATE TRIGGER trg_teslimat_kilit BEFORE UPDATE OR DELETE " +
                 "ON tup.teslimat FOR EACH ROW " +
                 "EXECUTE FUNCTION tup.teslimat_kilit_engelle()",
+            ]),
+
+        // TBP-134 / sozlesme 2.3: teslimat denemesi — teslimat
+        // aggregate'inin alt kaydi. Teslimat basina ayni anda en fazla
+        // bir Acik|Yolda denemesi (ux_deneme_teslimat_aktif); Basarisiz
+        // deneme terminal kalir, retry yeni sira ile acilir.
+        new TenantMigrationAdimi(
+            TeslimatDenemesiSurumu,
+            [
+                "CREATE TABLE IF NOT EXISTS tup.teslimat_denemesi (" +
+                "id uuid CONSTRAINT pk_deneme PRIMARY KEY, " +
+                "isletme_id uuid NOT NULL, " +
+                "teslimat_id uuid NOT NULL, " +
+                "sira int NOT NULL, " +
+                "durum varchar(12) NOT NULL, " +
+                "olusturma_zamani timestamptz NOT NULL, " +
+                "guncelleme_zamani timestamptz NOT NULL, " +
+                "kapanis_zamani timestamptz, " +
+                "neden_kodu varchar(32), " +
+                "not_metni varchar(500), " +
+                "CONSTRAINT ck_deneme_id_v7 CHECK (uuid_extract_version(id) = 7), " +
+                "CONSTRAINT ck_deneme_sira CHECK (sira >= 1), " +
+                "CONSTRAINT ck_deneme_durum " +
+                "CHECK (durum IN ('Acik', 'Yolda', 'TeslimEdildi', 'Basarisiz', " +
+                "'IptalEdildi')), " +
+                "CONSTRAINT ck_deneme_zamanlar CHECK (" +
+                "guncelleme_zamani >= olusturma_zamani AND " +
+                "(kapanis_zamani IS NULL OR kapanis_zamani >= olusturma_zamani) AND " +
+                "((durum IN ('Acik', 'Yolda') AND kapanis_zamani IS NULL) OR " +
+                "(durum IN ('TeslimEdildi', 'Basarisiz', 'IptalEdildi') AND " +
+                "kapanis_zamani IS NOT NULL))), " +
+                "CONSTRAINT fk_deneme_isletme FOREIGN KEY (isletme_id) " +
+                "REFERENCES tup.isletme(id), " +
+                "CONSTRAINT fk_deneme_teslimat FOREIGN KEY (isletme_id, teslimat_id) " +
+                "REFERENCES tup.teslimat (isletme_id, id))",
+
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_deneme_isletme_id " +
+                "ON tup.teslimat_denemesi (isletme_id, id)",
+
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_deneme_teslimat_sira " +
+                "ON tup.teslimat_denemesi (isletme_id, teslimat_id, sira)",
+
+                // Tek aktif deneme — Acik|Yolda durumunda ayni teslimat
+                // icin ikinci deneme acilamaz (sozlesme 2.3).
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_deneme_teslimat_aktif " +
+                "ON tup.teslimat_denemesi (isletme_id, teslimat_id) " +
+                "WHERE durum IN ('Acik', 'Yolda')",
+
+                "CREATE INDEX IF NOT EXISTS ix_deneme_teslimat " +
+                "ON tup.teslimat_denemesi (isletme_id, teslimat_id)",
+
+                // Kayit koruma: deneme silinemez; kimlik/teslimat/sira/
+                // olusturma degismez; kapali gecis haritasi domaindeki
+                // haritayla bire bir (cift katman).
+                "CREATE OR REPLACE FUNCTION tup.deneme_kilit_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "RAISE EXCEPTION 'teslimat denemesi silinemez (kayit korunur)'; " +
+                "END IF; " +
+                "IF OLD.durum IN ('TeslimEdildi', 'Basarisiz', 'IptalEdildi') THEN " +
+                "RAISE EXCEPTION 'terminal durumdaki deneme degistirilemez'; " +
+                "END IF; " +
+                "IF NEW.id IS DISTINCT FROM OLD.id OR " +
+                "NEW.isletme_id IS DISTINCT FROM OLD.isletme_id OR " +
+                "NEW.teslimat_id IS DISTINCT FROM OLD.teslimat_id OR " +
+                "NEW.sira IS DISTINCT FROM OLD.sira OR " +
+                "NEW.olusturma_zamani IS DISTINCT FROM OLD.olusturma_zamani THEN " +
+                "RAISE EXCEPTION 'deneme kayit alanlari degistirilemez'; " +
+                "END IF; " +
+                "IF NEW.durum IS DISTINCT FROM OLD.durum AND NOT (" +
+                "(OLD.durum = 'Acik' AND NEW.durum IN ('Yolda', 'IptalEdildi')) OR " +
+                "(OLD.durum = 'Yolda' AND NEW.durum IN " +
+                "('TeslimEdildi', 'Basarisiz', 'IptalEdildi'))) THEN " +
+                "RAISE EXCEPTION 'gecersiz deneme durum gecisi'; " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_deneme_kilit ON tup.teslimat_denemesi",
+                "CREATE TRIGGER trg_deneme_kilit BEFORE UPDATE OR DELETE " +
+                "ON tup.teslimat_denemesi FOR EACH ROW " +
+                "EXECUTE FUNCTION tup.deneme_kilit_engelle()",
             ]),
     ];
 }
