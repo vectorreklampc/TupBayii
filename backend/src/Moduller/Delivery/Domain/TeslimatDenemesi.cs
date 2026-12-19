@@ -56,6 +56,12 @@ public sealed class TeslimatDenemesi
     // Kurye serbest notu — neden kodunun yerine gecmez.
     public string? NotMetni { get; private set; }
 
+    // Teslim kaniti: musteriden alinan bos tup adedi (TBP-135 —
+    // sozlesme 2.4 adim 5 "teslim kanitini saklar"). TeslimEdildi
+    // disinda NULL kalir; MusteridenBosAlim hareketlerinin toplamiyla
+    // bire bir yazilir.
+    public int? AlinanBosAdet { get; private set; }
+
     internal static TeslimatDenemesi AcikOlustur(
         Guid isletmeId, Guid teslimatId, int sira, DateTimeOffset simdi)
     {
@@ -81,6 +87,35 @@ public sealed class TeslimatDenemesi
             OlusturmaZamani = simdi.ToUniversalTime(),
             GuncellemeZamani = simdi.ToUniversalTime(),
         };
+    }
+
+    // Teslim kaniti + Yolda -> TeslimEdildi tek domain adimi: alinan
+    // bos adedi ve kurye notu denemeye islenir, durum TeslimEdildi
+    // yapilir. Yalniz Yolda denemede cagrilir (kapali kume zaten
+    // zorlar); negatif adet kararli DENEME_KANIT ret kodu uretir.
+    public void TeslimEt(DateTimeOffset simdi, int alinanBosAdet, string? notMetni)
+    {
+        if (alinanBosAdet < 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(alinanBosAdet),
+                "DENEME_KANIT: alinan bos adet negatif olamaz.");
+        }
+
+        if (Durum != DenemeDurumu.Yolda)
+        {
+            throw new InvalidOperationException(
+                $"DENEME_DURUM: {Durum} durumundaki deneme teslim " +
+                "edilemez (currentState=" + Durum + ").");
+        }
+
+        AlinanBosAdet = alinanBosAdet;
+        if (notMetni is not null)
+        {
+            NotMetni = notMetni;
+        }
+
+        DurumDegistir(DenemeDurumu.TeslimEdildi, simdi);
     }
 
     // Kapali gecis haritasi — gecersiz gecis state ve yan etki

@@ -157,6 +157,78 @@ public sealed class TeslimatSozlesmeUyarlayici(DogrulanmisTenantBaglami tenantBa
         return Ozetle(teslimat);
     }
 
+    public async Task<TeslimatOzet> TeslimEtAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid gorevId,
+        int alinanBosAdet,
+        string? teslimNotu,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default)
+    {
+        await using var baglam = BaglamKurAsync(baglanti, islem);
+        await baglam.Database.UseTransactionAsync(islem, iptal);
+
+        var teslimat = await baglam.Teslimatlar
+            .Include(t => t.Denemeler)
+            .SingleOrDefaultAsync(
+                t => t.IsletmeId == isletmeId && t.GorevId == gorevId, iptal);
+        if (teslimat is null)
+        {
+            throw new InvalidOperationException(
+                $"TESLIMAT_YOK: gorev icin teslimat bulunamadi ({gorevId}).");
+        }
+
+        if (teslimat.Durum == TeslimatDurumu.TeslimEdildi)
+        {
+            // TeslimEt replay'i — tek mantiksal sonuc uretildi; ikinci
+            // yazim no-op degil kararli replay sonucudur.
+            return Ozetle(teslimat);
+        }
+
+        if (teslimat.Durum != TeslimatDurumu.Yolda)
+        {
+            throw new InvalidOperationException(
+                $"TESLIMAT_DURUM: {teslimat.Durum} durumundaki teslimat " +
+                $"teslim edilemez (currentState={teslimat.Durum}).");
+        }
+
+        // Teslim kaniti + deneme Yolda->TeslimEdildi; deneme Yolda
+        // degilse domain kararli DENEME_DURUM uretir.
+        var deneme = teslimat.AktifDeneme()
+            ?? throw new InvalidOperationException(
+                $"DENEME_YOK: teslimat {teslimat.Id} icin acik deneme " +
+                "bulunamadi — once yeni deneme acilmalidir.");
+        deneme.TeslimEt(simdi, alinanBosAdet, teslimNotu);
+        teslimat.DurumDegistir(TeslimatDurumu.TeslimEdildi, simdi);
+        await baglam.SaveChangesAsync(iptal);
+        return Ozetle(teslimat);
+    }
+
+    public async Task<TeslimatOzet> TeslimatGetirByGorevAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid gorevId,
+        CancellationToken iptal = default)
+    {
+        await using var baglam = BaglamKurAsync(baglanti, islem);
+        await baglam.Database.UseTransactionAsync(islem, iptal);
+
+        var teslimat = await baglam.Teslimatlar
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                t => t.IsletmeId == isletmeId && t.GorevId == gorevId, iptal);
+        if (teslimat is null)
+        {
+            throw new InvalidOperationException(
+                $"TESLIMAT_YOK: gorev icin teslimat bulunamadi ({gorevId}).");
+        }
+
+        return Ozetle(teslimat);
+    }
+
     private DeliveryTenantVeritabaniBaglami BaglamKurAsync(
         DbConnection baglanti, DbTransaction islem)
     {

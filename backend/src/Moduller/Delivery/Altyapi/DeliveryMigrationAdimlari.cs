@@ -15,6 +15,9 @@ public static class DeliveryMigrationAdimlari
 
     public const string TeslimatDenemesiSurumu = "20261223121000_TeslimatDenemesi";
 
+    public const string TeslimatDenemesiKanitSurumu =
+        "20261223122000_TeslimatDenemesiKanit";
+
     public static IReadOnlyList<TenantMigrationAdimi> Adimlar { get; } =
     [
         new TenantMigrationAdimi(
@@ -173,6 +176,51 @@ public static class DeliveryMigrationAdimlari
                 "CREATE TRIGGER trg_deneme_kilit BEFORE UPDATE OR DELETE " +
                 "ON tup.teslimat_denemesi FOR EACH ROW " +
                 "EXECUTE FUNCTION tup.deneme_kilit_engelle()",
+            ]),
+
+        // TBP-135 / sozlesme 2.4 adim 5: teslim kaniti — musteriden
+        // alinan bos tup adedi denemeye islenir (MusteridenBosAlim
+        // hareketlerinin toplami). Mevcut satirlar NULL kalir.
+        // Kilit fonksiyonu genisletilir: kanit yalniz TeslimEdildi
+        // denemeye yazilabilir; yazilmis kanit terminal-kilit
+        // korumasinin bir parcasidir (reversal inventory'de
+        // TersKayit'tir, deneme satiri mutate edilmez).
+        new TenantMigrationAdimi(
+            TeslimatDenemesiKanitSurumu,
+            [
+                "ALTER TABLE tup.teslimat_denemesi " +
+                "ADD COLUMN IF NOT EXISTS alinan_bos_adet int, " +
+                "ADD CONSTRAINT ck_deneme_alinan_bos " +
+                "CHECK (alinan_bos_adet IS NULL OR alinan_bos_adet >= 0)",
+                "CREATE OR REPLACE FUNCTION tup.deneme_kilit_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "RAISE EXCEPTION 'teslimat denemesi silinemez (kayit korunur)'; " +
+                "END IF; " +
+                "IF OLD.durum IN ('TeslimEdildi', 'Basarisiz', 'IptalEdildi') THEN " +
+                "RAISE EXCEPTION 'terminal durumdaki deneme degistirilemez'; " +
+                "END IF; " +
+                "IF NEW.id IS DISTINCT FROM OLD.id OR " +
+                "NEW.isletme_id IS DISTINCT FROM OLD.isletme_id OR " +
+                "NEW.teslimat_id IS DISTINCT FROM OLD.teslimat_id OR " +
+                "NEW.sira IS DISTINCT FROM OLD.sira OR " +
+                "NEW.olusturma_zamani IS DISTINCT FROM OLD.olusturma_zamani THEN " +
+                "RAISE EXCEPTION 'deneme kayit alanlari degistirilemez'; " +
+                "END IF; " +
+                "IF NEW.alinan_bos_adet IS NOT NULL AND " +
+                "NEW.durum <> 'TeslimEdildi' THEN " +
+                "RAISE EXCEPTION 'alinan bos kaniti yalniz TeslimEdildi " +
+                "denemeye yazilir'; " +
+                "END IF; " +
+                "IF NEW.durum IS DISTINCT FROM OLD.durum AND NOT (" +
+                "(OLD.durum = 'Acik' AND NEW.durum IN ('Yolda', 'IptalEdildi')) OR " +
+                "(OLD.durum = 'Yolda' AND NEW.durum IN " +
+                "('TeslimEdildi', 'Basarisiz', 'IptalEdildi'))) THEN " +
+                "RAISE EXCEPTION 'gecersiz deneme durum gecisi'; " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
             ]),
     ];
 }

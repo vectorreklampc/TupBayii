@@ -118,6 +118,65 @@ public sealed class TeslimatDenemesiTests
     }
 
     [Fact]
+    public void TeslimEt_YoldaDenemede_KanitVeKapanisYazar()
+    {
+        var deneme = Olustur().DenemeAc(Simdi);
+        deneme.DurumDegistir(DenemeDurumu.Yolda, Simdi.AddMinutes(1));
+
+        deneme.TeslimEt(Simdi.AddMinutes(2), alinanBosAdet: 2, notMetni: "imza alindi");
+
+        Assert.Equal(DenemeDurumu.TeslimEdildi, deneme.Durum);
+        Assert.Equal(2, deneme.AlinanBosAdet);
+        Assert.Equal("imza alindi", deneme.NotMetni);
+        Assert.Equal(Simdi.AddMinutes(2).ToUniversalTime(), deneme.KapanisZamani);
+    }
+
+    [Fact]
+    public void TeslimEt_SifirBosVeNotsuz_KanitSifirKalir()
+    {
+        var deneme = Olustur().DenemeAc(Simdi);
+        deneme.DurumDegistir(DenemeDurumu.Yolda, Simdi.AddMinutes(1));
+
+        deneme.TeslimEt(Simdi.AddMinutes(2), alinanBosAdet: 0, notMetni: null);
+
+        Assert.Equal(0, deneme.AlinanBosAdet);
+        Assert.Null(deneme.NotMetni);
+    }
+
+    [Theory]
+    [InlineData(DenemeDurumu.Acik)]
+    [InlineData(DenemeDurumu.Basarisiz)]
+    [InlineData(DenemeDurumu.IptalEdildi)]
+    public void TeslimEt_YoldaDisiDeneme_ReddederVeMutasyonYok(DenemeDurumu durum)
+    {
+        var deneme = Olustur().DenemeAc(Simdi);
+        if (durum == DenemeDurumu.Basarisiz || durum == DenemeDurumu.IptalEdildi)
+        {
+            deneme.DurumDegistir(DenemeDurumu.Yolda, Simdi.AddMinutes(1));
+            deneme.DurumDegistir(durum, Simdi.AddMinutes(2));
+        }
+
+        var hata = Assert.Throws<InvalidOperationException>(
+            () => deneme.TeslimEt(Simdi.AddMinutes(3), alinanBosAdet: 1, notMetni: null));
+        Assert.Contains("DENEME_DURUM", hata.Message);
+        Assert.Equal(durum, deneme.Durum);
+        Assert.Null(deneme.AlinanBosAdet);
+    }
+
+    [Fact]
+    public void TeslimEt_NegatifBos_ReddederVeDurumYoldaKalir()
+    {
+        var deneme = Olustur().DenemeAc(Simdi);
+        deneme.DurumDegistir(DenemeDurumu.Yolda, Simdi.AddMinutes(1));
+
+        var hata = Assert.Throws<ArgumentOutOfRangeException>(
+            () => deneme.TeslimEt(Simdi.AddMinutes(2), alinanBosAdet: -1, notMetni: null));
+        Assert.Contains("DENEME_KANIT", hata.Message);
+        Assert.Equal(DenemeDurumu.Yolda, deneme.Durum);
+        Assert.Null(deneme.AlinanBosAdet);
+    }
+
+    [Fact]
     public void DurumDegistir_GeriTarih_MutasyonsuzZamanHatasi()
     {
         var deneme = Olustur().DenemeAc(Simdi);

@@ -101,6 +101,8 @@ public sealed class DeliveryTenantVeritabaniBaglami : DbContext
             varlik.Property(deneme => deneme.NotMetni)
                 .HasColumnName("not_metni")
                 .HasMaxLength(500);
+            varlik.Property(deneme => deneme.AlinanBosAdet)
+                .HasColumnName("alinan_bos_adet");
             varlik.HasIndex(deneme => new { deneme.IsletmeId, deneme.TeslimatId })
                 .HasDatabaseName("ix_deneme_teslimat");
             // ux_deneme_isletme_id, ux_deneme_teslimat_sira,

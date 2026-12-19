@@ -60,4 +60,31 @@ public interface ITeslimatSozlesmesi
         Guid gorevId,
         DateTimeOffset simdi,
         CancellationToken iptal = default);
+
+    // TBP-135 / sozlesme 2.4 adim 5: Yolda -> TeslimEdildi — deneme
+    // teslim kaniti (alinan bos adet + kurye notu) ve teslimat durumu
+    // ayni tx'te yazilir. Stok hareketleri, emanet ve tahsilat
+    // cagiranin sorumlulugundadir (adim 2-4). Teslimat zaten
+    // TeslimEdildi ise replay no-op olarak doner; teslimat Yolda
+    // disinda ise kararli TESLIMAT_DURUM, aktif deneme Yolda degilse
+    // DENEME_DURUM ret kodu firlatir.
+    Task<TeslimatOzet> TeslimEtAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid gorevId,
+        int alinanBosAdet,
+        string? teslimNotu,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default);
+
+    // Gorev'e bagli teslimatin salt-okur ozeti — orkestrasyon replay
+    // kontrolu icin (gorev Tamamlandi ise teslimat zaten TeslimEdildi).
+    // Bulunamayan teslimat TESLIMAT_YOK ret kodu firlatir.
+    Task<TeslimatOzet> TeslimatGetirByGorevAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid gorevId,
+        CancellationToken iptal = default);
 }

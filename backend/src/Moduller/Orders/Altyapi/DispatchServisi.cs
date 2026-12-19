@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using TupBayiProje.Moduller.Cylinders.Sozlesmeler;
 using TupBayiProje.Moduller.Delivery.Sozlesmeler;
 using TupBayiProje.Moduller.Fleet.Sozlesmeler;
 using TupBayiProje.Moduller.Inventory.Sozlesmeler;
@@ -23,12 +24,36 @@ namespace TupBayiProje.Moduller.Orders.Altyapi;
 // 'yukle:{teslimatId}:{sira}'); teslimat zaten Yuklendi ise replay
 // no-op. GorevBosalt fiziksel arac->depo transferi yazar; gorev/
 // teslimat kapanisi uretmez (iade kapanis TBP-138).
+// TBP-135 / sozlesme 2.4: GorevTeslimEt tek-tx tamamlama —
+// gorev/siparis FOR UPDATE dogrulanir (gorev Atandi, siparis Yolda),
+// her kalem icin arac->musteri + musteri->arac bos hareketleri
+// ('teslim:{teslimatId}:{sira}' / 'teslim-bos:{...}:{sira}'), emanet
+// sarti kalemden yazilir, teslimat+deneme TeslimEdildi + kanit
+// (alinan bos + not), siparis TeslimEdildi + gorev Tamamlandi ayni
+// commit'te kapanir. Herhangi bir adim duserse tum tx rollback —
+// kismi teslimat/stok/emanet kalmaz. Gorev Tamamlandi ise replay
+// no-op; hareket anahtarlari deterministik oldugundan ikinci yazim
+// zaten veri katmaninda reddedilir.
 public sealed class DispatchServisi(
     OrdersTenantVeritabaniBaglami baglam,
     IAracUygunlukSozlesmesi aracUygunluk,
     IStokHareketSozlesmesi stokHareket,
-    ITeslimatSozlesmesi teslimat)
+    ITeslimatSozlesmesi teslimat,
+    IMusteriEmanetSozlesmesi emanet)
 {
+    // Teslim kalemi girdisi: siparis kalem sirasi, musteriden alinan
+    // bos adet (0..kalem miktari — beklenen EMPTY kalem miktarina
+    // esittir) ve depozito birim tutari snapshot'i (satis ile ayni
+    // kural: son anlasilan sart emanet kaydina islenir; 0 =
+    // depozitosuz). Her siparis kalemi icin tam bir kayit zorunlu.
+    // NOT: TeslimEt sozlesme 2.4 geregince tam-adet semantigi tasir —
+    // teslim edilen dolu adedi kalem miktaridir; kismi teslim kapali
+    // durum kumesinde tanimli degildir (eksik teslim senaryosu
+    // Basarisiz + iade akisidir). Kalem-basi teslim adedi alani
+    // sozlesme degisikligi gerektirir.
+    public sealed record TeslimKalemiGirdisi(
+        int KalemSira, int AlinanBos, decimal DepozitoBirimTutari);
+
     // Bosaltma kalemi: hangi tup turunden hangi durumda kac adet depoya
     // donecek. Durum gerekir — arac hem dolu hem bos tasiyabilir.
     public sealed record BosaltmaKalemiGirdisi(Guid TupTuruId, bool DoluMu, int Miktar);
@@ -559,6 +584,262 @@ public sealed class DispatchServisi(
                     $"SIPARIS_DURUM: {siparisDurum} durumundaki siparis icin " +
                     $"yola cikis yapilamaz (currentState={siparisDurum}).");
             }
+
+            await islem.CommitAsync(iptal);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+            return ozet;
+        }
+        catch
+        {
+            await islem.RollbackAsync(CancellationToken.None);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+            throw;
+        }
+    }
+
+    // TeslimEt adimi (TBP-135 / sozlesme 2.4): tek-tx tamamlama.
+    // Adim sirasi sozlesmeyle bire bir: gorev FOR UPDATE (Atandi,
+    // Tamamlandi -> replay) -> siparis FOR UPDATE (Yolda) -> her kalem
+    // icin AractanMusteriyeTeslim + alinan bos icin MusteridenBosAlim
+    // -> emanet sarti -> teslimat+deneme TeslimEdildi + kanit ->
+    // siparis TeslimEdildi + gorev Tamamlandi. Kismi commit yok.
+    public async Task<TeslimatOzet> GorevTeslimEtAsync(
+        Guid isletmeId,
+        Guid gorevId,
+        IReadOnlyList<TeslimKalemiGirdisi> kalemler,
+        string? teslimNotu,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default)
+    {
+        var baglanti = (NpgsqlConnection)baglam.Database.GetDbConnection();
+        if (baglanti.State == System.Data.ConnectionState.Closed)
+        {
+            await baglanti.OpenAsync(iptal);
+        }
+
+        await using var islem = await baglanti.BeginTransactionAsync(iptal);
+        try
+        {
+            string? kilitDurum = null;
+            Guid? kilitSiparis = null;
+            Guid? kilitAracLok = null;
+            await using (var kilitKomut = new NpgsqlCommand(
+                "SELECT durum, siparis_id, arac_lokasyon_id " +
+                "FROM tup.teslimat_gorev " +
+                "WHERE isletme_id = @i AND id = @g FOR UPDATE",
+                baglanti,
+                islem))
+            {
+                kilitKomut.Parameters.AddWithValue("@i", isletmeId);
+                kilitKomut.Parameters.AddWithValue("@g", gorevId);
+                await using var okuyucu = await kilitKomut.ExecuteReaderAsync(iptal);
+                if (await okuyucu.ReadAsync(iptal))
+                {
+                    kilitDurum = okuyucu.GetString(0);
+                    kilitSiparis = okuyucu.GetGuid(1);
+                    kilitAracLok = okuyucu.IsDBNull(2) ? null : okuyucu.GetGuid(2);
+                }
+            }
+
+            if (kilitDurum is null)
+            {
+                throw new InvalidOperationException(
+                    $"GOREV_YOK: aktif gorev bulunamadi ({gorevId}).");
+            }
+
+            if (kilitDurum == GorevDurumu.Tamamlandi.ToString())
+            {
+                // TeslimEt replay'i — tum etki tek commit'le yazilmisti;
+                // ikinci cagri sahip ozetini degistirmeden dondurur.
+                var replay = await teslimat.TeslimatGetirByGorevAsync(
+                    baglanti, islem, isletmeId, gorevId, iptal);
+                await islem.CommitAsync(iptal);
+                await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+                return replay;
+            }
+
+            if (kilitDurum != GorevDurumu.Atandi.ToString())
+            {
+                throw new InvalidOperationException(
+                    $"GOREV_DURUM: teslim yalniz Atandi gorev icin yapilir " +
+                    $"(currentState={kilitDurum}).");
+            }
+
+            if (kilitAracLok is null)
+            {
+                throw new InvalidOperationException(
+                    $"ARAC_LOKASYON: gorev {gorevId} icin arac stok " +
+                    "lokasyonu snapshot'i eksik — gorev atanmadan teslim " +
+                    "edilemez.");
+            }
+
+            // Siparis FOR UPDATE — sozlesme 2.4 adim 1 (Yolda beklenir).
+            string? siparisDurum = null;
+            Guid? musteriId = null;
+            Guid? musteriLok = null;
+            await using (var kilitKomut = new NpgsqlCommand(
+                "SELECT durum, musteri_id, musteri_lokasyon_id " +
+                "FROM tup.siparis " +
+                "WHERE isletme_id = @i AND id = @s FOR UPDATE",
+                baglanti,
+                islem))
+            {
+                kilitKomut.Parameters.AddWithValue("@i", isletmeId);
+                kilitKomut.Parameters.AddWithValue("@s", kilitSiparis!.Value);
+                await using var okuyucu = await kilitKomut.ExecuteReaderAsync(iptal);
+                if (await okuyucu.ReadAsync(iptal))
+                {
+                    siparisDurum = okuyucu.GetString(0);
+                    musteriId = okuyucu.GetGuid(1);
+                    musteriLok = okuyucu.GetGuid(2);
+                }
+            }
+
+            if (siparisDurum is null)
+            {
+                throw new InvalidOperationException(
+                    $"SIPARIS_YOK: siparis bulunamadi ({kilitSiparis.Value}).");
+            }
+
+            if (siparisDurum != SiparisDurumu.Yolda.ToString())
+            {
+                throw new InvalidOperationException(
+                    $"SIPARIS_DURUM: {siparisDurum} durumundaki siparis " +
+                    $"teslim edilemez (currentState={siparisDurum}).");
+            }
+
+            // Siparis kalemleri — hareket parametreleri ve beklenen
+            // bos sinirinin kaynagi.
+            var kalemSatirlar = new List<(int Sira, Guid TupTuruId, int Miktar)>();
+            await using (var kalemKomut = new NpgsqlCommand(
+                "SELECT sira, tup_turu_id, miktar FROM tup.siparis_kalemi " +
+                "WHERE isletme_id = @i AND siparis_id = @s ORDER BY sira",
+                baglanti,
+                islem))
+            {
+                kalemKomut.Parameters.AddWithValue("@i", isletmeId);
+                kalemKomut.Parameters.AddWithValue("@s", kilitSiparis.Value);
+                await using var okuyucu = await kalemKomut.ExecuteReaderAsync(iptal);
+                while (await okuyucu.ReadAsync(iptal))
+                {
+                    kalemSatirlar.Add(
+                        (okuyucu.GetInt32(0), okuyucu.GetGuid(1), okuyucu.GetInt32(2)));
+                }
+            }
+
+            // Kalemsiz siparis domain seviyede yaratilamaz; yine de
+            // satir bozulmasina karsi teslim kapanisi savunma ret'iyle
+            // kapanir (kalemsiz teslim hareket ve emanet uretmeden
+            // basariya yazilamaz).
+            if (kalemSatirlar.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    "SIPARIS_KALEM: siparisin hic kalemi yok — kalemsiz " +
+                    "teslim kapatilamaz.");
+            }
+
+            // Girdi kapsami: girdi kumesi siparis kalem kumesiyle bire
+            // bir eslesmelidir — eksik kayit kismi teslim, fazla kayit
+            // sessizce yutulan veri uretir (ikisi de SIPARIS_KALEM).
+            // Sozluk elle kurulur: ToDictionary'nin ham ArgumentException'i
+            // kararli ret kodu degildir (hata modeli, standart 8).
+            var girdi = new Dictionary<int, TeslimKalemiGirdisi>(kalemler.Count);
+            foreach (var satir in kalemler)
+            {
+                if (!girdi.TryAdd(satir.KalemSira, satir))
+                {
+                    throw new InvalidOperationException(
+                        "SIPARIS_KALEM: ayni kalem sirasi icin birden fazla " +
+                        "teslim girdisi verildi.");
+                }
+            }
+
+            if (girdi.Count != kalemSatirlar.Count)
+            {
+                throw new InvalidOperationException(
+                    $"SIPARIS_KALEM: teslim girdisi {girdi.Count} kayit iceriyor " +
+                    $"ama siparis {kalemSatirlar.Count} kalem tasiyor — girdi " +
+                    "kumesi kalem kumesiyle bire bir eslesmelidir.");
+            }
+
+            foreach (var kalem in kalemSatirlar)
+            {
+                if (!girdi.TryGetValue(kalem.Sira, out var satir))
+                {
+                    throw new InvalidOperationException(
+                        $"SIPARIS_KALEM: kalem {kalem.Sira} icin teslim " +
+                        "girdisi eksik — her kalem tek kayit gerektirir.");
+                }
+
+                if (satir.AlinanBos < 0 || satir.AlinanBos > kalem.Miktar)
+                {
+                    throw new InvalidOperationException(
+                        $"SIPARIS_KALEM: kalem {kalem.Sira} alinan bos " +
+                        $"{satir.AlinanBos} beklenen sinirin disinda " +
+                        $"(0..{kalem.Miktar}).");
+                }
+
+                // Depozito sarti hareket yazimindan once sinirlanir —
+                // negatif tutar domain validasyonuna dusene kadar
+                // gereksiz yan etki uretmemeli.
+                if (satir.DepozitoBirimTutari < 0)
+                {
+                    throw new InvalidOperationException(
+                        $"SIPARIS_KALEM: kalem {kalem.Sira} depozito birim " +
+                        $"tutari {satir.DepozitoBirimTutari} negatif olamaz.");
+                }
+            }
+
+            var teslimatOzet = await teslimat.TeslimatGetirByGorevAsync(
+                baglanti, islem, isletmeId, gorevId, iptal);
+
+            // Envanter adimi (sozlesme 2.4 adim 2): dolu teslim arac->
+            // musteri; alinan bos musteri->arac. Lokasyon id'leri gorev/
+            // siparis snapshot'indan gelir.
+            var alinanToplam = 0;
+            foreach (var kalem in kalemSatirlar)
+            {
+                var satir = girdi[kalem.Sira];
+                await stokHareket.TeslimYazAsync(
+                    baglanti, islem, isletmeId, kalem.TupTuruId,
+                    kilitAracLok.Value, musteriLok!.Value, kalem.Miktar,
+                    $"teslim:{teslimatOzet.Id}:{kalem.Sira}", iptal);
+                if (satir.AlinanBos > 0)
+                {
+                    await stokHareket.BosIadeYazAsync(
+                        baglanti, islem, isletmeId, kalem.TupTuruId,
+                        musteriLok.Value, kilitAracLok.Value, satir.AlinanBos,
+                        $"teslim-bos:{teslimatOzet.Id}:{kalem.Sira}", iptal);
+                    alinanToplam += satir.AlinanBos;
+                }
+            }
+
+            // Emanet adimi (sozlesme 2.4 adim 3): depozito sarti
+            // kalemin girdisi olarak son anlasmaya islenir — satis ile
+            // ayni kural (0 = depozitosuz, iliski kaydi yine acilir).
+            foreach (var kalem in kalemSatirlar)
+            {
+                await emanet.EmanetIsleAsync(
+                    baglanti, islem, isletmeId, musteriId!.Value,
+                    kalem.TupTuruId, girdi[kalem.Sira].DepozitoBirimTutari,
+                    simdi, iptal);
+            }
+
+            // Teslimat + deneme kapanisi (sozlesme 2.4 adim 5).
+            var ozet = await teslimat.TeslimEtAsync(
+                baglanti, islem, isletmeId, gorevId, alinanToplam,
+                teslimNotu, simdi, iptal);
+
+            // Orders kapanisi (sozlesme 2.4 adim 6): siparis Yolda->
+            // TeslimEdildi, gorev Atandi->Tamamlandi ayni tx'te.
+            await baglam.Database.UseTransactionAsync(islem, iptal);
+            var siparis = await baglam.Siparisler.SingleAsync(
+                s => s.IsletmeId == isletmeId && s.Id == kilitSiparis.Value, iptal);
+            var gorev = await baglam.TeslimatGorevleri.SingleAsync(
+                g => g.IsletmeId == isletmeId && g.Id == gorevId, iptal);
+            siparis.DurumDegistir(SiparisDurumu.TeslimEdildi, simdi);
+            gorev.DurumDegistir(GorevDurumu.Tamamlandi, simdi);
+            await baglam.SaveChangesAsync(iptal);
 
             await islem.CommitAsync(iptal);
             await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
