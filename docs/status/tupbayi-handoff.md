@@ -1514,3 +1514,40 @@ WORK_DONE TBP-136 (2026-12-19, PR #101, squash bea1e87)
 - Codex: 1 tur, bulgu yok. CI 6/6.
 - Siradaki: TBP-137 basarisiz teslimat nedenleri + DenemeTekrarla
   (retry/cancellation).
+WORK_DONE TBP-137 (2026-12-19, PR #102, squash c2ec448)
+- BasarisizBildir: yalniz aktif (Yolda) denemeyi Basarisiz + neden_kodu
+  yapar — teslimat Yolda'da kalir, siparis/gorev etkilenmez, stok
+  hareketi yok (sozlesme 2.3). BasarisizlikNedeni kapali kumesi:
+  MUSTERI_YOK, ADRES_HATALI, ODEME_REDDI, DIGER.
+- ck_deneme_neden + deneme_kilit_engelle genisletildi: neden yalniz
+  Basarisiz denemeye yazilir, Basarisiz deneme neden kodsuz olamaz
+  (kanit guard'i emsali).
+- DenemeTekrarla: teslimat Yolda + aktif deneme yoksa ayni teslimat
+  altinda yeni deneme Acik (sira+1); Basarisiz deneme terminal kalir
+  (SOT-DEL-002 tek-actif-deneme index'i korunur).
+- GorevTeslimatiKapatAsync: tek tx'te teslimat + siparis + gorev
+  Basarisiz (TeslimSonucuBildir(Basarisiz)); aktif deneme varken
+  DENEME_AKTIF reddi.
+- SiparisIptalAsync: Olusturuldu/Atandi'dan — gorev Iptal + acik deneme
+  IptalEdildi + siparis Iptal ayni commit'te (sozlesme 3 iptal agaci).
+- GorevIptalAsync: gorev Iptal; deneme KORUNUR — yeniden-dispatch'te
+  TeslimatiBaslat replay'i teslimat gorev_id'sini yeni goreve
+  GoreveYenidenBagla ile baglar (gorev_id trigger kayit-alani
+  korumasindan cikarildi, terminal guard korunur).
+- Yeniden-dispatch bosluklari kapandi: GorevOlustur Atandi siparise de
+  acilabilir; GorevAta Atandi replay'i no-op; yoldaki teslimatli gorev
+  iptali reddedilir (DENEME_AKTIF).
+- Testler: 9 birim + 12 entegrasyon (neden kumesi, zincir-tamamlayan
+  retry, tek-commit iptal agaci, yeniden-dispatch uctan uca, trigger
+  cift katman); odakli 48+25; tam suit 423+69+923/924 (1 Tenancy flake,
+  izole yesil).
+- Codex: 1 tur — 1xP1 (terminal teslimat + yeni gorev rebind throw'u);
+  mevcut kod yollarinda erisilemez (terminal teslimat ancak terminal
+  siparisle var olur, GorevOlustur erken reddeder). Guard invariant
+  ihlalini gorunur kilmasi icin korunur; PR notunda belgelendi.
+- CI 6/6.
+- Kapsam disi (defer): yoldaki teslimatin yeniden-dispatch'i — deneme
+  iptal + yeni gorev + YolaCik zinciri sozlesmede kapali degil, karar
+  gerektirir.
+- Siradaki: TBP-138 vehicle return ve reconciliation (sozlesme 2.5
+  IadeKapat + AractanDepoya toplu kapanis).
