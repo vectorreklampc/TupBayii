@@ -101,7 +101,8 @@ public sealed class Satis
         int miktar,
         int bosIadeMiktari,
         decimal birimFiyat,
-        decimal depozitoBirimTutari)
+        decimal depozitoBirimTutari,
+        Guid? iadeTupTuruId = null)
     {
         DurumZorla(SatisDurumu.Taslak);
         var kalem = new SatisKalemi(
@@ -112,7 +113,8 @@ public sealed class Satis
             miktar,
             bosIadeMiktari,
             birimFiyat,
-            depozitoBirimTutari);
+            depozitoBirimTutari,
+            iadeTupTuruId);
         kalemler.Add(kalem);
         GenelToplamYenidenHesapla();
         return kalem;
@@ -124,6 +126,20 @@ public sealed class Satis
         var odeme = new SatisOdeme(Id, IsletmeId, odemeler.Count + 1, turu, tutar);
         odemeler.Add(odeme);
         return odeme;
+    }
+
+    // SOT-CYL-002 / sozlesme 2.5: SOT-CYL-002 evaluation kararini
+    // verilen satira yazar — yalniz Taslak'ta. Capraz-tur iade
+    // varsa her iade kaleminde karar snapshot'i tamamlanmadan once
+    // zorunludur (Tamamla kapisi da zorlar).
+    public void DegisimKarariYaz(
+        int kalemSira, string iadeMarka, decimal iadeKapasiteKg, DegisimIzinSonucu sonucu)
+    {
+        DurumZorla(SatisDurumu.Taslak);
+        var kalem = kalemler.SingleOrDefault(aday => aday.Sira == kalemSira)
+            ?? throw new ArgumentException(
+                $"Sira {kalemSira} ile satis kalemi bulunamadi.", nameof(kalemSira));
+        kalem.DegisimKarariYaz(iadeMarka, iadeKapasiteKg, sonucu);
     }
 
     // Taslak -> Tamamlandi. Stok hareketleri ve belge numarasi ayni
@@ -160,6 +176,15 @@ public sealed class Satis
         {
             throw new InvalidOperationException(
                 "SATIS_DEPOZITO: depozito kalemi musteri baglantisi gerektirir.");
+        }
+
+        // Bos iade tasiyan her kalemde degisim degerlendirme karari
+        // snapshot'i zorunludur — degerlendirmesiz iade tamamlanamaz
+        // (sozlesme 2.5 karar-ani kurali).
+        if (kalemler.Any(kalem => kalem.BosIadeMiktari > 0 && kalem.DegisimSonucu is null))
+        {
+            throw new InvalidOperationException(
+                "SATIS_DEGISIM: bos iade kalemi degisim degerlendirme karari gerektirir.");
         }
 
         BelgeNo = MetinZorla(belgeNo, BelgeNoAzamiUzunlugu, nameof(belgeNo));

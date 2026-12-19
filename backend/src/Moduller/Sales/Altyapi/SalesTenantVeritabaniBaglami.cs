@@ -139,6 +139,15 @@ public sealed class SalesTenantVeritabaniBaglami : DbContext
             varlik.Property(kalem => kalem.DepozitoTutari)
                 .HasColumnName("depozito_tutari")
                 .HasColumnType("numeric(19,4)");
+            varlik.Property(kalem => kalem.IadeTupTuruId).HasColumnName("iade_tup_turu_id");
+            varlik.Property(kalem => kalem.IadeMarka).HasColumnName("iade_marka").HasMaxLength(60);
+            varlik.Property(kalem => kalem.IadeKapasiteKg)
+                .HasColumnName("iade_kapasite_kg")
+                .HasColumnType("numeric(6,2)");
+            varlik.Property(kalem => kalem.DegisimSonucu)
+                .HasColumnName("degisim_sonucu")
+                .HasMaxLength(14)
+                .HasConversion<string>();
         });
 
         modelBuilder.Entity<SatisOdeme>(varlik =>

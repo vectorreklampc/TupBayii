@@ -27,7 +27,8 @@ public sealed class SatisServisi(
     IStokHareketSozlesmesi stok,
     IBelgeNumaraSozlesmesi belgeNumara,
     ICariSatisPostingSozlesmesi cariPosting,
-    IMusteriEmanetSozlesmesi emanet)
+    IMusteriEmanetSozlesmesi emanet,
+    IDegisimPolitikasiSozlesmesi degisimPolitikasi)
 {
     private readonly SalesTenantVeritabaniBaglami baglam =
         baglam ?? throw new ArgumentNullException(nameof(baglam));
@@ -44,12 +45,16 @@ public sealed class SatisServisi(
     private readonly IMusteriEmanetSozlesmesi emanet =
         emanet ?? throw new ArgumentNullException(nameof(emanet));
 
+    private readonly IDegisimPolitikasiSozlesmesi degisimPolitikasi =
+        degisimPolitikasi ?? throw new ArgumentNullException(nameof(degisimPolitikasi));
+
     public sealed record SatisKalemiGirdisi(
         Guid TupTuruId,
         int Miktar,
         decimal BirimFiyat,
         int BosIadeMiktari = 0,
-        decimal DepozitoBirimTutari = 0m);
+        decimal DepozitoBirimTutari = 0m,
+        Guid? IadeTupTuruId = null);
 
     public sealed record SatisOdemeGirdisi(OdemeTuru Turu, decimal Tutar);
 
@@ -230,6 +235,42 @@ public sealed class SatisServisi(
         var belgeNo = await belgeNumara.SonrakiSatisNumarasiAsync(
             baglanti, islem, satis.IsletmeId, simdi.Year, iptal);
 
+        // Sozlesme 2.5 / SOT-CYL-002 (TBP-123): bos iade tasiyan her
+        // kalemin degisim degerlendirmesi satis tx'i icinde yapilir —
+        // dogru kabul listesi bu sorgunun gordugu committed listedir;
+        // politika degisimi ileriye donuktur. Ret karari satisi
+        // tamamlanamaz yapar (SATIS_DEGISIM); izin karari (marka +
+        // kapasite + sonuc) satira snapshot yazilir.
+        foreach (var kalem in satis.Kalemler.Where(kalem => kalem.BosIadeMiktari > 0))
+        {
+            var karar = await degisimPolitikasi.DegerlendirAsync(
+                baglanti,
+                islem,
+                satis.IsletmeId,
+                kalem.EtkinIadeTupTuruId,
+                kalem.TupTuruId,
+                iptal);
+            if (!karar.Izin)
+            {
+                throw new InvalidOperationException(
+                    $"SATIS_DEGISIM: {karar.Gerekce}");
+            }
+
+            satis.DegisimKarariYaz(
+                kalem.Sira,
+                karar.IadeMarka,
+                karar.IadeKapasiteKg,
+                karar.AyniTur ? DegisimIzinSonucu.ImplicitIzin : DegisimIzinSonucu.KabulIzin);
+        }
+
+        // Karar snapshot'i durum gecisinden once veritabanina yazilir —
+        // satis_kilit_engelle Tetammani kontrolunde satirlarin son
+        // halini gormeli; atomiklik ayni tx icinde korunur.
+        if (satis.Kalemler.Any(kalem => kalem.BosIadeMiktari > 0))
+        {
+            await baglam.SaveChangesAsync(iptal);
+        }
+
         // Durum kapisini hareket yazimindan once zorla — iptal/terminal
         // satista deftere tek hareket dusmez (erken kapi, TBP-110 dersi).
         satis.Tamamla(belgeNo, simdi);
@@ -249,15 +290,15 @@ public sealed class SatisServisi(
 
             // Sozlesme 2.3 adim 2: bos iade varsa MusteridenBosAlim —
             // musteri Dolu emaneti duser, araca Bos girer; parasal etki
-            // uretmez. Ayni tup turu degisimi implicit izinlidir;
-            // capraz marka/tur takas policy'si TBP-123'un konusudur.
+            // uretmez. Hareket iade edilen tupun gercek turunde yazilir
+            // — capraz-tur degisimde satis turunden farklidir.
             if (kalem.BosIadeMiktari > 0)
             {
                 await stok.BosIadeYazAsync(
                     baglanti,
                     islem,
                     satis.IsletmeId,
-                    kalem.TupTuruId,
+                    kalem.EtkinIadeTupTuruId,
                     musteriLokasyonId,
                     aracLokasyonId,
                     kalem.BosIadeMiktari,
@@ -349,7 +390,8 @@ public sealed class SatisServisi(
                 kalem.Miktar,
                 kalem.BosIadeMiktari,
                 kalem.BirimFiyat,
-                kalem.DepozitoBirimTutari);
+                kalem.DepozitoBirimTutari,
+                kalem.IadeTupTuruId);
         }
 
         foreach (var odeme in odemeler)
@@ -409,7 +451,8 @@ public sealed class SatisServisi(
                 .Append(':').Append(kalem.Miktar)
                 .Append(':').Append(kalem.BosIadeMiktari)
                 .Append(':').Append(kalem.BirimFiyat.ToString(CultureInfo.InvariantCulture))
-                .Append(':').Append(kalem.DepozitoBirimTutari.ToString(CultureInfo.InvariantCulture));
+                .Append(':').Append(kalem.DepozitoBirimTutari.ToString(CultureInfo.InvariantCulture))
+                .Append(':').Append(kalem.IadeTupTuruId?.ToString("D") ?? "-");
         }
 
         duz.Append("||");

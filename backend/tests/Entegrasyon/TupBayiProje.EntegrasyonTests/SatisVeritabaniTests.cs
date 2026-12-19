@@ -56,14 +56,14 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
 
-        await uygulayici.UygulaAsync(dize, SalesMigrationAdimlari.SatisDepozitoSurumu);
+        await uygulayici.UygulaAsync(dize, SalesMigrationAdimlari.SatisDegisimSurumu);
 
         Assert.True(await TabloVarMiAsync(dize, "satis"));
         Assert.True(await TabloVarMiAsync(dize, "satis_kalemi"));
         Assert.True(await TabloVarMiAsync(dize, "satis_odeme"));
         // TenantOps 8 + Customers 4 + Pricing 1 + Cylinders 4 +
-        // Inventory 6 + Accounting 3 + Sales 2.
-        Assert.Equal(28, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
+        // Inventory 6 + Accounting 3 + Sales 3.
+        Assert.Equal(29, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
     }
 
     [Fact]
@@ -340,14 +340,16 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         decimal fiyat,
         string odemeTuru,
         decimal tutar,
-        decimal depozito = 0m)
+        decimal depozito = 0m,
+        Guid? iadeTupTuruId = null)
     {
         var duz = new StringBuilder();
         duz.Append(musteriId?.ToString("D") ?? "-");
         duz.Append('|').Append(tupTuruId.ToString("D")).Append(':').Append(miktar)
             .Append(':').Append(bosIade)
             .Append(':').Append(fiyat.ToString(CultureInfo.InvariantCulture))
-            .Append(':').Append(depozito.ToString(CultureInfo.InvariantCulture));
+            .Append(':').Append(depozito.ToString(CultureInfo.InvariantCulture))
+            .Append(':').Append(iadeTupTuruId?.ToString("D") ?? "-");
         duz.Append("||");
         duz.Append('|').Append(odemeTuru)
             .Append(':').Append(tutar.ToString(CultureInfo.InvariantCulture));
@@ -1033,7 +1035,8 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
             new StokHareketSozlesmeUyarlayici(tenantBaglami),
             new BelgeNumaraSozlesmeUyarlayici(),
             new CariSatisPostingSozlesmeUyarlayici(tenantBaglami),
-            new MusteriEmanetSozlesmeUyarlayici(tenantBaglami));
+            new MusteriEmanetSozlesmeUyarlayici(tenantBaglami),
+            new DegisimPolitikasiSozlesmeUyarlayici(tenantBaglami));
 
     private static CylindersTenantVeritabaniBaglami CylindersBaglamiOlustur(
         string baglantiDizesi, DogrulanmisTenantBaglami tenantBaglami) =>
@@ -1046,7 +1049,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         await new SqlTenantMigrationUygulayici(TumAdimlar)
-            .UygulaAsync(dize, SalesMigrationAdimlari.SatisDepozitoSurumu);
+            .UygulaAsync(dize, SalesMigrationAdimlari.SatisDegisimSurumu);
         return dize;
     }
 
@@ -1106,6 +1109,336 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         return new Fikstur(
             isletme.Id, musteri.Id, tupTuru.Id,
             depoLokasyon.Id, aracLokasyon.Id, musteriLokasyon.Id);
+    }
+
+    [Fact]
+    public async Task TamamlaAsync_AyniTurIade_ImplicitIzinSnapshotiYazilir()
+    {
+        // Sozlesme 2.5: ayni tup turu degisimi kabul listesine girmeden
+        // implicit izinlidir; karar (marka + kapasite + sonuc) satira
+        // snapshot yazilir — politika sonradan degisse belgelenir kalir.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+
+        Guid satisId;
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            var satis = await servis.TamamlaAsync(
+                fikstur.IsletmeId, fikstur.MusteriId,
+                [new SatisServisi.SatisKalemiGirdisi(
+                    fikstur.TupTuruId, Miktar: 2, BirimFiyat: 500m, BosIadeMiktari: 1)],
+                [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 1000m)],
+                fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                "satis-tst-deg1", Simdi);
+            satisId = satis.Id;
+        }
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        var kalem = await oku.Satislar
+            .SelectMany(satis => satis.Kalemler)
+            .SingleAsync(kalem => kalem.SatisId == satisId);
+        Assert.Equal(DegisimIzinSonucu.ImplicitIzin, kalem.DegisimSonucu);
+        Assert.Equal("Aygaz", kalem.IadeMarka);
+        Assert.Equal(12m, kalem.IadeKapasiteKg);
+        Assert.Null(kalem.IadeTupTuruId);
+    }
+
+    [Fact]
+    public async Task TamamlaAsync_CaprazTurKabuldeVeEsKapasite_IadeTuruHareketiyleTamamlanir()
+    {
+        // SOT-CYL-002 / sozlesme 2.5: iade markasi aktif kabul
+        // listesinde (harf-duyarsiz) ve kapasiteler esitse capraz-tur
+        // degisime izin verilir. MusteridenBosAlim hareketi iade edilen
+        // tupun gercek turunde yazilir; karar KabulIzin olarak
+        // snapshot'lanir. Kabul kaydi 'IPRAGAZ' olarak tutulur —
+        // iade turunun markasi 'Ipragaz' ile eslesmelidir.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+        var iadeTuruId = await IadeTupTuruEkleAsync(
+            dize, tenantBaglami, fikstur, "6 kg Ipragaz Tupu", "Ipragaz", 12m,
+            kabulMarkasi: "IPRAGAZ");
+        await MusteriyeDoluVerAsync(dize, tenantBaglami, fikstur, iadeTuruId, 1);
+
+        Guid satisId;
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            var satis = await servis.TamamlaAsync(
+                fikstur.IsletmeId, fikstur.MusteriId,
+                [new SatisServisi.SatisKalemiGirdisi(
+                    fikstur.TupTuruId, Miktar: 1, BirimFiyat: 500m,
+                    BosIadeMiktari: 1, IadeTupTuruId: iadeTuruId)],
+                [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
+                fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                "satis-tst-deg2", Simdi);
+            satisId = satis.Id;
+        }
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        var kalem = await oku.Satislar
+            .SelectMany(satis => satis.Kalemler)
+            .SingleAsync(kalem => kalem.SatisId == satisId);
+        Assert.Equal(DegisimIzinSonucu.KabulIzin, kalem.DegisimSonucu);
+        Assert.Equal("Ipragaz", kalem.IadeMarka);
+        Assert.Equal(12m, kalem.IadeKapasiteKg);
+        Assert.Equal(iadeTuruId, kalem.IadeTupTuruId);
+
+        await using var envanter = EnvanterBaglamiOlustur(dize, tenantBaglami);
+        var iade = await envanter.StokHareketler
+            .SingleAsync(h => h.HareketTuru == HareketTuru.MusteridenBosAlim.ToString());
+        Assert.Equal(iadeTuruId, iade.TupTuruId);
+        Assert.Equal($"satis:{satisId}:1:iade", iade.HareketAnahtari);
+        // Arac iade turunde 1 bos kazanir; musterinin iade-turu
+        // dolu bakiyesi 0'a iner.
+        Assert.Equal(1, await BakiyeAsync(envanter, fikstur.AracLokasyonId, iadeTuruId, StokDurumu.Bos));
+        Assert.Equal(0, await BakiyeAsync(envanter, fikstur.MusteriLokasyonId, iadeTuruId, StokDurumu.Dolu));
+    }
+
+    [Fact]
+    public async Task TamamlaAsync_CaprazTurMarkaKabuldeDegil_SatisDegisimRollback()
+    {
+        // Kabul listesinde olmayan marka degisimi ret edilir —
+        // SATIS_DEGISIM ile tam rollback; satis/hareket/cari izi yok.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+        var iadeTuruId = await IadeTupTuruEkleAsync(
+            dize, tenantBaglami, fikstur, "12 kg Yabanci Tup", "Yabanci", 12m,
+            kabulMarkasi: null);
+        await MusteriyeDoluVerAsync(dize, tenantBaglami, fikstur, iadeTuruId, 1);
+
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            var hata = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await servis.TamamlaAsync(
+                    fikstur.IsletmeId, fikstur.MusteriId,
+                    [new SatisServisi.SatisKalemiGirdisi(
+                        fikstur.TupTuruId, Miktar: 1, BirimFiyat: 500m,
+                        BosIadeMiktari: 1, IadeTupTuruId: iadeTuruId)],
+                    [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
+                    fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                    "satis-tst-deg3", Simdi));
+            Assert.Contains("SATIS_DEGISIM", hata.Message);
+        }
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        Assert.Equal(0, await oku.Satislar.CountAsync());
+        await using var envanter = EnvanterBaglamiOlustur(dize, tenantBaglami);
+        Assert.Equal(
+            0,
+            await envanter.StokHareketler
+                .CountAsync(h => h.HareketTuru == HareketTuru.MusteridenBosAlim.ToString()));
+        Assert.Equal(5, await BakiyeAsync(envanter, fikstur.AracLokasyonId, fikstur.TupTuruId, StokDurumu.Dolu));
+        Assert.Equal(1, await BakiyeAsync(envanter, fikstur.MusteriLokasyonId, iadeTuruId, StokDurumu.Dolu));
+        await using var cariDb = CariBaglamiOlustur(dize, tenantBaglami);
+        Assert.Equal(0, await cariDb.CariHareketler.CountAsync());
+    }
+
+    [Fact]
+    public async Task TamamlaAsync_CaprazTurKapasiteFarkli_SatisDegisimRollback()
+    {
+        // Marka kabulde olsa bile kapasiteler eslesmezse fiziksel
+        // degisim yapilamaz — ret karari satisi tamamlanamaz yapar.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+        var iadeTuruId = await IadeTupTuruEkleAsync(
+            dize, tenantBaglami, fikstur, "6 kg Ipragaz Tupu", "Ipragaz", 6m,
+            kabulMarkasi: "Ipragaz");
+        await MusteriyeDoluVerAsync(dize, tenantBaglami, fikstur, iadeTuruId, 1);
+
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            var hata = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await servis.TamamlaAsync(
+                    fikstur.IsletmeId, fikstur.MusteriId,
+                    [new SatisServisi.SatisKalemiGirdisi(
+                        fikstur.TupTuruId, Miktar: 1, BirimFiyat: 500m,
+                        BosIadeMiktari: 1, IadeTupTuruId: iadeTuruId)],
+                    [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
+                    fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                    "satis-tst-deg4", Simdi));
+            Assert.Contains("SATIS_DEGISIM", hata.Message);
+            Assert.Contains("Kapasite", hata.Message);
+        }
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        Assert.Equal(0, await oku.Satislar.CountAsync());
+    }
+
+    [Fact]
+    public async Task TamamlaAsync_KabulPasif_SatisDegisimRollback()
+    {
+        // Pasiflestirilmis kabul satiri degerlendirmeye girmez —
+        // ileriye donuk kural: karar ani sorgunun gordugu aktif liste.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+        var iadeTuruId = await IadeTupTuruEkleAsync(
+            dize, tenantBaglami, fikstur, "12 kg Ipragaz Tupu", "Ipragaz", 12m,
+            kabulMarkasi: "Ipragaz", kabulPasif: true);
+        await MusteriyeDoluVerAsync(dize, tenantBaglami, fikstur, iadeTuruId, 1);
+
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            var hata = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await servis.TamamlaAsync(
+                    fikstur.IsletmeId, fikstur.MusteriId,
+                    [new SatisServisi.SatisKalemiGirdisi(
+                        fikstur.TupTuruId, Miktar: 1, BirimFiyat: 500m,
+                        BosIadeMiktari: 1, IadeTupTuruId: iadeTuruId)],
+                    [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
+                    fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                    "satis-tst-deg5", Simdi));
+            Assert.Contains("SATIS_DEGISIM", hata.Message);
+        }
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        Assert.Equal(0, await oku.Satislar.CountAsync());
+    }
+
+    [Fact]
+    public async Task TamamlaAsync_IadeTuruOzetAyrimi_AyniAnahtarFarkliIadeTuruConflictVerir()
+    {
+        // IadeTupTuruId istek ozetinin parcasidir — ayni anahtarla
+        // yalniz iade turu farkli istek kararli conflict uretir.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+        var iadeTuruId = await IadeTupTuruEkleAsync(
+            dize, tenantBaglami, fikstur, "12 kg Ipragaz Tupu", "Ipragaz", 12m,
+            kabulMarkasi: "Ipragaz");
+        await MusteriyeDoluVerAsync(dize, tenantBaglami, fikstur, iadeTuruId, 1);
+
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            var ilk = await servis.TamamlaAsync(
+                fikstur.IsletmeId, fikstur.MusteriId,
+                [new SatisServisi.SatisKalemiGirdisi(
+                    fikstur.TupTuruId, Miktar: 1, BirimFiyat: 500m, BosIadeMiktari: 1)],
+                [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
+                fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                "satis-tst-deg6", Simdi);
+            Assert.Equal(SatisDurumu.Tamamlandi, ilk.Durum);
+        }
+
+        // Her cagri kendi baglaminda yapilir — commit'lenen tx
+        // referansi baglamda kalmaz.
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            var hata = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await servis.TamamlaAsync(
+                    fikstur.IsletmeId, fikstur.MusteriId,
+                    [new SatisServisi.SatisKalemiGirdisi(
+                        fikstur.TupTuruId, Miktar: 1, BirimFiyat: 500m,
+                        BosIadeMiktari: 1, IadeTupTuruId: iadeTuruId)],
+                    [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
+                    fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                    "satis-tst-deg6", Simdi));
+            Assert.Contains("SATIS_IDEMPOTENCY_CONFLICT", hata.Message);
+        }
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        Assert.Equal(1, await oku.Satislar.CountAsync());
+    }
+
+    [Fact]
+    public async Task TamamlaAsync_IadeTuruBosIadeOlmadan_DomainReddeder()
+    {
+        // Iade tup turu ancak bos iade adedi olan kaleme verilir —
+        // girdi tutarsizligi tx'e girilmeden reddedilir.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            await Assert.ThrowsAsync<ArgumentException>(async () =>
+                await servis.TamamlaAsync(
+                    fikstur.IsletmeId, fikstur.MusteriId,
+                    [new SatisServisi.SatisKalemiGirdisi(
+                        fikstur.TupTuruId, Miktar: 1, BirimFiyat: 500m,
+                        IadeTupTuruId: fikstur.TupTuruId)],
+                    [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
+                    fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                    "satis-tst-deg7", Simdi));
+        }
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        Assert.Equal(0, await oku.Satislar.CountAsync());
+    }
+
+    // Ikinci bir tup turu + istege bagli degisim kabul kaydi ekler —
+    // capraz-tur iade senaryolarinin fixtur kolu.
+    private static async Task<Guid> IadeTupTuruEkleAsync(
+        string dize,
+        DogrulanmisTenantBaglami tenantBaglami,
+        Fikstur fikstur,
+        string ad,
+        string marka,
+        decimal kapasiteKg,
+        string? kabulMarkasi,
+        bool kabulPasif = false)
+    {
+        var tupTuru = TupTuru.Olustur(fikstur.IsletmeId, ad, marka, kapasiteKg, Simdi);
+        await using var baglam = CylindersBaglamiOlustur(dize, tenantBaglami);
+        baglam.TupTurleri.Add(tupTuru);
+        if (kabulMarkasi is not null)
+        {
+            var kabul = TupDegisimKabul.Olustur(fikstur.IsletmeId, kabulMarkasi, Simdi);
+            if (kabulPasif)
+            {
+                kabul.Pasiflestir(Simdi.AddDays(1));
+            }
+
+            baglam.TupDegisimKabulleri.Add(kabul);
+        }
+
+        await baglam.SaveChangesAsync();
+        return tupTuru.Id;
+    }
+
+    // Musterinin elinde iade edecegi dolu tupu kurar — tedarik ->
+    // depo -> arac -> musteri teslim zinciri (verilen turde).
+    private static async Task MusteriyeDoluVerAsync(
+        string dize,
+        DogrulanmisTenantBaglami tenantBaglami,
+        Fikstur fikstur,
+        Guid tupTuruId,
+        int miktar)
+    {
+        await using var baglam = EnvanterBaglamiOlustur(dize, tenantBaglami);
+        var yazici = new StokHareketYazici(baglam);
+        await yazici.YazAsync(
+            fikstur.IsletmeId, tupTuruId, HareketTuru.TedariktenDoluKabul,
+            null, null, fikstur.DepoLokasyonId, StokDurumu.Dolu, miktar,
+            $"kabul-iade-{tupTuruId}");
+        await yazici.YazAsync(
+            fikstur.IsletmeId, tupTuruId, HareketTuru.DepodanAraca,
+            fikstur.DepoLokasyonId, StokDurumu.Dolu,
+            fikstur.AracLokasyonId, StokDurumu.Dolu, miktar,
+            $"tasima-iade-{tupTuruId}");
+        await yazici.YazAsync(
+            fikstur.IsletmeId, tupTuruId, HareketTuru.AractanMusteriyeTeslim,
+            fikstur.AracLokasyonId, StokDurumu.Dolu,
+            fikstur.MusteriLokasyonId, StokDurumu.Dolu, miktar,
+            $"teslim-iade-{tupTuruId}");
     }
 
     // Tedarikten depoya dolu kabul + depodan araca tasima — aracta
