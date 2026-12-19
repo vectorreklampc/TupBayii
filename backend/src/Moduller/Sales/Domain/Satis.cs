@@ -4,12 +4,15 @@ namespace TupBayiProje.Moduller.Sales.Domain;
 // kalem satirlari + odeme satirlari + kapali durum kumesi. Her satis
 // Taslak olarak dogar ve yalniz Taslak -> Tamamlandi -> (Iptal | Ters)
 // gecisleriyle ilerler; hard-delete yoktur (SOT-SAL-002).
-// genel_toplam kalem tutarlari + depozito tutarlarinin toplamidir
-// (TBP-122: depozito net adet uzerinden, odeme toplamina dahildir);
-// odeme toplami tamamlanmada genel toplama esit olmalidir.
+// genel_toplam = urun ara toplami - indirim + depozito toplami
+// (Figma 7:609 Tutar Ozeti; TBP-122: depozito net adet uzerinden;
+// TBP-124: indirim yalniz urun ara toplami kadar olabilir — depozito
+// indirilemez). Odeme toplami tamamlanmada genel toplama esittir.
 public sealed class Satis
 {
     public const int BelgeNoAzamiUzunlugu = 16;
+
+    public const int IndirimGerekcesiAzamiUzunlugu = 200;
 
     public const int IdempotencyAnahtariAzamiUzunlugu = 128;
 
@@ -42,6 +45,19 @@ public sealed class Satis
 
     public decimal GenelToplam { get; private set; }
 
+    // Satis-duzeyi indirim (Figma 7:609'da ayri ozet satiri);
+    // yalniz urun ara toplamini asamaz — depozito indirilemez.
+    public decimal IndirimTutari { get; private set; }
+
+    // Indirim > 0 ise zorunludur; tamamlanmis satista dondurulur.
+    public string? IndirimGerekcesi { get; private set; }
+
+    // Fiyat override/indirim icin onaylayan yoneticinin kullanici
+    // kimligi snapshot'i — Identity'ye FK'siz referans (SOT-OPS-003
+    // kalibi); rol dogrulamasi TBP-78 rol modeli gelene dek cagiranin
+    // sorumlulugundadir, kayit bu beyani belgeler.
+    public Guid? FiyatOnayKullaniciId { get; private set; }
+
     // Intent'ten gelen anahtar — retry katmani uretmez. Ayni anahtar +
     // ayni istek ozeti tek mantiksal sonuc; farkli ozet kararli
     // conflict uretir (INV-FIN-004).
@@ -66,6 +82,11 @@ public sealed class Satis
     public IReadOnlyCollection<SatisKalemi> Kalemler => kalemler;
 
     public IReadOnlyCollection<SatisOdeme> Odemeler => odemeler;
+
+    // Yetki kuralinin kapsami: satis-duzeyi indirim veya herhangi bir
+    // kalemede fiyat override — isletme ayari acikken onay zorunludur.
+    public bool FiyatYetkiGerekliMi =>
+        IndirimTutari > 0 || kalemler.Any(kalem => kalem.FiyatOverrideMi);
 
     public static Satis TaslakOlustur(
         Guid isletmeId,
@@ -102,7 +123,8 @@ public sealed class Satis
         int bosIadeMiktari,
         decimal birimFiyat,
         decimal depozitoBirimTutari,
-        Guid? iadeTupTuruId = null)
+        Guid? iadeTupTuruId = null,
+        decimal? listeBirimFiyati = null)
     {
         DurumZorla(SatisDurumu.Taslak);
         var kalem = new SatisKalemi(
@@ -114,10 +136,61 @@ public sealed class Satis
             bosIadeMiktari,
             birimFiyat,
             depozitoBirimTutari,
-            iadeTupTuruId);
+            iadeTupTuruId,
+            listeBirimFiyati);
         kalemler.Add(kalem);
         GenelToplamYenidenHesapla();
         return kalem;
+    }
+
+    // Satis-duzeyi indirim yazar — yalniz Taslak'ta; pozitif indirim
+    // gerekce ister ve urun ara toplamini (kalem tutarlari) asamaz:
+    // depozito bir yukumluluk oldugundan indirilemez. 0 yazmak
+    // indirimi ve gerekcesini siler.
+    public void IndirimYaz(decimal tutar, string? gerekce)
+    {
+        DurumZorla(SatisDurumu.Taslak);
+        if (tutar < 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(tutar), "Indirim tutari negatif olamaz.");
+        }
+
+        var normal = (gerekce ?? string.Empty).Trim();
+        if (tutar > 0)
+        {
+            if (normal.Length is 0 || normal.Length > IndirimGerekcesiAzamiUzunlugu)
+            {
+                throw new ArgumentException(
+                    $"Indirim gerekcesi 1-{IndirimGerekcesiAzamiUzunlugu} karakter olmalidir.",
+                    nameof(gerekce));
+            }
+
+            if (tutar > kalemler.Sum(kalem => kalem.Tutar))
+            {
+                throw new InvalidOperationException(
+                    "SATIS_INDIRIM: indirim urun ara toplamini asamaz (depozito indirilemez).");
+            }
+        }
+
+        IndirimTutari = tutar;
+        IndirimGerekcesi = tutar > 0 ? normal : null;
+        GenelToplamYenidenHesapla();
+    }
+
+    // Yonetici onayini snapshot olarak yazar — yalniz Taslak'ta.
+    // Onay veren kimligin rol/yetki dogrulamasi TBP-78 rol modeline
+    // defer'dir; bu kayit beyani ve anligi belgeler.
+    public void FiyatOnayiYaz(Guid kullaniciId)
+    {
+        DurumZorla(SatisDurumu.Taslak);
+        if (kullaniciId == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "Onaylayan kullanici kimligi bos olamaz.", nameof(kullaniciId));
+        }
+
+        FiyatOnayKullaniciId = kullaniciId;
     }
 
     public SatisOdeme OdemeEkle(OdemeTuru turu, decimal tutar)
@@ -187,6 +260,9 @@ public sealed class Satis
                 "SATIS_DEGISIM: bos iade kalemi degisim degerlendirme karari gerektirir.");
         }
 
+        // Yetki kuralinin ayar okumasi servisin tx'inde yapilir;
+        // burada yazilmis bir onay kaydi varken kapsam disinda da
+        // saklanabilir — red yalniz ayar acik + onaysiz durumdadir.
         BelgeNo = MetinZorla(belgeNo, BelgeNoAzamiUzunlugu, nameof(belgeNo));
         TamamlanmaZamani = simdi.ToUniversalTime();
         Durum = SatisDurumu.Tamamlandi;
@@ -219,7 +295,8 @@ public sealed class Satis
 
     private void GenelToplamYenidenHesapla()
     {
-        GenelToplam = kalemler.Sum(kalem => kalem.Tutar + kalem.DepozitoTutari);
+        GenelToplam =
+            kalemler.Sum(kalem => kalem.Tutar + kalem.DepozitoTutari) - IndirimTutari;
     }
 
     private static string MetinZorla(string deger, int azamiUzunluk, string parametreAdi)

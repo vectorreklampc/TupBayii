@@ -198,9 +198,33 @@ karara bağlanır.
 
 - Satış uçları `TenantOturumuPolitikasi` ister (P05/TBP-77): operatör
   belirteci `403 FORBIDDEN`.
-- Fiyat override/indirim yetkilendirmesi TBP-124'ün konusudur;
-  contract'ta `indirim` satırı ayrı tutulur ve yetki kuralı
-  implementasyon paketinde kapanır.
+- **TBP-124 kararları (fiyat override/indirim/yetkilendirme):**
+  - `genel_toplam = urun_ara_toplami − indirim_tutari + depozito_toplami`
+    (Figma `7:609` Tutar Özeti); indirim satış başlığında skaler
+    `indirim_tutari` + `indirim_gerekcesi` olarak tutulur ve yalnız ürün
+    ara toplamını aşamaz — depozito indirilemez.
+  - Fiyat override tespiti kalem `liste_birim_fiyat` snapshot'ıyla
+    yapılır: çağıran referans fiyatı Pricing'den çözer (lokasyon
+    çözümleme precedenti), `birim_fiyat <> liste_birim_fiyat` override
+    sayılır; liste verilmediyse (null) override tespit edilemez — POS
+    katmanının doğru referansı geçirmesi caller yükümlülüğüdür.
+  - Yetki kuralı: `fiyat_degisikligi_yonetici_onayi_zorunlu` isletme
+    ayarı (Tenant Operations) satış tx'i içinde okunur (değerlendirme
+    anı committed değeri; satır yoksa fail-closed zorunlu sayılır).
+    Ayar açıkken `indirim_tutari > 0` veya override'lı kalem varsa
+    `fiyat_onay_kullanici_id` zorunludur; aksi halde
+    `SATIS_FIYAT_YETKI` ile tam rollback. Kural servis katmanında ve
+    `satis_kilit_engelle` trigger'ında (P0001) çift zorlanır;
+    tamamlanmış satışta indirim/gerekçe/onay alanları dondurulur.
+  - Onay, onaylayan yöneticinin kullanıcı kimliği snapshot'ıdır
+    (Identity'ye FK'siz referans, SOT-OPS-003 kalıbı). Rol/yetki
+    doğrulaması TBP-78 tenant rol modeline defer'dir — kayıt beyanı ve
+    karar anını belgeler; yetki semantiği "onaylayan kimlik + ayar"
+    bileşimidir.
+  - `FarkliMarkaDegisimiIzinli` ana anahtarı TBP-124'te evaluation'a
+    bağlandı: false iken çapraz-tür değişim kabul listesinden bağımsız
+    reddedilir (aynı-tür implicit izin etkilenmez); ayar yoksa
+    fail-closed kapalı sayılır.
 - Tenant bağlamı `DogrulanmisTenantBaglami` zinciriyle çözülür
   (ADR-015); istemci beyanı bağlantı seçimine girmez.
 - Sales, Inventory/Accounting/Cylinders/Pricing tablolarına doğrudan
@@ -217,7 +241,7 @@ karara bağlanır.
 | Standart dolu satış + boş dönüş akışı | TBP-121 done (PR #88) | `IStokHareketSozlesmesi.BosIadeYazAsync` → `MusteridenBosAlim` (müşteri Dolu → araç Bos), aynı tx'te; parasal etki yok, aynı tür implicit izin |
 | Depozito ve customer-held cylinder entegrasyonu | TBP-122 done (PR #88+) | `IMusteriEmanetSozlesmesi` upsert + kalem depozito snapshot'ı + `genel_toplam` depozito dahil (§2.1 TBP-122 kararları) |
 | Cross-brand policy POS entegrasyonu | TBP-123 done (PR #90) | `IDegisimPolitikasiSozlesmesi` evaluation satış tx'i içinde; karar snapshot'ı satıra (`iade_marka`, `iade_kapasite_kg`, `degisim_sonucu`); `IadeTupTuruId` ile çapraz-tür iade `MusteridenBosAlim`'i iade türünde yazar; ret → `SATIS_DEGISIM` tam rollback. Migration notu: karar zorunluluğu yalnız `Taslak→Tamamlandi` geçişindedir (İptal/Ters etkilenmez); migration-öncesi Taslak satışlar servis üzerinden tamamlanınca evaluation otomatik yeniden yapılır — eski kararsız iade satırının doğrudan tamamlanması fail-closed reddedilir |
-| Fiyat override, indirim, yetkilendirme | TBP-124 | Yetki kuralı ayrı paket |
+| Fiyat override, indirim, yetkilendirme | TBP-124 done (PR #91) | `indirim_tutari`/`indirim_gerekcesi`/`fiyat_onay_kullanici_id` satış snapshot'ı + kalem `liste_birim_fiyat` override tespiti; `fiyat_degisikligi_yonetici_onayi_zorunlu` in-tx okunur, ihlalde `SATIS_FIYAT_YETKI` (servis + trigger P0001); `FarkliMarkaDegisimiIzinli` ana anahtarı evaluation'a bağlandı (§4 TBP-124 kararları) |
 | Sale reversal/cancellation/correction akışları | TBP-125 | Contract §3'te; akış implementasyonu sonraki |
 | Onaylı Figma'dan Desktop POS | TBP-126 | UI katmanı |
 | POS Golden Scenario + atomicity/concurrency/idempotency | TBP-127 | Kanıt paketi |

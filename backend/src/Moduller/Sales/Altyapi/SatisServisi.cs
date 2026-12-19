@@ -54,11 +54,16 @@ public sealed class SatisServisi(
         decimal BirimFiyat,
         int BosIadeMiktari = 0,
         decimal DepozitoBirimTutari = 0m,
-        Guid? IadeTupTuruId = null);
+        Guid? IadeTupTuruId = null,
+        decimal? ListeBirimFiyati = null);
 
     public sealed record SatisOdemeGirdisi(OdemeTuru Turu, decimal Tutar);
 
     // Idempotent taslak olusturma — stok/cari etkisi uretmez.
+    // indirimTutari satis-duzeyi indirimdir (urun ara toplamini asamaz);
+    // fiyatOnayKullaniciId yonetici onayinin kullanici kimligi
+    // snapshot'idir — yetki kurali Tamamla'da isletme ayariyla
+    // degerlendirilir, burada beyan olarak saklanir.
     public async Task<Satis> TaslakOlusturAsync(
         Guid isletmeId,
         Guid? musteriId,
@@ -66,9 +71,14 @@ public sealed class SatisServisi(
         IReadOnlyList<SatisOdemeGirdisi> odemeler,
         string idempotencyAnahtari,
         DateTimeOffset simdi,
+        decimal indirimTutari = 0m,
+        string? indirimGerekcesi = null,
+        Guid? fiyatOnayKullaniciId = null,
         CancellationToken iptal = default)
     {
-        var istekOzeti = IstekOzetiHesapla(musteriId, kalemler, odemeler);
+        var istekOzeti = IstekOzetiHesapla(
+            musteriId, kalemler, odemeler, indirimTutari, indirimGerekcesi,
+            fiyatOnayKullaniciId);
         var mevcut = await IdempotencydenGetirAsync(isletmeId, idempotencyAnahtari, iptal);
         if (mevcut is not null)
         {
@@ -78,6 +88,7 @@ public sealed class SatisServisi(
         var satis = Satis.TaslakOlustur(
             isletmeId, musteriId, idempotencyAnahtari, istekOzeti, simdi);
         SatirlariEkle(satis, kalemler, odemeler);
+        FiyatAlanlariniYaz(satis, indirimTutari, indirimGerekcesi, fiyatOnayKullaniciId);
 
         baglam.Satislar.Add(satis);
         try
@@ -109,9 +120,14 @@ public sealed class SatisServisi(
         Guid musteriLokasyonId,
         string idempotencyAnahtari,
         DateTimeOffset simdi,
+        decimal indirimTutari = 0m,
+        string? indirimGerekcesi = null,
+        Guid? fiyatOnayKullaniciId = null,
         CancellationToken iptal = default)
     {
-        var istekOzeti = IstekOzetiHesapla(musteriId, kalemler, odemeler);
+        var istekOzeti = IstekOzetiHesapla(
+            musteriId, kalemler, odemeler, indirimTutari, indirimGerekcesi,
+            fiyatOnayKullaniciId);
         var mevcut = await IdempotencydenGetirAsync(isletmeId, idempotencyAnahtari, iptal);
         if (mevcut is not null)
         {
@@ -121,6 +137,7 @@ public sealed class SatisServisi(
         var satis = Satis.TaslakOlustur(
             isletmeId, musteriId, idempotencyAnahtari, istekOzeti, simdi);
         SatirlariEkle(satis, kalemler, odemeler);
+        FiyatAlanlariniYaz(satis, indirimTutari, indirimGerekcesi, fiyatOnayKullaniciId);
         baglam.Satislar.Add(satis);
 
         var baglanti = (NpgsqlConnection)baglam.Database.GetDbConnection();
@@ -167,12 +184,17 @@ public sealed class SatisServisi(
 
     // Onceden taslak kaydedilmis satisi tamamlar — satis satiri
     // FOR UPDATE kilitlenir (eszamanli ikinci tamamlama denemesi
-    // durum kapisinda serilestirilir).
+    // durum kapisinda serilestirilir). Indirim/onay verilirse
+    // orchestration'dan once taslaga yazilir (null = taslagin
+    // kayitli degerleri korunur).
     public async Task<Satis> TaslagiTamamlaAsync(
         Guid satisId,
         Guid aracLokasyonId,
         Guid musteriLokasyonId,
         DateTimeOffset simdi,
+        decimal? indirimTutari = null,
+        string? indirimGerekcesi = null,
+        Guid? fiyatOnayKullaniciId = null,
         CancellationToken iptal = default)
     {
         var baglanti = (NpgsqlConnection)baglam.Database.GetDbConnection();
@@ -190,6 +212,16 @@ public sealed class SatisServisi(
                 .SingleOrDefaultAsync(iptal)
                 ?? throw new InvalidOperationException(
                     "SATIS_YOK: satis kaydi bulunamadi.");
+
+            if (indirimTutari is not null)
+            {
+                satis.IndirimYaz(indirimTutari.Value, indirimGerekcesi);
+            }
+
+            if (fiyatOnayKullaniciId is not null)
+            {
+                satis.FiyatOnayiYaz(fiyatOnayKullaniciId.Value);
+            }
 
             await OrchestrasyonuCalistirAsync(
                 satis, aracLokasyonId, musteriLokasyonId, baglanti, islem, simdi, iptal);
@@ -263,13 +295,26 @@ public sealed class SatisServisi(
                 karar.AyniTur ? DegisimIzinSonucu.ImplicitIzin : DegisimIzinSonucu.KabulIzin);
         }
 
-        // Karar snapshot'i durum gecisinden once veritabanina yazilir —
-        // satis_kilit_engelle Tetammani kontrolunde satirlarin son
-        // halini gormeli; atomiklik ayni tx icinde korunur.
-        if (satis.Kalemler.Any(kalem => kalem.BosIadeMiktari > 0))
+        // Sozlesme 4 / TBP-124: fiyat yetki kurali — isletme ayarlari
+        // ayni tx icinde okunur (degerlendirme anindaki committed deger
+        // gecerlidir; satir yoksa kisitli varsayilanlar uygulanir).
+        // indirim>0 veya liste fiyatindan sapmis kalem varken onaysiz
+        // satis tamamlanamaz; onaylayan kullanici kimligi satisa
+        // snapshot yazilir, rol dogrulamasi TBP-78 rol modeline defer.
+        var ayarlar = await IsletmeAyarlariOkuAsync(baglanti, islem, satis.IsletmeId, iptal);
+        if (ayarlar.FiyatDegisikligiOnayZorunlu &&
+            satis.FiyatYetkiGerekliMi &&
+            satis.FiyatOnayKullaniciId is null)
         {
-            await baglam.SaveChangesAsync(iptal);
+            throw new InvalidOperationException(
+                "SATIS_FIYAT_YETKI: fiyat degisikligi veya indirim icin yonetici onayi gereklidir.");
         }
+
+        // Karar/onay/indirim snapshot'i durum gecisinden once
+        // veritabanina yazilir — satis_kilit_engelle Tamamlandi
+        // kontrolunde satirlarin son halini gormeli; atomiklik ayni tx
+        // icinde korunur. Degisiklik yoksa SaveChanges no-op'tur.
+        await baglam.SaveChangesAsync(iptal);
 
         // Durum kapisini hareket yazimindan once zorla — iptal/terminal
         // satista deftere tek hareket dusmez (erken kapi, TBP-110 dersi).
@@ -317,8 +362,6 @@ public sealed class SatisServisi(
         // varsayilan (onay zorunlu) uygulanir — fail-closed.
         if (satis.MusteriId is not null)
         {
-            var krediLimitAsimiReddedilir = await KrediPolitikasiOkuAsync(
-                baglanti, islem, satis.IsletmeId, iptal);
             var tahsilatlar = satis.Odemeler
                 .Where(odeme => odeme.Turu != OdemeTuru.Cari)
                 .Select(odeme => new CariTahsilatSatiri(odeme.Sira, odeme.Tutar))
@@ -332,7 +375,7 @@ public sealed class SatisServisi(
                 belgeNo,
                 satis.GenelToplam,
                 tahsilatlar,
-                krediLimitAsimiReddedilir,
+                ayarlar.KrediLimitAsimiOnayZorunlu,
                 simdi,
                 iptal);
 
@@ -360,20 +403,30 @@ public sealed class SatisServisi(
         await baglam.SaveChangesAsync(iptal);
     }
 
-    // Tenant Operations'in isletme politikasini cagiranin tx'i icinde
-    // okur — modul sinirinda yalniz okuma; ayar satiri yoksa kisitli
-    // varsayilan true doner (fail-closed).
-    private static async Task<bool> KrediPolitikasiOkuAsync(
+    // Tenant Operations'in isletme politikalarini cagiranin tx'i
+    // icinde tek sorguda okur — modul sinirinda yalniz okuma; ayar
+    // satiri yoksa kisitli varsayilanlar (ikisi de zorunlu) doner
+    // — fail-closed.
+    private sealed record IsletmeAyarlari(
+        bool KrediLimitAsimiOnayZorunlu, bool FiyatDegisikligiOnayZorunlu);
+
+    private static async Task<IsletmeAyarlari> IsletmeAyarlariOkuAsync(
         DbConnection baglanti, DbTransaction islem, Guid isletmeId, CancellationToken iptal)
     {
         await using var komut = new NpgsqlCommand(
-            "SELECT kredi_limit_asimi_yonetici_onayi_zorunlu " +
+            "SELECT kredi_limit_asimi_yonetici_onayi_zorunlu, " +
+            "fiyat_degisikligi_yonetici_onayi_zorunlu " +
             "FROM tup.isletme_operasyon_ayarlari WHERE isletme_id = @isletme",
             (NpgsqlConnection)baglanti,
             (NpgsqlTransaction)islem);
         komut.Parameters.AddWithValue("isletme", isletmeId);
-        var deger = await komut.ExecuteScalarAsync(iptal);
-        return deger is not bool bayrak || bayrak;
+        await using var okuyucu = await komut.ExecuteReaderAsync(iptal);
+        if (!await okuyucu.ReadAsync(iptal))
+        {
+            return new IsletmeAyarlari(true, true);
+        }
+
+        return new IsletmeAyarlari(okuyucu.GetBoolean(0), okuyucu.GetBoolean(1));
     }
 
     private static void SatirlariEkle(
@@ -391,12 +444,23 @@ public sealed class SatisServisi(
                 kalem.BosIadeMiktari,
                 kalem.BirimFiyat,
                 kalem.DepozitoBirimTutari,
-                kalem.IadeTupTuruId);
+                kalem.IadeTupTuruId,
+                kalem.ListeBirimFiyati);
         }
 
         foreach (var odeme in odemeler)
         {
             satis.OdemeEkle(odeme.Turu, odeme.Tutar);
+        }
+    }
+
+    private static void FiyatAlanlariniYaz(
+        Satis satis, decimal indirimTutari, string? indirimGerekcesi, Guid? onayKullaniciId)
+    {
+        satis.IndirimYaz(indirimTutari, indirimGerekcesi);
+        if (onayKullaniciId is not null)
+        {
+            satis.FiyatOnayiYaz(onayKullaniciId.Value);
         }
     }
 
@@ -436,7 +500,10 @@ public sealed class SatisServisi(
     private static string IstekOzetiHesapla(
         Guid? musteriId,
         IReadOnlyList<SatisKalemiGirdisi> kalemler,
-        IReadOnlyList<SatisOdemeGirdisi> odemeler)
+        IReadOnlyList<SatisOdemeGirdisi> odemeler,
+        decimal indirimTutari = 0m,
+        string? indirimGerekcesi = null,
+        Guid? fiyatOnayKullaniciId = null)
     {
         ArgumentNullException.ThrowIfNull(kalemler);
         ArgumentNullException.ThrowIfNull(odemeler);
@@ -452,7 +519,8 @@ public sealed class SatisServisi(
                 .Append(':').Append(kalem.BosIadeMiktari)
                 .Append(':').Append(kalem.BirimFiyat.ToString(CultureInfo.InvariantCulture))
                 .Append(':').Append(kalem.DepozitoBirimTutari.ToString(CultureInfo.InvariantCulture))
-                .Append(':').Append(kalem.IadeTupTuruId?.ToString("D") ?? "-");
+                .Append(':').Append(kalem.IadeTupTuruId?.ToString("D") ?? "-")
+                .Append(':').Append(kalem.ListeBirimFiyati?.ToString(CultureInfo.InvariantCulture) ?? "-");
         }
 
         duz.Append("||");
@@ -462,6 +530,10 @@ public sealed class SatisServisi(
                 .Append(':').Append(odeme.Tutar.ToString(CultureInfo.InvariantCulture));
         }
 
+        duz.Append("||")
+            .Append(indirimTutari.ToString(CultureInfo.InvariantCulture))
+            .Append(':').Append((indirimGerekcesi ?? string.Empty).Trim())
+            .Append(':').Append(fiyatOnayKullaniciId?.ToString("D") ?? "-");
         return Convert.ToHexString(
             SHA256.HashData(Encoding.UTF8.GetBytes(duz.ToString())));
     }

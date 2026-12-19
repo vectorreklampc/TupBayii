@@ -42,6 +42,11 @@ public sealed class SalesTenantVeritabaniBaglami : DbContext
                     "ck_satis_durum",
                     "durum IN ('Taslak', 'Tamamlandi', 'Iptal', 'Ters')");
                 tablo.HasCheckConstraint("ck_satis_toplam", "genel_toplam >= 0");
+                tablo.HasCheckConstraint("ck_satis_indirim_tutar", "indirim_tutari >= 0");
+                tablo.HasCheckConstraint(
+                    "ck_satis_indirim_gerekce",
+                    "(indirim_tutari = 0 AND indirim_gerekcesi IS NULL) OR " +
+                    "(indirim_tutari > 0 AND indirim_gerekcesi IS NOT NULL)");
                 tablo.HasCheckConstraint(
                     "ck_satis_idempotency",
                     $"char_length(btrim(idempotency_key, E' \t\n\r\f\v')) " +
@@ -72,6 +77,14 @@ public sealed class SalesTenantVeritabaniBaglami : DbContext
             varlik.Property(satis => satis.GenelToplam)
                 .HasColumnName("genel_toplam")
                 .HasColumnType("numeric(19,4)");
+            varlik.Property(satis => satis.IndirimTutari)
+                .HasColumnName("indirim_tutari")
+                .HasColumnType("numeric(19,4)");
+            varlik.Property(satis => satis.IndirimGerekcesi)
+                .HasColumnName("indirim_gerekcesi")
+                .HasMaxLength(Satis.IndirimGerekcesiAzamiUzunlugu);
+            varlik.Property(satis => satis.FiyatOnayKullaniciId)
+                .HasColumnName("fiyat_onay_kullanici_id");
             varlik.Property(satis => satis.IdempotencyAnahtari)
                 .HasColumnName("idempotency_key")
                 .HasMaxLength(Satis.IdempotencyAnahtariAzamiUzunlugu)
@@ -119,6 +132,9 @@ public sealed class SalesTenantVeritabaniBaglami : DbContext
                 tablo.HasCheckConstraint(
                     "ck_skalem_depozito_tutar",
                     "depozito_tutari = (miktar - bos_iade_miktari) * depozito_birim_tutari");
+                tablo.HasCheckConstraint(
+                    "ck_skalem_liste_fiyat",
+                    "liste_birim_fiyat IS NULL OR liste_birim_fiyat >= 0");
             });
             varlik.HasKey(kalem => new { kalem.SatisId, kalem.Sira }).HasName("pk_satis_kalemi");
             varlik.Property(kalem => kalem.SatisId).HasColumnName("satis_id");
@@ -129,6 +145,9 @@ public sealed class SalesTenantVeritabaniBaglami : DbContext
             varlik.Property(kalem => kalem.BosIadeMiktari).HasColumnName("bos_iade_miktari");
             varlik.Property(kalem => kalem.BirimFiyat)
                 .HasColumnName("birim_fiyat")
+                .HasColumnType("numeric(19,4)");
+            varlik.Property(kalem => kalem.ListeBirimFiyati)
+                .HasColumnName("liste_birim_fiyat")
                 .HasColumnType("numeric(19,4)");
             varlik.Property(kalem => kalem.Tutar)
                 .HasColumnName("tutar")

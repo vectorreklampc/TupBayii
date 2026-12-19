@@ -24,7 +24,8 @@ public sealed class SatisKalemi
         int bosIadeMiktari,
         decimal birimFiyat,
         decimal depozitoBirimTutari,
-        Guid? iadeTupTuruId)
+        Guid? iadeTupTuruId,
+        decimal? listeBirimFiyati = null)
     {
         if (sira < 1 || sira > SiraAzamiDeger)
         {
@@ -74,6 +75,12 @@ public sealed class SatisKalemi
                 nameof(birimFiyat), "Birim fiyat negatif olamaz.");
         }
 
+        if (listeBirimFiyati < 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(listeBirimFiyati), "Liste birim fiyati negatif olamaz.");
+        }
+
         if (depozitoBirimTutari < 0)
         {
             throw new ArgumentOutOfRangeException(
@@ -94,6 +101,7 @@ public sealed class SatisKalemi
         Miktar = miktar;
         BosIadeMiktari = bosIadeMiktari;
         BirimFiyat = birimFiyat;
+        ListeBirimFiyati = listeBirimFiyati;
         DepozitoBirimTutari = depozitoBirimTutari;
         IadeTupTuruId = iadeTupTuruId;
         Tutar = miktar * birimFiyat;
@@ -116,6 +124,18 @@ public sealed class SatisKalemi
 
     // Uygulanan fiyat snapshot'i — SOT-SAL-001'in kopyalama kurali.
     public decimal BirimFiyat { get; private set; }
+
+    // Referans liste fiyati snapshot'i — cagiranin Pricing'den cozdugu
+    // guncel fiyat (lokasyon cozumleme precedenti); null = referans
+    // verilmedi, override tespit edilemez. Uygulanan fiyattan farkli
+    // olmasi fiyat override'idir (sozlesme 4 yetki kurali).
+    public decimal? ListeBirimFiyati { get; private set; }
+
+    // Liste fiyati verilmis ve uygulanan fiyattan farkliysa override
+    // vardir; yetki kurali (fiyat_degisikligi_yonetici_onayi_zorunlu)
+    // servis tarafindan tenant ayariyla degerlendirilir.
+    public bool FiyatOverrideMi =>
+        ListeBirimFiyati is not null && ListeBirimFiyati != BirimFiyat;
 
     // Uygulanan depozito birim tutari snapshot'i — emanet kaydina
     // islenen anlasilan sart (SOT-CYL-003); 0 = depozitosuz.

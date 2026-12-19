@@ -335,6 +335,87 @@ public sealed class SatisTests
         Assert.Equal(SatisDurumu.Taslak, satis.Durum);
     }
 
+    [Fact]
+    public void IndirimYaz_GenelToplamiDusururVeSifirSiler()
+    {
+        // Figma 7:609: genel = ara toplam - indirim + depozito;
+        // indirim 0'a cekilince gerekce de temizlenir.
+        var satis = Taslak();
+        satis.KalemEkle(TupTuruId, 2, 0, 500m, 50m);
+        satis.IndirimYaz(150m, "Sadakat");
+        Assert.Equal(950m, satis.GenelToplam);
+        Assert.Equal("Sadakat", satis.IndirimGerekcesi);
+        Assert.True(satis.FiyatYetkiGerekliMi);
+
+        satis.IndirimYaz(0m, null);
+        Assert.Equal(1100m, satis.GenelToplam);
+        Assert.Null(satis.IndirimGerekcesi);
+        Assert.False(satis.FiyatYetkiGerekliMi);
+    }
+
+    [Fact]
+    public void IndirimYaz_GerekcesizPozitifVeAraToplamAsimi_Reddeder()
+    {
+        var satis = Taslak();
+        satis.KalemEkle(TupTuruId, 2, 0, 500m, 50m);
+        Assert.Throws<ArgumentException>(() => satis.IndirimYaz(10m, null));
+        Assert.Throws<ArgumentException>(() => satis.IndirimYaz(10m, "   "));
+        Assert.Throws<ArgumentOutOfRangeException>(() => satis.IndirimYaz(-1m, "x"));
+
+        // Ara toplam 1000 (depozito indirilemez) — asim SATIS_INDIRIM.
+        var hata = Assert.Throws<InvalidOperationException>(
+            () => satis.IndirimYaz(1001m, "Asiri"));
+        Assert.Contains("SATIS_INDIRIM", hata.Message);
+    }
+
+    [Fact]
+    public void IndirimYazVeOnay_TaslakDisinda_SatisDurumReddeder()
+    {
+        var satis = Tamamlanabilir();
+        satis.Tamamla("SAT-2026-000001", Simdi);
+        Assert.Throws<InvalidOperationException>(() => satis.IndirimYaz(1m, "x"));
+        Assert.Throws<InvalidOperationException>(() => satis.FiyatOnayiYaz(Guid.CreateVersion7()));
+    }
+
+    [Fact]
+    public void FiyatOnayiYaz_KimligiKaydederVeBosuReddeder()
+    {
+        var satis = Taslak();
+        Assert.Throws<ArgumentException>(() => satis.FiyatOnayiYaz(Guid.Empty));
+        var onaylayan = Guid.CreateVersion7();
+        satis.FiyatOnayiYaz(onaylayan);
+        Assert.Equal(onaylayan, satis.FiyatOnayKullaniciId);
+    }
+
+    [Fact]
+    public void KalemEkle_ListeFiyatiOverrideTespitEder()
+    {
+        var satis = Taslak();
+        var esit = satis.KalemEkle(TupTuruId, 1, 0, 500m, 0m, listeBirimFiyati: 500m);
+        var sapmis = satis.KalemEkle(TupTuruId, 1, 0, 450m, 0m, listeBirimFiyati: 500m);
+        var referanssiz = satis.KalemEkle(TupTuruId, 1, 0, 450m, 0m);
+
+        Assert.False(esit.FiyatOverrideMi);
+        Assert.True(sapmis.FiyatOverrideMi);
+        Assert.False(referanssiz.FiyatOverrideMi);
+        Assert.True(satis.FiyatYetkiGerekliMi);
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => satis.KalemEkle(TupTuruId, 1, 0, 500m, 0m, listeBirimFiyati: -1m));
+    }
+
+    [Fact]
+    public void Tamamla_IndirimSonrasiOdemeGenelToplamaEsitlenir()
+    {
+        // Indirim genel toplami dusurur — odeme satirlari indirimli
+        // tutara esit olmalidir (Kalan=0 kurali indirimli tutara bakar).
+        var satis = Taslak();
+        satis.KalemEkle(TupTuruId, 2, 0, 500m, 0m);
+        satis.IndirimYaz(100m, "Kampanya");
+        satis.OdemeEkle(OdemeTuru.Nakit, 900m);
+        satis.Tamamla("SAT-2026-000001", Simdi);
+        Assert.Equal(SatisDurumu.Tamamlandi, satis.Durum);
+    }
+
     private static Satis Taslak() =>
         Satis.TaslakOlustur(IsletmeId, MusteriId, "anahtar-1", new string('a', 64), Simdi);
 
