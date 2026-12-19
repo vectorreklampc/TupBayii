@@ -30,11 +30,19 @@ public sealed class TeslimatSozlesmeUyarlayici(DogrulanmisTenantBaglami tenantBa
         await baglam.Database.UseTransactionAsync(islem, iptal);
 
         var mevcut = await baglam.Teslimatlar
-            .AsNoTracking()
             .SingleOrDefaultAsync(
                 t => t.IsletmeId == isletmeId && t.SiparisId == siparisId, iptal);
         if (mevcut is not null)
         {
+            // Yeniden-dispatch (TBP-137): iptal edilen gorevin teslimati
+            // yeni goreve baglanir — deneme kayitlari ve durum korunur;
+            // terminal teslimat domain gorev kuraliyla degismez.
+            if (mevcut.GorevId != gorevId)
+            {
+                mevcut.GoreveYenidenBagla(gorevId);
+                await baglam.SaveChangesAsync(iptal);
+            }
+
             return Ozetle(mevcut);
         }
 
@@ -204,6 +212,159 @@ public sealed class TeslimatSozlesmeUyarlayici(DogrulanmisTenantBaglami tenantBa
         teslimat.DurumDegistir(TeslimatDurumu.TeslimEdildi, simdi);
         await baglam.SaveChangesAsync(iptal);
         return Ozetle(teslimat);
+    }
+
+    public async Task<TeslimatOzet> BasarisizBildirAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid gorevId,
+        string nedenKodu,
+        string? notMetni,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default)
+    {
+        await using var baglam = BaglamKurAsync(baglanti, islem);
+        await baglam.Database.UseTransactionAsync(islem, iptal);
+
+        var teslimat = await baglam.Teslimatlar
+            .Include(t => t.Denemeler)
+            .SingleOrDefaultAsync(
+                t => t.IsletmeId == isletmeId && t.GorevId == gorevId, iptal);
+        if (teslimat is null)
+        {
+            throw new InvalidOperationException(
+                $"TESLIMAT_YOK: gorev icin teslimat bulunamadi ({gorevId}).");
+        }
+
+        var deneme = teslimat.AktifDeneme();
+        if (deneme is null)
+        {
+            // Aktif deneme yok: son kapanan deneme ayni neden koduyla
+            // Basarisiz ise bu cagri tekrarlanmistir — kararli replay
+            // sonucu dondurulur (sozlesme 4 turetilmis anahtar kurali).
+            var sonBasarisiz = teslimat.Denemeler
+                .Where(d => d.Durum == DenemeDurumu.Basarisiz)
+                .OrderByDescending(d => d.Sira)
+                .FirstOrDefault();
+            if (sonBasarisiz?.NedenKodu == nedenKodu)
+            {
+                return Ozetle(teslimat);
+            }
+
+            throw new InvalidOperationException(
+                $"DENEME_YOK: teslimat {teslimat.Id} icin acik deneme " +
+                "bulunamadi.");
+        }
+
+        // Neden kumesi ve Yolda-durum kurali domaindedir — gecersiz
+        // neden DENEME_NEDEN, Yolda disi deneme DENEME_DURUM ret verir.
+        deneme.BasarisizBildir(nedenKodu, notMetni, simdi);
+        await baglam.SaveChangesAsync(iptal);
+        return Ozetle(teslimat);
+    }
+
+    public async Task<TeslimatOzet> DenemeTekrarlaAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid gorevId,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default)
+    {
+        await using var baglam = BaglamKurAsync(baglanti, islem);
+        await baglam.Database.UseTransactionAsync(islem, iptal);
+
+        var teslimat = await baglam.Teslimatlar
+            .Include(t => t.Denemeler)
+            .SingleOrDefaultAsync(
+                t => t.IsletmeId == isletmeId && t.GorevId == gorevId, iptal);
+        if (teslimat is null)
+        {
+            throw new InvalidOperationException(
+                $"TESLIMAT_YOK: gorev icin teslimat bulunamadi ({gorevId}).");
+        }
+
+        // Sozlesme 2.3: retry yalniz teslimat Yolda'dayken gecerlidir;
+        // terminal teslimatta ve yol oncesinde deneme tekrarlama yok.
+        if (teslimat.Durum != TeslimatDurumu.Yolda)
+        {
+            throw new InvalidOperationException(
+                $"TESLIMAT_DURUM: {teslimat.Durum} durumundaki teslimatta " +
+                $"yeni deneme acilamaz (currentState={teslimat.Durum}).");
+        }
+
+        // DenemeAc domainde aktif-deneme ve terminal guard'i da zorlar.
+        teslimat.DenemeAc(simdi);
+        await baglam.SaveChangesAsync(iptal);
+        return Ozetle(teslimat);
+    }
+
+    public async Task<TeslimatOzet> TeslimatiKapatAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid gorevId,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default)
+    {
+        await using var baglam = BaglamKurAsync(baglanti, islem);
+        await baglam.Database.UseTransactionAsync(islem, iptal);
+
+        var teslimat = await baglam.Teslimatlar
+            .Include(t => t.Denemeler)
+            .SingleOrDefaultAsync(
+                t => t.IsletmeId == isletmeId && t.GorevId == gorevId, iptal);
+        if (teslimat is null)
+        {
+            throw new InvalidOperationException(
+                $"TESLIMAT_YOK: gorev icin teslimat bulunamadi ({gorevId}).");
+        }
+
+        if (teslimat.Durum == TeslimatDurumu.Basarisiz)
+        {
+            // Kapama replay'i — tek mantiksal sonuc uretildi; ikinci
+            // yazim no-op degil kararli replay sonucudur.
+            return Ozetle(teslimat);
+        }
+
+        if (teslimat.AktifDeneme() is not null)
+        {
+            throw new InvalidOperationException(
+                $"DENEME_AKTIF: teslimat {teslimat.Id} uzerinde acik deneme " +
+                "var — kapama once denemeyi terminal yapar " +
+                "(BasarisizBildir veya iptal).");
+        }
+
+        teslimat.DurumDegistir(TeslimatDurumu.Basarisiz, simdi);
+        await baglam.SaveChangesAsync(iptal);
+        return Ozetle(teslimat);
+    }
+
+    public async Task DenemeIptalEtAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid gorevId,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default)
+    {
+        await using var baglam = BaglamKurAsync(baglanti, islem);
+        await baglam.Database.UseTransactionAsync(islem, iptal);
+
+        var teslimat = await baglam.Teslimatlar
+            .Include(t => t.Denemeler)
+            .SingleOrDefaultAsync(
+                t => t.IsletmeId == isletmeId && t.GorevId == gorevId, iptal);
+        // Iptal agaci "varsa" semantigi — teslimat veya aktif deneme
+        // yoksa yapilacak is yoktur.
+        if (teslimat?.AktifDeneme() is not { } deneme)
+        {
+            return;
+        }
+
+        deneme.IptalEt(simdi);
+        await baglam.SaveChangesAsync(iptal);
     }
 
     public async Task<TeslimatOzet> TeslimatGetirByGorevAsync(

@@ -118,6 +118,45 @@ public sealed class TeslimatDenemesi
         DurumDegistir(DenemeDurumu.TeslimEdildi, simdi);
     }
 
+    // BasarisizBildir (TBP-137 / sozlesme 2.3): yalniz aktif (Yolda)
+    // denemeyi kapali-kume neden koduyla Basarisiz yapar — teslimat
+    // Yolda'da kalir, Orders'a sonuc bildirilmez, stok hareketi
+    // uretilmez. Neden kodu zorunludur ve BasarisizlikNedeni
+    // kumesindendir; gecersiz neden DENEME_NEDEN, Yolda disi deneme
+    // DENEME_DURUM ret kodu uretir. Basarisiz deneme terminaldir —
+    // sonraki adim DenemeTekrarla (yeni deneme) veya TeslimatiKapat.
+    public void BasarisizBildir(string nedenKodu, string? notMetni, DateTimeOffset simdi)
+    {
+        ArgumentNullException.ThrowIfNull(nedenKodu);
+        if (!BasarisizlikNedeni.GecerliMi(nedenKodu))
+        {
+            throw new ArgumentException(
+                $"DENEME_NEDEN: '{nedenKodu}' basarisizlik neden kumesinde " +
+                "degil.", nameof(nedenKodu));
+        }
+
+        if (Durum != DenemeDurumu.Yolda)
+        {
+            throw new InvalidOperationException(
+                $"DENEME_DURUM: {Durum} durumundaki deneme basarisiz " +
+                "bildirilemez (currentState=" + Durum + ").");
+        }
+
+        NedenKodu = nedenKodu;
+        if (notMetni is not null)
+        {
+            NotMetni = notMetni;
+        }
+
+        DurumDegistir(DenemeDurumu.Basarisiz, simdi);
+    }
+
+    // IptalEt (TBP-137 / sozlesme 3 iptal agaci): acik deneme
+    // IptalEdildi olur — gorev/siparis iptalinde cagiranin tek tx'ine
+    // katilir. Stok hareketi veya sonuc bildirimi uretmez.
+    public void IptalEt(DateTimeOffset simdi) =>
+        DurumDegistir(DenemeDurumu.IptalEdildi, simdi);
+
     // Kapali gecis haritasi — gecersiz gecis state ve yan etki
     // birakmadan kararli DENEME_DURUM hatasi firlatir
     // (Teslimat.DurumDegistir kalibi).

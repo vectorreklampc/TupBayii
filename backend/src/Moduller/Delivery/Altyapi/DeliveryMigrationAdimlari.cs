@@ -18,6 +18,12 @@ public static class DeliveryMigrationAdimlari
     public const string TeslimatDenemesiKanitSurumu =
         "20261223122000_TeslimatDenemesiKanit";
 
+    public const string TeslimatDenemesiNedenSurumu =
+        "20261223123000_TeslimatDenemesiNeden";
+
+    public const string TeslimatGorevBaglantiSurumu =
+        "20261223124000_TeslimatGorevBaglanti";
+
     public static IReadOnlyList<TenantMigrationAdimi> Adimlar { get; } =
     [
         new TenantMigrationAdimi(
@@ -218,6 +224,88 @@ public static class DeliveryMigrationAdimlari
                 "(OLD.durum = 'Yolda' AND NEW.durum IN " +
                 "('TeslimEdildi', 'Basarisiz', 'IptalEdildi'))) THEN " +
                 "RAISE EXCEPTION 'gecersiz deneme durum gecisi'; " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
+            ]),
+
+        // TBP-137 / sozlesme 2.3: basarisizlik neden kodu — kapali
+        // kume CHECK ile zorlanir; kilit fonksiyonu genisletilir:
+        // Basarisiz deneme neden kodsuz olamaz ve neden kodu yalniz
+        // Basarisiz denemeye yazilabilir (kanit guard'i emsali).
+        new TenantMigrationAdimi(
+            TeslimatDenemesiNedenSurumu,
+            [
+                "ALTER TABLE tup.teslimat_denemesi " +
+                "ADD CONSTRAINT ck_deneme_neden " +
+                "CHECK (neden_kodu IS NULL OR neden_kodu IN " +
+                "('MUSTERI_YOK', 'ADRES_HATALI', 'ODEME_REDDI', 'DIGER'))",
+                "CREATE OR REPLACE FUNCTION tup.deneme_kilit_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "RAISE EXCEPTION 'teslimat denemesi silinemez (kayit korunur)'; " +
+                "END IF; " +
+                "IF OLD.durum IN ('TeslimEdildi', 'Basarisiz', 'IptalEdildi') THEN " +
+                "RAISE EXCEPTION 'terminal durumdaki deneme degistirilemez'; " +
+                "END IF; " +
+                "IF NEW.id IS DISTINCT FROM OLD.id OR " +
+                "NEW.isletme_id IS DISTINCT FROM OLD.isletme_id OR " +
+                "NEW.teslimat_id IS DISTINCT FROM OLD.teslimat_id OR " +
+                "NEW.sira IS DISTINCT FROM OLD.sira OR " +
+                "NEW.olusturma_zamani IS DISTINCT FROM OLD.olusturma_zamani THEN " +
+                "RAISE EXCEPTION 'deneme kayit alanlari degistirilemez'; " +
+                "END IF; " +
+                "IF NEW.alinan_bos_adet IS NOT NULL AND " +
+                "NEW.durum <> 'TeslimEdildi' THEN " +
+                "RAISE EXCEPTION 'alinan bos kaniti yalniz TeslimEdildi " +
+                "denemeye yazilir'; " +
+                "END IF; " +
+                "IF NEW.neden_kodu IS NOT NULL AND " +
+                "NEW.durum <> 'Basarisiz' THEN " +
+                "RAISE EXCEPTION 'neden kodu yalniz Basarisiz denemeye yazilir'; " +
+                "END IF; " +
+                "IF NEW.durum = 'Basarisiz' AND NEW.neden_kodu IS NULL THEN " +
+                "RAISE EXCEPTION 'basarisiz deneme neden kodu gerektirir'; " +
+                "END IF; " +
+                "IF NEW.durum IS DISTINCT FROM OLD.durum AND NOT (" +
+                "(OLD.durum = 'Acik' AND NEW.durum IN ('Yolda', 'IptalEdildi')) OR " +
+                "(OLD.durum = 'Yolda' AND NEW.durum IN " +
+                "('TeslimEdildi', 'Basarisiz', 'IptalEdildi'))) THEN " +
+                "RAISE EXCEPTION 'gecersiz deneme durum gecisi'; " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
+            ]),
+
+        // TBP-137 / sozlesme 2.3 + 3: gorev iptali sonrasi yeniden-
+        // dispatch'te teslimatin gorev_id'si yeni goreve baglanir —
+        // gorev_id kayit-alani korumasindan cikarilir (terminal
+        // teslimat guard'i ust satirda degisimi zaten engeller;
+        // terminal-disinda rebind domain gorev kuralina baglidir).
+        new TenantMigrationAdimi(
+            TeslimatGorevBaglantiSurumu,
+            [
+                "CREATE OR REPLACE FUNCTION tup.teslimat_kilit_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "RAISE EXCEPTION 'teslimat kaydi silinemez (kayit korunur)'; " +
+                "END IF; " +
+                "IF OLD.durum IN ('TeslimEdildi', 'Basarisiz') THEN " +
+                "RAISE EXCEPTION 'terminal durumdaki teslimat degistirilemez'; " +
+                "END IF; " +
+                "IF NEW.id IS DISTINCT FROM OLD.id OR " +
+                "NEW.isletme_id IS DISTINCT FROM OLD.isletme_id OR " +
+                "NEW.siparis_id IS DISTINCT FROM OLD.siparis_id OR " +
+                "NEW.olusturma_zamani IS DISTINCT FROM OLD.olusturma_zamani THEN " +
+                "RAISE EXCEPTION 'teslimat kayit alanlari degistirilemez'; " +
+                "END IF; " +
+                "IF NEW.durum IS DISTINCT FROM OLD.durum AND NOT (" +
+                "(OLD.durum = 'Planlandi' AND NEW.durum = 'Yuklendi') OR " +
+                "(OLD.durum = 'Yuklendi' AND NEW.durum = 'Yolda') OR " +
+                "(OLD.durum = 'Yolda' AND NEW.durum IN ('TeslimEdildi', 'Basarisiz'))) THEN " +
+                "RAISE EXCEPTION 'gecersiz teslimat durum gecisi'; " +
                 "END IF; " +
                 "RETURN NEW; " +
                 "END $$",

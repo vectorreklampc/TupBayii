@@ -177,6 +177,89 @@ public sealed class TeslimatDenemesiTests
     }
 
     [Fact]
+    public void BasarisizBildir_YoldaDenemede_NedenVeKapanisYazar()
+    {
+        var deneme = Olustur().DenemeAc(Simdi);
+        deneme.DurumDegistir(DenemeDurumu.Yolda, Simdi.AddMinutes(1));
+
+        deneme.BasarisizBildir(
+            BasarisizlikNedeni.MusteriYok, "kapiya cikmadi", Simdi.AddMinutes(2));
+
+        Assert.Equal(DenemeDurumu.Basarisiz, deneme.Durum);
+        Assert.Equal(BasarisizlikNedeni.MusteriYok, deneme.NedenKodu);
+        Assert.Equal("kapiya cikmadi", deneme.NotMetni);
+        Assert.Equal(Simdi.AddMinutes(2).ToUniversalTime(), deneme.KapanisZamani);
+    }
+
+    [Fact]
+    public void BasarisizBildir_Notsuz_NotNullKalir()
+    {
+        var deneme = Olustur().DenemeAc(Simdi);
+        deneme.DurumDegistir(DenemeDurumu.Yolda, Simdi.AddMinutes(1));
+
+        deneme.BasarisizBildir(BasarisizlikNedeni.OdemeReddi, null, Simdi.AddMinutes(2));
+
+        Assert.Equal(DenemeDurumu.Basarisiz, deneme.Durum);
+        Assert.Null(deneme.NotMetni);
+    }
+
+    [Theory]
+    [InlineData("SERBEST_METIN")]
+    [InlineData("musteri_yok")]
+    [InlineData("")]
+    public void BasarisizBildir_KumeDisiNeden_ReddederVeMutasyonYok(string neden)
+    {
+        var deneme = Olustur().DenemeAc(Simdi);
+        deneme.DurumDegistir(DenemeDurumu.Yolda, Simdi.AddMinutes(1));
+
+        var hata = Assert.Throws<ArgumentException>(
+            () => deneme.BasarisizBildir(neden, null, Simdi.AddMinutes(2)));
+        Assert.Contains("DENEME_NEDEN", hata.Message);
+        Assert.Equal(DenemeDurumu.Yolda, deneme.Durum);
+        Assert.Null(deneme.NedenKodu);
+        Assert.Null(deneme.KapanisZamani);
+    }
+
+    [Fact]
+    public void BasarisizBildir_AcikDeneme_DurumRetVeNedenYazilmaz()
+    {
+        var deneme = Olustur().DenemeAc(Simdi);
+
+        var hata = Assert.Throws<InvalidOperationException>(
+            () => deneme.BasarisizBildir(
+                BasarisizlikNedeni.AdresHatali, null, Simdi.AddMinutes(1)));
+        Assert.Contains("DENEME_DURUM", hata.Message);
+        Assert.Null(deneme.NedenKodu);
+    }
+
+    [Theory]
+    [InlineData(DenemeDurumu.Acik)]
+    [InlineData(DenemeDurumu.Yolda)]
+    public void IptalEt_AktifDenemede_IptalVeKapanisYazar(DenemeDurumu baslangic)
+    {
+        var deneme = Olustur().DenemeAc(Simdi);
+        if (baslangic == DenemeDurumu.Yolda)
+        {
+            deneme.DurumDegistir(DenemeDurumu.Yolda, Simdi.AddMinutes(1));
+        }
+
+        deneme.IptalEt(Simdi.AddMinutes(2));
+
+        Assert.Equal(DenemeDurumu.IptalEdildi, deneme.Durum);
+        Assert.Equal(Simdi.AddMinutes(2).ToUniversalTime(), deneme.KapanisZamani);
+        Assert.Null(deneme.NedenKodu);
+    }
+
+    [Fact]
+    public void BasarisizlikNedeni_KapaliKume_DortDegerVeKucukHarfDuyarli()
+    {
+        Assert.Equal(4, BasarisizlikNedeni.Kume.Count);
+        Assert.True(BasarisizlikNedeni.GecerliMi(BasarisizlikNedeni.Diger));
+        Assert.False(BasarisizlikNedeni.GecerliMi("DIGER "));
+        Assert.False(BasarisizlikNedeni.GecerliMi(null));
+    }
+
+    [Fact]
     public void DurumDegistir_GeriTarih_MutasyonsuzZamanHatasi()
     {
         var deneme = Olustur().DenemeAc(Simdi);
