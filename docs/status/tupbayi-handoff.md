@@ -1021,3 +1021,39 @@ P08 Tüp Hareket Defteri ve Envanter çekirdeği tamamlandı. Onay istenen kapsa
   codex diff review (bulgular giderildi) + CI 6/6.
 
 Soru: P08-GATE onaylanıyor mu? Onayla P09 (Satış ve POS) açılır.
+
+## WORK_DONE — TBP-118 (PR #85, squash 47261ed)
+
+P09 faz-acilis contract paketi: Satis-POS-Transaction-Contract-ve-
+Sahiplik-Sozlesmesi.md — Sales SOT kapsami (SOT-SAL-001/002), tek-commit
+orchestration modeli ve sahip domainlerle erisim kurallari.
+
+- Sale aggregate + kapali durum kumesi: Taslak -> Tamamlandi ->
+  (Iptal | Ters); serbest state yok, hard-delete yok.
+- Tek transaction sinirinda sahip cagrilari: stok etkisi
+  StokHareketYazici (AractanMusteriyeTeslim / MusteridenBosAlim), cari
+  posting Accounting, emanet Cylinders — kismi commit yasak, outbox
+  koreografisi bu sozlesmede secilmedi.
+- Odeme modeli: OdemeTuru kapali kumesi {Nakit,Kart,Banka,Cari};
+  parcali odeme kompozisyon (cok satir), sum(odeme)=genel_toplam
+  tamamlama onkosulu. Cari satir tahsilat degil borclandirma —
+  Accounting'e brut borc + Nakit/Kart/Banka tahsilat etkileri.
+- Policy evaluation satis tx'i icinde tek seferde; karar ani
+  degerlendirme — politika degisimi ileriye donuk, snapshot satira
+  yazilir (marka+kapasite+sonuc).
+- Reversal: orijinal-id uzerinde unique tek aktif reversal;
+  satis-ters:{orijinalId}:{sira} idempotency kalibi; reversal kendi
+  SAT belge nosunu BelgeNumaraUretici'nden alir (BelgeTuru uzantisi
+  TBP-119).
+- Figma VERIFIED dayanak: 4:2 POS ana, 7:609 odeme/tamamlama (Nakit/
+  Kart/Cari/Parcali cipleri, bos iade 'Parasal etki yok', SAT-2026-
+  000184 belge no, Taslak/Satisi Tamamla), 8:169 yetersiz stok,
+  8:211 kredi limiti.
+- Defer tablosu TBP-119..127 ile birebir; ara lokasyon cozumleme
+  TBP-119 karari.
+- Codex 3 tur -> temiz: tur-1 (policy yarisi, cari ayrimi, reversal
+  kapsami, INV eslestirmesi), tur-2 (OdemeTuru/Banka celiskisi,
+  karar-ani kurali), tur-3 temiz.
+- Doc-only paket: backend testi gerekmiyor; kabul yolu tutarlilik
+  incelemesi + CI 6/6 (factory flake re-run'da yesil — TEST-TBP-238-
+  LOCK-01 setImmediate yarisi, diff'le iliskisiz, lokal 5/5+3x20 yesil).

@@ -426,3 +426,14 @@ tup_degisim_kabul) + Inventory (stok_lokasyon, stok_hareket ledger,
 stok_bakiye projection, stok_sayim, stok_uyum + deterministik rebuild)
 + deterministik kilit sirasi ve reconciliation sahiplik contract'i
 tamam. Defer listesi SOT dokumaninda kayitli; P09 acildi.
+
+## ACCEPTED — TBP-118 (PR #85, squash 47261ed)
+
+P09 contract sozlesmesi normatif dayanaklarla (SOT-SAL-001/002,
+Cylinder-Inventory SOT §3 atomik sahip-cagri kurali, ADR-015) ve Figma
+VERIFIED ekranlarla tutarli. Codex 3 turda temiz; tur-1/2 bulgulari
+sozlesmeye islendi (policy karar-ani kurali, cari borc/tahsilat brut
+ayrimi, reversal tekilligi + idempotency, INV-STK-004/005 ve
+INV-FIN-002/003/004 rol eslestirmesi, OdemeTuru kapali kumesi).
+CI 6/6; factory LOCK-01 dusmesi bilinen setImmediate yarisi flake'i
+(diff'le iliskisiz) — re-run ve lokal kanitlar yesil.
