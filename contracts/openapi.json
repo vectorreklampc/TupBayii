@@ -1046,10 +1046,81 @@
       }
     },
     "/api/v1/satislar": {
+      "get": {
+        "operationId": "listSales",
+        "summary": "Satis listesi (TBP-126; taslak devam ettirme dahil)",
+        "description": "durum filtresi ve sayfalama ile satis kayitlarini yeni-kayit-once sirasinda dondurur.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-collection": true,
+        "parameters": [
+          {
+            "name": "durum",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SatisDurumu"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Satis listesi.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "pagination"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Satis"
+                      }
+                    },
+                    "pagination": {
+                      "$ref": "#/components/schemas/Sayfalama"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      },
       "post": {
         "operationId": "completeSale",
-        "summary": "Satis tamamla: nakit veya cari (TBP-252, stok etkisi TBP-251)",
-        "description": "Satis, odeme/cari etkisi ve dolu cikis/bos iade stok hareketleri tek atomik islemde yazilir. Fiyat ve tutar sunucuda hesaplanir. Is kurali reddi (ornegin yetersiz stok) 422 doner; kararli kodlari ilgili Jira tanimlar.",
+        "summary": "Satis taslak kaydet veya tek adimda tamamla (TBP-126)",
+        "description": "taslak=true iken yalniz Taslak satis kaydi acilir (stok/cari etkisi yok; aracLokasyonId/musteriLokasyonId/odemeler zorunlu degil). taslak=false (varsayilan) iken satis + belge no + stok teslim/iade hareketleri + cari posting tek atomik islemde yazilir (TBP-119…125 orchestration'i). Fiyat/tutar/depozito snapshot'lari istemci beyanidir; kalem birimFiyat listeBirimFiyati'ndan farkliysa veya indirimTutari>0 ise isletme ayari fiyat_degisikligi_yonetici_onayi_zorunlu onay ister (fiyatOnayKullaniciId). Ayni Idempotency-Key + ayni istek ozeti replay, farkli ozet 409 SATIS_IDEMPOTENCY_CONFLICT dondurur. Is kurali reddi 422 doner; kararli kodlar x-error-codes'tadir.",
         "security": [
           {
             "bearerAuth": []
@@ -1059,7 +1130,19 @@
         "x-error-codes": {
           "409": [
             "IDEMPOTENCY_CONFLICT",
-            "IDEMPOTENCY_IN_PROGRESS"
+            "IDEMPOTENCY_IN_PROGRESS",
+            "SATIS_IDEMPOTENCY_CONFLICT"
+          ],
+          "422": [
+            "SATIS_KALEM",
+            "SATIS_ODEME",
+            "SATIS_CARI",
+            "SATIS_DEPOZITO",
+            "SATIS_DEGISIM",
+            "SATIS_INDIRIM",
+            "SATIS_FIYAT_YETKI",
+            "KREDI_LIMIT_ASIMI",
+            "SATIS_DURUM"
           ]
         },
         "parameters": [
@@ -1079,7 +1162,7 @@
         },
         "responses": {
           "201": {
-            "description": "Satis tamamlandi.",
+            "description": "Satis taslagi olusturuldu veya satis tamamlandi (durum alanina bakiniz).",
             "headers": {
               "TraceId": {
                 "$ref": "#/components/headers/TraceId"
@@ -1114,6 +1197,158 @@
         }
       }
     },
+    "/api/v1/satislar/{satisId}": {
+      "parameters": [
+        {
+          "name": "satisId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getSale",
+        "summary": "Satis detayi (TBP-126)",
+        "x-collection": false,
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Satis kaydi.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Satis"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "404": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      }
+    },
+    "/api/v1/satislar/{satisId}/tamamla": {
+      "parameters": [
+        {
+          "name": "satisId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "completeDraftSale",
+        "summary": "Taslak satisi tamamla (TBP-126)",
+        "description": "Kayitli Taslak satis orchestration ile Tamamlandi'ya gecer; satis satiri FOR UPDATE serilestirilir. Satis zaten Tamamlandi ise tekrar cagri 409 SATIS_DURUM dondurur — istemci kaynagi GET ile sorgular (kor tekrar yapilmaz). indirimTutari/fiyatOnayKullaniciId verilirse taslagin kayitli degerlerinin uzerine yazilir; verilmezse taslak degerleri korunur.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-idempotency-required": true,
+        "x-error-codes": {
+          "404": [
+            "SATIS_YOK"
+          ],
+          "409": [
+            "IDEMPOTENCY_CONFLICT",
+            "IDEMPOTENCY_IN_PROGRESS",
+            "SATIS_DURUM"
+          ],
+          "422": [
+            "SATIS_KALEM",
+            "SATIS_ODEME",
+            "SATIS_CARI",
+            "SATIS_DEPOZITO",
+            "SATIS_DEGISIM",
+            "SATIS_INDIRIM",
+            "SATIS_FIYAT_YETKI",
+            "KREDI_LIMIT_ASIMI"
+          ]
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SatisTaslakTamamlamaIstegi"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Taslak satis tamamlandi.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Satis"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "404": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "409": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "422": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      }
+    },
     "/api/v1/satislar/{satisId}/iptal": {
       "parameters": [
         {
@@ -1128,8 +1363,8 @@
       ],
       "post": {
         "operationId": "cancelSale",
-        "summary": "Satisi ters kayitla iptal et (TBP-252)",
-        "description": "Tamamlanmis kayit degistirilmez; kasa/cari ve stok etkileri atomik ters kayitlarla geri alinir ve audit uretilir. Iptal edilmis satis ikinci ters kayit uretmez.",
+        "summary": "Satisi iptal et — etkileri atomik ters kayitlarla geri alinir (TBP-125)",
+        "description": "Tamamlandi satisin stok/cari etkileri tek transaction'da bagli ters kayitlarla geri alinir ve satis Iptal olur; Taslak satis yalniz durum degistirir. Zaten Iptal olan satis idempotent replay ile ayni kaydi dondurur (ikinci ters etki uretilmez). Terminal (Iptal/Ters) veya baska durumdaki satista 409 SATIS_DURUM doner.",
         "security": [
           {
             "bearerAuth": []
@@ -1137,9 +1372,16 @@
         ],
         "x-idempotency-required": true,
         "x-error-codes": {
+          "404": [
+            "SATIS_YOK"
+          ],
           "409": [
             "IDEMPOTENCY_CONFLICT",
-            "IDEMPOTENCY_IN_PROGRESS"
+            "IDEMPOTENCY_IN_PROGRESS",
+            "SATIS_DURUM"
+          ],
+          "422": [
+            "CARI_TERS"
           ]
         },
         "parameters": [
@@ -1148,7 +1390,7 @@
           }
         ],
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
@@ -1160,6 +1402,98 @@
         "responses": {
           "200": {
             "description": "Satis iptal edildi.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Satis"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "404": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "409": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "422": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      }
+    },
+    "/api/v1/satislar/{satisId}/ters": {
+      "parameters": [
+        {
+          "name": "satisId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "reverseSale",
+        "summary": "Satis reversal belgesi olustur (TBP-125)",
+        "description": "Tamamlandi satisin kalem/odeme/indirim kopyasiyla yeni SAT belge nolu reversal satisi Tamamlandi dogar ve orijinali isaretler; orijinal Ters'e gecer (cift yonlu bag). Stok/cari etkileri ayni transaction'da bagli ters kayitlarla geri alinir. Her orijinal en fazla bir reversal'a sahiptir (ux_satis_ters_tek); tekrar cagri mevcut reversal'i replay eder. Dogal idempotency: 'satis-ters:{orijinalId}' anahtari sunucuda turetilir.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-idempotency-required": true,
+        "x-error-codes": {
+          "404": [
+            "SATIS_YOK"
+          ],
+          "409": [
+            "IDEMPOTENCY_CONFLICT",
+            "IDEMPOTENCY_IN_PROGRESS",
+            "SATIS_DURUM",
+            "SATIS_IDEMPOTENCY_CONFLICT"
+          ],
+          "422": [
+            "CARI_TERS",
+            "SATIS_FIYAT_YETKI"
+          ]
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SatisTersIstegi"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Reversal satis belgesi olusturuldu (veya replay edildi).",
             "headers": {
               "TraceId": {
                 "$ref": "#/components/headers/TraceId"
@@ -2293,6 +2627,142 @@
           }
         }
       }
+    },
+    "/api/v1/tup-turleri": {
+      "get": {
+        "operationId": "listTupTurleri",
+        "summary": "Satis urun katalogu olarak kullanilan tup turlerini listeler.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-collection": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tup turu listesi.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "pagination"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TupTuru"
+                      }
+                    },
+                    "pagination": {
+                      "$ref": "#/components/schemas/Sayfalama"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      }
+    },
+    "/api/v1/stok-lokasyonlar": {
+      "get": {
+        "operationId": "listStokLokasyonlar",
+        "summary": "Satis noktasi (arac/depo) ve musteri stok lokasyonlarini listeler; POS satis isteginde lokasyon cozumlemesi icindir.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-collection": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          },
+          {
+            "name": "turu",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/StokLokasyonTuru"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stok lokasyon listesi.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "pagination"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/StokLokasyon"
+                      }
+                    },
+                    "pagination": {
+                      "$ref": "#/components/schemas/Sayfalama"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      }
     }
   },
   "tags": [
@@ -2771,62 +3241,89 @@
           }
         }
       },
-      "SatisKalemi": {
+      "SatisDurumu": {
+        "type": "string",
+        "enum": [
+          "TASLAK",
+          "TAMAMLANDI",
+          "IPTAL",
+          "TERS"
+        ]
+      },
+      "SatisOdemeTuru": {
+        "type": "string",
+        "enum": [
+          "NAKIT",
+          "KART",
+          "BANKA",
+          "CARI"
+        ],
+        "description": "CARI satiri tahsilat degil borclandirma etkisidir; musteriId zorunlu kilar ve kredi sartini tuketir."
+      },
+      "DegisimIzinSonucu": {
+        "type": "string",
+        "enum": [
+          "IMPLICIT_IZIN",
+          "KABUL_IZIN"
+        ]
+      },
+      "SatisKalemiIstegi": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "urunId",
-          "miktar"
+          "tupTuruId",
+          "miktar",
+          "birimFiyat"
         ],
         "properties": {
-          "urunId": {
+          "tupTuruId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Satilan dolu tupun turu (Cylinders tup_turu)."
           },
           "miktar": {
             "type": "integer",
             "minimum": 1,
-            "description": "Satilan FULL adet."
+            "description": "Satilan dolu adet."
           },
           "bosIadeMiktari": {
             "type": "integer",
             "minimum": 0,
-            "description": "Iade alinan EMPTY adet."
-          }
-        }
-      },
-      "NakitOdeme": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "odemeTuru"
-        ],
-        "properties": {
-          "odemeTuru": {
+            "default": 0,
+            "description": "Iade alinan bos adet; miktar'i asamaz."
+          },
+          "iadeTupTuruId": {
             "type": "string",
-            "enum": [
-              "NAKIT"
-            ]
+            "format": "uuid",
+            "description": "Iade edilen bos tupun turu; verilmezse tupTuruId ile ayni sayilir (capraz-tur degisim policy degerlendirmesine girer)."
+          },
+          "birimFiyat": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "listeBirimFiyati": {
+            "$ref": "#/components/schemas/ParaTutari",
+            "description": "Cagiranin Pricing'den cozdugu liste fiyati snapshot'i; birimFiyat'tan farkliysa fiyat override sayilir."
+          },
+          "depozitoBirimTutari": {
+            "$ref": "#/components/schemas/ParaTutari",
+            "description": "Cagiranin beyan ettigi depozito birim tutari; kalem depozitosu (miktar - bosIadeMiktari) x birim olarak yazilir."
           }
         }
       },
-      "CariOdeme": {
+      "SatisOdemeIstegi": {
         "type": "object",
         "additionalProperties": false,
         "required": [
           "odemeTuru",
-          "musteriId"
+          "tutar"
         ],
         "properties": {
           "odemeTuru": {
-            "type": "string",
-            "enum": [
-              "CARI"
-            ]
+            "$ref": "#/components/schemas/SatisOdemeTuru"
           },
-          "musteriId": {
-            "type": "string",
-            "format": "uuid"
+          "tutar": {
+            "$ref": "#/components/schemas/ParaTutari",
+            "description": "Pozitif tutar; parcali odeme birden cok satir olarak verilir."
           }
         }
       },
@@ -2834,47 +3331,143 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "kalemler",
-          "odeme"
+          "kalemler"
         ],
         "properties": {
+          "taslak": {
+            "type": "boolean",
+            "default": false,
+            "description": "true: yalniz Taslak kaydi acilir (lokasyon/odeme zorunlu degil, stok/cari etkisi yok). false: tek adimda Tamamlandi."
+          },
+          "musteriId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Cari odeme satiri veya pozitif depozito varsa zorunludur."
+          },
+          "aracLokasyonId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Dolunun ciktigi arac lokasyonu (stok_lokasyon id)."
+          },
+          "musteriLokasyonId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Teslim/iade lokasyonu (musteri stok lokasyonu id)."
+          },
           "kalemler": {
             "type": "array",
             "minItems": 1,
             "items": {
-              "$ref": "#/components/schemas/SatisKalemi"
+              "$ref": "#/components/schemas/SatisKalemiIstegi"
             }
           },
-          "odeme": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/NakitOdeme"
+          "odemeler": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SatisOdemeIstegi"
+            },
+            "description": "Odeme satirlari; toplamlari genel_toplam'i karsilamalidir."
+          },
+          "indirimTutari": {
+            "$ref": "#/components/schemas/ParaTutari",
+            "description": "Satis-duzeyi indirim; urun ara toplamini asamaz, depozito indirilemez."
+          },
+          "indirimGerekcesi": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "indirimTutari>0 iken zorunlu."
+          },
+          "fiyatOnayKullaniciId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Yonetici onayinin kullanici kimligi snapshot'i; politika isletme ayarindan okunur."
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "taslak": {
+                  "const": true
+                }
               },
-              {
-                "$ref": "#/components/schemas/CariOdeme"
-              }
-            ],
-            "discriminator": {
-              "propertyName": "odemeTuru",
-              "mapping": {
-                "NAKIT": "#/components/schemas/NakitOdeme",
-                "CARI": "#/components/schemas/CariOdeme"
+              "required": [
+                "taslak"
+              ]
+            },
+            "else": {
+              "required": [
+                "aracLokasyonId",
+                "musteriLokasyonId",
+                "odemeler"
+              ],
+              "properties": {
+                "odemeler": {
+                  "minItems": 1
+                }
               }
             }
+          }
+        ]
+      },
+      "SatisTaslakTamamlamaIstegi": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "aracLokasyonId",
+          "musteriLokasyonId"
+        ],
+        "properties": {
+          "aracLokasyonId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "musteriLokasyonId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "indirimTutari": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "indirimGerekcesi": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "fiyatOnayKullaniciId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "SatisTersIstegi": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "fiyatOnayKullaniciId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Verilirse reversal belgesine orijinalin onayinin yerine yazilir."
           }
         }
       },
       "SatisKalemiSonucu": {
         "type": "object",
         "required": [
-          "urunId",
+          "sira",
+          "tupTuruId",
           "miktar",
           "bosIadeMiktari",
           "birimFiyat",
-          "tutar"
+          "tutar",
+          "depozitoBirimTutari",
+          "depozitoTutari"
         ],
         "properties": {
-          "urunId": {
+          "sira": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "tupTuruId": {
             "type": "string",
             "format": "uuid"
           },
@@ -2886,8 +3479,50 @@
             "type": "integer",
             "minimum": 0
           },
+          "iadeTupTuruId": {
+            "type": "string",
+            "format": "uuid"
+          },
           "birimFiyat": {
             "$ref": "#/components/schemas/ParaTutari"
+          },
+          "listeBirimFiyati": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "tutar": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "depozitoBirimTutari": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "depozitoTutari": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "iadeMarka": {
+            "type": "string"
+          },
+          "iadeKapasiteKg": {
+            "type": "number"
+          },
+          "degisimSonucu": {
+            "$ref": "#/components/schemas/DegisimIzinSonucu"
+          }
+        }
+      },
+      "SatisOdemeSonucu": {
+        "type": "object",
+        "required": [
+          "sira",
+          "odemeTuru",
+          "tutar"
+        ],
+        "properties": {
+          "sira": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "odemeTuru": {
+            "$ref": "#/components/schemas/SatisOdemeTuru"
           },
           "tutar": {
             "$ref": "#/components/schemas/ParaTutari"
@@ -2899,34 +3534,46 @@
         "required": [
           "satisId",
           "durum",
-          "odemeTuru",
+          "genelToplam",
+          "indirimTutari",
           "kalemler",
-          "toplamTutar",
-          "stokHareketleri",
-          "olusmaZamaniUtc"
+          "odemeler",
+          "olusturmaZamaniUtc"
         ],
         "properties": {
           "satisId": {
             "type": "string",
             "format": "uuid"
           },
-          "durum": {
+          "belgeNo": {
             "type": "string",
-            "enum": [
-              "TAMAMLANDI",
-              "IPTAL_EDILDI"
-            ]
+            "description": "SAT-YYYY-NNNNNN; yalniz Tamamlandi/Ters satislarda vardir."
           },
-          "odemeTuru": {
-            "type": "string",
-            "enum": [
-              "NAKIT",
-              "CARI"
-            ]
+          "durum": {
+            "$ref": "#/components/schemas/SatisDurumu"
           },
           "musteriId": {
             "type": "string",
             "format": "uuid"
+          },
+          "genelToplam": {
+            "$ref": "#/components/schemas/ParaTutari",
+            "description": "urun ara toplami - indirim + depozito."
+          },
+          "indirimTutari": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "indirimGerekcesi": {
+            "type": "string"
+          },
+          "fiyatOnayKullaniciId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tersSatisId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Cift yonlu bag: reversal satista orijinalin, Ters satista reversal'in id'si."
           },
           "kalemler": {
             "type": "array",
@@ -2934,16 +3581,25 @@
               "$ref": "#/components/schemas/SatisKalemiSonucu"
             }
           },
-          "toplamTutar": {
-            "$ref": "#/components/schemas/ParaTutari"
-          },
-          "stokHareketleri": {
+          "odemeler": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/StokHareketi"
+              "$ref": "#/components/schemas/SatisOdemeSonucu"
             }
           },
-          "olusmaZamaniUtc": {
+          "olusturmaZamaniUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tamamlanmaZamaniUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "iptalZamaniUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tersZamaniUtc": {
             "type": "string",
             "format": "date-time"
           }
@@ -3522,6 +4178,69 @@
           "vadeGunu": {
             "type": "integer",
             "minimum": 1,
+            "nullable": true
+          }
+        }
+      },
+      "TupTuru": {
+        "type": "object",
+        "required": [
+          "tupTuruId",
+          "ad",
+          "marka",
+          "kapasiteKg"
+        ],
+        "properties": {
+          "tupTuruId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ad": {
+            "type": "string"
+          },
+          "marka": {
+            "type": "string"
+          },
+          "kapasiteKg": {
+            "type": "number"
+          }
+        }
+      },
+      "StokLokasyonTuru": {
+        "type": "string",
+        "enum": [
+          "DEPO",
+          "ARAC",
+          "MUSTERI"
+        ]
+      },
+      "StokLokasyon": {
+        "type": "object",
+        "required": [
+          "stokLokasyonId",
+          "turu"
+        ],
+        "properties": {
+          "stokLokasyonId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "turu": {
+            "$ref": "#/components/schemas/StokLokasyonTuru"
+          },
+          "depoId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "aracId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "musteriId": {
+            "type": "string",
+            "format": "uuid",
             "nullable": true
           }
         }

@@ -9,17 +9,35 @@ part of 'satis_tamamlama_istegi.dart';
 SatisTamamlamaIstegi _$SatisTamamlamaIstegiFromJson(
   Map<String, dynamic> json,
 ) => $checkedCreate('SatisTamamlamaIstegi', json, ($checkedConvert) {
-  $checkKeys(json, requiredKeys: const ['kalemler', 'odeme']);
+  $checkKeys(json, requiredKeys: const ['kalemler']);
   final val = SatisTamamlamaIstegi(
+    taslak: $checkedConvert('taslak', (v) => v as bool? ?? false),
+    musteriId: $checkedConvert('musteriId', (v) => v as String?),
+    aracLokasyonId: $checkedConvert('aracLokasyonId', (v) => v as String?),
+    musteriLokasyonId: $checkedConvert(
+      'musteriLokasyonId',
+      (v) => v as String?,
+    ),
     kalemler: $checkedConvert(
       'kalemler',
       (v) => (v as List<dynamic>)
-          .map((e) => SatisKalemi.fromJson(e as Map<String, dynamic>))
+          .map((e) => SatisKalemiIstegi.fromJson(e as Map<String, dynamic>))
           .toList(),
     ),
-    odeme: $checkedConvert(
-      'odeme',
-      (v) => SatisTamamlamaIstegiOdeme.fromJson(v as Map<String, dynamic>),
+    odemeler: $checkedConvert(
+      'odemeler',
+      (v) => (v as List<dynamic>?)
+          ?.map((e) => SatisOdemeIstegi.fromJson(e as Map<String, dynamic>))
+          .toList(),
+    ),
+    indirimTutari: $checkedConvert(
+      'indirimTutari',
+      (v) => v == null ? null : ParaTutari.fromJson(v as Map<String, dynamic>),
+    ),
+    indirimGerekcesi: $checkedConvert('indirimGerekcesi', (v) => v as String?),
+    fiyatOnayKullaniciId: $checkedConvert(
+      'fiyatOnayKullaniciId',
+      (v) => v as String?,
     ),
   );
   return val;
@@ -28,6 +46,13 @@ SatisTamamlamaIstegi _$SatisTamamlamaIstegiFromJson(
 Map<String, dynamic> _$SatisTamamlamaIstegiToJson(
   SatisTamamlamaIstegi instance,
 ) => <String, dynamic>{
+  'taslak': ?instance.taslak,
+  'musteriId': ?instance.musteriId,
+  'aracLokasyonId': ?instance.aracLokasyonId,
+  'musteriLokasyonId': ?instance.musteriLokasyonId,
   'kalemler': instance.kalemler.map((e) => e.toJson()).toList(),
-  'odeme': instance.odeme.toJson(),
+  'odemeler': ?instance.odemeler?.map((e) => e.toJson()).toList(),
+  'indirimTutari': ?instance.indirimTutari?.toJson(),
+  'indirimGerekcesi': ?instance.indirimGerekcesi,
+  'fiyatOnayKullaniciId': ?instance.fiyatOnayKullaniciId,
 };

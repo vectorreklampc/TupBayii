@@ -353,22 +353,41 @@
       "apiBehaviors": [
         "satis-complete-cash",
         "satis-complete-current-account",
-        "satis-cancel"
+        "satis-cancel",
+        "satis-list",
+        "satis-get",
+        "satis-draft-complete",
+        "satis-reverse",
+        "satis-tup-turleri",
+        "satis-stok-lokasyonlar"
       ],
       "openapi": {
         "operationIds": [
           "completeSale",
-          "cancelSale"
+          "cancelSale",
+          "listSales",
+          "getSale",
+          "completeDraftSale",
+          "reverseSale",
+          "listTupTurleri",
+          "listStokLokasyonlar"
         ],
         "schemas": [
           "SatisTamamlamaIstegi",
-          "NakitOdeme",
-          "CariOdeme",
-          "SatisIptalIstegi",
+          "SatisKalemiIstegi",
+          "SatisOdemeIstegi",
           "Satis",
           "SatisKalemiSonucu",
+          "SatisOdemeSonucu",
           "ParaTutari",
-          "StokHareketi"
+          "SatisIptalIstegi",
+          "SatisDurumu",
+          "Sayfalama",
+          "SatisTaslakTamamlamaIstegi",
+          "SatisTersIstegi",
+          "TupTuru",
+          "StokLokasyon",
+          "StokLokasyonTuru"
         ]
       },
       "figma": {
@@ -476,8 +495,11 @@
           "StokHareketi",
           "StokDuzeltmeIstegi",
           "SatisTamamlamaIstegi",
-          "SatisKalemi",
-          "Satis"
+          "SatisKalemiIstegi",
+          "Satis",
+          "SatisKalemiSonucu",
+          "SatisOdemeSonucu",
+          "ParaTutari"
         ]
       },
       "figma": {
@@ -939,13 +961,13 @@
         ],
         "schemas": [
           "SatisTamamlamaIstegi",
-          "NakitOdeme",
-          "CariOdeme",
-          "SatisIptalIstegi",
+          "SatisKalemiIstegi",
+          "SatisOdemeIstegi",
           "Satis",
           "SatisKalemiSonucu",
+          "SatisOdemeSonucu",
           "ParaTutari",
-          "StokHareketi"
+          "SatisIptalIstegi"
         ]
       },
       "figma": {
@@ -1053,8 +1075,11 @@
           "StokHareketi",
           "StokDuzeltmeIstegi",
           "SatisTamamlamaIstegi",
-          "SatisKalemi",
-          "Satis"
+          "SatisKalemiIstegi",
+          "Satis",
+          "SatisKalemiSonucu",
+          "SatisOdemeSonucu",
+          "ParaTutari"
         ]
       },
       "figma": {
@@ -1382,9 +1407,11 @@
       "operationId": "completeSale",
       "schemas": [
         "SatisTamamlamaIstegi",
-        "SatisKalemi",
+        "SatisKalemiIstegi",
         "Satis",
-        "StokHareketi"
+        "SatisKalemiSonucu",
+        "SatisOdemeSonucu",
+        "ParaTutari"
       ]
     },
     {
@@ -1394,9 +1421,11 @@
       "operationId": "completeSale",
       "schemas": [
         "SatisTamamlamaIstegi",
-        "SatisKalemi",
+        "SatisKalemiIstegi",
         "Satis",
-        "StokHareketi"
+        "SatisKalemiSonucu",
+        "SatisOdemeSonucu",
+        "ParaTutari"
       ]
     },
     {
@@ -1406,9 +1435,11 @@
       "operationId": "completeSale",
       "schemas": [
         "SatisTamamlamaIstegi",
-        "NakitOdeme",
+        "SatisKalemiIstegi",
+        "SatisOdemeIstegi",
         "Satis",
         "SatisKalemiSonucu",
+        "SatisOdemeSonucu",
         "ParaTutari"
       ]
     },
@@ -1419,9 +1450,11 @@
       "operationId": "completeSale",
       "schemas": [
         "SatisTamamlamaIstegi",
-        "CariOdeme",
+        "SatisKalemiIstegi",
+        "SatisOdemeIstegi",
         "Satis",
         "SatisKalemiSonucu",
+        "SatisOdemeSonucu",
         "ParaTutari"
       ]
     },
@@ -1432,8 +1465,7 @@
       "operationId": "cancelSale",
       "schemas": [
         "SatisIptalIstegi",
-        "Satis",
-        "StokHareketi"
+        "Satis"
       ]
     },
     {
@@ -1466,6 +1498,67 @@
         "GunSonuSayimiIstegi",
         "GunSonuSayimi",
         "ParaTutari"
+      ]
+    },
+    {
+      "id": "satis-list",
+      "sourceJira": "TBP-126",
+      "summary": "Satis listesi (taslak devam)",
+      "operationId": "listSales",
+      "schemas": [
+        "Satis",
+        "SatisDurumu",
+        "Sayfalama"
+      ]
+    },
+    {
+      "id": "satis-get",
+      "sourceJira": "TBP-126",
+      "summary": "Satis detayi",
+      "operationId": "getSale",
+      "schemas": [
+        "Satis"
+      ]
+    },
+    {
+      "id": "satis-draft-complete",
+      "sourceJira": "TBP-126",
+      "summary": "Taslak satis tamamlama",
+      "operationId": "completeDraftSale",
+      "schemas": [
+        "SatisTaslakTamamlamaIstegi",
+        "Satis"
+      ]
+    },
+    {
+      "id": "satis-reverse",
+      "sourceJira": "TBP-126",
+      "summary": "Satis reversal belgesi",
+      "operationId": "reverseSale",
+      "schemas": [
+        "SatisTersIstegi",
+        "Satis"
+      ]
+    },
+    {
+      "id": "satis-tup-turleri",
+      "sourceJira": "TBP-126",
+      "summary": "POS tup turu katalogu",
+      "operationId": "listTupTurleri",
+      "schemas": [
+        "TupTuru",
+        "Sayfalama"
+      ]
+    },
+    {
+      "id": "satis-stok-lokasyonlar",
+      "sourceJira": "TBP-126",
+      "summary": "POS satis noktasi ve musteri lokasyon cozumlemesi",
+      "operationId": "listStokLokasyonlar",
+      "schemas": [
+        "StokLokasyon",
+        "StokLokasyonTuru",
+        "Sayfalama"
       ]
     }
   ]

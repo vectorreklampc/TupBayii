@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:tup_auth/tup_auth.dart';
 
+import 'pos/pos_ekrani.dart';
+
 /// Gizli olmayan derleme zamani ayari:
 /// `--dart-define=TUP_API_BASE_URL=https://...`.
 const _apiTabanAdresi = String.fromEnvironment('TUP_API_BASE_URL');
@@ -19,9 +21,23 @@ class TupMasaustuUygulamasi extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final yonetici = this.yonetici;
     return MaterialApp(
       title: 'TüpBayi',
-      home: GirisKabugu(yonetici: yonetici, duzen: GirisDuzeni.masaustu),
+      home: GirisKabugu(
+        yonetici: yonetici,
+        duzen: GirisDuzeni.masaustu,
+        // TBP-126: basarili giriste POS odeme/tamamlama ekrani
+        // (Figma 7:609) acilir; ayni generated istemci ve Bearer oturumu
+        // paylasilir. null ise kabuk yer tutucu davranisini korur.
+        devamEkrani: yonetici == null
+            ? null
+            : (oturum, cikisYap) => PosEkrani(
+                api: yonetici.api,
+                oturum: oturum,
+                onCikis: cikisYap,
+              ),
+      ),
     );
   }
 }

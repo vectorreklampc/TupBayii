@@ -9,6 +9,7 @@ using TupBayiProje.Moduller.Customers.Domain;
 using TupBayiProje.Moduller.Tenancy.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
 using TupBayiProje.Moduller.TenantOperations.Altyapi;
+using static TupBayiProje.Api.TenantUcYardimcilari;
 
 namespace TupBayiProje.Api;
 
@@ -23,18 +24,6 @@ internal static class MusteriCariUclari
 
     private const int VarsayilanSayfaBoyutu = 20;
     private const int AzamiSayfaBoyutu = 100;
-    private const int IdempotencyAnahtariAzamiUzunlugu = 64;
-    private const string TekParaBirimi = "TRY";
-
-    // Zorunlu, null olmayan, tekrarsiz alanlar; bilinmeyen alan 400.
-    private static readonly JsonSerializerOptions IstekSecenekleri = new(JsonSerializerDefaults.Web)
-    {
-        AllowDuplicateProperties = false,
-        RespectNullableAnnotations = true,
-        RespectRequiredConstructorParameters = true,
-        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
-    };
-
     public static void MapMusteriCariUclari(this IEndpointRouteBuilder uclar)
     {
         var grup = uclar.MapGroup("/api/v1/musteriler")
@@ -99,7 +88,7 @@ internal static class MusteriCariUclari
     private static async Task<IResult> OlusturAsync(
         HttpContext baglam, TenantBaglantiCozucusu cozucu, TimeProvider saat)
     {
-        if (await IstekGovdesiOkuAsync(baglam) is not { } govde ||
+        if (await IstekGovdesiOkuAsync(baglam, AzamiGovdeBayti) is not { } govde ||
             !GovdeyiCoz<MusteriOlusturmaIstegi>(govde, out var istek) ||
             istek.ad is not { } ad || istek.telefon is not { } telefon ||
             !TuruCoz(istek.turu, out MusteriTuru turu))
@@ -166,7 +155,7 @@ internal static class MusteriCariUclari
     private static async Task<IResult> GuncelleAsync(
         HttpContext baglam, TenantBaglantiCozucusu cozucu, TimeProvider saat, Guid musteriId)
     {
-        if (await IstekGovdesiOkuAsync(baglam) is not { } govde ||
+        if (await IstekGovdesiOkuAsync(baglam, AzamiGovdeBayti) is not { } govde ||
             !GovdeyiCoz<MusteriGuncellemeIstegi>(govde, out var istek) ||
             istek.version is not { } beklenenVersiyon ||
             (istek.turu is null && istek.ad is null &&
@@ -231,7 +220,7 @@ internal static class MusteriCariUclari
     private static async Task<IResult> PasiflestirAsync(
         HttpContext baglam, TenantBaglantiCozucusu cozucu, TimeProvider saat, Guid musteriId)
     {
-        if (await IstekGovdesiOkuAsync(baglam) is not { } govde ||
+        if (await IstekGovdesiOkuAsync(baglam, AzamiGovdeBayti) is not { } govde ||
             !GovdeyiCoz<MusteriPasiflestirmeIstegi>(govde, out var istek) ||
             istek.version is not { } beklenenVersiyon)
         {
@@ -299,7 +288,7 @@ internal static class MusteriCariUclari
     private static async Task<IResult> AdresEkleAsync(
         HttpContext baglam, TenantBaglantiCozucusu cozucu, TimeProvider saat, Guid musteriId)
     {
-        if (await IstekGovdesiOkuAsync(baglam) is not { } govde ||
+        if (await IstekGovdesiOkuAsync(baglam, AzamiGovdeBayti) is not { } govde ||
             !GovdeyiCoz<AdresOlusturmaIstegi>(govde, out var istek) ||
             istek.baslik is not { } baslik || istek.adresSatiri is not { } adresSatiri)
         {
@@ -448,7 +437,7 @@ internal static class MusteriCariUclari
         HttpContext baglam, TenantBaglantiCozucusu cozucu, TimeProvider saat, Guid musteriId)
     {
         if (!IdempotencyAnahtariOku(baglam, out var anahtar) ||
-            await IstekGovdesiOkuAsync(baglam) is not { } govde ||
+            await IstekGovdesiOkuAsync(baglam, AzamiGovdeBayti) is not { } govde ||
             !GovdeyiCoz<CariHareketIstegi>(govde, out var istek) ||
             !ParaCoz(istek.tutar, out var tutar) ||
             !TuruCoz(istek.turu, out CariHareketTuru turu))
@@ -610,7 +599,7 @@ internal static class MusteriCariUclari
     private static async Task<IResult> KrediSartiKurAsync(
         HttpContext baglam, TenantBaglantiCozucusu cozucu, TimeProvider saat, Guid musteriId)
     {
-        if (await IstekGovdesiOkuAsync(baglam) is not { } govde ||
+        if (await IstekGovdesiOkuAsync(baglam, AzamiGovdeBayti) is not { } govde ||
             !GovdeyiCoz<KrediSartiIstegi>(govde, out var istek) ||
             (istek.krediLimiti is not null && !ParaCoz(istek.krediLimiti, out _)))
         {
@@ -664,34 +653,9 @@ internal static class MusteriCariUclari
 
     // ---------------- yardimcilar ----------------
 
-    // Oturum token'indan gelen dogrulanmis baglamla tenant veritabanina baglanir;
-    // kiralama ve baglanti request sonunda birlikte iade edilir.
-    private static async Task<TenantKaynak> TenantBaglantiAcAsync(
-        DogrulanmisTenantBaglami tenantBaglami,
-        TenantBaglantiCozucusu cozucu,
-        CancellationToken iptal)
-    {
-        var kiralama = await cozucu.CozAsync(tenantBaglami, iptal);
-        try
-        {
-            var baglanti = await kiralama.OpenConnectionAsync(iptal);
-            return new TenantKaynak(kiralama, baglanti);
-        }
-        catch
-        {
-            await kiralama.DisposeAsync();
-            throw;
-        }
-    }
-
     private static CustomersTenantVeritabaniBaglami CustomersBaglami(
         NpgsqlConnection baglanti, DogrulanmisTenantBaglami tenantBaglami) =>
         new(new DbContextOptionsBuilder<CustomersTenantVeritabaniBaglami>()
-            .UseNpgsql(baglanti).Options, tenantBaglami);
-
-    private static TenantOperationsTenantVeritabaniBaglami OpsBaglami(
-        NpgsqlConnection baglanti, DogrulanmisTenantBaglami tenantBaglami) =>
-        new(new DbContextOptionsBuilder<TenantOperationsTenantVeritabaniBaglami>()
             .UseNpgsql(baglanti).Options, tenantBaglami);
 
     private static AccountingTenantVeritabaniBaglami CariBaglami(
@@ -714,44 +678,6 @@ internal static class MusteriCariUclari
             .Where(h => h.MusteriId == musteriId)
             .SumAsync(
                 h => h.Turu == CariHareketTuru.Borc ? h.Tutar : -h.Tutar, iptal);
-
-    private static async Task<byte[]?> IstekGovdesiOkuAsync(HttpContext baglam)
-    {
-        if (!baglam.Request.HasJsonContentType() || baglam.Request.ContentLength > AzamiGovdeBayti)
-        {
-            return null;
-        }
-
-        var tampon = new byte[AzamiGovdeBayti + 1];
-        var okunan = await baglam.Request.Body.ReadAtLeastAsync(
-            tampon, tampon.Length, throwOnEndOfStream: false, baglam.RequestAborted);
-        return okunan > AzamiGovdeBayti ? null : tampon.AsSpan(0, okunan).ToArray();
-    }
-
-    private static bool GovdeyiCoz<T>(byte[] govde, out T istek) where T : class
-    {
-        try
-        {
-            istek = JsonSerializer.Deserialize<T>(govde, IstekSecenekleri)!;
-            return istek is not null;
-        }
-        catch (JsonException)
-        {
-            istek = null!;
-            return false;
-        }
-        catch (NotSupportedException)
-        {
-            istek = null!;
-            return false;
-        }
-    }
-
-    private static bool IdempotencyAnahtariOku(HttpContext baglam, out string anahtar)
-    {
-        anahtar = baglam.Request.Headers["Idempotency-Key"].ToString().Trim();
-        return anahtar.Length is >= 1 and <= IdempotencyAnahtariAzamiUzunlugu;
-    }
 
     private static Task<CariHareket?> OncekiHareketAsync(
         AccountingTenantVeritabaniBaglami cariDb, string anahtar, CancellationToken iptal) =>
@@ -779,11 +705,6 @@ internal static class MusteriCariUclari
             "Ayni idempotency anahtari farkli bir istekle kullanilmis.");
     }
 
-    private static bool TekilIhlaliMi(DbUpdateException ex, string kisitAdi) =>
-        ex.InnerException is PostgresException pg &&
-        pg.SqlState == PostgresErrorCodes.UniqueViolation &&
-        pg.ConstraintName == kisitAdi;
-
     // Domain kuraliyla ayni kanoniklestirme: yalniz rakamlar kalir.
     private static bool TelefonKanoniklestir(string telefon, out string kanonik)
     {
@@ -791,16 +712,6 @@ internal static class MusteriCariUclari
         return kanonik.Length is >= Musteri.TelefonAsgariUzunlugu
             and <= Musteri.TelefonAzamiUzunlugu;
     }
-
-    private static bool ParaCoz(ParaTutari? para, out decimal tutar)
-    {
-        tutar = 0;
-        return para?.paraBirimi == TekParaBirimi &&
-            decimal.TryParse(para.tutar, NumberStyles.Number, CultureInfo.InvariantCulture, out tutar);
-    }
-
-    private static decimal ParaDeger(ParaTutari para) =>
-        decimal.Parse(para.tutar!, NumberStyles.Number, CultureInfo.InvariantCulture);
 
     private static bool TuruCoz(string? deger, out MusteriTuru turu) =>
         Enum.TryParse(deger, ignoreCase: true, out turu) && Enum.IsDefined(turu);
@@ -825,20 +736,6 @@ internal static class MusteriCariUclari
         VadeAsimDilimi.Gecikme61Ve90 => "GECIKME_61_90",
         VadeAsimDilimi.Gecikme90Uzeri => "GECIKME_90_UZERI",
         _ => "VADESI_GELMEMIS",
-    };
-
-    private static object Sayfalama(int page, int pageSize, int toplam) => new
-    {
-        page,
-        pageSize,
-        totalItems = toplam,
-        totalPages = (toplam + pageSize - 1) / pageSize,
-    };
-
-    private static object ParaYanit(decimal tutar) => new
-    {
-        tutar = tutar.ToString("0.00", CultureInfo.InvariantCulture),
-        paraBirimi = TekParaBirimi,
     };
 
     private static object MusteriYanit(Musteri m) => new
@@ -879,18 +776,6 @@ internal static class MusteriCariUclari
         kayitZamaniUtc = h.KayitZamani,
     };
 
-    private sealed class TenantKaynak(
-        TenantVeritabaniDataSourceKiralama kiralama, NpgsqlConnection baglanti) : IAsyncDisposable
-    {
-        public NpgsqlConnection Baglanti { get; } = baglanti;
-
-        public async ValueTask DisposeAsync()
-        {
-            await Baglanti.DisposeAsync();
-            await kiralama.DisposeAsync();
-        }
-    }
-
     // Contract'taki required/optional ayrimi: default'suz ctor parametreleri
     // RespectRequiredConstructorParameters altinda JSON'da zorunlu tutulur.
     private sealed record MusteriOlusturmaIstegi(
@@ -906,8 +791,6 @@ internal static class MusteriCariUclari
         string? baslik, string? adresSatiri, string? mahalle = null,
         string? ilce = null, string? il = null, string? teslimatNotu = null,
         bool? birincilMi = null);
-
-    private sealed record ParaTutari(string? tutar, string? paraBirimi);
 
     private sealed record CariHareketIstegi(
         string? turu, ParaTutari? tutar, string? belgeNo = null, string? aciklama = null);

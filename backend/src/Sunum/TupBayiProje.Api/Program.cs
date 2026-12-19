@@ -8,6 +8,7 @@ using TupBayiProje.Moduller.Cylinders.Altyapi;
 using TupBayiProje.Moduller.Inventory.Altyapi;
 using TupBayiProje.Moduller.Identity.Altyapi;
 using TupBayiProje.Moduller.Pricing.Altyapi;
+using TupBayiProje.Moduller.Sales.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
 using TupBayiProje.Moduller.TenantOperations.Altyapi;
@@ -46,7 +47,8 @@ builder.Services.AddSingleton<ITenantMigrationUygulayici>(
          .. PricingMigrationAdimlari.Adimlar,
          .. AccountingMigrationAdimlari.Adimlar,
          .. CylindersMigrationAdimlari.Adimlar,
-         .. InventoryMigrationAdimlari.Adimlar]));
+         .. InventoryMigrationAdimlari.Adimlar,
+         .. SalesMigrationAdimlari.Adimlar]));
 builder.Services.AddTenantSecretOkumaYolu(builder.Configuration);
 if (builder.Configuration.GetValue<bool>("TenantSecret:DeliveryEnabled"))
     builder.Services.AddHostedService<OperatorWrappedSecretTeslimDinleyicisi>();
@@ -85,6 +87,8 @@ app.UseRateLimiter();
 app.MapOturumUclari();
 app.MapOperatorOturumUclari();
 app.MapMusteriCariUclari();
+app.MapSatisUclari();
+app.MapPosUclari();
 
 app.Run();
 
