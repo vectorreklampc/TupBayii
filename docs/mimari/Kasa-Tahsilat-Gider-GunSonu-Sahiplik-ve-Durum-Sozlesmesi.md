@@ -3,7 +3,7 @@
 P11 dikey diliminin normatif belgesi. Accounting modulunun `SOT-ACC-002`
 kapsamini (kasa, vardiya, tahsilat, gider ve gun sonu ledger'i) rafine eder;
 kapali durum kumeleri, transaction sinirlari, idempotency kurallari ve
-sonraki ticket'larin (TBP-143…150) dayanacagi contract yuzeyleri burada
+sonraki ticket'larin (TBP-143…151) dayanacagi contract yuzeyleri burada
 tanimlanir. P10 sozlesmesiyle
 (`docs/mimari/Siparis-Teslimat-Filo-Sahiplik-ve-Durum-Sozlesmesi.md`) ve
 P09 Satis-POS sozlesmesiyle ayni sablon ve ayni owner-call modeli gecerlidir.
@@ -87,6 +87,11 @@ Acik -> Kapali
   olmayan kasaya kasa-hareketi yazimi `VARDIYA_YOK` ret koduyla reddedilir.
   Bu kuralin tek tanimli istisnasi §2.5'teki satis-odeme kopusudur; onun
   disinda "vardiyasiz kasa etkisi" uretilemez.
+- Vardiya acildigi `is_gunu`'ne aittir; acik vardiya gece yarisini asarsa
+  gun degistirmez — vardiyanin hareketleri acilis gunune yazilir.
+- Ayni gunde onceki vardiya `Kapali`'ysa yeni vardiya acilabilir (birden
+  fazla vardiya/gun serbest); engelleyici olan tek sey acik vardiya claim'i
+  ve kapali gun kilididir.
 - `VardiyaKapat` tek tx'te vardiyayi `Kapali` yapar ve vardiya kapanis
   ozetini (defter turetimli beklenen tutar) kayda yazar; tekrar cagirisi
   replay sonucudur. Vardiya kapanisi gun sonu kapanisindan bagimsiz
@@ -117,29 +122,45 @@ TersKayit          — duzeltme ters satiri (yon terslenen kaydin karsitidir)
 - `yon` + `tutar>0`: isaret semantigi `CariHareket` kalibinin aynisidir;
   negatif/sifir tutar `TUTAR_GECERSIZ` ret.
 - `SayimFarki` satirlarini yalniz `IGunSonuSozlesmesi` yazar; manuel cagri
-  bu turu kabul etmez.
+  bu turu kabul etmez. `SayimFarki` satirlari beklenen-kasa turetimine
+  **dahil degildir** (§2.6 adim 1): fark kaydi mutabakat belgesidir,
+  fiziksel nakit akisi degildir; aksi halde beklenen tutar sayim sonucuna
+  kayar ve cift sayim olusur. `TersKayit` satirlari ise beklenen
+  turetime dahildir — tersledigi fiziksel etkiyi geri alir.
+- `kasa_hareket.is_gunu` istemci beyani degildir: server tarafinda
+  `kayit_zamani`'nin tenant yerel gununden (isletme saat dilimi) turetilir
+  ve insert aninda yazilir.
 - `TersKayit` satirlari yalniz `TersKayitYaz` ile, terslenen kayda
   `ters_kayit_id` ile bagli yazilir (bir kayda en fazla bir ters —
   `ux_kasa_ters_tek`, INV-FIN-002).
 - `kasa_hareket` kaydi gun kilidini kontrol eder: ilgili (kasa, is_gunu)
   icin `Kapali` `gun_sonu` kaydi varsa yeni satir `GUN_KAPALI` ret koduyla
-  reddedilir (DB trigger — §3).
+  reddedilir (DB trigger — §3). Trigger `gun_sonu` satirini
+  `SELECT ... FOR UPDATE` ile kilitler: baska bir tx'in henuz
+  commit'lenmemis `gun_sonu` iddiasi yazimi bekletir; iddia commit'lenirse
+  `GUN_KAPALI`, rollback olursa yazim gecer — boylece kapanisla yaris
+  eden hareket sessizce kapali gune dusmez. Ayni kilit kurali `vardiya`
+  insert'ine de uygulanir: kapali gune yeni vardiya acilmaz.
 
 ### 2.3 Musteri tahsilati (TBP-144)
 
-`TahsilatYaz(musteriId, tutar, odemeTuru, kasaId?, intentKey)` — tek tx:
+`TahsilatYaz(musteriId, tutar, odemeTuru, kasaId, intentKey)` — tek tx:
 
-1. `TAH-*` belge no `IBelgeNumaraSozlesmesi`'nden ayni tx'te uretilir
-   (BelgeTuru.Tahsilat — mevcut enum degeri).
-2. Cari `Alacak` kaydi `cari_hareket`'e yazilir (`tahsilat:{tahsilatId}`
-   anahtari; musteri advisory lock P09/P10 kalibi).
-3. `odemeTuru != Cari` ise kasa hareketi yazilir (`SatisTahsilat` degil —
-   `MusteriTahsilat`; yon `Giris`; `kasaId` ve acik vardiya zorunlu).
-   `odemeTuru = Cari` satirinda kasa etkisi yoktur — kayit yalniz cari
-   Alacak uretir (banka/cari hesap hareketi bu fazin kapsaminda degildir;
-   P09 `Cari` satirinin semantigiyle celismez: burada `Cari` odeme turu
-   "hesaptan mahsup" anlaminda cari alacak satiridir).
-4. `tahsilat` kaydi (makbuz) ayni tx'te yazilir.
+1. `odemeTuru` icin kapali kume `Nakit`/`Kart`/`Banka`'dir; `Cari`
+   `TAHSILAT_TUR` ret koduyla reddedilir — musteri borc-alacak mahsup
+   akisi bu fazda tanimli degildir (§5).
+2. `TAH-*` belge no `IBelgeNumaraSozlesmesi`'nden ayni tx'te uretilir
+   (BelgeTuru.Tahsilat — mevcut enum degeri). Belge metin biçimi
+   `BelgeNumaraSayaci.NumaraMetni`'nin kanonik kalibidir:
+   `{onek}-{yil:D4}-{sira:D6}` (or. `TAH-2026-000001`); `DUZ-*` icin de
+   ayni bicim gecerlidir.
+3. Cari `Alacak` kaydi `cari_hareket`'e yazilir (`tahsilat:{tahsilatId}`
+   anahtari; musteri advisory lock P09/P10 kalibi). Bu alacak mevcut
+   borcu azaltir — `Alacak` tureti bakiye isaretinin P08 kurali
+   aynidir; tahsilat ozel isaret semantigi icat etmez.
+4. Kasa hareketi yazilir (`MusteriTahsilat`; yon `Giris`; `kasaId` ve
+   acik vardiya zorunlu — §2.1).
+5. `tahsilat` kaydi (makbuz) ayni tx'te yazilir.
 
 Herhangi bir adim duserse tum tx rollback olur: yarim tahsilat, kasasiz
 cari alacak veya carisiz kasa girisi kalamaz (INV-FIN-003). Ayni logical
@@ -201,23 +222,35 @@ Acik -> Kapali
      (fark != 0 ve onay politikasi zorunluysa: FarkOnayiBekliyor -> Kapali)
 ```
 
-Tek-tx akisi:
+Tek-tx akisi (`SayimYaz`):
 
-1. `GunKapat(kasaId, isGunu, sayilanTutar)` — beklenen kasa hesaplanir:
-   `acilis_devri + sum(Giris) - sum(Cikis)` (kasa_hareket + §2.5 kopru
-   satirlari dahil, tum vardiyali + vardiyasiz). `fark = sayilan - beklenen`.
+1. `SayimYaz(kasaId, isGunu, sayilanTutar)` — (kasa, is_gunu) icin
+   `gun_sonu` claim'i insert edilir (unique); beklenen kasa hesaplanir:
+   `acilis_devri + sum(Giris) - sum(Cikis)` — kasa_hareket + §2.5 kopru
+   satirlari dahil, tum vardiyali + vardiyasiz, **`SayimFarki` turu
+   haric** (§2.2; fark satirinin kendisi bekleneni kaydirmaz).
+   `fark = sayilan - beklenen`.
 2. `fark != 0` ve fark onayi politikasi zorunluysa kayit
    `FarkOnayiBekliyor` yazilir; `FarkOnayla` ayni kaydi `Kapali`'ya ceker
    — fark onayi sayimi yapandan farkli yetki ister (yalniz operasyon/yonetici).
-   `fark == 0` ise (veya politika onaysizsa) tek adimda `Kapali`.
-3. Kapanista: fark `SayimFarki` kasa hareketiyle deftere yazilir (yon
+   `fark == 0` ise (veya politika onaysizsa) `GunKapat` tek adimda
+   `Kapali`'ya ceker.
+3. Kapanis aninda (durum `Kapali`'ya cekilmeden **once**, ayni tx
+   icinde): fark `SayimFarki` kasa hareketiyle deftere yazilir (yon
    farka gore; fark sifirsa satir yazilmaz); o (kasa, is_gunu) icin hala
-   acik vardiya varsa ayni tx'te `Kapali`'ya cekilir.
-4. `Kapali` kaydindan sonra o (kasa, is_gunu)'ne `kasa_hareket` satiri
-   `GUN_KAPALI` ile reddedilir (DB trigger — lock fonksiyon kalibi).
+   acik vardiya varsa ayni tx'te `Kapali`'ya cekilir. Yazim sirasi bu
+   sekilde tanimlidir — gun kilidi trigger'i mevcut (gorunur) durumu
+   sorguladigindan ayni tx'in kendi fark satiri kilide takilmaz.
+4. `Kapali` kaydindan sonra o (kasa, is_gunu)'ne `kasa_hareket` ve
+   `vardiya` satiri `GUN_KAPALI` ile reddedilir (DB trigger — §2.2 FOR
+   UPDATE kilidi).
 
 - Concurrent close: (kasa, is_gunu) unique claim'i tek kazanan uretir;
   kaybeden `GUN_SONU_ACIK` yerine kazanan kaydini replay eder.
+- `SayimYaz` tekrari (aynı kasa+gun, henuz `Kapali` degil): ayni
+  `sayilanTutar` replay'dir; farkli `sayilanTutar` `IDEMPOTENCY_CONFLICT`
+  ret koduyla reddedilir — sayim alanlari write-once'tur, sayim
+  duzeltmesi kapanis sonrasi correction yoluna aittir (§3).
 - Beklenen kasa sorgusu (`BeklenenKasa`) read-model'dir; ledger
   turetimlidir, ayri saklanmaz.
 - `is_gunu` tanimi: tenant yerel takvim gunu (isletme saat dilimine gore);
@@ -266,8 +299,8 @@ Idempotency anahtarlari:
 | --- | --- |
 | `TahsilatYaz` | intent key (client uretir; retry yeni key uretmez) + `TAH-*`; ayni key + farkli payload = `IDEMPOTENCY_CONFLICT` |
 | `GiderYaz` | intent key; ayni kural |
-| `KasaAcis` | `kasa-acis:{kasaId}:{tarih}` turetilmis — ayni gun ikinci acilis unique claim'e takilir, kaybeden `VARDIYA_ACIK` |
-| `GunKapat` | `gun-sonu:{kasaId}:{isGunu}` turetilmis — unique (kasa,gun) claim |
+| `KasaAcis` | intent key (client uretir); ayni key + ayni payload replay, ayni key + farkli payload `IDEMPOTENCY_CONFLICT`. Ayri: tek acik vardiya unique claim'i — kaybeden `VARDIYA_ACIK`; kapali gune acilis `GUN_KAPALI` |
+| `SayimYaz`/`GunKapat`/`FarkOnayla` | `gun-sonu:{kasaId}:{isGunu}` turetilmis — unique (kasa,gun) claim; farkli sayilanTutar ile tekrar `IDEMPOTENCY_CONFLICT` |
 | `SatisTahsilat` kopru | `kasa-satis:{satisId}:{odemeSira}` turetilmis |
 | Ters kayitlar | `ters:{kayitId}` turetilmis + `ux_*_ters_tek` (bir kayda tek ters) |
 
@@ -299,7 +332,8 @@ Concurrency bariyerleri (TBP-150 GS paketinin oracle kaynagi):
 | Offline kasa/zarf komutlari | `SOT-SYN-001`/`INV-OFF` fazina ait | — |
 | Gider belge no'su | Gider kaydina `GID-*` benzeri belge prefixi uretilmez; BelgeTuru'nde karsiligi yok — ihtiyac dogarsa BelgeTuru genisletme ayri karar | — |
 | Rapor/audit projection detayi | `SOT-ACC-002`'nin "rapor projection event'leri" yuzeyi TBP-149'da tanimlanir; bu sozlesme yalniz ledger gerceklerini kapatir | TBP-149 |
-| Banka/cari hesap hareketleri | `odemeTuru = Cari` tahsilat yalniz cari alacak uretir; banka hesap ledger'i bu fazda yok | — |
+| Musteri borc-alacak mahsup akisi | `odemeTuru = Cari` tahsilat `TAHSILAT_TUR` ile reddedilir (§2.3); mahsup/odenmis-alacak karsilastirma akisi is karari | — |
+| Banka hesap ledger'i | `Banka` odeme kasa kaydina Giris yazilir (P09 kurali); banka hesap ayrimi bu fazda yok | — |
 
 ## 6. Dogrulama — P11 ticket ↔ sozlesme maddesi
 
