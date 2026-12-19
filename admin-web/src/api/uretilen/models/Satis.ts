@@ -27,13 +27,20 @@ import {
   SatisKalemiSonucuToJSON,
   SatisKalemiSonucuToJSONTyped,
 } from "./SatisKalemiSonucu";
-import type { StokHareketi } from "./StokHareketi";
+import type { SatisDurumu } from "./SatisDurumu";
 import {
-  StokHareketiFromJSON,
-  StokHareketiFromJSONTyped,
-  StokHareketiToJSON,
-  StokHareketiToJSONTyped,
-} from "./StokHareketi";
+  SatisDurumuFromJSON,
+  SatisDurumuFromJSONTyped,
+  SatisDurumuToJSON,
+  SatisDurumuToJSONTyped,
+} from "./SatisDurumu";
+import type { SatisOdemeSonucu } from "./SatisOdemeSonucu";
+import {
+  SatisOdemeSonucuFromJSON,
+  SatisOdemeSonucuFromJSONTyped,
+  SatisOdemeSonucuToJSON,
+  SatisOdemeSonucuToJSONTyped,
+} from "./SatisOdemeSonucu";
 
 /**
  *
@@ -48,23 +55,53 @@ export interface Satis {
    */
   satisId: string;
   /**
-   *
+   * SAT-YYYY-NNNNNN; yalniz Tamamlandi/Ters satislarda vardir.
    * @type {string}
    * @memberof Satis
    */
-  durum: SatisDurumEnum;
+  belgeNo?: string;
   /**
    *
-   * @type {string}
+   * @type {SatisDurumu}
    * @memberof Satis
    */
-  odemeTuru: SatisOdemeTuruEnum;
+  durum: SatisDurumu;
   /**
    *
    * @type {string}
    * @memberof Satis
    */
   musteriId?: string;
+  /**
+   * urun ara toplami - indirim + depozito.
+   * @type {ParaTutari}
+   * @memberof Satis
+   */
+  genelToplam: ParaTutari;
+  /**
+   *
+   * @type {ParaTutari}
+   * @memberof Satis
+   */
+  indirimTutari: ParaTutari;
+  /**
+   *
+   * @type {string}
+   * @memberof Satis
+   */
+  indirimGerekcesi?: string;
+  /**
+   *
+   * @type {string}
+   * @memberof Satis
+   */
+  fiyatOnayKullaniciId?: string;
+  /**
+   * Cift yonlu bag: reversal satista orijinalin, Ters satista reversal'in id'si.
+   * @type {string}
+   * @memberof Satis
+   */
+  tersSatisId?: string;
   /**
    *
    * @type {Array<SatisKalemiSonucu>}
@@ -73,45 +110,35 @@ export interface Satis {
   kalemler: Array<SatisKalemiSonucu>;
   /**
    *
-   * @type {ParaTutari}
+   * @type {Array<SatisOdemeSonucu>}
    * @memberof Satis
    */
-  toplamTutar: ParaTutari;
-  /**
-   *
-   * @type {Array<StokHareketi>}
-   * @memberof Satis
-   */
-  stokHareketleri: Array<StokHareketi>;
+  odemeler: Array<SatisOdemeSonucu>;
   /**
    *
    * @type {Date}
    * @memberof Satis
    */
-  olusmaZamaniUtc: Date;
+  olusturmaZamaniUtc: Date;
+  /**
+   *
+   * @type {Date}
+   * @memberof Satis
+   */
+  tamamlanmaZamaniUtc?: Date;
+  /**
+   *
+   * @type {Date}
+   * @memberof Satis
+   */
+  iptalZamaniUtc?: Date;
+  /**
+   *
+   * @type {Date}
+   * @memberof Satis
+   */
+  tersZamaniUtc?: Date;
 }
-
-/**
- * @export
- */
-export const SatisDurumEnum = {
-  Tamamlandi: "TAMAMLANDI",
-  IptalEdildi: "IPTAL_EDILDI",
-  UnknownDefaultOpenApi: "11184809",
-} as const;
-export type SatisDurumEnum =
-  (typeof SatisDurumEnum)[keyof typeof SatisDurumEnum];
-
-/**
- * @export
- */
-export const SatisOdemeTuruEnum = {
-  Nakit: "NAKIT",
-  Cari: "CARI",
-  UnknownDefaultOpenApi: "11184809",
-} as const;
-export type SatisOdemeTuruEnum =
-  (typeof SatisOdemeTuruEnum)[keyof typeof SatisOdemeTuruEnum];
 
 /**
  * Check if a given object implements the Satis interface.
@@ -119,13 +146,16 @@ export type SatisOdemeTuruEnum =
 export function instanceOfSatis(value: object): value is Satis {
   if (!("satisId" in value) || value["satisId"] === undefined) return false;
   if (!("durum" in value) || value["durum"] === undefined) return false;
-  if (!("odemeTuru" in value) || value["odemeTuru"] === undefined) return false;
+  if (!("genelToplam" in value) || value["genelToplam"] === undefined)
+    return false;
+  if (!("indirimTutari" in value) || value["indirimTutari"] === undefined)
+    return false;
   if (!("kalemler" in value) || value["kalemler"] === undefined) return false;
-  if (!("toplamTutar" in value) || value["toplamTutar"] === undefined)
-    return false;
-  if (!("stokHareketleri" in value) || value["stokHareketleri"] === undefined)
-    return false;
-  if (!("olusmaZamaniUtc" in value) || value["olusmaZamaniUtc"] === undefined)
+  if (!("odemeler" in value) || value["odemeler"] === undefined) return false;
+  if (
+    !("olusturmaZamaniUtc" in value) ||
+    value["olusturmaZamaniUtc"] === undefined
+  )
     return false;
   return true;
 }
@@ -143,15 +173,33 @@ export function SatisFromJSONTyped(
   }
   return {
     satisId: json["satisId"],
-    durum: json["durum"],
-    odemeTuru: json["odemeTuru"],
+    belgeNo: json["belgeNo"] == null ? undefined : json["belgeNo"],
+    durum: SatisDurumuFromJSON(json["durum"]),
     musteriId: json["musteriId"] == null ? undefined : json["musteriId"],
+    genelToplam: ParaTutariFromJSON(json["genelToplam"]),
+    indirimTutari: ParaTutariFromJSON(json["indirimTutari"]),
+    indirimGerekcesi:
+      json["indirimGerekcesi"] == null ? undefined : json["indirimGerekcesi"],
+    fiyatOnayKullaniciId:
+      json["fiyatOnayKullaniciId"] == null
+        ? undefined
+        : json["fiyatOnayKullaniciId"],
+    tersSatisId: json["tersSatisId"] == null ? undefined : json["tersSatisId"],
     kalemler: (json["kalemler"] as Array<any>).map(SatisKalemiSonucuFromJSON),
-    toplamTutar: ParaTutariFromJSON(json["toplamTutar"]),
-    stokHareketleri: (json["stokHareketleri"] as Array<any>).map(
-      StokHareketiFromJSON,
-    ),
-    olusmaZamaniUtc: new Date(json["olusmaZamaniUtc"]),
+    odemeler: (json["odemeler"] as Array<any>).map(SatisOdemeSonucuFromJSON),
+    olusturmaZamaniUtc: new Date(json["olusturmaZamaniUtc"]),
+    tamamlanmaZamaniUtc:
+      json["tamamlanmaZamaniUtc"] == null
+        ? undefined
+        : new Date(json["tamamlanmaZamaniUtc"]),
+    iptalZamaniUtc:
+      json["iptalZamaniUtc"] == null
+        ? undefined
+        : new Date(json["iptalZamaniUtc"]),
+    tersZamaniUtc:
+      json["tersZamaniUtc"] == null
+        ? undefined
+        : new Date(json["tersZamaniUtc"]),
   };
 }
 
@@ -169,14 +217,28 @@ export function SatisToJSONTyped(
 
   return {
     satisId: value["satisId"],
-    durum: value["durum"],
-    odemeTuru: value["odemeTuru"],
+    belgeNo: value["belgeNo"],
+    durum: SatisDurumuToJSON(value["durum"]),
     musteriId: value["musteriId"],
+    genelToplam: ParaTutariToJSON(value["genelToplam"]),
+    indirimTutari: ParaTutariToJSON(value["indirimTutari"]),
+    indirimGerekcesi: value["indirimGerekcesi"],
+    fiyatOnayKullaniciId: value["fiyatOnayKullaniciId"],
+    tersSatisId: value["tersSatisId"],
     kalemler: (value["kalemler"] as Array<any>).map(SatisKalemiSonucuToJSON),
-    toplamTutar: ParaTutariToJSON(value["toplamTutar"]),
-    stokHareketleri: (value["stokHareketleri"] as Array<any>).map(
-      StokHareketiToJSON,
-    ),
-    olusmaZamaniUtc: value["olusmaZamaniUtc"].toISOString(),
+    odemeler: (value["odemeler"] as Array<any>).map(SatisOdemeSonucuToJSON),
+    olusturmaZamaniUtc: value["olusturmaZamaniUtc"].toISOString(),
+    tamamlanmaZamaniUtc:
+      value["tamamlanmaZamaniUtc"] == null
+        ? value["tamamlanmaZamaniUtc"]
+        : value["tamamlanmaZamaniUtc"].toISOString(),
+    iptalZamaniUtc:
+      value["iptalZamaniUtc"] == null
+        ? value["iptalZamaniUtc"]
+        : value["iptalZamaniUtc"].toISOString(),
+    tersZamaniUtc:
+      value["tersZamaniUtc"] == null
+        ? value["tersZamaniUtc"]
+        : value["tersZamaniUtc"].toISOString(),
   };
 }

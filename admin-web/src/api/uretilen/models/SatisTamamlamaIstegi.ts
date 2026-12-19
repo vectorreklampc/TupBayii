@@ -13,20 +13,27 @@
  */
 
 import { mapValues } from "../runtime";
-import type { SatisKalemi } from "./SatisKalemi";
+import type { ParaTutari } from "./ParaTutari";
 import {
-  SatisKalemiFromJSON,
-  SatisKalemiFromJSONTyped,
-  SatisKalemiToJSON,
-  SatisKalemiToJSONTyped,
-} from "./SatisKalemi";
-import type { SatisTamamlamaIstegiOdeme } from "./SatisTamamlamaIstegiOdeme";
+  ParaTutariFromJSON,
+  ParaTutariFromJSONTyped,
+  ParaTutariToJSON,
+  ParaTutariToJSONTyped,
+} from "./ParaTutari";
+import type { SatisOdemeIstegi } from "./SatisOdemeIstegi";
 import {
-  SatisTamamlamaIstegiOdemeFromJSON,
-  SatisTamamlamaIstegiOdemeFromJSONTyped,
-  SatisTamamlamaIstegiOdemeToJSON,
-  SatisTamamlamaIstegiOdemeToJSONTyped,
-} from "./SatisTamamlamaIstegiOdeme";
+  SatisOdemeIstegiFromJSON,
+  SatisOdemeIstegiFromJSONTyped,
+  SatisOdemeIstegiToJSON,
+  SatisOdemeIstegiToJSONTyped,
+} from "./SatisOdemeIstegi";
+import type { SatisKalemiIstegi } from "./SatisKalemiIstegi";
+import {
+  SatisKalemiIstegiFromJSON,
+  SatisKalemiIstegiFromJSONTyped,
+  SatisKalemiIstegiToJSON,
+  SatisKalemiIstegiToJSONTyped,
+} from "./SatisKalemiIstegi";
 
 /**
  *
@@ -35,17 +42,59 @@ import {
  */
 export interface SatisTamamlamaIstegi {
   /**
-   *
-   * @type {Array<SatisKalemi>}
+   * true: yalniz Taslak kaydi acilir (lokasyon/odeme zorunlu degil, stok/cari etkisi yok). false: tek adimda Tamamlandi.
+   * @type {boolean}
    * @memberof SatisTamamlamaIstegi
    */
-  kalemler: Array<SatisKalemi>;
+  taslak?: boolean;
+  /**
+   * Cari odeme satiri veya pozitif depozito varsa zorunludur.
+   * @type {string}
+   * @memberof SatisTamamlamaIstegi
+   */
+  musteriId?: string;
+  /**
+   * Dolunun ciktigi arac lokasyonu (stok_lokasyon id).
+   * @type {string}
+   * @memberof SatisTamamlamaIstegi
+   */
+  aracLokasyonId?: string;
+  /**
+   * Teslim/iade lokasyonu (musteri stok lokasyonu id).
+   * @type {string}
+   * @memberof SatisTamamlamaIstegi
+   */
+  musteriLokasyonId?: string;
   /**
    *
-   * @type {SatisTamamlamaIstegiOdeme}
+   * @type {Array<SatisKalemiIstegi>}
    * @memberof SatisTamamlamaIstegi
    */
-  odeme: SatisTamamlamaIstegiOdeme;
+  kalemler: Array<SatisKalemiIstegi>;
+  /**
+   * Odeme satirlari; toplamlari genel_toplam'i karsilamalidir.
+   * @type {Array<SatisOdemeIstegi>}
+   * @memberof SatisTamamlamaIstegi
+   */
+  odemeler?: Array<SatisOdemeIstegi>;
+  /**
+   * Satis-duzeyi indirim; urun ara toplamini asamaz, depozito indirilemez.
+   * @type {ParaTutari}
+   * @memberof SatisTamamlamaIstegi
+   */
+  indirimTutari?: ParaTutari;
+  /**
+   * indirimTutari>0 iken zorunlu.
+   * @type {string}
+   * @memberof SatisTamamlamaIstegi
+   */
+  indirimGerekcesi?: string;
+  /**
+   * Yonetici onayinin kullanici kimligi snapshot'i; politika isletme ayarindan okunur.
+   * @type {string}
+   * @memberof SatisTamamlamaIstegi
+   */
+  fiyatOnayKullaniciId?: string;
 }
 
 /**
@@ -55,7 +104,6 @@ export function instanceOfSatisTamamlamaIstegi(
   value: object,
 ): value is SatisTamamlamaIstegi {
   if (!("kalemler" in value) || value["kalemler"] === undefined) return false;
-  if (!("odeme" in value) || value["odeme"] === undefined) return false;
   return true;
 }
 
@@ -71,8 +119,27 @@ export function SatisTamamlamaIstegiFromJSONTyped(
     return json;
   }
   return {
-    kalemler: (json["kalemler"] as Array<any>).map(SatisKalemiFromJSON),
-    odeme: SatisTamamlamaIstegiOdemeFromJSON(json["odeme"]),
+    taslak: json["taslak"] == null ? undefined : json["taslak"],
+    musteriId: json["musteriId"] == null ? undefined : json["musteriId"],
+    aracLokasyonId:
+      json["aracLokasyonId"] == null ? undefined : json["aracLokasyonId"],
+    musteriLokasyonId:
+      json["musteriLokasyonId"] == null ? undefined : json["musteriLokasyonId"],
+    kalemler: (json["kalemler"] as Array<any>).map(SatisKalemiIstegiFromJSON),
+    odemeler:
+      json["odemeler"] == null
+        ? undefined
+        : (json["odemeler"] as Array<any>).map(SatisOdemeIstegiFromJSON),
+    indirimTutari:
+      json["indirimTutari"] == null
+        ? undefined
+        : ParaTutariFromJSON(json["indirimTutari"]),
+    indirimGerekcesi:
+      json["indirimGerekcesi"] == null ? undefined : json["indirimGerekcesi"],
+    fiyatOnayKullaniciId:
+      json["fiyatOnayKullaniciId"] == null
+        ? undefined
+        : json["fiyatOnayKullaniciId"],
   };
 }
 
@@ -89,7 +156,17 @@ export function SatisTamamlamaIstegiToJSONTyped(
   }
 
   return {
-    kalemler: (value["kalemler"] as Array<any>).map(SatisKalemiToJSON),
-    odeme: SatisTamamlamaIstegiOdemeToJSON(value["odeme"]),
+    taslak: value["taslak"],
+    musteriId: value["musteriId"],
+    aracLokasyonId: value["aracLokasyonId"],
+    musteriLokasyonId: value["musteriLokasyonId"],
+    kalemler: (value["kalemler"] as Array<any>).map(SatisKalemiIstegiToJSON),
+    odemeler:
+      value["odemeler"] == null
+        ? undefined
+        : (value["odemeler"] as Array<any>).map(SatisOdemeIstegiToJSON),
+    indirimTutari: ParaTutariToJSON(value["indirimTutari"]),
+    indirimGerekcesi: value["indirimGerekcesi"],
+    fiyatOnayKullaniciId: value["fiyatOnayKullaniciId"],
   };
 }

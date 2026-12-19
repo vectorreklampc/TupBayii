@@ -19,7 +19,10 @@ const beklenenOperasyonlar = {
   'stok-empty-return-effect': 'completeSale', 'satis-complete-cash': 'completeSale',
   'satis-complete-current-account': 'completeSale', 'satis-cancel': 'cancelSale',
   'kasa-daily-summary': 'getDailyCashSummary', 'kasa-opening': 'openCashDay',
-  'kasa-day-end-count': 'submitDayEndCount'
+  'kasa-day-end-count': 'submitDayEndCount', 'satis-list': 'listSales',
+  'satis-get': 'getSale', 'satis-draft-complete': 'completeDraftSale',
+  'satis-reverse': 'reverseSale', 'satis-tup-turleri': 'listTupTurleri',
+  'satis-stok-lokasyonlar': 'listStokLokasyonlar'
 };
 const beklenenOracle = {
   login: 'TBP-260', musteri: 'TBP-261', urunFiyat: 'TBP-261', stok: 'TBP-262', satis: 'TBP-263', kasaOzeti: 'TBP-264'
@@ -215,7 +218,7 @@ test('client tenant, connection string veya secret gonderemez', () => {
   apiReddeder((api) => {
     operasyonBul(api, 'completeSale').islem.parameters.push({ name: 'X-Connection-String', in: 'header', schema: { type: 'string' } });
   }, /tenant/);
-  apiReddeder((api) => { api.components.schemas.SatisKalemi.properties.clientSecret = { type: 'string' }; }, /tenant/);
+  apiReddeder((api) => { api.components.schemas.SatisKalemiIstegi.properties.clientSecret = { type: 'string' }; }, /tenant/);
 });
 
 test('stok/finans yazmalari Idempotency-Key ister; reuse ve in-flight 409 kodlariyla belgelenir', () => {

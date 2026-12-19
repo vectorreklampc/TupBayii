@@ -29,9 +29,12 @@ import type {
   ListCustomerAddresses200Response,
   ListCustomerCariHareketler200Response,
   ListProducts200Response,
+  ListSales200Response,
   ListSessions200Response,
   ListStock200Response,
   ListStockMovements200Response,
+  ListStokLokasyonlar200Response,
+  ListTupTurleri200Response,
   MevcutOperatorOturumu,
   MevcutOturum,
   Musteri,
@@ -45,11 +48,15 @@ import type {
   ParolaDegistirmeIstegi,
   ParolaDegistirmeYaniti,
   Satis,
+  SatisDurumu,
   SatisIptalIstegi,
   SatisTamamlamaIstegi,
+  SatisTaslakTamamlamaIstegi,
+  SatisTersIstegi,
   SearchCustomersByPhone200Response,
   StokDuzeltmeIstegi,
   StokHareketi,
+  StokLokasyonTuru,
   TenantProvisioningBaslatmaIstegi,
   TenantProvisioningDurum,
   UrunFiyati,
@@ -85,12 +92,18 @@ import {
   ListCustomerCariHareketler200ResponseToJSON,
   ListProducts200ResponseFromJSON,
   ListProducts200ResponseToJSON,
+  ListSales200ResponseFromJSON,
+  ListSales200ResponseToJSON,
   ListSessions200ResponseFromJSON,
   ListSessions200ResponseToJSON,
   ListStock200ResponseFromJSON,
   ListStock200ResponseToJSON,
   ListStockMovements200ResponseFromJSON,
   ListStockMovements200ResponseToJSON,
+  ListStokLokasyonlar200ResponseFromJSON,
+  ListStokLokasyonlar200ResponseToJSON,
+  ListTupTurleri200ResponseFromJSON,
+  ListTupTurleri200ResponseToJSON,
   MevcutOperatorOturumuFromJSON,
   MevcutOperatorOturumuToJSON,
   MevcutOturumFromJSON,
@@ -117,16 +130,24 @@ import {
   ParolaDegistirmeYanitiToJSON,
   SatisFromJSON,
   SatisToJSON,
+  SatisDurumuFromJSON,
+  SatisDurumuToJSON,
   SatisIptalIstegiFromJSON,
   SatisIptalIstegiToJSON,
   SatisTamamlamaIstegiFromJSON,
   SatisTamamlamaIstegiToJSON,
+  SatisTaslakTamamlamaIstegiFromJSON,
+  SatisTaslakTamamlamaIstegiToJSON,
+  SatisTersIstegiFromJSON,
+  SatisTersIstegiToJSON,
   SearchCustomersByPhone200ResponseFromJSON,
   SearchCustomersByPhone200ResponseToJSON,
   StokDuzeltmeIstegiFromJSON,
   StokDuzeltmeIstegiToJSON,
   StokHareketiFromJSON,
   StokHareketiToJSON,
+  StokLokasyonTuruFromJSON,
+  StokLokasyonTuruToJSON,
   TenantProvisioningBaslatmaIstegiFromJSON,
   TenantProvisioningBaslatmaIstegiToJSON,
   TenantProvisioningDurumFromJSON,
@@ -138,7 +159,7 @@ import {
 export interface CancelSaleRequest {
   idempotencyKey: string;
   satisId: string;
-  satisIptalIstegi: SatisIptalIstegi;
+  satisIptalIstegi?: SatisIptalIstegi;
 }
 
 export interface CancelTenantProvisioningRequest {
@@ -147,6 +168,12 @@ export interface CancelTenantProvisioningRequest {
 
 export interface ChangePasswordRequest {
   parolaDegistirmeIstegi: ParolaDegistirmeIstegi;
+}
+
+export interface CompleteDraftSaleRequest {
+  idempotencyKey: string;
+  satisId: string;
+  satisTaslakTamamlamaIstegi: SatisTaslakTamamlamaIstegi;
 }
 
 export interface CompleteSaleRequest {
@@ -194,6 +221,10 @@ export interface GetDailyCashSummaryRequest {
   tarih: Date;
 }
 
+export interface GetSaleRequest {
+  satisId: string;
+}
+
 export interface GetTenantProvisioningDurumRequest {
   tenantId: string;
 }
@@ -213,6 +244,12 @@ export interface ListProductsRequest {
   pageSize?: number;
 }
 
+export interface ListSalesRequest {
+  durum?: SatisDurumu;
+  page?: number;
+  pageSize?: number;
+}
+
 export interface ListSessionsRequest {
   page?: number;
   pageSize?: number;
@@ -225,6 +262,17 @@ export interface ListStockRequest {
 
 export interface ListStockMovementsRequest {
   urunId?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface ListStokLokasyonlarRequest {
+  page?: number;
+  pageSize?: number;
+  turu?: StokLokasyonTuru;
+}
+
+export interface ListTupTurleriRequest {
   page?: number;
   pageSize?: number;
 }
@@ -256,6 +304,12 @@ export interface ReverseCustomerCariHareketRequest {
   idempotencyKey: string;
   musteriId: string;
   hareketId: string;
+}
+
+export interface ReverseSaleRequest {
+  idempotencyKey: string;
+  satisId: string;
+  satisTersIstegi?: SatisTersIstegi;
 }
 
 export interface RevokeSessionRequest {
@@ -294,8 +348,8 @@ export interface UpdateCustomerRequest {
  */
 export class DefaultApi extends runtime.BaseAPI {
   /**
-   * Tamamlanmis kayit degistirilmez; kasa/cari ve stok etkileri atomik ters kayitlarla geri alinir ve audit uretilir. Iptal edilmis satis ikinci ters kayit uretmez.
-   * Satisi ters kayitla iptal et (TBP-252)
+   * Tamamlandi satisin stok/cari etkileri tek transaction\'da bagli ters kayitlarla geri alinir ve satis Iptal olur; Taslak satis yalniz durum degistirir. Zaten Iptal olan satis idempotent replay ile ayni kaydi dondurur (ikinci ters etki uretilmez). Terminal (Iptal/Ters) veya baska durumdaki satista 409 SATIS_DURUM doner.
+   * Satisi iptal et — etkileri atomik ters kayitlarla geri alinir (TBP-125)
    */
   async cancelSaleRaw(
     requestParameters: CancelSaleRequest,
@@ -312,13 +366,6 @@ export class DefaultApi extends runtime.BaseAPI {
       throw new runtime.RequiredError(
         "satisId",
         'Required parameter "satisId" was null or undefined when calling cancelSale().',
-      );
-    }
-
-    if (requestParameters["satisIptalIstegi"] == null) {
-      throw new runtime.RequiredError(
-        "satisIptalIstegi",
-        'Required parameter "satisIptalIstegi" was null or undefined when calling cancelSale().',
       );
     }
 
@@ -366,8 +413,8 @@ export class DefaultApi extends runtime.BaseAPI {
   }
 
   /**
-   * Tamamlanmis kayit degistirilmez; kasa/cari ve stok etkileri atomik ters kayitlarla geri alinir ve audit uretilir. Iptal edilmis satis ikinci ters kayit uretmez.
-   * Satisi ters kayitla iptal et (TBP-252)
+   * Tamamlandi satisin stok/cari etkileri tek transaction\'da bagli ters kayitlarla geri alinir ve satis Iptal olur; Taslak satis yalniz durum degistirir. Zaten Iptal olan satis idempotent replay ile ayni kaydi dondurur (ikinci ters etki uretilmez). Terminal (Iptal/Ters) veya baska durumdaki satista 409 SATIS_DURUM doner.
+   * Satisi iptal et — etkileri atomik ters kayitlarla geri alinir (TBP-125)
    */
   async cancelSale(
     requestParameters: CancelSaleRequest,
@@ -507,8 +554,97 @@ export class DefaultApi extends runtime.BaseAPI {
   }
 
   /**
-   * Satis, odeme/cari etkisi ve dolu cikis/bos iade stok hareketleri tek atomik islemde yazilir. Fiyat ve tutar sunucuda hesaplanir. Is kurali reddi (ornegin yetersiz stok) 422 doner; kararli kodlari ilgili Jira tanimlar.
-   * Satis tamamla: nakit veya cari (TBP-252, stok etkisi TBP-251)
+   * Kayitli Taslak satis orchestration ile Tamamlandi\'ya gecer; satis satiri FOR UPDATE serilestirilir. Satis zaten Tamamlandi ise tekrar cagri 409 SATIS_DURUM dondurur — istemci kaynagi GET ile sorgular (kor tekrar yapilmaz). indirimTutari/fiyatOnayKullaniciId verilirse taslagin kayitli degerlerinin uzerine yazilir; verilmezse taslak degerleri korunur.
+   * Taslak satisi tamamla (TBP-126)
+   */
+  async completeDraftSaleRaw(
+    requestParameters: CompleteDraftSaleRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<Satis>> {
+    if (requestParameters["idempotencyKey"] == null) {
+      throw new runtime.RequiredError(
+        "idempotencyKey",
+        'Required parameter "idempotencyKey" was null or undefined when calling completeDraftSale().',
+      );
+    }
+
+    if (requestParameters["satisId"] == null) {
+      throw new runtime.RequiredError(
+        "satisId",
+        'Required parameter "satisId" was null or undefined when calling completeDraftSale().',
+      );
+    }
+
+    if (requestParameters["satisTaslakTamamlamaIstegi"] == null) {
+      throw new runtime.RequiredError(
+        "satisTaslakTamamlamaIstegi",
+        'Required parameter "satisTaslakTamamlamaIstegi" was null or undefined when calling completeDraftSale().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    headerParameters["Content-Type"] = "application/json";
+
+    if (requestParameters["idempotencyKey"] != null) {
+      headerParameters["Idempotency-Key"] = String(
+        requestParameters["idempotencyKey"],
+      );
+    }
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/satislar/{satisId}/tamamla`;
+    urlPath = urlPath.replace(
+      `{${"satisId"}}`,
+      encodeURIComponent(String(requestParameters["satisId"])),
+    );
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "POST",
+        headers: headerParameters,
+        query: queryParameters,
+        body: SatisTaslakTamamlamaIstegiToJSON(
+          requestParameters["satisTaslakTamamlamaIstegi"],
+        ),
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      SatisFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Kayitli Taslak satis orchestration ile Tamamlandi\'ya gecer; satis satiri FOR UPDATE serilestirilir. Satis zaten Tamamlandi ise tekrar cagri 409 SATIS_DURUM dondurur — istemci kaynagi GET ile sorgular (kor tekrar yapilmaz). indirimTutari/fiyatOnayKullaniciId verilirse taslagin kayitli degerlerinin uzerine yazilir; verilmezse taslak degerleri korunur.
+   * Taslak satisi tamamla (TBP-126)
+   */
+  async completeDraftSale(
+    requestParameters: CompleteDraftSaleRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<Satis> {
+    const response = await this.completeDraftSaleRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
+   * taslak=true iken yalniz Taslak satis kaydi acilir (stok/cari etkisi yok; aracLokasyonId/musteriLokasyonId/odemeler zorunlu degil). taslak=false (varsayilan) iken satis + belge no + stok teslim/iade hareketleri + cari posting tek atomik islemde yazilir (TBP-119…125 orchestration\'i). Fiyat/tutar/depozito snapshot\'lari istemci beyanidir; kalem birimFiyat listeBirimFiyati\'ndan farkliysa veya indirimTutari>0 ise isletme ayari fiyat_degisikligi_yonetici_onayi_zorunlu onay ister (fiyatOnayKullaniciId). Ayni Idempotency-Key + ayni istek ozeti replay, farkli ozet 409 SATIS_IDEMPOTENCY_CONFLICT dondurur. Is kurali reddi 422 doner; kararli kodlar x-error-codes\'tadir.
+   * Satis taslak kaydet veya tek adimda tamamla (TBP-126)
    */
   async completeSaleRaw(
     requestParameters: CompleteSaleRequest,
@@ -570,8 +706,8 @@ export class DefaultApi extends runtime.BaseAPI {
   }
 
   /**
-   * Satis, odeme/cari etkisi ve dolu cikis/bos iade stok hareketleri tek atomik islemde yazilir. Fiyat ve tutar sunucuda hesaplanir. Is kurali reddi (ornegin yetersiz stok) 422 doner; kararli kodlari ilgili Jira tanimlar.
-   * Satis tamamla: nakit veya cari (TBP-252, stok etkisi TBP-251)
+   * taslak=true iken yalniz Taslak satis kaydi acilir (stok/cari etkisi yok; aracLokasyonId/musteriLokasyonId/odemeler zorunlu degil). taslak=false (varsayilan) iken satis + belge no + stok teslim/iade hareketleri + cari posting tek atomik islemde yazilir (TBP-119…125 orchestration\'i). Fiyat/tutar/depozito snapshot\'lari istemci beyanidir; kalem birimFiyat listeBirimFiyati\'ndan farkliysa veya indirimTutari>0 ise isletme ayari fiyat_degisikligi_yonetici_onayi_zorunlu onay ister (fiyatOnayKullaniciId). Ayni Idempotency-Key + ayni istek ozeti replay, farkli ozet 409 SATIS_IDEMPOTENCY_CONFLICT dondurur. Is kurali reddi 422 doner; kararli kodlar x-error-codes\'tadir.
+   * Satis taslak kaydet veya tek adimda tamamla (TBP-126)
    */
   async completeSale(
     requestParameters: CompleteSaleRequest,
@@ -1296,6 +1432,65 @@ export class DefaultApi extends runtime.BaseAPI {
   }
 
   /**
+   * Satis detayi (TBP-126)
+   */
+  async getSaleRaw(
+    requestParameters: GetSaleRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<Satis>> {
+    if (requestParameters["satisId"] == null) {
+      throw new runtime.RequiredError(
+        "satisId",
+        'Required parameter "satisId" was null or undefined when calling getSale().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/satislar/{satisId}`;
+    urlPath = urlPath.replace(
+      `{${"satisId"}}`,
+      encodeURIComponent(String(requestParameters["satisId"])),
+    );
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "GET",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      SatisFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Satis detayi (TBP-126)
+   */
+  async getSale(
+    requestParameters: GetSaleRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<Satis> {
+    const response = await this.getSaleRaw(requestParameters, initOverrides);
+    return await response.value();
+  }
+
+  /**
    * Bilinmeyen tenantId fail-closed 404 doner; varlik sizdirilmaz. Control-plane operasyonu; SaaS operator yetkilendirme modeli ayri karar konusudur (todo.md acik sorular).
    * Provisioning is durumunu getir (TBP-69)
    */
@@ -1551,6 +1746,68 @@ export class DefaultApi extends runtime.BaseAPI {
   }
 
   /**
+   * durum filtresi ve sayfalama ile satis kayitlarini yeni-kayit-once sirasinda dondurur.
+   * Satis listesi (TBP-126; taslak devam ettirme dahil)
+   */
+  async listSalesRaw(
+    requestParameters: ListSalesRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<ListSales200Response>> {
+    const queryParameters: any = {};
+
+    if (requestParameters["durum"] != null) {
+      queryParameters["durum"] = requestParameters["durum"];
+    }
+
+    if (requestParameters["page"] != null) {
+      queryParameters["page"] = requestParameters["page"];
+    }
+
+    if (requestParameters["pageSize"] != null) {
+      queryParameters["pageSize"] = requestParameters["pageSize"];
+    }
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/satislar`;
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "GET",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      ListSales200ResponseFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * durum filtresi ve sayfalama ile satis kayitlarini yeni-kayit-once sirasinda dondurur.
+   * Satis listesi (TBP-126; taslak devam ettirme dahil)
+   */
+  async listSales(
+    requestParameters: ListSalesRequest = {},
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<ListSales200Response> {
+    const response = await this.listSalesRaw(requestParameters, initOverrides);
+    return await response.value();
+  }
+
+  /**
    * Salt-okunur. Cagiranin iptal edilmemis ve suresi dolmamis oturumlari; mevcutMu ile cagiran oturum isaretlenir. DELETE /oturumlar/{oturumId} ile iptal edilebilecek kimlikleri saglar.
    * Kendi acik oturumlarini listele (TBP-75)
    */
@@ -1726,6 +1983,128 @@ export class DefaultApi extends runtime.BaseAPI {
     initOverrides?: RequestInit | runtime.InitOverrideFunction,
   ): Promise<ListStockMovements200Response> {
     const response = await this.listStockMovementsRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
+   * Satis noktasi (arac/depo) ve musteri stok lokasyonlarini listeler; POS satis isteginde lokasyon cozumlemesi icindir.
+   */
+  async listStokLokasyonlarRaw(
+    requestParameters: ListStokLokasyonlarRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<ListStokLokasyonlar200Response>> {
+    const queryParameters: any = {};
+
+    if (requestParameters["page"] != null) {
+      queryParameters["page"] = requestParameters["page"];
+    }
+
+    if (requestParameters["pageSize"] != null) {
+      queryParameters["pageSize"] = requestParameters["pageSize"];
+    }
+
+    if (requestParameters["turu"] != null) {
+      queryParameters["turu"] = requestParameters["turu"];
+    }
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/stok-lokasyonlar`;
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "GET",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      ListStokLokasyonlar200ResponseFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Satis noktasi (arac/depo) ve musteri stok lokasyonlarini listeler; POS satis isteginde lokasyon cozumlemesi icindir.
+   */
+  async listStokLokasyonlar(
+    requestParameters: ListStokLokasyonlarRequest = {},
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<ListStokLokasyonlar200Response> {
+    const response = await this.listStokLokasyonlarRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
+   * Satis urun katalogu olarak kullanilan tup turlerini listeler.
+   */
+  async listTupTurleriRaw(
+    requestParameters: ListTupTurleriRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<ListTupTurleri200Response>> {
+    const queryParameters: any = {};
+
+    if (requestParameters["page"] != null) {
+      queryParameters["page"] = requestParameters["page"];
+    }
+
+    if (requestParameters["pageSize"] != null) {
+      queryParameters["pageSize"] = requestParameters["pageSize"];
+    }
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/tup-turleri`;
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "GET",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      ListTupTurleri200ResponseFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Satis urun katalogu olarak kullanilan tup turlerini listeler.
+   */
+  async listTupTurleri(
+    requestParameters: ListTupTurleriRequest = {},
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<ListTupTurleri200Response> {
+    const response = await this.listTupTurleriRaw(
       requestParameters,
       initOverrides,
     );
@@ -2234,6 +2613,86 @@ export class DefaultApi extends runtime.BaseAPI {
     initOverrides?: RequestInit | runtime.InitOverrideFunction,
   ): Promise<CariHareket> {
     const response = await this.reverseCustomerCariHareketRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
+   * Tamamlandi satisin kalem/odeme/indirim kopyasiyla yeni SAT belge nolu reversal satisi Tamamlandi dogar ve orijinali isaretler; orijinal Ters\'e gecer (cift yonlu bag). Stok/cari etkileri ayni transaction\'da bagli ters kayitlarla geri alinir. Her orijinal en fazla bir reversal\'a sahiptir (ux_satis_ters_tek); tekrar cagri mevcut reversal\'i replay eder. Dogal idempotency: \'satis-ters:{orijinalId}\' anahtari sunucuda turetilir.
+   * Satis reversal belgesi olustur (TBP-125)
+   */
+  async reverseSaleRaw(
+    requestParameters: ReverseSaleRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<Satis>> {
+    if (requestParameters["idempotencyKey"] == null) {
+      throw new runtime.RequiredError(
+        "idempotencyKey",
+        'Required parameter "idempotencyKey" was null or undefined when calling reverseSale().',
+      );
+    }
+
+    if (requestParameters["satisId"] == null) {
+      throw new runtime.RequiredError(
+        "satisId",
+        'Required parameter "satisId" was null or undefined when calling reverseSale().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    headerParameters["Content-Type"] = "application/json";
+
+    if (requestParameters["idempotencyKey"] != null) {
+      headerParameters["Idempotency-Key"] = String(
+        requestParameters["idempotencyKey"],
+      );
+    }
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/satislar/{satisId}/ters`;
+    urlPath = urlPath.replace(
+      `{${"satisId"}}`,
+      encodeURIComponent(String(requestParameters["satisId"])),
+    );
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "POST",
+        headers: headerParameters,
+        query: queryParameters,
+        body: SatisTersIstegiToJSON(requestParameters["satisTersIstegi"]),
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      SatisFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Tamamlandi satisin kalem/odeme/indirim kopyasiyla yeni SAT belge nolu reversal satisi Tamamlandi dogar ve orijinali isaretler; orijinal Ters\'e gecer (cift yonlu bag). Stok/cari etkileri ayni transaction\'da bagli ters kayitlarla geri alinir. Her orijinal en fazla bir reversal\'a sahiptir (ux_satis_ters_tek); tekrar cagri mevcut reversal\'i replay eder. Dogal idempotency: \'satis-ters:{orijinalId}\' anahtari sunucuda turetilir.
+   * Satis reversal belgesi olustur (TBP-125)
+   */
+  async reverseSale(
+    requestParameters: ReverseSaleRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<Satis> {
+    const response = await this.reverseSaleRaw(
       requestParameters,
       initOverrides,
     );
