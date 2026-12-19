@@ -1386,3 +1386,30 @@ Orders modulu dikey dilimi: telefonla hizli siparis servis katmani
   duzeltildi -> tur-3 temiz.
 - Tam suit: 370 Birim + 69 Mimari + 860/861 Entegrasyon (1 Npgsql
   conn-timeout flake, izole yesil); CI 6/6.
+
+## WORK_DONE 2026-12-19 — TBP-132 (PR #97, squash 2687131)
+
+- Orders dispatch: TeslimatGorevi aggregate + GorevDurumu kapali kume
+  (Bekliyor->Atandi->Tamamlandi|Basarisiz|Iptal); atamada kurye/arac/
+  lokasyon/kapasite snapshot'i.
+- tup.teslimat_gorev: ux_gorev_siparis_aktif / ux_gorev_kurye_aktif /
+  ux_gorev_arac_aktif partial unique + kilit/gecis trigger'lari.
+- DispatchServisi: GorevOlusturAsync (FOR UPDATE siparis kilidi ile
+  uygunluk+insert tek tx; aktif-gorev replay) ve GorevAtaAsync
+  (tek-tx atomic claim: gorev FOR UPDATE + Fleet uygunluk + arac
+  lokasyon snapshot + siparis Atandi ayni commit; replay /
+  ATAMA_CAKISMA / FILO_UYGUNSUZ kararli ret'ler).
+- Yeni Fleet modulu (SOT-FLT-001/002): Arac (plaka+kapasite) +
+  IAracUygunlukSozlesmesi/AracUygunlukServisi — arac aktif, kapasite
+  yeterli, kurye aktif kullanici_sube_atamasi (salt-okunur).
+- Testler: 14 birim + 13 entegrasyon; eszamanli atama yarisi tek
+  kazanan + ATAMA_CAKISMA; FILO_UYGUNSUZ yollari (pasif arac,
+  kapasite, atamasiz kurye); trigger terminal kilidi.
+- Bug fix (latent): commit sonrasi EF CurrentTransaction temizligi —
+  ayni DbContext uzerinde sonraki sorgularin tamamlanmis tx'e komut
+  baglamasini onler (SiparisServisi + DispatchServisi).
+- Codex 2 tur: P1 (GorevOlustur siparis kilitleme — FOR UPDATE)
+  duzeltildi -> tur-2 temiz.
+- Tam suit: 382 Birim + 69 Mimari + 876 Entegrasyon, 0 hata; CI 6/6.
+- Siradaki: TBP-133 arac yukleme/bosaltma transferleri (Inventory
+  DepodanAraca/AractanDepoya akisinin dispatch baglami).
