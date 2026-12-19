@@ -471,9 +471,9 @@ public static class InventoryMigrationAdimlari
         // ledger'dan deterministik yeniden uretir — ayni ledger ayni
         // projection'i verir (guncelleme_zamani ledger'daki son katki
         // hareketinden gelir, now() kullanilmaz). Rebuild'in dogrudan
-        // yazimi tup.rebuild_izni GUC'iyle trg_bakiye_dogrudan'i
-        // bypass eder; flag'i yalniz bu fonksiyon set eder — cagiran
-        // tarafindan elle flag acilmasi contract ihlalidir.
+        // yazimi trg_bakiye_dogrudan'in deger denetiminden gecer —
+        // bypass edilebilir flag yoktur; yalniz ledger'la tutarli
+        // satir yazilabilir, drift kaynagi kalmaz.
         new TenantMigrationAdimi(
             StokUyumSurumu,
             [
@@ -503,24 +503,64 @@ public static class InventoryMigrationAdimlari
                 "CREATE TRIGGER trg_uyum_truncate BEFORE TRUNCATE " +
                 "ON tup.stok_uyum FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
 
-                // Rebuild'in dogrudan yazim kapisini acan tek yol:
-                // tup.rebuild_izni GUC'i yalniz stok_bakiye_rebuild
-                // fonksiyonu set_config ile acar; WHEN kosulunda flag
-                // '1' degilse engelleme aktif kalir.
+                // Dogrudan yazim kapisi flag degil deger denetimidir:
+                // derinlik 0'da ancak ledger agregatiyla birebir ayni
+                // (miktar, guncelleme_zamani) yazimi gecer — drift
+                // uretebilecek her yazim reddedilir, rebuild'in
+                // urettigi satirlar tanim geregi tutarlidir. UPDATE'te
+                // anahtar kolonlar degisemez (anahtar tasiymasi eski
+                // kovayi sessizce dusururdu). DELETE ancak ledger
+                // neti 0 olan kovada serbesttir.
+                "CREATE OR REPLACE FUNCTION tup.stok_bakiye_dogrudan_yazim_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "DECLARE v_net integer; v_zaman timestamptz; BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "SELECT COALESCE(sum(d.delta), 0) INTO v_net FROM ( " +
+                "SELECT -h.miktar AS delta FROM tup.stok_hareket h " +
+                "WHERE h.isletme_id = OLD.isletme_id AND h.kaynak_lokasyon_id = OLD.lokasyon_id " +
+                "AND h.tup_turu_id = OLD.tup_turu_id AND h.kaynak_durumu = OLD.stok_durumu " +
+                "UNION ALL " +
+                "SELECT h.miktar FROM tup.stok_hareket h " +
+                "WHERE h.isletme_id = OLD.isletme_id AND h.hedef_lokasyon_id = OLD.lokasyon_id " +
+                "AND h.tup_turu_id = OLD.tup_turu_id AND h.hedef_durumu = OLD.stok_durumu) d; " +
+                "IF v_net = 0 THEN RETURN OLD; END IF; " +
+                "ELSIF TG_OP IN ('INSERT', 'UPDATE') THEN " +
+                "IF TG_OP = 'INSERT' OR ( " +
+                "NEW.isletme_id IS NOT DISTINCT FROM OLD.isletme_id AND " +
+                "NEW.lokasyon_id IS NOT DISTINCT FROM OLD.lokasyon_id AND " +
+                "NEW.tup_turu_id IS NOT DISTINCT FROM OLD.tup_turu_id AND " +
+                "NEW.stok_durumu IS NOT DISTINCT FROM OLD.stok_durumu) THEN " +
+                "SELECT COALESCE(sum(d.delta), 0), max(d.zaman) INTO v_net, v_zaman FROM ( " +
+                "SELECT -h.miktar AS delta, h.olusturma_zamani AS zaman FROM tup.stok_hareket h " +
+                "WHERE h.isletme_id = NEW.isletme_id AND h.kaynak_lokasyon_id = NEW.lokasyon_id " +
+                "AND h.tup_turu_id = NEW.tup_turu_id AND h.kaynak_durumu = NEW.stok_durumu " +
+                "UNION ALL " +
+                "SELECT h.miktar, h.olusturma_zamani FROM tup.stok_hareket h " +
+                "WHERE h.isletme_id = NEW.isletme_id AND h.hedef_lokasyon_id = NEW.lokasyon_id " +
+                "AND h.tup_turu_id = NEW.tup_turu_id AND h.hedef_durumu = NEW.stok_durumu) d; " +
+                "IF v_net IS NOT DISTINCT FROM NEW.miktar AND " +
+                "v_zaman IS NOT DISTINCT FROM NEW.guncelleme_zamani THEN " +
+                "RETURN NEW; END IF; " +
+                "END IF; " +
+                "END IF; " +
+                "RAISE EXCEPTION 'stok_bakiye yalniz hareket defteri uzerinden yazilir'; " +
+                "END $$",
                 "DROP TRIGGER IF EXISTS trg_bakiye_dogrudan ON tup.stok_bakiye",
                 "CREATE TRIGGER trg_bakiye_dogrudan BEFORE INSERT OR UPDATE OR DELETE " +
-                "ON tup.stok_bakiye FOR EACH ROW WHEN (" +
-                "pg_trigger_depth() = 0 AND " +
-                "current_setting('tup.rebuild_izni', true) IS DISTINCT FROM '1') " +
+                "ON tup.stok_bakiye FOR EACH ROW WHEN (pg_trigger_depth() = 0) " +
                 "EXECUTE FUNCTION tup.stok_bakiye_dogrudan_yazim_engelle()",
 
                 // Projection'i ledger'dan rebuild eder: ledger'da izi
                 // olmayan bakiye satirlari silinir, net degerler set
                 // edilir. Deterministik: ayni ledger ayni sonucu verir.
+                // SHARE ROW EXCLUSIVE kilit ledger'i dondurur — hareket
+                // INSERT'i (ROW EXCLUSIVE) calisma boyunca bekler;
+                // READ COMMITTED'da DELETE ile INSERT farkli snapshot
+                // goremez, eszamanli uyum calismalari serilesir.
                 "CREATE OR REPLACE FUNCTION tup.stok_bakiye_rebuild(p_isletme_id uuid) " +
                 "RETURNS void LANGUAGE plpgsql AS $$ " +
                 "BEGIN " +
-                "PERFORM set_config('tup.rebuild_izni', '1', true); " +
+                "LOCK TABLE tup.stok_hareket IN SHARE ROW EXCLUSIVE MODE; " +
                 "DELETE FROM tup.stok_bakiye b " +
                 "WHERE b.isletme_id = p_isletme_id AND NOT EXISTS ( " +
                 "SELECT 1 FROM ( " +

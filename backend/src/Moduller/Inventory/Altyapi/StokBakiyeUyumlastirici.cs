@@ -24,6 +24,14 @@ public sealed class StokBakiyeUyumlastirici(InventoryTenantVeritabaniBaglami bag
     {
         await using var islem = await baglam.Database.BeginTransactionAsync(cancellationToken);
 
+        // Ledger'i calisma boyunca dondur: hareket INSERT'i (ROW
+        // EXCLUSIVE) bu kilitle cakisir, okuma ile rebuild arasinda
+        // yeni hareket commit'lenemez — rapor ile rebuild ayni
+        // ledger'i gorur. Kilit ilk is oldugundan uyum beklerken
+        // hicbir kilit tutmaz; eszamanli hareketle deadlock olusmaz.
+        await baglam.Database.ExecuteSqlAsync(
+            $"LOCK TABLE tup.stok_hareket IN SHARE ROW EXCLUSIVE MODE", cancellationToken);
+
         // Ledger'dan bagimsiz net hesap — rebuild fonksiyonunun
         // mantiginin C# karsiligi; iki hesap birbirini dogrular.
         var defterNet = await baglam.Database
@@ -84,16 +92,41 @@ public sealed class StokBakiyeUyumlastirici(InventoryTenantVeritabaniBaglami bag
             farklar.Count > 0,
             farklar.Count,
             onarildi,
-            farklar.Count == 0
-                ? "drift yok"
-                : string.Join("; ", farklar.Select(f =>
-                    $"{f.LokasyonId}:{f.TupTuruId}:{f.Durum} {f.ProjectionDegeri}->{f.DefterDegeri}")),
+            farklar.Count == 0 ? "drift yok" : DetayMetni(farklar),
             DateTimeOffset.UtcNow);
         baglam.StokUyumlar.Add(uyum);
         await baglam.SaveChangesAsync(cancellationToken);
         await islem.CommitAsync(cancellationToken);
 
         return new UyumSonucu(uyum.Id, farklar.Count > 0, farklar, onarildi);
+    }
+
+    // Fark sayisi sinirsizken detay 4000 char'dir — kalan farklar
+    // sayiyla isaretlenir; kayit buyuk drift'te de duser.
+    private static string DetayMetni(List<UyumKalemi> farklar)
+    {
+        var parcalar = farklar.Select(f =>
+            $"{f.LokasyonId}:{f.TupTuruId}:{f.Durum} {f.ProjectionDegeri}->{f.DefterDegeri}").ToList();
+        var detay = string.Join("; ", parcalar);
+        if (detay.Length <= 4000)
+        {
+            return detay;
+        }
+
+        var eklenen = 0;
+        var uzunluk = 0;
+        foreach (var parca in parcalar)
+        {
+            uzunluk += parca.Length + (eklenen > 0 ? 2 : 0);
+            if (uzunluk > 3900)
+            {
+                break;
+            }
+
+            eklenen++;
+        }
+
+        return string.Join("; ", parcalar.Take(eklenen)) + $"; ... (+{farklar.Count - eklenen} fark daha)";
     }
 
     private sealed class DefterSatiri

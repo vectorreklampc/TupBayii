@@ -75,7 +75,8 @@ public sealed class StokUyumTests(PostgreSqlKonteyneri postgreSql)
     public async Task Uyum_DriftiTespitEder_OnarimRebuildIleDuzeltir()
     {
         // Drift senaryosu: projection'da bir satir bozulur, ledger'da
-        // izi olmayan fazla satir eklenir (rebuild flag'iyle). Uyum
+        // izi olmayan fazla satir eklenir (trigger gecici kapatilir —
+        // tutarlilik denetimi drift'li yazima izin vermez). Uyum
         // ikisini de tespit eder; rebuild ledger'dan duzeltir.
         var dize = await BosTenantVeritabaniAsync();
         var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
@@ -84,12 +85,13 @@ public sealed class StokUyumTests(PostgreSqlKonteyneri postgreSql)
 
         var hayaletLokasyon = fikstur.MusteriLokasyonId;
         await KomutCalistirAsync(dize,
-            "SELECT set_config('tup.rebuild_izni','1',false); " +
+            "ALTER TABLE tup.stok_bakiye DISABLE TRIGGER trg_bakiye_dogrudan; " +
             $"UPDATE tup.stok_bakiye SET miktar = 99 WHERE isletme_id = '{fikstur.IsletmeId}' " +
             $"AND lokasyon_id = '{fikstur.DepoLokasyonId}' AND stok_durumu = 'Dolu'; " +
             "INSERT INTO tup.stok_bakiye (isletme_id, lokasyon_id, tup_turu_id, stok_durumu, " +
             $"miktar, guncelleme_zamani) VALUES ('{fikstur.IsletmeId}', '{hayaletLokasyon}', " +
-            $"'{fikstur.TupTuruId}', 'Bos', 7, now())");
+            $"'{fikstur.TupTuruId}', 'Bos', 7, now()); " +
+            "ALTER TABLE tup.stok_bakiye ENABLE TRIGGER trg_bakiye_dogrudan");
 
         await using var baglam = BaglamOlustur(dize, tenantBaglami);
         var sonuc = await new StokBakiyeUyumlastirici(baglam)
@@ -126,9 +128,10 @@ public sealed class StokUyumTests(PostgreSqlKonteyneri postgreSql)
         var fikstur = await FiksturKurAsync(dize, tenantBaglami);
         await SeedHareketleriYazAsync(dize, tenantBaglami, fikstur);
         await KomutCalistirAsync(dize,
-            "SELECT set_config('tup.rebuild_izni','1',false); " +
+            "ALTER TABLE tup.stok_bakiye DISABLE TRIGGER trg_bakiye_dogrudan; " +
             $"UPDATE tup.stok_bakiye SET miktar = 99 WHERE isletme_id = '{fikstur.IsletmeId}' " +
-            $"AND lokasyon_id = '{fikstur.DepoLokasyonId}' AND stok_durumu = 'Dolu'");
+            $"AND lokasyon_id = '{fikstur.DepoLokasyonId}' AND stok_durumu = 'Dolu'; " +
+            "ALTER TABLE tup.stok_bakiye ENABLE TRIGGER trg_bakiye_dogrudan");
 
         var sonuc = await new StokBakiyeUyumlastirici(BaglamOlustur(dize, tenantBaglami))
             .UyumlaAsync(fikstur.IsletmeId, onar: false);
@@ -168,18 +171,102 @@ public sealed class StokUyumTests(PostgreSqlKonteyneri postgreSql)
     }
 
     [Fact]
-    public async Task Kisit_DogrudanBakiyeYazimi_FlagsizYineReddedilir()
+    public async Task Kisit_DogrudanBakiyeYazimi_TutarsizDegerleReddedilir()
     {
-        // rebuild_izni flag'i olmadan dogrudan yazim hala BLOCKED —
-        // bypass yalniz rebuild fonksiyonunun set_config'iyle acilir.
+        // Guard flag degil deger denetimidir: ledger netiyle (ve
+        // zaman damgasiyla) birebir ayni olmayan yazim reddedilir.
+        // set_config ile flag acma denemesi bypass uretmez.
         var dize = await BosTenantVeritabaniAsync();
         var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
         var fikstur = await FiksturKurAsync(dize, tenantBaglami);
         await SeedHareketleriYazAsync(dize, tenantBaglami, fikstur);
 
+        foreach (var sql in new[]
+        {
+            $"UPDATE tup.stok_bakiye SET miktar = 0 WHERE isletme_id = '{fikstur.IsletmeId}'",
+            "SELECT set_config('tup.rebuild_izni','1',true); " +
+            $"UPDATE tup.stok_bakiye SET miktar = 99 WHERE isletme_id = '{fikstur.IsletmeId}' " +
+            $"AND lokasyon_id = '{fikstur.DepoLokasyonId}' AND stok_durumu = 'Dolu'",
+            // Anahtar tasiymasi eski kovayi sessizce dusururdu.
+            $"UPDATE tup.stok_bakiye SET lokasyon_id = '{fikstur.AracLokasyonId}' " +
+            $"WHERE isletme_id = '{fikstur.IsletmeId}' AND lokasyon_id = '{fikstur.DepoLokasyonId}' " +
+            "AND stok_durumu = 'Dolu'",
+        })
+        {
+            var hata = await Assert.ThrowsAsync<PostgresException>(() => KomutCalistirAsync(dize, sql));
+            Assert.Equal("P0001", hata.SqlState);
+        }
+    }
+
+    [Fact]
+    public async Task Uyum_BuyukDriftte_DetayKirpilirKayitYineDuser()
+    {
+        // detay 4000 char sinirli; cok farkli drift'te kayit hata
+        // vermeden duser ve kalan farklar sayiyla isaretlenir.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await SeedHareketleriYazAsync(dize, tenantBaglami, fikstur);
+
+        const int hayaletAdedi = 60;
+        var hayaletler = Enumerable.Range(0, hayaletAdedi)
+            .Select(_ => StokLokasyon.AracIcinOlustur(fikstur.IsletmeId, Guid.CreateVersion7(), Simdi))
+            .ToList();
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.StokLokasyonlar.AddRange(hayaletler);
+            await baglam.SaveChangesAsync();
+        }
+
+        await KomutCalistirAsync(dize,
+            "ALTER TABLE tup.stok_bakiye DISABLE TRIGGER trg_bakiye_dogrudan; " +
+            "INSERT INTO tup.stok_bakiye (isletme_id, lokasyon_id, tup_turu_id, stok_durumu, " +
+            "miktar, guncelleme_zamani) " +
+            $"SELECT '{fikstur.IsletmeId}', id, '{fikstur.TupTuruId}', 'Bos', 7, now() " +
+            $"FROM tup.stok_lokasyon WHERE turu = 'Arac' AND id <> '{fikstur.AracLokasyonId}'; " +
+            "ALTER TABLE tup.stok_bakiye ENABLE TRIGGER trg_bakiye_dogrudan");
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        var sonuc = await new StokBakiyeUyumlastirici(oku)
+            .UyumlaAsync(fikstur.IsletmeId, onar: false);
+
+        Assert.Equal(hayaletAdedi, sonuc.Farklar.Count);
+        var uyum = Assert.Single(await oku.StokUyumlar.ToListAsync());
+        Assert.Equal(hayaletAdedi, uyum.KalemSayisi);
+        Assert.True(uyum.Detay.Length <= 4000);
+        Assert.Contains("fark daha", uyum.Detay);
+    }
+
+    [Fact]
+    public async Task Uyum_KilitHareketInsertiniBloklar_LedgerDondurulur()
+    {
+        // Uyum transaction'i SHARE ROW EXCLUSIVE kilit tutarken
+        // yeni hareket INSERT'i bekler — rapor ile rebuild ayni
+        // ledger'i gorur.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await SeedHareketleriYazAsync(dize, tenantBaglami, fikstur);
+
+        await using var kilitli = new NpgsqlConnection(dize);
+        await kilitli.OpenAsync();
+        await using var islem = await kilitli.BeginTransactionAsync();
+        await using (var kilit = new NpgsqlCommand(
+            "LOCK TABLE tup.stok_hareket IN SHARE ROW EXCLUSIVE MODE", kilitli, islem))
+        {
+            await kilit.ExecuteNonQueryAsync();
+        }
+
         var hata = await Assert.ThrowsAsync<PostgresException>(() => KomutCalistirAsync(dize,
-            $"UPDATE tup.stok_bakiye SET miktar = 0 WHERE isletme_id = '{fikstur.IsletmeId}'"));
-        Assert.Equal("P0001", hata.SqlState);
+            "SET statement_timeout = '1s'; " +
+            $"INSERT INTO tup.stok_hareket (id, isletme_id, tup_turu_id, hareket_turu, " +
+            "kaynak_lokasyon_id, kaynak_durumu, hedef_lokasyon_id, hedef_durumu, miktar, " +
+            $"hareket_anahtari, olusturma_zamani) VALUES ('{Guid.CreateVersion7()}', " +
+            $"'{fikstur.IsletmeId}', '{fikstur.TupTuruId}', 'TedariktenDoluKabul', NULL, NULL, " +
+            $"'{fikstur.DepoLokasyonId}', 'Dolu', 1, 'kilitli-deneme', now())"));
+        Assert.Equal("57014", hata.SqlState);
+
+        await islem.RollbackAsync();
     }
 
     [Fact]
@@ -294,7 +381,7 @@ public sealed class StokUyumTests(PostgreSqlKonteyneri postgreSql)
             tenantBaglami);
 
     // Depo dolu 10 -> araca 4 -> musteriye 2 teslim + 2 bos alim:
-    // depo=4 Dolu, arac=2 Dolu + 2 Bos, musteri=0 Dolu.
+    // depo=6 Dolu, arac=2 Dolu + 2 Bos, musteri=0 Dolu.
     private static async Task SeedHareketleriYazAsync(
         string dize, DogrulanmisTenantBaglami tenantBaglami, Fikstur fikstur)
     {
