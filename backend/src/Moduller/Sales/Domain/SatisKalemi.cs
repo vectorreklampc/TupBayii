@@ -4,7 +4,7 @@ namespace TupBayiProje.Moduller.Sales.Domain;
 // referansi, adet ve uygulanan birim fiyat snapshot'i. Fiyat satis
 // aninda kopyalanir; sonradan Pricing kaydi degisse satis tutari
 // degismez. Bos iade adedi parasal etki uretmez (Figma 7:609); stok
-// etkisi TBP-121'de MusteridenBosAlim hareketiyle baglanir.
+// etkisi MusteridenBosAlim hareketiyle ayni transaction'da yazilir.
 public sealed class SatisKalemi
 {
     public const int SiraAzamiDeger = 999;

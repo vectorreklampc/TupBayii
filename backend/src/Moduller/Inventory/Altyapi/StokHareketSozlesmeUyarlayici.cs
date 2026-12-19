@@ -59,4 +59,44 @@ public sealed class StokHareketSozlesmeUyarlayici(DogrulanmisTenantBaglami tenan
             iptal);
         return hareket.Id;
     }
+
+    public async Task<Guid> BosIadeYazAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid tupTuruId,
+        Guid musteriLokasyonId,
+        Guid aracLokasyonId,
+        int miktar,
+        string hareketAnahtari,
+        CancellationToken iptal = default)
+    {
+        ArgumentNullException.ThrowIfNull(baglanti);
+        ArgumentNullException.ThrowIfNull(islem);
+        if (islem.Connection != baglanti)
+        {
+            throw new ArgumentException(
+                "Islem baglantisi verilen baglantiyla ayni olmalidir.", nameof(islem));
+        }
+
+        var secenekler = new DbContextOptionsBuilder<InventoryTenantVeritabaniBaglami>()
+            .UseNpgsql(baglanti)
+            .Options;
+        await using var baglam = new InventoryTenantVeritabaniBaglami(secenekler, tenantBaglami);
+        await baglam.Database.UseTransactionAsync(islem, iptal);
+
+        var hareket = await new StokHareketYazici(baglam).YazAsync(
+            isletmeId,
+            tupTuruId,
+            HareketTuru.MusteridenBosAlim,
+            musteriLokasyonId,
+            StokDurumu.Dolu,
+            aracLokasyonId,
+            StokDurumu.Bos,
+            miktar,
+            hareketAnahtari,
+            tersKayitId: null,
+            iptal);
+        return hareket.Id;
+    }
 }

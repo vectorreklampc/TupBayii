@@ -200,7 +200,7 @@ karara bağlanır.
 |---|---|---|
 | Sale aggregate + orchestration implementasyonu | TBP-119 done (PR #86) | `satis`/`satis_kalemi`/`satis_odeme` + tek-tx `SatisServisi` (Taslak/Tamamla, sahip contract çağrıları `DbConnection`+`DbTransaction` ile aynı tx'te) |
 | Nakit/Kart/Banka/Cari/parçalı ödeme akışları | TBP-120 done (PR #87) | `ICariSatisPostingSozlesmesi`: brüt borc + tahsilat ayrımı, müşteri advisory lock + in-tx limit kontrolü; parçalı ödeme kompozisyon satırları `satis_odeme`'de — ayrı "Parçalı" türü yok |
-| Standart dolu satış + boş dönüş akışı | TBP-121 | Contract §2.3/§2.5'te |
+| Standart dolu satış + boş dönüş akışı | TBP-121 done (PR #88) | `IStokHareketSozlesmesi.BosIadeYazAsync` → `MusteridenBosAlim` (müşteri Dolu → araç Bos), aynı tx'te; parasal etki yok, aynı tür implicit izin |
 | Depozito ve customer-held cylinder entegrasyonu | TBP-122 | `SOT-CYL-003` contract tüketimi |
 | Cross-brand policy POS entegrasyonu | TBP-123 | Policy evaluation contract implementasyonu |
 | Fiyat override, indirim, yetkilendirme | TBP-124 | Yetki kuralı ayrı paket |

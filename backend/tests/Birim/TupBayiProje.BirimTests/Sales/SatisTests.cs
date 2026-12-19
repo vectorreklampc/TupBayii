@@ -103,16 +103,18 @@ public sealed class SatisTests
     }
 
     [Fact]
-    public void Tamamla_BosIadeliKalem_KapsamDisiReddeder()
+    public void Tamamla_BosIadeliKalem_ParasalEtkiOlmadanGecer()
     {
-        // Bos iade stok etkisi TBP-121'de baglanana dek tamamlanamaz.
+        // Bos iade parasal etki uretmez (Figma 7:609) — tutar yalniz
+        // dolu adet x fiyat'tir; stok etkisi servis katmaninda yazilir.
         var satis = Taslak();
-        satis.KalemEkle(TupTuruId, 1, bosIadeMiktari: 1, birimFiyat: 100m);
-        satis.OdemeEkle(OdemeTuru.Nakit, 100m);
+        satis.KalemEkle(TupTuruId, 2, bosIadeMiktari: 1, birimFiyat: 100m);
+        satis.OdemeEkle(OdemeTuru.Nakit, 200m);
 
-        var hata = Assert.Throws<InvalidOperationException>(
-            () => satis.Tamamla("SAT-2026-000001", Simdi));
-        Assert.Contains("SATIS_BOS_IADE", hata.Message);
+        satis.Tamamla("SAT-2026-000001", Simdi);
+
+        Assert.Equal(SatisDurumu.Tamamlandi, satis.Durum);
+        Assert.Equal(200m, satis.GenelToplam);
     }
 
     [Fact]
