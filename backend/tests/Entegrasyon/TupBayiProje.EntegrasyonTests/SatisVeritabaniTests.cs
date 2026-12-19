@@ -1510,7 +1510,13 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         await using var oku = BaglamOlustur(dize, tenantBaglami);
         Assert.Equal(0, await oku.Satislar.CountAsync());
         await using var envanter = EnvanterBaglamiOlustur(dize, tenantBaglami);
+        Assert.Equal(
+            0,
+            await envanter.StokHareketler
+                .CountAsync(h => h.HareketTuru == HareketTuru.AractanMusteriyeTeslim.ToString()));
         Assert.Equal(5, await BakiyeAsync(envanter, fikstur.AracLokasyonId, fikstur.TupTuruId, StokDurumu.Dolu));
+        await using var cariDb = CariBaglamiOlustur(dize, tenantBaglami);
+        Assert.Equal(0, await cariDb.CariHareketler.CountAsync());
     }
 
     [Fact]
