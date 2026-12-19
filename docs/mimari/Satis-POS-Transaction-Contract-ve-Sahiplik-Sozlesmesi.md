@@ -100,9 +100,9 @@ karara bağlanır.
 
 ### 2.4 Ödeme modeli
 
-- `OdemeTuru` kapalı kümesi: `Nakit`, `Kart`, `Cari` (Banka TBP-120
-  kapsamında ayrı satır türü olarak genişletilebilir — küme
-  implementasyon paketinde kapanır).
+- `OdemeTuru` kapalı kümesi bu sözleşmede kapanır: `Nakit`, `Kart`,
+  `Banka`, `Cari`. TBP-120 bu türlerin akış detayını implemente eder;
+  kümeye ekleme/çıkarma sözleşme değişikliği demektir.
 - **Parçalı ödeme bir yöntem değil kompozisyondur**: satış birden çok
   `satis_odeme` satırı taşıyabilir (Figma `7:609`: Nakit+Kart+Cari
   satırları). Her satır tek `OdemeTuru` + pozitif tutar taşır.
@@ -129,12 +129,16 @@ karara bağlanır.
   listesinde (harf-duyarsız) ve kapasiteler eşit olmalıdır. Sales kuralı
   kopyalamaz; değerlendirme sonucu (izin/ret + gerekçe) contract
   çıktısıdır.
-- Değerlendirme **satış transaction'ı içinde** yapılır ve karar fiyat
-  snapshot'ı gibi satış satırına yazılır (marka, kapasite, izin sonucu):
-  politika listesinin sonradan değişmesi tamamlanmış satışı geriye
-  dönük etkilemez. Değerlendirme ile commit arasındaki yarış penceresi
-  bu kurala kapatılır — kararın doğruluk anı satışın transaction
-  snapshot'ıdır.
+- Değerlendirme **satış transaction'ı içinde** tek seferde yapılır ve
+  karar fiyat snapshot'ı gibi satış satırına yazılır (marka, kapasite,
+  izin sonucu). Eşzamanlı politika değişikliği için geçerli-karar
+  kuralı: **doğru liste, evaluation sorgusunun gördüğü committed
+  listedir** — değerlendirme ile satış commit'i arasında başka bir
+  transaction politikayı değiştirirse satış yine de evaluation
+  anındaki kararla geçerlidir; politika değişikliği geriye dönük
+  değil ileriye dönük etkilidir ve satışın karar anı
+  değerlendirmedir. Ek kilit gerekmez; yarış penceresi tanım
+  gereği kapalıdır.
 - Uygun olmayan takas satışın tamamlanmasını kararlı hatayla engeller.
 
 ### 2.6 Idempotency ve kanıt
