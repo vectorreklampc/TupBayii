@@ -500,3 +500,14 @@ kabul edilmis sinir, sozlesme 4'te kayitli.
 FarkliMarkaDegisimiIzinli ana anahtari TBP-123 boslugunu kapatti.
 Codex 2 tur: kalan bulgu defer-notlu; tam suit tek flake gruplu (izole
 yesil); CI 6/6.
+
+## ACCEPTED TBP-125 (2026-12-19)
+
+SOT-SAL-002 reversal semantigi contract 3 TBP-125 kararlariyla net:
+reversal satis durum=Tamamlandi + ters_satis_id=orijinal.Id ->
+ux_satis_ters_tek orijinal-id tekligini birebir verir; orijinal
+durum=Ters ile reversal'a isaret eder. Ters stok hareketi taraf-swap'li
+TersKayit — ledger geri alma dogrulandi (bakiyeler satis oncesine
+donuyor). Emanet yazimsiz karari ledger-turemsel modelle tutarli.
+Olu-tx detach fix'i genel kalip olarak dogru. Codex temiz; eszamanli
+yaris kanitlari mevcut; tam suit + CI yesil.

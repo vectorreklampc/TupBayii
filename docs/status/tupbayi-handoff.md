@@ -1224,3 +1224,36 @@ satis transaction'i icinde degerlendirilmesi.
 - Tam suit 354+69+829 — 3 dusen hep Npgsql conn-timeout flake'i
   (TenantBaglantiPocTests x2 + DenetimYaziciTests, izole 3/3 yesil,
   diff'le iliskisiz); CI 6/6.
+
+## WORK_DONE TBP-125 — satis iptal/ters (reversal) akislari (2026-12-19)
+
+- Kapsam: contract 3 (SOT-SAL-002) iptal + reversal orchestration;
+  yeni DDL yok (ters_satis_id/ux_satis_ters_tek/ux_*_ters_tek
+  TBP-119'da kurulmustu).
+- SatisServisi.IptalEtAsync: FOR UPDATE satis; Taslak -> Iptal
+  effectsiz, Tamamlandi -> Iptal stok+cari ters etkileri ayni tx'te;
+  Iptal replay idempotent. TersSatisOlusturAsync: orijinal FOR UPDATE
+  + mirror reversal satis (kalem/odeme/karar/indirim/onay kopyasi,
+  kendi SAT belge no, ters_satis_id=orijinal.Id); orijinal Ters'e
+  gecer — cift yonlu bag; reversal idempotency 'satis-ters:{orijId}'.
+- IStokHareketSozlesmesi.TersHareketYazAsync: taraflari swap'li
+  TersKayit (bakiye etkisi geri alinir); ters-in-tersi + orijinal
+  yoklugu STOK_TERS.
+- ICariSatisPostingSozlesmesi.SatisTersPostingYazAsync:
+  satis-cari:{id}:* kayitlarina satis-ters:{id}:* ters kayitlar;
+  orijinal borc yoksa CARI_TERS.
+- Emanet karari (sozlesme 3): reversal'da ayri Cylinders yazimi yok —
+  depozito yukumlulugu birim x ledger adedinden turemsel, ters
+  hareketler sayimi geri aldigindan yukumluluk kendiliginden duzelir;
+  sart 'son anlasma' kalir.
+- Bug fix: tum tx'li servis metotlari finally'de context'i islemden
+  ayirir — ayni baglamda ardisik cagrilarda olu-tx enlistment hatasi
+  ("Transaction is already completed") giderildi; TBP-119 recovery
+  dersinin genellemesi.
+- Codex: 1 tur — P0/P1 yok; P2 eszamanlilik kaniti eksigi 2 yeni
+  yaris testiyle kapatildi (iki reversal cagrisi tek reversal replay;
+  iptal+ters yarisinda tek kazanan + tek ters-etki seti).
+- Testler: 3 yeni Birim (IptalEt gecisleri, Tamamla tersSatisId) +
+  8 yeni Entegrasyon (iptal tam akis, replay, taslak iptal, reversal
+  tam akis bos-iadeli, replay, durum reddi, 2 eszamanli yaris).
+- Tam suit 357+69+835 — sifir dusen; CI 6/6. PR #92 squash df0b789.
