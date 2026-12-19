@@ -23,7 +23,8 @@ public sealed class SatisKalemi
         int miktar,
         int bosIadeMiktari,
         decimal birimFiyat,
-        decimal depozitoBirimTutari)
+        decimal depozitoBirimTutari,
+        Guid? iadeTupTuruId)
     {
         if (sira < 1 || sira > SiraAzamiDeger)
         {
@@ -55,6 +56,18 @@ public sealed class SatisKalemi
                 "Bos iade miktari satis adedini asamaz — iade/mahsup akisi ayri pakettir.");
         }
 
+        if (iadeTupTuruId == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "Iade tup turu kimligi bos olamaz.", nameof(iadeTupTuruId));
+        }
+
+        if (iadeTupTuruId is not null && bosIadeMiktari == 0)
+        {
+            throw new ArgumentException(
+                "Iade tup turu ancak bos iade adedi olan kaleme verilir.", nameof(iadeTupTuruId));
+        }
+
         if (birimFiyat < 0)
         {
             throw new ArgumentOutOfRangeException(
@@ -82,6 +95,7 @@ public sealed class SatisKalemi
         BosIadeMiktari = bosIadeMiktari;
         BirimFiyat = birimFiyat;
         DepozitoBirimTutari = depozitoBirimTutari;
+        IadeTupTuruId = iadeTupTuruId;
         Tutar = miktar * birimFiyat;
         DepozitoTutari = (miktar - bosIadeMiktari) * depozitoBirimTutari;
     }
@@ -112,4 +126,57 @@ public sealed class SatisKalemi
     // Net adet (teslim - iade) uzerinden depozito etkisi; degisimde
     // iade edilen bos adedi depozito uretmez.
     public decimal DepozitoTutari { get; private set; }
+
+    // Capraz-tur iade icin iade edilen bos tupun turu; null ise iade
+    // satir tup turundedir (ayni tur degisimi).
+    public Guid? IadeTupTuruId { get; private set; }
+
+    // MusteridenBosAlim hareketinin tasidigi etkin iade turu.
+    public Guid EtkinIadeTupTuruId => IadeTupTuruId ?? TupTuruId;
+
+    // Degisim degerlendirme kararinin snapshot'i — sozlesme 2.5:
+    // iade markasi + kapasite + izin sonucu satis aninda satira
+    // yazilir; politika sonradan degisse karar belgelenmis kalir.
+    public string? IadeMarka { get; private set; }
+
+    public decimal? IadeKapasiteKg { get; private set; }
+
+    public DegisimIzinSonucu? DegisimSonucu { get; private set; }
+
+    // SOT-CYL-002 evaluation kararini satira yazar — yalniz Taslak'ta
+    // (ust aggregate DurumZorla'yi zorlar). ImplicitIzin yalniz ayni-tur
+    // iadesine (IadeTupTuruId bos), KabulIzin yalniz capraz-tur iadeye
+    // yazilabilir; ret karari hic yazilmaz — satis tamamlanamaz.
+    public void DegisimKarariYaz(
+        string iadeMarka, decimal iadeKapasiteKg, DegisimIzinSonucu sonucu)
+    {
+        if (BosIadeMiktari == 0)
+        {
+            throw new InvalidOperationException(
+                "SATIS_DEGISIM: degisim karari bos iade adedi olan kaleme yazilir.");
+        }
+
+        if (sonucu == DegisimIzinSonucu.ImplicitIzin != (IadeTupTuruId is null))
+        {
+            throw new ArgumentException(
+                "ImplicitIzin ayni-tur iadeye, KabulIzin capraz-tur iadeye yazilir.",
+                nameof(sonucu));
+        }
+
+        var normal = (iadeMarka ?? string.Empty).Trim();
+        if (normal.Length is 0 || normal.Length > 60)
+        {
+            throw new ArgumentException("Iade markasi 1-60 karakter olmalidir.", nameof(iadeMarka));
+        }
+
+        if (iadeKapasiteKg <= 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(iadeKapasiteKg), "Iade kapasitesi pozitif olmalidir.");
+        }
+
+        IadeMarka = normal;
+        IadeKapasiteKg = iadeKapasiteKg;
+        DegisimSonucu = sonucu;
+    }
 }

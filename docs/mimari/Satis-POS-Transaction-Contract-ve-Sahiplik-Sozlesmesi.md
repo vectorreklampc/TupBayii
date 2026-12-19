@@ -216,7 +216,7 @@ karara bağlanır.
 | Nakit/Kart/Banka/Cari/parçalı ödeme akışları | TBP-120 done (PR #87) | `ICariSatisPostingSozlesmesi`: brüt borc + tahsilat ayrımı, müşteri advisory lock + in-tx limit kontrolü; parçalı ödeme kompozisyon satırları `satis_odeme`'de — ayrı "Parçalı" türü yok |
 | Standart dolu satış + boş dönüş akışı | TBP-121 done (PR #88) | `IStokHareketSozlesmesi.BosIadeYazAsync` → `MusteridenBosAlim` (müşteri Dolu → araç Bos), aynı tx'te; parasal etki yok, aynı tür implicit izin |
 | Depozito ve customer-held cylinder entegrasyonu | TBP-122 done (PR #88+) | `IMusteriEmanetSozlesmesi` upsert + kalem depozito snapshot'ı + `genel_toplam` depozito dahil (§2.1 TBP-122 kararları) |
-| Cross-brand policy POS entegrasyonu | TBP-123 | Policy evaluation contract implementasyonu |
+| Cross-brand policy POS entegrasyonu | TBP-123 done (PR #90) | `IDegisimPolitikasiSozlesmesi` evaluation satış tx'i içinde; karar snapshot'ı satıra (`iade_marka`, `iade_kapasite_kg`, `degisim_sonucu`); `IadeTupTuruId` ile çapraz-tür iade `MusteridenBosAlim`'i iade türünde yazar; ret → `SATIS_DEGISIM` tam rollback. Migration notu: karar zorunluluğu yalnız `Taslak→Tamamlandi` geçişindedir (İptal/Ters etkilenmez); migration-öncesi Taslak satışlar servis üzerinden tamamlanınca evaluation otomatik yeniden yapılır — eski kararsız iade satırının doğrudan tamamlanması fail-closed reddedilir |
 | Fiyat override, indirim, yetkilendirme | TBP-124 | Yetki kuralı ayrı paket |
 | Sale reversal/cancellation/correction akışları | TBP-125 | Contract §3'te; akış implementasyonu sonraki |
 | Onaylı Figma'dan Desktop POS | TBP-126 | UI katmanı |

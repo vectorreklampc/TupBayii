@@ -110,6 +110,7 @@ public sealed class SatisTests
         var satis = Taslak();
         satis.KalemEkle(TupTuruId, 2, bosIadeMiktari: 1, birimFiyat: 100m, depozitoBirimTutari: 0m);
         satis.OdemeEkle(OdemeTuru.Nakit, 200m);
+        satis.DegisimKarariYaz(1, "Aygaz", 12m, DegisimIzinSonucu.ImplicitIzin);
 
         satis.Tamamla("SAT-2026-000001", Simdi);
 
@@ -232,6 +233,106 @@ public sealed class SatisTests
 
         satis.Tamamla("SAT-2026-000001", Simdi);
         Assert.Throws<ArgumentException>(() => satis.TersBagla(satis.Id, Simdi));
+    }
+
+    [Fact]
+    public void KalemEkle_IadeTuruBosIadeOlmadan_Reddeder()
+    {
+        // Iade tup turu ancak bos iade adedi olan kaleme verilir.
+        var satis = Taslak();
+
+        Assert.Throws<ArgumentException>(
+            () => satis.KalemEkle(
+                TupTuruId, miktar: 1, bosIadeMiktari: 0,
+                birimFiyat: 100m, depozitoBirimTutari: 0m,
+                iadeTupTuruId: Guid.CreateVersion7()));
+        Assert.Throws<ArgumentException>(
+            () => satis.KalemEkle(
+                TupTuruId, miktar: 1, bosIadeMiktari: 1,
+                birimFiyat: 100m, depozitoBirimTutari: 0m,
+                iadeTupTuruId: Guid.Empty));
+    }
+
+    [Fact]
+    public void DegisimKarariYaz_AyniTurVeCaprazTur_SnapshotYazilir()
+    {
+        // Sozlesme 2.5: karar marka + kapasite + sonuc olarak satira
+        // yazilir; etkin iade turu capraz-turde farkli kimlik tasir.
+        var satis = Taslak();
+        var iadeTuruId = Guid.CreateVersion7();
+        var kalem1 = satis.KalemEkle(TupTuruId, 2, 1, 100m, 0m);
+        var kalem2 = satis.KalemEkle(TupTuruId, 1, 1, 50m, 0m, iadeTuruId);
+
+        satis.DegisimKarariYaz(1, " Aygaz ", 12m, DegisimIzinSonucu.ImplicitIzin);
+        satis.DegisimKarariYaz(2, "Ipragaz", 12.5m, DegisimIzinSonucu.KabulIzin);
+
+        Assert.Equal(DegisimIzinSonucu.ImplicitIzin, kalem1.DegisimSonucu);
+        Assert.Equal("Aygaz", kalem1.IadeMarka);
+        Assert.Equal(12m, kalem1.IadeKapasiteKg);
+        Assert.Equal(TupTuruId, kalem1.EtkinIadeTupTuruId);
+
+        Assert.Equal(DegisimIzinSonucu.KabulIzin, kalem2.DegisimSonucu);
+        Assert.Equal("Ipragaz", kalem2.IadeMarka);
+        Assert.Equal(12.5m, kalem2.IadeKapasiteKg);
+        Assert.Equal(iadeTuruId, kalem2.EtkinIadeTupTuruId);
+    }
+
+    [Fact]
+    public void DegisimKarariYaz_SonucIadeTuruyleUyumsuz_Reddeder()
+    {
+        // ImplicitIzin yalniz ayni-tur iadeye (iade_tup_turu_id null),
+        // KabulIzin yalniz capraz-tur iadeye yazilir.
+        var satis = Taslak();
+        satis.KalemEkle(TupTuruId, 1, 1, 100m, 0m);
+        satis.KalemEkle(TupTuruId, 1, 1, 100m, 0m, Guid.CreateVersion7());
+
+        Assert.Throws<ArgumentException>(
+            () => satis.DegisimKarariYaz(1, "Aygaz", 12m, DegisimIzinSonucu.KabulIzin));
+        Assert.Throws<ArgumentException>(
+            () => satis.DegisimKarariYaz(2, "Ipragaz", 12m, DegisimIzinSonucu.ImplicitIzin));
+    }
+
+    [Fact]
+    public void DegisimKarariYaz_GecersizAlanlar_Reddeder()
+    {
+        var satis = Taslak();
+        satis.KalemEkle(TupTuruId, 1, 1, 100m, 0m);
+
+        Assert.Throws<ArgumentException>(
+            () => satis.DegisimKarariYaz(1, "  ", 12m, DegisimIzinSonucu.ImplicitIzin));
+        Assert.Throws<ArgumentException>(
+            () => satis.DegisimKarariYaz(
+                1, new string('m', 61), 12m, DegisimIzinSonucu.ImplicitIzin));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => satis.DegisimKarariYaz(1, "Aygaz", 0m, DegisimIzinSonucu.ImplicitIzin));
+        Assert.Throws<ArgumentException>(
+            () => satis.DegisimKarariYaz(9, "Aygaz", 12m, DegisimIzinSonucu.ImplicitIzin));
+    }
+
+    [Fact]
+    public void DegisimKarariYaz_BosIadesizKaleme_VeTamamlanmisSatista_Reddeder()
+    {
+        var satis = Taslak();
+        satis.KalemEkle(TupTuruId, 1, 0, 100m, 0m);
+
+        var hata = Assert.Throws<InvalidOperationException>(
+            () => satis.DegisimKarariYaz(1, "Aygaz", 12m, DegisimIzinSonucu.ImplicitIzin));
+        Assert.Contains("SATIS_DEGISIM", hata.Message);
+    }
+
+    [Fact]
+    public void Tamamla_BosIadeKalemiKararsiz_SatisDegisimReddeder()
+    {
+        // Karar-ani kurali: bos iade tasiyan satir degerlendirme
+        // snapshot'i olmadan Tamamlandi'ye gecemez.
+        var satis = Taslak();
+        satis.KalemEkle(TupTuruId, 2, bosIadeMiktari: 1, birimFiyat: 100m, depozitoBirimTutari: 0m);
+        satis.OdemeEkle(OdemeTuru.Nakit, 200m);
+
+        var hata = Assert.Throws<InvalidOperationException>(
+            () => satis.Tamamla("SAT-2026-000001", Simdi));
+        Assert.Contains("SATIS_DEGISIM", hata.Message);
+        Assert.Equal(SatisDurumu.Taslak, satis.Durum);
     }
 
     private static Satis Taslak() =>

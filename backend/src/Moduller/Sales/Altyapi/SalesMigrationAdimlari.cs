@@ -14,6 +14,8 @@ public static class SalesMigrationAdimlari
 
     public const string SatisDepozitoSurumu = "20261219220000_SatisDepozito";
 
+    public const string SatisDegisimSurumu = "20261220080000_SatisDegisimKarari";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         new TenantMigrationAdimi(
@@ -301,6 +303,104 @@ public static class SalesMigrationAdimlari
                 "IF NEW.musteri_id IS NULL AND EXISTS (SELECT 1 FROM tup.satis_kalemi " +
                 "WHERE satis_id = NEW.id AND depozito_birim_tutari > 0) THEN " +
                 "RAISE EXCEPTION 'depozito kalemi musteri baglantisi gerektirir'; " +
+                "END IF; " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
+            ]),
+
+        // TBP-123 / SOT-CYL-002 + sozlesme 2.5: capraz-tur iade icin
+        // iade tup turu referansi ve degisim degerlendirme kararinin
+        // snapshot'i (iade markasi + kapasite + izin sonucu). Karar
+        // satis aninda satira yazilir; bos iade tasiyan satir
+        // Tamamlandi'ye kararsiz gecemez.
+        new TenantMigrationAdimi(
+            SatisDegisimSurumu,
+            [
+                "ALTER TABLE tup.satis_kalemi " +
+                "ADD COLUMN IF NOT EXISTS iade_tup_turu_id uuid, " +
+                "ADD COLUMN IF NOT EXISTS iade_marka varchar(60), " +
+                "ADD COLUMN IF NOT EXISTS iade_kapasite_kg numeric(6,2), " +
+                "ADD COLUMN IF NOT EXISTS degisim_sonucu varchar(14)",
+
+                "ALTER TABLE tup.satis_kalemi " +
+                "ADD CONSTRAINT fk_skalem_iade_tup_turu " +
+                "FOREIGN KEY (isletme_id, iade_tup_turu_id) " +
+                "REFERENCES tup.tup_turu (isletme_id, id)",
+
+                // Iade turu yalniz bos iade adedi olan kaleme verilir.
+                "ALTER TABLE tup.satis_kalemi " +
+                "ADD CONSTRAINT ck_skalem_iade_tur " +
+                "CHECK (iade_tup_turu_id IS NULL OR bos_iade_miktari > 0)",
+
+                // Karar snapshot'i hep-birlikte yazilir: sonuc null'sa
+                // marka+kapasite de null; degilse uc alan da dolu ve
+                // sonuc iade turuyle uyumlu — ayni-tur iade (iade_tup_turu_id
+                // null) ImplicitIzin, capraz-tur KabulIzin tasir.
+                "ALTER TABLE tup.satis_kalemi " +
+                "ADD CONSTRAINT ck_skalem_degisim CHECK (" +
+                "(degisim_sonucu IS NULL AND iade_marka IS NULL AND iade_kapasite_kg IS NULL) OR " +
+                "(degisim_sonucu IN ('ImplicitIzin', 'KabulIzin') AND " +
+                "iade_marka IS NOT NULL AND iade_kapasite_kg IS NOT NULL AND " +
+                "(degisim_sonucu = 'ImplicitIzin') = (iade_tup_turu_id IS NULL)))",
+
+                // Tamamlandi gecisine karar snapshot'i kontrolu eklenir:
+                // bos iade tasiyan satir degerlendirme karari olmadan
+                // tamamlanamaz (karar-ani kurali, sozlesme 2.5).
+                "CREATE OR REPLACE FUNCTION tup.satis_kilit_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "RAISE EXCEPTION 'satis kaydi silinemez (kayit korunur)'; " +
+                "END IF; " +
+                "IF OLD.durum IN ('Iptal', 'Ters') THEN " +
+                "RAISE EXCEPTION 'terminal durumdaki satis degistirilemez'; " +
+                "END IF; " +
+                "IF NEW.id IS DISTINCT FROM OLD.id OR " +
+                "NEW.isletme_id IS DISTINCT FROM OLD.isletme_id OR " +
+                "NEW.idempotency_key IS DISTINCT FROM OLD.idempotency_key OR " +
+                "NEW.istek_ozeti IS DISTINCT FROM OLD.istek_ozeti OR " +
+                "NEW.olusturma_zamani IS DISTINCT FROM OLD.olusturma_zamani THEN " +
+                "RAISE EXCEPTION 'satis kimlik/idempotency alanlari degistirilemez'; " +
+                "END IF; " +
+                "IF NEW.durum IS DISTINCT FROM OLD.durum AND NOT (" +
+                "(OLD.durum = 'Taslak' AND NEW.durum IN ('Tamamlandi', 'Iptal')) OR " +
+                "(OLD.durum = 'Tamamlandi' AND NEW.durum IN ('Iptal', 'Ters'))) THEN " +
+                "RAISE EXCEPTION 'gecersiz satis durum gecisi'; " +
+                "END IF; " +
+                "IF OLD.durum = 'Tamamlandi' AND (" +
+                "NEW.belge_no IS DISTINCT FROM OLD.belge_no OR " +
+                "NEW.genel_toplam IS DISTINCT FROM OLD.genel_toplam OR " +
+                "NEW.musteri_id IS DISTINCT FROM OLD.musteri_id OR " +
+                "NEW.tamamlanma_zamani IS DISTINCT FROM OLD.tamamlanma_zamani) THEN " +
+                "RAISE EXCEPTION 'tamamlanmis satisin kayit alanlari degistirilemez'; " +
+                "END IF; " +
+                "IF OLD.durum = 'Taslak' AND NEW.durum = 'Tamamlandi' THEN " +
+                "IF NEW.belge_no IS NULL THEN " +
+                "RAISE EXCEPTION 'tamamlanan satis belge numarasi gerektirir'; " +
+                "END IF; " +
+                "IF NOT EXISTS (SELECT 1 FROM tup.satis_kalemi WHERE satis_id = NEW.id) THEN " +
+                "RAISE EXCEPTION 'tamamlanan satis en az bir kalem gerektirir'; " +
+                "END IF; " +
+                "IF (SELECT coalesce(sum(tutar + depozito_tutari), 0) FROM tup.satis_kalemi " +
+                "WHERE satis_id = NEW.id) <> NEW.genel_toplam THEN " +
+                "RAISE EXCEPTION 'tamamlanan satisin genel toplami kalem ve depozito toplamina esit olmalidir'; " +
+                "END IF; " +
+                "IF (SELECT coalesce(sum(tutar), 0) FROM tup.satis_odeme " +
+                "WHERE satis_id = NEW.id) <> NEW.genel_toplam THEN " +
+                "RAISE EXCEPTION 'tamamlanan satisin odeme toplami genel toplama esit olmalidir'; " +
+                "END IF; " +
+                "IF NEW.musteri_id IS NULL AND EXISTS (SELECT 1 FROM tup.satis_odeme " +
+                "WHERE satis_id = NEW.id AND odeme_turu = 'Cari') THEN " +
+                "RAISE EXCEPTION 'cari odeme satiri musteri baglantisi gerektirir'; " +
+                "END IF; " +
+                "IF NEW.musteri_id IS NULL AND EXISTS (SELECT 1 FROM tup.satis_kalemi " +
+                "WHERE satis_id = NEW.id AND depozito_birim_tutari > 0) THEN " +
+                "RAISE EXCEPTION 'depozito kalemi musteri baglantisi gerektirir'; " +
+                "END IF; " +
+                "IF EXISTS (SELECT 1 FROM tup.satis_kalemi " +
+                "WHERE satis_id = NEW.id AND bos_iade_miktari > 0 AND " +
+                "degisim_sonucu IS NULL) THEN " +
+                "RAISE EXCEPTION 'bos iade kalemi degisim degerlendirme karari gerektirir'; " +
                 "END IF; " +
                 "END IF; " +
                 "RETURN NEW; " +
