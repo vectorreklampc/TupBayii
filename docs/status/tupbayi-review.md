@@ -437,3 +437,14 @@ ayrimi, reversal tekilligi + idempotency, INV-STK-004/005 ve
 INV-FIN-002/003/004 rol eslestirmesi, OdemeTuru kapali kumesi).
 CI 6/6; factory LOCK-01 dusmesi bilinen setImmediate yarisi flake'i
 (diff'le iliskisiz) — re-run ve lokal kanitlar yesil.
+
+## ACCEPTED — TBP-119 (PR #86, squash 7f71be2)
+
+SOT-SAL-001/002 sahipligi ve P09 sozlesmesi 2.3-2.6 owner-call modeliyle
+uyumlu: sahip contract'lari conn+tx parametreli, Sales tek tenant-DB
+transaction'ina sahip (distributed tx yok — EF context'ler modul
+bazli). Atomiklik kanitlari: yetersiz stok rollback'inde satis/kalem/
+odeme/hareket/belge-sayaci izi tamamen temiz; eszamanli ayni-anahtar
+yarisi 23505->recovery->replay ile kanitli; trigger kanitlari DB
+derinliginde. Codex 2 tur -> temiz (kultur-bagimli hash ve rollback-
+recovery tx bulgusu giderildi). Tam suit yesil, CI 6/6.

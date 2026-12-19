@@ -1057,3 +1057,33 @@ orchestration modeli ve sahip domainlerle erisim kurallari.
 - Doc-only paket: backend testi gerekmiyor; kabul yolu tutarlilik
   incelemesi + CI 6/6 (factory flake re-run'da yesil — TEST-TBP-238-
   LOCK-01 setImmediate yarisi, diff'le iliskisiz, lokal 5/5+3x20 yesil).
+
+## WORK_DONE — TBP-119 (PR #86, squash 7f71be2, 2026-12-19)
+
+- Sales modulu kuruldu: Sales.Domain (Satis aggregate'i, SatisKalemi,
+  SatisOdeme, kapali SatisDurumu Taslak->Tamamlandi|Ters, OdemeTuru
+  {Nakit,Kart,Banka,Cari}) + Sales.Altyapi (DbContext, migration adimi,
+  SatisServisi). Mimari testler 69/69 yesil — proje taramasi uyumlu.
+- satis/satis_kalemi/satis_odeme tablolari + trigger'lar: kanonik giris
+  yalniz Taslak, geri-gecis yasak, terminal satis silinemez, Tamamlandi
+  gecisinde odeme-toplami=genel_toplam + cari-musteri baglari +
+  kalemler/odemeler kilitli.
+- SatisServisi tek NpgsqlTransaction orchestration'i: SAT belge no +
+  aggregate + AractanMusteriyeTeslim stok hareketleri ayni commit'te;
+  hareket anahtarlari satis:{id}:{sira}; FOR UPDATE + atomik
+  ux_satis_idempotency claim'i; istek ozeti SHA-256 replay/conflict.
+- Sahip contract'lari (DbConnection, DbTransaction) parametreli:
+  IStokHareketSozlesmesi (Inventory) + IBelgeNumaraSozlesmesi
+  (TenantOps) + Altyapi uyarlayicilari; BelgeNumaraUretici tx-aware
+  cekirdek (standalone API korunur, BelgeTuru.Satis TBP-91'den).
+- Lokasyon cozumleme karari: cagiran kaynak/hedef lokasyon id'sini acik
+  verir — servis cozumlemez (sozlesmeye islendi).
+- Bos-iade stok etkisi TBP-121 defer'i: bos_iade>0 kalemli satis
+  Tamamla'da SATIS_BOS_IADE ile reddedilir (yarim akis yok).
+- Codex 2 tur -> temiz: tur-1 P2 x2 giderildi — (a) idempotency ozeti
+  decimal'lari InvariantCulture'a alindi (kultur degisiminde sahte
+  conflict riski); (b) unique-claim recovery sorgusu rollback'lu tx
+  uzerinden kosuyordu -> UseTransactionAsync(null) detach + autocommit,
+  eszamanli ayni-anahtar replay testiyle kanitlandi.
+- Testler: 12 Birim + 9 Entegrasyon; tam suit 337+69+802 sifir dusen;
+  dotnet format verify temiz; CI 6/6.
