@@ -511,3 +511,16 @@ TersKayit — ledger geri alma dogrulandi (bakiyeler satis oncesine
 donuyor). Emanet yazimsiz karari ledger-turemsel modelle tutarli.
 Olu-tx detach fix'i genel kalip olarak dogru. Codex temiz; eszamanli
 yaris kanitlari mevcut; tam suit + CI yesil.
+
+## ACCEPTED — TBP-128 P09-GATE (insan onayı, 2026-12-19)
+
+P09 Satis ve POS dikey dilimi insan onayiyla kapatildi: contract
+(SOT-SAL-001/002) + aggregate/atomik orchestration + 4 odeme turu ve
+parcali kompozisyon + bos iade + depozito/emanet + cross-brand
+degisim politikasi + fiyat override/indirim/yetki (cift katman
+servis+trigger) + reversal/iptal/correction + Figma 7:609 desktop POS
++ GS-TBP-127-01..06 normatif senaryolari tamam. 10 PR (#85-94) merge,
+her birinde CI 6/6. Atomiklik/idempotency/concurrency kanitlari gercek
+paralel yarislarla (FOR UPDATE bariyerli) sabit. Defer listesi
+sozlesme 5'te kayitli (kart provizyon, depozito iade/mahsup, offline
+kuyruk, rol dogrulamasi TBP-78, tenant audit hedefi). P10 acildi.

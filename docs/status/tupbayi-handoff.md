@@ -1311,3 +1311,12 @@ satis transaction'i icinde degerlendirilmesi.
 - Odakli: 46/46 SatisVeritabaniTests; yaris testleri 3/3 tekrar yesil.
 - Tam suit 357+69+851 — 2 Npgsql conn-timeout flake'i (izole 4/4
   yesil, diff'le ilgisiz); CI 6/6.
+
+## WORK_DONE TBP-128 — P09-GATE insan onayi (2026-12-19)
+
+- Politika 5'in 6 kriteri saglandi: 10/10 is Done (PR #85-94),
+  cikis kaniti GS-TBP-127-01..06 + 48 satis + 12 API + 5 widget
+  testi, acik karar yok, risk kapilari gecmis, kanit kayitli,
+  cycle/bypass yok.
+- Defer kayitlari sozlesme 5'te belgeli olarak ileri tasindi.
+- Kayit: review.md ACCEPTED(insan onayi); todo.md P09 DONE / P10 acik.
