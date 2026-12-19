@@ -1350,3 +1350,39 @@ eslemesi.
 - Codex 3 tur: P1 x2 (deneme/teslimat kapanis ayrimi, terminal
   teslimatta retry) duzeltildi -> tur-3 temiz.
 - Doc-only paket: backend testi yok; tutarlilik incelemesi + CI 6/6.
+
+## WORK_DONE — TBP-131 (PR #96, squash 17bbd15)
+
+Orders modulu dikey dilimi: telefonla hizli siparis servis katmani
+(SOT-ORD-001/002 + sozlesme 2.1/4) — POST /siparisler ucu yok
+(openapi'da path yok; endpoint icat edilmez kurali).
+
+- Orders Domain: Siparis aggregate'i (kapali gecis Olusturuldu ->
+  Atandi -> Yolda -> TeslimEdildi|Basarisiz|Iptal), SiparisKalemi
+  (urun + tup_turu + miktar + fiyat snapshot), SiparisDurumu,
+  SiparisFiyatKaynakTuru.
+- Orders Altyapi: OrdersTenantVeritabaniBaglami + OrdersMigrationAdimlari
+  (tup.siparis + tup.siparis_kalemi, ux (isletme,idempotency_key),
+  ux belge_no, kimlik/idempotency immutability + kapali-gecis trigger'lari,
+  kalem age(xmin) olusturma-tx kisiti); SiparisServisi.OlusturAsync
+  tek-tx: istek ozeti SHA -> claim -> ORD belge no -> referans + kalem
+  dogrulama -> per-kalem fiyat snapshot -> tek commit.
+- Pricing.Sozlesmeler (yeni proje): IFiyatCozumlemeSozlesmesi.CozAsync
+  cagiranin conn+tx'inde calisir; FiyatCozumlemeServisi — musteri ozel
+  fiyat (en guncel) > aktif liste fiyati > kararli FIYAT_YOK.
+- TenantOperations: SonrakiSiparisNumarasiAsync + adapter (BelgeTuru
+  Siparis/'ORD' zaten kanonik).
+- Customers migration: ux_adres_isletme_musteri_id — siparisin bilesik
+  adres FK hedefi.
+- Kalem dogrulamasi: urun aktif + turu='Tup', tup_turu aktif;
+  urun<->tup_turu kanonik eslesmesi yok (UrunTuru yorumu: mantiksal
+  referans ileride) — eslestirme satis emsali gibi operasyonel girdi.
+- Testler: 14 birim + 12 entegrasyon; 4 paralel ayni-anahtar yarisi
+  tek kazanan + izlemesiz replay; FIYAT_YOK/dogrulama ret'lerinde
+  belge sayaci harcanmaz.
+- Codex 3 tur: P1 x3 (ghost-entity replay -> ChangeTracker.Clear +
+  AsNoTracking; generic catch'e rollback; kalem urun/tup dogrulamasi)
+  + P2 x2 (geri-tarih mutasyonsuz red; belge no dogrulama sonrasi)
+  duzeltildi -> tur-3 temiz.
+- Tam suit: 370 Birim + 69 Mimari + 860/861 Entegrasyon (1 Npgsql
+  conn-timeout flake, izole yesil); CI 6/6.
