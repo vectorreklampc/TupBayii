@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
@@ -116,7 +117,11 @@ public sealed class SatisServisi(
         {
             // Anahtari baska bir istek ayni anda claim etti — islem
             // rollback olur; sahiplenen kayit replay/conflict'e gider.
-            await islem.RollbackAsync(iptal);
+            // Unique-violation yalniz kazanan commit'lediginde gelir,
+            // bu yuzden kayit committed gorunur; sorgudan once context'i
+            // olu transaction'dan ayir (kayit autocommit okunur).
+            await islem.RollbackAsync(CancellationToken.None);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
             var sahiplenen = await IdempotencydenGetirAsync(isletmeId, idempotencyAnahtari, iptal);
             if (sahiplenen is null)
             {
@@ -290,6 +295,9 @@ public sealed class SatisServisi(
     {
         ArgumentNullException.ThrowIfNull(kalemler);
         ArgumentNullException.ThrowIfNull(odemeler);
+        // Ozet sunucu kulturunden bagimsiz olmali — decimal'lar
+        // invariant formatlanir (tr-TR'de '980,50' sahte conflict
+        // uretirdi).
         var duz = new StringBuilder();
         duz.Append(musteriId?.ToString("D") ?? "-");
         foreach (var kalem in kalemler)
@@ -297,13 +305,14 @@ public sealed class SatisServisi(
             duz.Append('|').Append(kalem.TupTuruId.ToString("D"))
                 .Append(':').Append(kalem.Miktar)
                 .Append(':').Append(kalem.BosIadeMiktari)
-                .Append(':').Append(kalem.BirimFiyat);
+                .Append(':').Append(kalem.BirimFiyat.ToString(CultureInfo.InvariantCulture));
         }
 
         duz.Append("||");
         foreach (var odeme in odemeler)
         {
-            duz.Append('|').Append(odeme.Turu).Append(':').Append(odeme.Tutar);
+            duz.Append('|').Append(odeme.Turu)
+                .Append(':').Append(odeme.Tutar.ToString(CultureInfo.InvariantCulture));
         }
 
         return Convert.ToHexString(

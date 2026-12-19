@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using TupBayiProje.Moduller.Accounting.Altyapi;
@@ -239,6 +242,132 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
 
         await using var oku = BaglamOlustur(dize, tenantBaglami);
         Assert.Equal(1, await oku.Satislar.CountAsync());
+    }
+
+    [Fact]
+    public async Task TamamlaAsync_EszamanliAyniAnahtar_KaybedenKazananiReplayEder()
+    {
+        // Unique-violation recovery yolu: kazanan satiri commitlenmemis
+        // tx'de yazar; kaybeden servisin INSERT'i unique index'te
+        // bloklanir, commit sonrasi 23505 alir ve rollback'lu tx uzerinden
+        // sorgulamadan kazanan kaydi replay eder.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 10);
+
+        var kazananId = Guid.CreateVersion7();
+        const string anahtar = "satis-tst-race";
+        var istekOzeti = IstekOzetiUret(
+            fikstur.MusteriId, fikstur.TupTuruId, 2, 0, 500m, "Nakit", 1000m);
+
+        await using var baglanti1 = new NpgsqlConnection(dize);
+        await baglanti1.OpenAsync();
+        await using var islem1 = await baglanti1.BeginTransactionAsync();
+        // Kazanan kayit gercek akistaki gibi kurulur: Taslak insert,
+        // ardindan ayni tx'de Tamamlandi gecisi (dogrudan Tamamlandi
+        // insert kanonik-giris trigger'ina takilir).
+        await using (var komut = new NpgsqlCommand(
+            "INSERT INTO tup.satis (id, isletme_id, musteri_id, durum, " +
+            "genel_toplam, idempotency_key, istek_ozeti, olusturma_zamani) VALUES (" +
+            $"'{kazananId}', '{fikstur.IsletmeId}', '{fikstur.MusteriId}', " +
+            $"'Taslak', 1000, '{anahtar}', '{istekOzeti}', now()); " +
+            "INSERT INTO tup.satis_kalemi (satis_id, sira, isletme_id, tup_turu_id, " +
+            "miktar, bos_iade_miktari, birim_fiyat, tutar) VALUES (" +
+            $"'{kazananId}', 1, '{fikstur.IsletmeId}', '{fikstur.TupTuruId}', " +
+            "2, 0, 500, 1000); " +
+            "INSERT INTO tup.satis_odeme (satis_id, sira, isletme_id, odeme_turu, " +
+            $"tutar) VALUES ('{kazananId}', 1, '{fikstur.IsletmeId}', 'Nakit', 1000); " +
+            $"UPDATE tup.satis SET durum = 'Tamamlandi', " +
+            $"belge_no = 'SAT-2026-000001', tamamlanma_zamani = now() " +
+            $"WHERE id = '{kazananId}'",
+            baglanti1, islem1))
+        {
+            await komut.ExecuteNonQueryAsync();
+        }
+
+        // Kaybeden servis cagrisi — INSERT'i kazananin tx'i commit'leyene
+        // kadar bloklanir.
+        Satis? replayed = null;
+        var servisGorevi = Task.Run(async () =>
+        {
+            await using var baglam = BaglamOlustur(dize, tenantBaglami);
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            replayed = await servis.TamamlaAsync(
+                fikstur.IsletmeId, fikstur.MusteriId,
+                [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 2, 500m)],
+                [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 1000m)],
+                fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                anahtar, Simdi);
+        });
+
+        // Kaybeden unique claim'de bloklanana dek bekle, sonra kazanani
+        // commit'le — kaybeden 23505 + recovery yoluna gider.
+        await KilitBekleyicisiGorAsync(dize);
+        await islem1.CommitAsync();
+        await servisGorevi;
+
+        Assert.NotNull(replayed);
+        Assert.Equal(kazananId, replayed.Id);
+        Assert.Equal(SatisDurumu.Tamamlandi, replayed.Durum);
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        Assert.Equal(1, await oku.Satislar.CountAsync());
+        await using var envanter = EnvanterBaglamiOlustur(dize, tenantBaglami);
+        Assert.Equal(
+            0,
+            await envanter.StokHareketler
+                .CountAsync(h => h.HareketTuru == HareketTuru.AractanMusteriyeTeslim.ToString()));
+        // Kaybeden orchestration'a hic girmedi — belge sayaci artmadi.
+        Assert.Equal("0", await TekDegerSorAsync(
+            dize,
+            "SELECT coalesce(max(son_sira), 0) FROM tup.belge_numara_sayaci WHERE turu = 'SAT'"));
+    }
+
+    // SatisServisi.IstekOzetiHesapla formatini birebir uretir — istemci
+    // tarafi ozet formati sirkuler degil, disaridan dogrulanabilir olmali.
+    private static string IstekOzetiUret(
+        Guid? musteriId,
+        Guid tupTuruId,
+        int miktar,
+        int bosIade,
+        decimal fiyat,
+        string odemeTuru,
+        decimal tutar)
+    {
+        var duz = new StringBuilder();
+        duz.Append(musteriId?.ToString("D") ?? "-");
+        duz.Append('|').Append(tupTuruId.ToString("D")).Append(':').Append(miktar)
+            .Append(':').Append(bosIade)
+            .Append(':').Append(fiyat.ToString(CultureInfo.InvariantCulture));
+        duz.Append("||");
+        duz.Append('|').Append(odemeTuru)
+            .Append(':').Append(tutar.ToString(CultureInfo.InvariantCulture));
+        return Convert.ToHexString(
+            SHA256.HashData(Encoding.UTF8.GetBytes(duz.ToString())));
+    }
+
+    // Baska bir oturumun transactionid/speculative kilit beklemede
+    // oldugunu pg_stat_activity uzerinden dogrular.
+    private static async Task KilitBekleyicisiGorAsync(string dize)
+    {
+        for (var deneme = 0; deneme < 150; deneme++)
+        {
+            var sayi = await TekDegerSorAsync(
+                dize,
+                "SELECT count(*) FROM pg_stat_activity " +
+                "WHERE datname = current_database() AND wait_event_type = 'Lock' " +
+                "AND wait_event IN ('transactionid', 'speculative')");
+            if (sayi != "0")
+            {
+                return;
+            }
+
+            await Task.Delay(100);
+        }
+
+        throw new InvalidOperationException(
+            "Kaybeden claim bloklanmasi gozlemlenemedi.");
     }
 
     [Fact]
