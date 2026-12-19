@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using TupBayiProje.Moduller.Accounting.Sozlesmeler;
 using TupBayiProje.Moduller.Inventory.Sozlesmeler;
 using TupBayiProje.Moduller.Sales.Domain;
 using TupBayiProje.Moduller.TenantOperations.Sozlesmeler;
@@ -23,7 +24,8 @@ namespace TupBayiProje.Moduller.Sales.Altyapi;
 public sealed class SatisServisi(
     SalesTenantVeritabaniBaglami baglam,
     IStokHareketSozlesmesi stok,
-    IBelgeNumaraSozlesmesi belgeNumara)
+    IBelgeNumaraSozlesmesi belgeNumara,
+    ICariSatisPostingSozlesmesi cariPosting)
 {
     private readonly SalesTenantVeritabaniBaglami baglam =
         baglam ?? throw new ArgumentNullException(nameof(baglam));
@@ -33,6 +35,9 @@ public sealed class SatisServisi(
 
     private readonly IBelgeNumaraSozlesmesi belgeNumara =
         belgeNumara ?? throw new ArgumentNullException(nameof(belgeNumara));
+
+    private readonly ICariSatisPostingSozlesmesi cariPosting =
+        cariPosting ?? throw new ArgumentNullException(nameof(cariPosting));
 
     public sealed record SatisKalemiGirdisi(
         Guid TupTuruId, int Miktar, decimal BirimFiyat, int BosIadeMiktari = 0);
@@ -234,7 +239,53 @@ public sealed class SatisServisi(
                 iptal);
         }
 
+        // Sozlesme 2.3 adim 3 / 2.4: cari posting Accounting contract'i
+        // uzerinden ayni tx'e yazilir — brut borc (genel toplam) +
+        // tahsilatlar (Nakit/Kart/Banka satirlari); Cari satiri ayri
+        // tahsilat uretmez. Musterisiz satista cari hesap yoktur,
+        // posting atlanir. Limit politikasi Tenant Operations'in
+        // ayarindan AYNI tx icinde okunur (degerlendirme anindaki
+        // committed deger gecerlidir); ayar satiri yoksa kisitli
+        // varsayilan (onay zorunlu) uygulanir — fail-closed.
+        if (satis.MusteriId is not null)
+        {
+            var krediLimitAsimiReddedilir = await KrediPolitikasiOkuAsync(
+                baglanti, islem, satis.IsletmeId, iptal);
+            var tahsilatlar = satis.Odemeler
+                .Where(odeme => odeme.Turu != OdemeTuru.Cari)
+                .Select(odeme => new CariTahsilatSatiri(odeme.Sira, odeme.Tutar))
+                .ToList();
+            await cariPosting.SatisPostingYazAsync(
+                baglanti,
+                islem,
+                satis.IsletmeId,
+                satis.MusteriId.Value,
+                satis.Id,
+                belgeNo,
+                satis.GenelToplam,
+                tahsilatlar,
+                krediLimitAsimiReddedilir,
+                simdi,
+                iptal);
+        }
+
         await baglam.SaveChangesAsync(iptal);
+    }
+
+    // Tenant Operations'in isletme politikasini cagiranin tx'i icinde
+    // okur — modul sinirinda yalniz okuma; ayar satiri yoksa kisitli
+    // varsayilan true doner (fail-closed).
+    private static async Task<bool> KrediPolitikasiOkuAsync(
+        DbConnection baglanti, DbTransaction islem, Guid isletmeId, CancellationToken iptal)
+    {
+        await using var komut = new NpgsqlCommand(
+            "SELECT kredi_limit_asimi_yonetici_onayi_zorunlu " +
+            "FROM tup.isletme_operasyon_ayarlari WHERE isletme_id = @isletme",
+            (NpgsqlConnection)baglanti,
+            (NpgsqlTransaction)islem);
+        komut.Parameters.AddWithValue("isletme", isletmeId);
+        var deger = await komut.ExecuteScalarAsync(iptal);
+        return deger is not bool bayrak || bayrak;
     }
 
     private static void SatirlariEkle(
