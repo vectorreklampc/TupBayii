@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using TupBayiProje.Moduller.Cylinders.Sozlesmeler;
 using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
 
@@ -9,8 +10,10 @@ namespace TupBayiProje.Moduller.Cylinders.Altyapi;
 // IDegisimPolitikasiSozlesmesi implementasyonu. Cagiranin baglantisi
 // ve transaction'ina katilir — yalniz okuma yapar; gecerli-karar
 // kurali "sorgunun gordugu committed kabul listesi"dir. Ayni tur
-// degisimi implicit izinlidir; capraz turde iade markasi aktif kabul
-// listesinde (harf-duyarsiz) ve iade/satis kapasiteleri esit olmalidir.
+// degisimi implicit izinlidir; capraz turde isletmenin
+// farkli_marka_degisimi_izinli ana anahtari acik, iade markasi aktif
+// kabul listesinde (harf-duyarsiz) ve iade/satis kapasiteleri esit
+// olmalidir (TBP-124: ana-anahtar kontrolu eklendi).
 public sealed class DegisimPolitikasiSozlesmeUyarlayici(DogrulanmisTenantBaglami tenantBaglami)
     : IDegisimPolitikasiSozlesmesi
 {
@@ -58,6 +61,19 @@ public sealed class DegisimPolitikasiSozlesmeUyarlayici(DogrulanmisTenantBaglami
                 true, true, iadeTuru.Marka, iadeTuru.KapasiteKg, null);
         }
 
+        // Isletme ana anahtari: farkli_marka_degisimi_izinli=false ise
+        // capraz degisim kabul listesinden bagimsiz kapalidir (Tenant
+        // Operations ayari, cagiranin tx'i icinde okunur — degerlendirme
+        // anindaki committed deger gecerlidir; satir yoksa fail-closed
+        // kapali sayilir).
+        var markaIzinli = await IsletmeMarkaIzniOkuAsync(baglanti, islem, isletmeId, iptal);
+        if (!markaIzinli)
+        {
+            return new DegisimKarari(
+                false, false, iadeTuru.Marka, iadeTuru.KapasiteKg,
+                "Isletme ayarlarinda farkli marka tup degisimi kapali.");
+        }
+
         // Capraz tur: iade markasi aktif kabul listesinde (harf-
         // duyarsiz tam eslesme — ILIKE degil, joker karakter semantigi
         // tasimaz) ve fiziksel degisim icin kapasiteler esit olmalidir.
@@ -85,5 +101,21 @@ public sealed class DegisimPolitikasiSozlesmeUyarlayici(DogrulanmisTenantBaglami
         }
 
         return new DegisimKarari(true, false, iadeTuru.Marka, iadeTuru.KapasiteKg, null);
+    }
+
+    // Tenant Operations'in isletme politikasini cagiranin tx'i icinde
+    // okur — modul sinirinda yalniz okuma; ayar satiri yoksa kisitli
+    // varsayilan false doner (fail-closed, Olustur varsayilaniyla ayni).
+    private static async Task<bool> IsletmeMarkaIzniOkuAsync(
+        DbConnection baglanti, DbTransaction islem, Guid isletmeId, CancellationToken iptal)
+    {
+        await using var komut = new NpgsqlCommand(
+            "SELECT farkli_marka_degisimi_izinli " +
+            "FROM tup.isletme_operasyon_ayarlari WHERE isletme_id = @isletme",
+            (NpgsqlConnection)baglanti,
+            (NpgsqlTransaction)islem);
+        komut.Parameters.AddWithValue("isletme", isletmeId);
+        var deger = await komut.ExecuteScalarAsync(iptal);
+        return deger is bool bayrak && bayrak;
     }
 }

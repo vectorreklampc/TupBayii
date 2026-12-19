@@ -16,6 +16,8 @@ public static class SalesMigrationAdimlari
 
     public const string SatisDegisimSurumu = "20261220080000_SatisDegisimKarari";
 
+    public const string SatisFiyatYetkiSurumu = "20261221200000_SatisFiyatYetki";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         new TenantMigrationAdimi(
@@ -401,6 +403,118 @@ public static class SalesMigrationAdimlari
                 "WHERE satis_id = NEW.id AND bos_iade_miktari > 0 AND " +
                 "degisim_sonucu IS NULL) THEN " +
                 "RAISE EXCEPTION 'bos iade kalemi degisim degerlendirme karari gerektirir'; " +
+                "END IF; " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
+            ]),
+
+        // TBP-124 / Satis-POS sozlesmesi 4: fiyat override + indirim +
+        // yetkilendirme. satis basligina indirim/gerekce/onaylayan
+        // kullanici snapshot'i; kaleme referans liste fiyati snapshot'i
+        // (override = liste <> birim_fiyat). genel_toplam kontrolu
+        // 'sum(tutar + depozito_tutari) - indirim_tutari' formülüne
+        // genisler (Figma 7:609 Tutar Ozeti); indirim urun ara
+        // toplamini asamaz — depozito indirilemez. Yetki kurali DB'de
+        // de zorlanir: fiyat_degisikligi_yonetici_onayi_zorunlu acikken
+        // (ayar satiri yoksa fail-closed zorunlu sayilir) indirim>0
+        // veya override'li kalem onaysiz tamamlanamaz. isletme ayari
+        // okumasi yalniz okumadir — sahiplik kurali yazma yetkisini
+        // sinirlar.
+        new TenantMigrationAdimi(
+            SatisFiyatYetkiSurumu,
+            [
+                "ALTER TABLE tup.satis " +
+                "ADD COLUMN IF NOT EXISTS indirim_tutari numeric(19,4) NOT NULL DEFAULT 0",
+                "ALTER TABLE tup.satis " +
+                "ADD COLUMN IF NOT EXISTS indirim_gerekcesi varchar(200)",
+                "ALTER TABLE tup.satis " +
+                "ADD COLUMN IF NOT EXISTS fiyat_onay_kullanici_id uuid",
+                "ALTER TABLE tup.satis_kalemi " +
+                "ADD COLUMN IF NOT EXISTS liste_birim_fiyat numeric(19,4)",
+                "ALTER TABLE tup.satis " +
+                "ADD CONSTRAINT ck_satis_indirim_tutar CHECK (indirim_tutari >= 0)",
+                "ALTER TABLE tup.satis " +
+                "ADD CONSTRAINT ck_satis_indirim_gerekce CHECK (" +
+                "(indirim_tutari = 0 AND indirim_gerekcesi IS NULL) OR " +
+                "(indirim_tutari > 0 AND indirim_gerekcesi IS NOT NULL))",
+                "ALTER TABLE tup.satis_kalemi " +
+                "ADD CONSTRAINT ck_skalem_liste_fiyat CHECK (" +
+                "liste_birim_fiyat IS NULL OR liste_birim_fiyat >= 0)",
+
+                // Tamamlandi gecisine indirim sinirlari + yetki kurali;
+                // tamamlanmis satista yeni alanlar da dondurulur.
+                "CREATE OR REPLACE FUNCTION tup.satis_kilit_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "DECLARE ayar_zorunlu boolean; " +
+                "BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "RAISE EXCEPTION 'satis kaydi silinemez (kayit korunur)'; " +
+                "END IF; " +
+                "IF OLD.durum IN ('Iptal', 'Ters') THEN " +
+                "RAISE EXCEPTION 'terminal durumdaki satis degistirilemez'; " +
+                "END IF; " +
+                "IF NEW.id IS DISTINCT FROM OLD.id OR " +
+                "NEW.isletme_id IS DISTINCT FROM OLD.isletme_id OR " +
+                "NEW.idempotency_key IS DISTINCT FROM OLD.idempotency_key OR " +
+                "NEW.istek_ozeti IS DISTINCT FROM OLD.istek_ozeti OR " +
+                "NEW.olusturma_zamani IS DISTINCT FROM OLD.olusturma_zamani THEN " +
+                "RAISE EXCEPTION 'satis kimlik/idempotency alanlari degistirilemez'; " +
+                "END IF; " +
+                "IF NEW.durum IS DISTINCT FROM OLD.durum AND NOT (" +
+                "(OLD.durum = 'Taslak' AND NEW.durum IN ('Tamamlandi', 'Iptal')) OR " +
+                "(OLD.durum = 'Tamamlandi' AND NEW.durum IN ('Iptal', 'Ters'))) THEN " +
+                "RAISE EXCEPTION 'gecersiz satis durum gecisi'; " +
+                "END IF; " +
+                "IF OLD.durum = 'Tamamlandi' AND (" +
+                "NEW.belge_no IS DISTINCT FROM OLD.belge_no OR " +
+                "NEW.genel_toplam IS DISTINCT FROM OLD.genel_toplam OR " +
+                "NEW.musteri_id IS DISTINCT FROM OLD.musteri_id OR " +
+                "NEW.indirim_tutari IS DISTINCT FROM OLD.indirim_tutari OR " +
+                "NEW.indirim_gerekcesi IS DISTINCT FROM OLD.indirim_gerekcesi OR " +
+                "NEW.fiyat_onay_kullanici_id IS DISTINCT FROM OLD.fiyat_onay_kullanici_id OR " +
+                "NEW.tamamlanma_zamani IS DISTINCT FROM OLD.tamamlanma_zamani) THEN " +
+                "RAISE EXCEPTION 'tamamlanmis satisin kayit alanlari degistirilemez'; " +
+                "END IF; " +
+                "IF OLD.durum = 'Taslak' AND NEW.durum = 'Tamamlandi' THEN " +
+                "IF NEW.belge_no IS NULL THEN " +
+                "RAISE EXCEPTION 'tamamlanan satis belge numarasi gerektirir'; " +
+                "END IF; " +
+                "IF NOT EXISTS (SELECT 1 FROM tup.satis_kalemi WHERE satis_id = NEW.id) THEN " +
+                "RAISE EXCEPTION 'tamamlanan satis en az bir kalem gerektirir'; " +
+                "END IF; " +
+                "IF (SELECT coalesce(sum(tutar + depozito_tutari), 0) FROM tup.satis_kalemi " +
+                "WHERE satis_id = NEW.id) - NEW.indirim_tutari <> NEW.genel_toplam THEN " +
+                "RAISE EXCEPTION 'tamamlanan satisin genel toplami ara toplam eksi indirim arti depozitoya esit olmalidir'; " +
+                "END IF; " +
+                "IF NEW.indirim_tutari > (SELECT coalesce(sum(tutar), 0) FROM tup.satis_kalemi " +
+                "WHERE satis_id = NEW.id) THEN " +
+                "RAISE EXCEPTION 'indirim urun ara toplamini asamaz (depozito indirilemez)'; " +
+                "END IF; " +
+                "IF (SELECT coalesce(sum(tutar), 0) FROM tup.satis_odeme " +
+                "WHERE satis_id = NEW.id) <> NEW.genel_toplam THEN " +
+                "RAISE EXCEPTION 'tamamlanan satisin odeme toplami genel toplama esit olmalidir'; " +
+                "END IF; " +
+                "IF NEW.musteri_id IS NULL AND EXISTS (SELECT 1 FROM tup.satis_odeme " +
+                "WHERE satis_id = NEW.id AND odeme_turu = 'Cari') THEN " +
+                "RAISE EXCEPTION 'cari odeme satiri musteri baglantisi gerektirir'; " +
+                "END IF; " +
+                "IF NEW.musteri_id IS NULL AND EXISTS (SELECT 1 FROM tup.satis_kalemi " +
+                "WHERE satis_id = NEW.id AND depozito_birim_tutari > 0) THEN " +
+                "RAISE EXCEPTION 'depozito kalemi musteri baglantisi gerektirir'; " +
+                "END IF; " +
+                "IF EXISTS (SELECT 1 FROM tup.satis_kalemi " +
+                "WHERE satis_id = NEW.id AND bos_iade_miktari > 0 AND " +
+                "degisim_sonucu IS NULL) THEN " +
+                "RAISE EXCEPTION 'bos iade kalemi degisim degerlendirme karari gerektirir'; " +
+                "END IF; " +
+                "SELECT fiyat_degisikligi_yonetici_onayi_zorunlu INTO ayar_zorunlu " +
+                "FROM tup.isletme_operasyon_ayarlari WHERE isletme_id = NEW.isletme_id; " +
+                "IF coalesce(ayar_zorunlu, true) AND NEW.fiyat_onay_kullanici_id IS NULL AND (" +
+                "NEW.indirim_tutari > 0 OR EXISTS (SELECT 1 FROM tup.satis_kalemi " +
+                "WHERE satis_id = NEW.id AND liste_birim_fiyat IS NOT NULL AND " +
+                "liste_birim_fiyat <> birim_fiyat)) THEN " +
+                "RAISE EXCEPTION 'fiyat degisikligi veya indirim icin yonetici onayi gereklidir'; " +
                 "END IF; " +
                 "END IF; " +
                 "RETURN NEW; " +
