@@ -27,4 +27,20 @@ public interface IStokHareketSozlesmesi
         int miktar,
         string hareketAnahtari,
         CancellationToken iptal = default);
+
+    // Bos iade alimi: musteri Dolu -> arac Bos (MusteridenBosAlim;
+    // SOT-INV-002 / sozlesme 2.3-2.5 — musterinin dolu emaneti duser,
+    // araca bos girer; parasal etki uretmez). hareketAnahtari
+    // cagiranin deterministik anahtaridir
+    // ('satis:{satisId}:{kalemSira}:iade' kalibi).
+    Task<Guid> BosIadeYazAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid tupTuruId,
+        Guid musteriLokasyonId,
+        Guid aracLokasyonId,
+        int miktar,
+        string hareketAnahtari,
+        CancellationToken iptal = default);
 }

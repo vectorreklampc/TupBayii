@@ -142,14 +142,6 @@ public sealed class Satis
                 "SATIS_CARI: cari odeme satiri musteri baglantisi gerektirir.");
         }
 
-        if (kalemler.Any(kalem => kalem.BosIadeMiktari > 0))
-        {
-            // Bos iade stok etkisi (MusteridenBosAlim) TBP-121'de
-            // baglanir; o ana dek bos-iadeli kalem tamamlanamaz.
-            throw new InvalidOperationException(
-                "SATIS_BOS_IADE: bos iadeli kalemin stok etkisi henuz baglanmadi.");
-        }
-
         BelgeNo = MetinZorla(belgeNo, BelgeNoAzamiUzunlugu, nameof(belgeNo));
         TamamlanmaZamani = simdi.ToUniversalTime();
         Durum = SatisDurumu.Tamamlandi;

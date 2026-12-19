@@ -237,6 +237,24 @@ public sealed class SatisServisi(
                 kalem.Miktar,
                 $"satis:{satis.Id}:{kalem.Sira}",
                 iptal);
+
+            // Sozlesme 2.3 adim 2: bos iade varsa MusteridenBosAlim —
+            // musteri Dolu emaneti duser, araca Bos girer; parasal etki
+            // uretmez. Ayni tup turu degisimi implicit izinlidir;
+            // capraz marka/tur takas policy'si TBP-123'un konusudur.
+            if (kalem.BosIadeMiktari > 0)
+            {
+                await stok.BosIadeYazAsync(
+                    baglanti,
+                    islem,
+                    satis.IsletmeId,
+                    kalem.TupTuruId,
+                    musteriLokasyonId,
+                    aracLokasyonId,
+                    kalem.BosIadeMiktari,
+                    $"satis:{satis.Id}:{kalem.Sira}:iade",
+                    iptal);
+            }
         }
 
         // Sozlesme 2.3 adim 3 / 2.4: cari posting Accounting contract'i
