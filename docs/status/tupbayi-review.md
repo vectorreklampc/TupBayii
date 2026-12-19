@@ -417,3 +417,12 @@ yok). Uyum calismasi SHARE ROW EXCLUSIVE ile dondurulmus ledger'da tek
 tx'de calisir — rapor ve rebuild ayni ledger'i gorur. Bilinen flaky
 (DenetimYaziciTests, yuk-alti BelirsizGuvenliHata) izole 20/20 yesil.
 Codex 2 turda temiz. Tam suit + CI 6/6.
+
+## ACCEPTED — TBP-116 P08-GATE (insan onayı, 2026-12-19)
+
+P08 Tüp Hareket Defteri ve Envanter çekirdeği insan onayıyla kapatıldı:
+SOT sahiplik sözleşmesi + Cylinders (tup_turu, musteri_tup_emaneti,
+tup_degisim_kabul) + Inventory (stok_lokasyon, stok_hareket ledger,
+stok_bakiye projection, stok_sayim, stok_uyum + deterministik rebuild)
++ deterministik kilit sirasi ve reconciliation sahiplik contract'i
+tamam. Defer listesi SOT dokumaninda kayitli; P09 acildi.
