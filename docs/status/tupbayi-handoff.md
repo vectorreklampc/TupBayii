@@ -1413,3 +1413,32 @@ Orders modulu dikey dilimi: telefonla hizli siparis servis katmani
 - Tam suit: 382 Birim + 69 Mimari + 876 Entegrasyon, 0 hata; CI 6/6.
 - Siradaki: TBP-133 arac yukleme/bosaltma transferleri (Inventory
   DepodanAraca/AractanDepoya akisinin dispatch baglami).
+
+## WORK_DONE TBP-133 (2026-12-19, PR #98, squash 6d4aa85)
+
+- Yeni Delivery modulu (SOT-DEL-001): Teslimat aggregate + kapali gecis
+  kumesi (Planlandi->Yuklendi->Yolda->TeslimEdildi|Basarisiz;
+  Yolda->Basarisiz TeslimatiKapat ile gecerli); tup.teslimat +
+  ux_teslimat_siparis (teslimat:{siparisId} turetilmis anahtar) +
+  ux_teslimat_isletme_id + kilit/gecis trigger'lari.
+- ITeslimatSozlesmesi/TeslimatSozlesmeUyarlayici: TeslimatiBaslatAsync
+  get-or-create replay (unique yarisi kaybedeni kazanani okur);
+  YuklemeyiTamamlaAsync Planlandi->Yuklendi + Yuklendi replay no-op;
+  cagiranin conn+tx'ine enlist olur.
+- IStokHareketSozlesmesi genisletildi: YuklemeYazAsync (DepodanAraca)
+  + BosaltmaYazAsync (AractanDepoya) — sahip yon/durum kurallari
+  (AyniDurum) tek govdede; kaynak bakiyesi sahip kisitla zorlanir.
+- DispatchServisi.GorevYukleAsync: tek-tx — gorev FOR UPDATE (Atandi),
+  TeslimatiBaslat, kalem basina 'yukle:{teslimatId}:{sira}' DepodanAraca,
+  YuklemeyiTamamla; teslimat Yuklendi ise replay no-op, Yolda+ uzeri
+  TESLIMAT_DURUM. Yetersiz depo stogu ck_bakiye_miktar ile tam rollback.
+- DispatchServisi.GorevBosaltAsync: fiziksel AractanDepoya yazimi
+  ('bosalt:{gorevId}:{no}:{sira}'); durum etkisi uretmez — iade
+  kapanisi TBP-138'e defer; tekrar ayni bosaltma BOSALT_CAKISMA.
+- Testler: 7 birim (Teslimat) + 10 entegrasyon (tek-tx kanit, replay,
+  yetersiz stok rollback, STOK_YON ret, trigger gecis redleri).
+- Codex tur-1 temiz (bulgu yok). Tam suit: 392 Birim + 69 Mimari +
+  885/887 Entegrasyon (2 Npgsql conn-timeout flake, izole 2/2 yesil);
+  CI 6/6.
+- Siradaki: TBP-134 kurye mobile teslimat akisi (Figma R0.3 defer
+  kontrolu + TeslimEt orchestration).
