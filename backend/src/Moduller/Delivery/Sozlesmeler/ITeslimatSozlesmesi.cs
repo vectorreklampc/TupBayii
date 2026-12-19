@@ -138,6 +138,20 @@ public interface ITeslimatSozlesmesi
         DateTimeOffset simdi,
         CancellationToken iptal = default);
 
+    // TBP-138 / sozlesme 2.5 + SOT-DEL-001: arac-turu donus kapanis
+    // kaydi — goreve bagli teslimatin iade kapanisini write-once
+    // yazar. Teslimat yoksa (gorev yukle oncesi terminal yapilmissa)
+    // no-op doner; yazilmis kapanis icin kararli replay. Durum
+    // kumesine dokunmaz — iade kapanisi teslimat yasam dongusunden
+    // ayri reconcile kaynagidir.
+    Task IadeKapatAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid gorevId,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default);
+
     // Gorev'e bagli teslimatin salt-okur ozeti — orkestrasyon replay
     // kontrolu icin (gorev Tamamlandi ise teslimat zaten TeslimEdildi).
     // Bulunamayan teslimat TESLIMAT_YOK ret kodu firlatir.

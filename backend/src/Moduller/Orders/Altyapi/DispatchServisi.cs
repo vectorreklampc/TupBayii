@@ -42,7 +42,8 @@ public sealed class DispatchServisi(
     IStokHareketSozlesmesi stokHareket,
     ITeslimatSozlesmesi teslimat,
     IMusteriEmanetSozlesmesi emanet,
-    ITeslimatTahsilatSozlesmesi teslimatTahsilat)
+    ITeslimatTahsilatSozlesmesi teslimatTahsilat,
+    IStokSayimSozlesmesi iadeSayim)
 {
     // Teslim kalemi girdisi: siparis kalem sirasi, musteriden alinan
     // bos adet (0..kalem miktari — beklenen EMPTY kalem miktarina
@@ -60,6 +61,12 @@ public sealed class DispatchServisi(
     // Bosaltma kalemi: hangi tup turunden hangi durumda kac adet depoya
     // donecek. Durum gerekir — arac hem dolu hem bos tasiyabilir.
     public sealed record BosaltmaKalemiGirdisi(Guid TupTuruId, bool DoluMu, int Miktar);
+
+    // Iade sayimi kalemi: tur donusunde sayilan fiziksel miktar —
+    // depoya donen adet ayni zamanda araçta sayilan adettir (arac
+    // lokasyonundaki sistem bakiyesiyle fark reconciliation
+    // tutanagina yazilir).
+    public sealed record IadeKalemiGirdisi(Guid TupTuruId, bool DoluMu, int SayilanMiktar);
 
     public async Task<TeslimatGorevi> GorevOlusturAsync(
         Guid isletmeId,
@@ -497,6 +504,191 @@ public sealed class DispatchServisi(
             throw new InvalidOperationException(
                 $"BOSALT_CAKISMA: gorev {gorevId} bosaltma {bosaltmaNo} " +
                 "hareket anahtariyla zaten yazildi.");
+        }
+        catch
+        {
+            await islem.RollbackAsync(CancellationToken.None);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+            throw;
+        }
+    }
+
+    // IadeKapat adimi (TBP-138 / sozlesme 2.5 + SOT-DEL-002): arac-
+    // turu donus/sayim kapanisi. Tek tx'te: gorev FOR UPDATE (terminal
+    // ve iade-kapansiz beklenir) -> arac lokasyonunda iade sayim
+    // tutanagi (sayilan != sistem farklari; duzeltme hareketleri
+    // SOT-INV-004 sayim onay/uygula akisiyla ayri giderilir) -> her
+    // sayilan kalem icin AractanDepoya hareketi
+    // ('iade:{gorevId}:{sira}') -> teslimat iade kapanisi (varsa) ->
+    // gorev iade kapanisi, ayni commit. Gorev zaten iade-kapanmissa
+    // kararli replay doner; hareket anahtarlari deterministik
+    // oldugundan ikinci yazim zaten veri katmaninda reddedilir.
+    // Sayilan bakiyeyi asarsa ck_bakiye_miktar cagrani rollback eder —
+    // defterin bilmedigi fazla stok once Inventory sayim/duzeltme
+    // akisiyla normalize edilir.
+    public async Task<TeslimatGorevi> GorevIadeKapatAsync(
+        Guid isletmeId,
+        Guid gorevId,
+        Guid depoLokasyonId,
+        IReadOnlyList<IadeKalemiGirdisi> iadeKalemler,
+        string? gerekce,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default)
+    {
+        ArgumentNullException.ThrowIfNull(iadeKalemler);
+        if (iadeKalemler.Any(kalem => kalem.SayilanMiktar < 0))
+        {
+            throw new ArgumentException(
+                "IADE_KALEM: sayilan miktar negatif olamaz.", nameof(iadeKalemler));
+        }
+
+        var baglanti = (NpgsqlConnection)baglam.Database.GetDbConnection();
+        if (baglanti.State == System.Data.ConnectionState.Closed)
+        {
+            await baglanti.OpenAsync(iptal);
+        }
+
+        await using var islem = await baglanti.BeginTransactionAsync(iptal);
+        try
+        {
+            string? kilitDurum;
+            Guid? kilitAracLokasyon;
+            DateTimeOffset? kilitIadeKapanis;
+            await using (var kilitKomut = new NpgsqlCommand(
+                "SELECT durum, arac_lokasyon_id, iade_kapanis_zamani " +
+                "FROM tup.teslimat_gorev " +
+                "WHERE isletme_id = @i AND id = @g FOR UPDATE",
+                baglanti,
+                islem))
+            {
+                kilitKomut.Parameters.AddWithValue("@i", isletmeId);
+                kilitKomut.Parameters.AddWithValue("@g", gorevId);
+                await using var okuyucu = await kilitKomut.ExecuteReaderAsync(iptal);
+                if (await okuyucu.ReadAsync(iptal))
+                {
+                    kilitDurum = okuyucu.GetString(0);
+                    kilitAracLokasyon = okuyucu.IsDBNull(1) ? null : okuyucu.GetGuid(1);
+                    kilitIadeKapanis = okuyucu.IsDBNull(2)
+                        ? null
+                        : okuyucu.GetDateTime(2);
+                }
+                else
+                {
+                    kilitDurum = null;
+                    kilitAracLokasyon = null;
+                    kilitIadeKapanis = null;
+                }
+            }
+
+            if (kilitDurum is null)
+            {
+                throw new InvalidOperationException(
+                    $"GOREV_YOK: aktif gorev bulunamadi ({gorevId}).");
+            }
+
+            if (kilitIadeKapanis is not null)
+            {
+                // Iade kapanisi replay'i — tek mantiksal sonuc uretildi.
+                await islem.CommitAsync(iptal);
+                await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+                return await baglam.TeslimatGorevleri
+                    .AsNoTracking()
+                    .SingleAsync(g => g.Id == gorevId, iptal);
+            }
+
+            if (kilitDurum is nameof(GorevDurumu.Bekliyor)
+                or nameof(GorevDurumu.Atandi))
+            {
+                throw new InvalidOperationException(
+                    $"GOREV_DURUM: iade kapanisi yalniz terminal gorev icin " +
+                    $"yapilir (currentState={kilitDurum}).");
+            }
+
+            if (iadeKalemler.Count > 0)
+            {
+                if (kilitAracLokasyon is null)
+                {
+                    throw new InvalidOperationException(
+                        "IADE_ARAC: iade kalemi olan gorevde arac lokasyon " +
+                        "snapshot'i yok — gorev hic atanmamis.");
+                }
+
+                // Sayim tutanagi hareketlerden once acilir — sistem
+                // snapshot'i donus oncesi arac bakiyesini yakalar;
+                // fark duzeltmesi sayim onay/uygula akisina aittir.
+                await iadeSayim.IadeSayimiKaydetAsync(
+                    baglanti,
+                    islem,
+                    isletmeId,
+                    kilitAracLokasyon.Value,
+                    iadeKalemler
+                        .Select(kalem => new IStokSayimSozlesmesi.IadeSayimKalemi(
+                            kalem.TupTuruId, kalem.DoluMu, kalem.SayilanMiktar))
+                        .ToList(),
+                    gerekce,
+                    iptal);
+
+                for (var sira = 0; sira < iadeKalemler.Count; sira++)
+                {
+                    var kalem = iadeKalemler[sira];
+                    // Sifir sayilan kalem fiziksel transfer uretmez ama
+                    // sayim kaydinda kalir — eksik stok farki tutanaga
+                    // yazilir, hareket defteri 0 miktar reddeder.
+                    if (kalem.SayilanMiktar == 0)
+                    {
+                        continue;
+                    }
+
+                    await stokHareket.BosaltmaYazAsync(
+                        baglanti,
+                        islem,
+                        isletmeId,
+                        kalem.TupTuruId,
+                        kilitAracLokasyon.Value,
+                        depoLokasyonId,
+                        kalem.DoluMu,
+                        kalem.SayilanMiktar,
+                        $"iade:{gorevId}:{sira + 1}",
+                        iptal);
+                }
+            }
+
+            await teslimat.IadeKapatAsync(
+                baglanti, islem, isletmeId, gorevId, simdi, iptal);
+
+            await baglam.Database.UseTransactionAsync(islem, iptal);
+            var gorev = await baglam.TeslimatGorevleri.SingleAsync(
+                g => g.IsletmeId == isletmeId && g.Id == gorevId, iptal);
+            gorev.IadeyiKapat(simdi);
+            await baglam.SaveChangesAsync(iptal);
+            await islem.CommitAsync(iptal);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+            return gorev;
+        }
+        catch (DbUpdateException hata) when (
+            hata.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+            })
+        {
+            await islem.RollbackAsync(CancellationToken.None);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+            throw new InvalidOperationException(
+                $"IADE_CAKISMA: gorev {gorevId} iade hareket anahtariyla " +
+                "zaten yazildi.");
+        }
+        catch (DbUpdateException hata) when (
+            hata.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.CheckViolation,
+            })
+        {
+            await islem.RollbackAsync(CancellationToken.None);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+            throw new InvalidOperationException(
+                $"IADE_STOK: gorev {gorevId} iadesinde arac bakiyesi " +
+                "sayilandan az — fazla stok once sayim/duzeltme " +
+                "akisiyla normalize edilir.");
         }
         catch
         {

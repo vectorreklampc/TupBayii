@@ -54,6 +54,10 @@ public sealed class Teslimat
     // Terminal duruma giris zamani (TeslimEdildi | Basarisiz).
     public DateTimeOffset? KapanisZamani { get; private set; }
 
+    // Arac-iade kapanis zamani (TBP-138) — durum kumesinden ayri
+    // write-once reconcile kaydi.
+    public DateTimeOffset? IadeKapanisZamani { get; private set; }
+
     // Deneme koleksiyonu (SOT-DEL-001: teslimat denemeleri bu
     // aggregate'in alt kaydidir). Disaridan degistirilemez; yeni deneme
     // DenemeAc ile acilir.
@@ -113,6 +117,22 @@ public sealed class Teslimat
         }
 
         GorevId = yeniGorevId;
+    }
+
+    // TBP-138 / sozlesme 2.5: arac-turu donus kapanis kaydi — write-once
+    // bayrak; durum kumesine dokunmaz (iade kapanisi teslimat yasam
+    // dongusunden ayri bir reconcile kaynagidir: terminal teslimatta
+    // da, gorev iptaliyle acik kalan teslimatta da yazilabilir).
+    // Ikinci cagri replay olarak no-op okunur.
+    public void IadeyiKapat(DateTimeOffset simdi)
+    {
+        if (IadeKapanisZamani is not null)
+        {
+            return;
+        }
+
+        IadeKapanisZamani = simdi.ToUniversalTime();
+        GuncellemeZamani = simdi.ToUniversalTime();
     }
 
     public static Teslimat PlanlandiOlustur(

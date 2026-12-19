@@ -169,6 +169,8 @@ public sealed class OrdersTenantVeritabaniBaglami : DbContext
             varlik.Property(gorev => gorev.OlusturmaZamani).HasColumnName("olusturma_zamani");
             varlik.Property(gorev => gorev.GuncellemeZamani).HasColumnName("guncelleme_zamani");
             varlik.Property(gorev => gorev.KapanisZamani).HasColumnName("kapanis_zamani");
+            varlik.Property(gorev => gorev.IadeKapanisZamani)
+                .HasColumnName("iade_kapanis_zamani");
             // ux_gorev_siparis_aktif / ux_gorev_kurye_aktif /
             // ux_gorev_arac_aktif partial index'leri ve trg_gorev_kilit
             // yalniz DDL'de kurulur (partial index EF ile tanimlanmaz).

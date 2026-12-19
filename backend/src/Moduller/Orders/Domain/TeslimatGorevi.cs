@@ -57,6 +57,11 @@ public sealed class TeslimatGorevi
     // Terminal duruma giris zamani (Tamamlandi | Iptal | Basarisiz)
     public DateTimeOffset? KapanisZamani { get; private set; }
 
+    // Arac-iade kapanis zamani (TBP-138 / sozlesme 2.5) — tur
+    // donusunde sayim kapanisi yapildiginin write-once kaydi; durum
+    // kumesinden ayri reconcile alanidir.
+    public DateTimeOffset? IadeKapanisZamani { get; private set; }
+
     public static TeslimatGorevi BekleyenOlustur(
         Guid isletmeId, Guid siparisId, DateTimeOffset simdi)
     {
@@ -138,6 +143,35 @@ public sealed class TeslimatGorevi
         }
 
         DurumDegistirIci(yeniDurum, utc);
+    }
+
+    // Arac-iade kapanisi (TBP-138): yalniz terminal gorev icin
+    // yazilir (arac turu isi bitmeden iade kapanisi olmaz);
+    // yazilmis kapanis ikinci kez degismez — replay no-op.
+    public void IadeyiKapat(DateTimeOffset simdi)
+    {
+        if (Durum is GorevDurumu.Bekliyor or GorevDurumu.Atandi)
+        {
+            throw new InvalidOperationException(
+                $"GOREV_DURUM: {Durum} durumundaki gorevin iadesi kapatilamaz " +
+                "(terminal gorev gerekir).");
+        }
+
+        if (IadeKapanisZamani is not null)
+        {
+            return;
+        }
+
+        var utc = simdi.ToUniversalTime();
+        if (utc < OlusturmaZamani)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(simdi),
+                "GOREV_ZAMAN: iade kapanis zamani olusturma zamanindan once olamaz.");
+        }
+
+        IadeKapanisZamani = utc;
+        GuncellemeZamani = utc;
     }
 
     private void DurumDegistirIci(GorevDurumu yeniDurum, DateTimeOffset utc)

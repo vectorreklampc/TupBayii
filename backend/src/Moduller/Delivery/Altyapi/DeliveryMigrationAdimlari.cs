@@ -24,6 +24,9 @@ public static class DeliveryMigrationAdimlari
     public const string TeslimatGorevBaglantiSurumu =
         "20261223124000_TeslimatGorevBaglanti";
 
+    public const string TeslimatIadeKapanisSurumu =
+        "20261224101000_TeslimatIadeKapanis";
+
     public static IReadOnlyList<TenantMigrationAdimi> Adimlar { get; } =
     [
         new TenantMigrationAdimi(
@@ -305,6 +308,60 @@ public static class DeliveryMigrationAdimlari
                 "(OLD.durum = 'Planlandi' AND NEW.durum = 'Yuklendi') OR " +
                 "(OLD.durum = 'Yuklendi' AND NEW.durum = 'Yolda') OR " +
                 "(OLD.durum = 'Yolda' AND NEW.durum IN ('TeslimEdildi', 'Basarisiz'))) THEN " +
+                "RAISE EXCEPTION 'gecersiz teslimat durum gecisi'; " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
+            ]),
+
+        // TBP-138 / sozlesme 2.5: arac-iade kapanis kaydi — tur
+        // donusunde kapanis yapildiginin write-once kaydi. Durum
+        // kumesinden bagimsizdir: gorev iptaliyle acik kalan teslimat
+        // da iade kapanisi alir. Kilit fonksiyonu genisletilir:
+        // terminal teslimatta diger tum alanlar ayni kalmak sartiyla
+        // yalniz iade_kapanis_zamani NULL->deger gecisi serbest;
+        // yazilmis kapanis degistirilemez.
+        new TenantMigrationAdimi(
+            TeslimatIadeKapanisSurumu,
+            [
+                "ALTER TABLE tup.teslimat " +
+                "ADD COLUMN IF NOT EXISTS iade_kapanis_zamani timestamptz",
+                "CREATE OR REPLACE FUNCTION tup.teslimat_kilit_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "RAISE EXCEPTION 'teslimat kaydi silinemez (kayit korunur)'; " +
+                "END IF; " +
+                "IF NEW.iade_kapanis_zamani IS DISTINCT FROM OLD.iade_kapanis_zamani " +
+                "AND OLD.iade_kapanis_zamani IS NOT NULL THEN " +
+                "RAISE EXCEPTION 'iade kapanisi degistirilemez'; " +
+                "END IF; " +
+                "IF OLD.durum IN ('TeslimEdildi', 'Basarisiz') THEN " +
+                "IF NOT (" +
+                "OLD.iade_kapanis_zamani IS NULL AND " +
+                "NEW.iade_kapanis_zamani IS NOT NULL AND " +
+                "NEW.id IS NOT DISTINCT FROM OLD.id AND " +
+                "NEW.isletme_id IS NOT DISTINCT FROM OLD.isletme_id AND " +
+                "NEW.siparis_id IS NOT DISTINCT FROM OLD.siparis_id AND " +
+                "NEW.gorev_id IS NOT DISTINCT FROM OLD.gorev_id AND " +
+                "NEW.durum IS NOT DISTINCT FROM OLD.durum AND " +
+                "NEW.olusturma_zamani IS NOT DISTINCT FROM OLD.olusturma_zamani AND " +
+                "NEW.kapanis_zamani IS NOT DISTINCT FROM OLD.kapanis_zamani" +
+                ") THEN " +
+                "RAISE EXCEPTION 'terminal durumdaki teslimat degistirilemez'; " +
+                "END IF; " +
+                "END IF; " +
+                "IF NEW.id IS DISTINCT FROM OLD.id OR " +
+                "NEW.isletme_id IS DISTINCT FROM OLD.isletme_id OR " +
+                "NEW.siparis_id IS DISTINCT FROM OLD.siparis_id OR " +
+                "NEW.olusturma_zamani IS DISTINCT FROM OLD.olusturma_zamani THEN " +
+                "RAISE EXCEPTION 'teslimat kayit alanlari degistirilemez'; " +
+                "END IF; " +
+                "IF NEW.durum IS DISTINCT FROM OLD.durum AND NOT (" +
+                "(OLD.durum = 'Planlandi' AND NEW.durum = 'Yuklendi') OR " +
+                "(OLD.durum = 'Yuklendi' AND NEW.durum = 'Yolda') OR " +
+                "(OLD.durum = 'Yolda' AND NEW.durum IN " +
+                "('TeslimEdildi', 'Basarisiz'))) THEN " +
                 "RAISE EXCEPTION 'gecersiz teslimat durum gecisi'; " +
                 "END IF; " +
                 "RETURN NEW; " +

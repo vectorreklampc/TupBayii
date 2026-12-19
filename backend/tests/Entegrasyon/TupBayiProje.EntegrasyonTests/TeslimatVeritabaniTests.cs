@@ -1264,6 +1264,361 @@ public sealed class TeslimatVeritabaniTests(PostgreSqlKonteyneri postgreSql)
             $"kapanis_zamani = {sonra} WHERE id = '{deneme.Id}'");
     }
 
+    [Fact]
+    public async Task GorevIadeKapatAsync_FarksizDonus_HareketVeKapanisTekCommit()
+    {
+        // Sozlesme 2.5: teslim sonrasi tur donusu — sayilan = sistem
+        // (fark yok): AractanDepoya hareketi + gorev/teslimat iade
+        // kapanisi tek commit'te; tutanak acilmaz.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+        await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+        var teslim = await TeslimEtCagirAsync(
+            dize, tenantBaglami, fikstur,
+            [new DispatchServisi.TeslimKalemiGirdisi(1, AlinanBos: 1, DepozitoBirimTutari: 75m)]);
+        // Teslim sonrasi arac: 0 dolu + 1 bos.
+
+        var gorev = await IadeKapatCagirAsync(
+            dize, tenantBaglami, fikstur,
+            [new DispatchServisi.IadeKalemiGirdisi(fikstur.TupTuruId, DoluMu: false, SayilanMiktar: 1)]);
+
+        Assert.NotNull(gorev.IadeKapanisZamani);
+
+        await using var envanter = EnvanterBaglami(dize, tenantBaglami);
+        var iade = await envanter.StokHareketler.AsNoTracking()
+            .SingleAsync(h => h.HareketAnahtari == $"iade:{fikstur.GorevId}:1");
+        Assert.Equal("AractanDepoya", iade.HareketTuru);
+        Assert.Equal(fikstur.AracLokasyonId, iade.KaynakLokasyonId);
+        Assert.Equal(fikstur.DepoLokasyonId, iade.HedefLokasyonId);
+        Assert.Equal(1, iade.Miktar);
+
+        // Arac tamamen bosaldi; depo 3 dolu + 1 bos.
+        Assert.Equal(0, await BakiyeAsync(envanter, fikstur.AracLokasyonId, fikstur.TupTuruId));
+        Assert.Equal(
+            0,
+            await BakiyeAsync(
+                envanter, fikstur.AracLokasyonId, fikstur.TupTuruId, StokDurumu.Bos));
+        Assert.Equal(3, await BakiyeAsync(envanter, fikstur.DepoLokasyonId, fikstur.TupTuruId));
+        Assert.Equal(
+            1,
+            await BakiyeAsync(
+                envanter, fikstur.DepoLokasyonId, fikstur.TupTuruId, StokDurumu.Bos));
+
+        // Farksiz iade tutanak acmaz.
+        Assert.Equal(0, await envanter.StokSayimlar.CountAsync());
+
+        // Teslimat iade kapanisi terminal teslimatta da yazilir.
+        await using var delivery = DeliveryBaglami(dize, tenantBaglami);
+        var teslimat = await delivery.Teslimatlar.AsNoTracking()
+            .SingleAsync(t => t.Id == teslim.Id);
+        Assert.NotNull(teslimat.IadeKapanisZamani);
+        Assert.Equal("TeslimEdildi", teslimat.Durum.ToString());
+    }
+
+    [Fact]
+    public async Task GorevIadeKapatAsync_FarkliSayim_TutanakVeDuzeltmeAkisi()
+    {
+        // Reconciliation: sayilan (1 bos) < sistem (2 bos beklenen) —
+        // tek tx'te AractanDepoya + fark tutanagi (Acik); tutanagin
+        // onay/uygula akisi farki SayimFarkDuzeltme hareketine cevirir
+        // (SOT-INV-004 — ayri giderilir).
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+        await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+        await TeslimEtCagirAsync(
+            dize, tenantBaglami, fikstur,
+            [new DispatchServisi.TeslimKalemiGirdisi(1, AlinanBos: 2, DepozitoBirimTutari: 75m)]);
+        // Arac beklenen: 0 dolu + 2 bos; sayilan: 1 bos -> fark -1.
+
+        await IadeKapatCagirAsync(
+            dize, tenantBaglami, fikstur,
+            [new DispatchServisi.IadeKalemiGirdisi(fikstur.TupTuruId, DoluMu: false, SayilanMiktar: 1)],
+            gerekce: "bos tup eksik dondu");
+
+        await using var envanter = EnvanterBaglami(dize, tenantBaglami);
+        var sayim = await envanter.StokSayimlar.AsNoTracking()
+            .Include(sayim => sayim.Kalemler)
+            .SingleAsync();
+        Assert.Equal(SayimDurumu.Acik, sayim.Durum);
+        var kalem = Assert.Single(sayim.Kalemler);
+        Assert.Equal(1, kalem.SayilanMiktar);
+        Assert.Equal(2, kalem.SistemMiktari);
+        Assert.Equal(-1, kalem.Fark);
+        Assert.Equal("bos tup eksik dondu", sayim.Gerekce);
+
+        // Iade aninda arac 1 bos tasir (fark defterde durur).
+        Assert.Equal(
+            1,
+            await BakiyeAsync(
+                envanter, fikstur.AracLokasyonId, fikstur.TupTuruId, StokDurumu.Bos));
+
+        // Ayri akis: tutanak onaylanip uygulaninca fark hareketi
+        // deftere yazilir ve arac bakiyesi kapanir.
+        var sayimServisi = new StokSayimServisi(envanter);
+        await sayimServisi.OnayaGonderAsync(sayim.Id, gerekceZorunlu: true);
+        await sayimServisi.OnaylaAsync(sayim.Id);
+        await sayimServisi.UygulaAsync(sayim.Id);
+
+        var duzeltme = await envanter.StokHareketler.AsNoTracking()
+            .SingleAsync(h => h.HareketTuru == "SayimFarkDuzeltme");
+        Assert.Equal(fikstur.AracLokasyonId, duzeltme.KaynakLokasyonId);
+        Assert.Equal(1, duzeltme.Miktar);
+        Assert.Equal(
+            0,
+            await BakiyeAsync(
+                envanter, fikstur.AracLokasyonId, fikstur.TupTuruId, StokDurumu.Bos));
+    }
+
+    [Fact]
+    public async Task GorevIadeKapatAsync_SifirSayilan_TutanakYazilirHareketYazilmaz()
+    {
+        // Sayilan 0 fiziksel transfer uretmez ama reconciliation
+        // farki olarak tutanaga yazilir — iade kapanisi yapilabilir.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+        await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+        await TeslimEtCagirAsync(
+            dize, tenantBaglami, fikstur,
+            [new DispatchServisi.TeslimKalemiGirdisi(1, AlinanBos: 1, DepozitoBirimTutari: 75m)]);
+        // Arac beklenen 1 bos; kurye hic bos dondurmedi (sayilan 0)
+        // -> fark -1 tutanaga yazilir.
+
+        var gorev = await IadeKapatCagirAsync(
+            dize, tenantBaglami, fikstur,
+            [new DispatchServisi.IadeKalemiGirdisi(fikstur.TupTuruId, DoluMu: false, SayilanMiktar: 0)]);
+
+        Assert.NotNull(gorev.IadeKapanisZamani);
+        await using var envanter = EnvanterBaglami(dize, tenantBaglami);
+        Assert.Equal(
+            0,
+            await envanter.StokHareketler.CountAsync(h => h.HareketTuru == "AractanDepoya"));
+        var sayim = await envanter.StokSayimlar.AsNoTracking()
+            .Include(sayim => sayim.Kalemler)
+            .SingleAsync();
+        var kalem = Assert.Single(sayim.Kalemler);
+        Assert.Equal(0, kalem.SayilanMiktar);
+        Assert.Equal(1, kalem.SistemMiktari);
+        Assert.Equal(-1, kalem.Fark);
+    }
+
+    [Fact]
+    public async Task GorevIadeKapatAsync_IkinciCagri_KararliReplay()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+        await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+        await TeslimEtCagirAsync(
+            dize, tenantBaglami, fikstur,
+            [new DispatchServisi.TeslimKalemiGirdisi(1, AlinanBos: 1, DepozitoBirimTutari: 75m)]);
+        var kalemler = new DispatchServisi.IadeKalemiGirdisi[]
+        {
+            new(fikstur.TupTuruId, DoluMu: false, SayilanMiktar: 1),
+        };
+
+        var ilk = await IadeKapatCagirAsync(dize, tenantBaglami, fikstur, kalemler);
+        var ikinci = await IadeKapatCagirAsync(dize, tenantBaglami, fikstur, kalemler);
+
+        Assert.Equal(ilk.IadeKapanisZamani, ikinci.IadeKapanisZamani);
+
+        await using var envanter = EnvanterBaglami(dize, tenantBaglami);
+        Assert.Equal(
+            1,
+            await envanter.StokHareketler.CountAsync(h => h.HareketTuru == "AractanDepoya"));
+        await using var delivery = DeliveryBaglami(dize, tenantBaglami);
+        Assert.NotNull(
+            (await delivery.Teslimatlar.AsNoTracking().SingleAsync()).IadeKapanisZamani);
+    }
+
+    [Fact]
+    public async Task GorevIadeKapatAsync_AktifGorev_GorevDurumRed()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => IadeKapatCagirAsync(
+                dize, tenantBaglami, fikstur,
+                [new DispatchServisi.IadeKalemiGirdisi(
+                    fikstur.TupTuruId, DoluMu: true, SayilanMiktar: 1)]));
+        Assert.Contains("GOREV_DURUM", hata.Message);
+
+        await using var envanter = EnvanterBaglami(dize, tenantBaglami);
+        Assert.Equal(
+            0,
+            await envanter.StokHareketler.CountAsync(h => h.HareketTuru == "AractanDepoya"));
+        Assert.Equal(0, await envanter.StokSayimlar.CountAsync());
+    }
+
+    [Fact]
+    public async Task GorevIadeKapatAsync_FazlaSayilan_IadeStokVeTamRollback()
+    {
+        // Defterin bilmedigi fazla stok iade edilemez — ck_bakiye_miktar
+        // cagriyi geri alir; tutanak, hareket ve kapanis hicbiri kalmaz.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+        await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+        await TeslimEtCagirAsync(
+            dize, tenantBaglami, fikstur,
+            [new DispatchServisi.TeslimKalemiGirdisi(1, AlinanBos: 1, DepozitoBirimTutari: 75m)]);
+        // Arac 0 dolu; 1 dolu iade edilemez.
+
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => IadeKapatCagirAsync(
+                dize, tenantBaglami, fikstur,
+                [new DispatchServisi.IadeKalemiGirdisi(
+                    fikstur.TupTuruId, DoluMu: true, SayilanMiktar: 1)]));
+        Assert.Contains("IADE_STOK", hata.Message);
+
+        await using var envanter = EnvanterBaglami(dize, tenantBaglami);
+        Assert.Equal(
+            0,
+            await envanter.StokHareketler.CountAsync(h => h.HareketTuru == "AractanDepoya"));
+        // Farkli sayim tutanagi da ayni tx'te geri alinir.
+        Assert.Equal(0, await envanter.StokSayimlar.CountAsync());
+        await using var orders = OrdersBaglami(dize, tenantBaglami);
+        Assert.Null(
+            (await orders.TeslimatGorevleri.AsNoTracking()
+                .SingleAsync(g => g.Id == fikstur.GorevId)).IadeKapanisZamani);
+    }
+
+    [Fact]
+    public async Task GorevIadeKapatAsync_IptalGorev_TeslimatVeGorevKapanisi()
+    {
+        // Yukle sonrasi iptal edilen gorev: teslimat Yuklendi'de acik
+        // kalir; iade kapanisi teslimatin write-once alanini yine de
+        // yazar (durum kumesinden bagimsiz reconcile kaydi).
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        var yukle = await YukleCagirAsync(dize, tenantBaglami, fikstur);
+        await using (var baglam = OrdersBaglami(dize, tenantBaglami))
+        {
+            await DispatchOlustur(baglam).GorevIptalAsync(
+                fikstur.IsletmeId, fikstur.GorevId, Simdi.AddMinutes(12));
+        }
+
+        await IadeKapatCagirAsync(
+            dize, tenantBaglami, fikstur,
+            [new DispatchServisi.IadeKalemiGirdisi(fikstur.TupTuruId, DoluMu: true, SayilanMiktar: 2)]);
+
+        await using var envanter = EnvanterBaglami(dize, tenantBaglami);
+        Assert.Equal(0, await BakiyeAsync(envanter, fikstur.AracLokasyonId, fikstur.TupTuruId));
+        Assert.Equal(5, await BakiyeAsync(envanter, fikstur.DepoLokasyonId, fikstur.TupTuruId));
+        // Sayilan = sistem (arac 2 dolu tasiyordu) -> tutanak yok.
+        Assert.Equal(0, await envanter.StokSayimlar.CountAsync());
+
+        await using var delivery = DeliveryBaglami(dize, tenantBaglami);
+        var teslimat = await delivery.Teslimatlar.AsNoTracking()
+            .SingleAsync(t => t.Id == yukle.Id);
+        Assert.Equal("Yuklendi", teslimat.Durum.ToString());
+        Assert.NotNull(teslimat.IadeKapanisZamani);
+    }
+
+    [Fact]
+    public async Task GorevIadeKapatAsync_TeslimatsizIptalGorev_YalnizKapanis()
+    {
+        // Atama/yukle oncesi iptal edilen gorevde arac snapshot'i ve
+        // teslimat yok — iade kapanisi yalniz gorev kaydini yazar.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5, ataMi: false);
+        await using (var baglam = OrdersBaglami(dize, tenantBaglami))
+        {
+            await DispatchOlustur(baglam).SiparisIptalAsync(
+                fikstur.IsletmeId, fikstur.SiparisId, Simdi.AddMinutes(5));
+        }
+
+        var gorev = await IadeKapatCagirAsync(
+            dize, tenantBaglami, fikstur, [], gerekce: null);
+
+        Assert.NotNull(gorev.IadeKapanisZamani);
+        await using var envanter = EnvanterBaglami(dize, tenantBaglami);
+        Assert.Equal(
+            0,
+            await envanter.StokHareketler.CountAsync(h => h.HareketTuru == "AractanDepoya"));
+        await using var delivery = DeliveryBaglami(dize, tenantBaglami);
+        Assert.Equal(0, await delivery.Teslimatlar.CountAsync());
+    }
+
+    [Fact]
+    public async Task IadeKapanisKisitlari_AktifGoreveIadeVeIkinciYazim_Reddedilir()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+        await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+        await TeslimEtCagirAsync(
+            dize, tenantBaglami, fikstur,
+            [new DispatchServisi.TeslimKalemiGirdisi(1, AlinanBos: 1, DepozitoBirimTutari: 75m)]);
+
+        var sonra = $"'{Simdi.AddMinutes(30):yyyy-MM-dd HH:mm:ss+00}'";
+
+        // Iade kapanisi yazilir, sonra ikinci yazim trigger'a takilir.
+        await IadeKapatCagirAsync(
+            dize, tenantBaglami, fikstur,
+            [new DispatchServisi.IadeKalemiGirdisi(fikstur.TupTuruId, DoluMu: false, SayilanMiktar: 1)]);
+
+        var hata = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                $"UPDATE tup.teslimat_gorev SET iade_kapanis_zamani = {sonra} " +
+                $"WHERE id = '{fikstur.GorevId}'"));
+        Assert.Contains("iade kapanisi degistirilemez", hata.MessageText);
+
+        // Terminal teslimatta iade disinda alan degisimi hala yasak.
+        var hata2 = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                $"UPDATE tup.teslimat SET guncelleme_zamani = {sonra} " +
+                $"WHERE gorev_id = '{fikstur.GorevId}'"));
+        Assert.Contains("terminal durumdaki teslimat", hata2.MessageText);
+    }
+
+    [Fact]
+    public async Task GorevIadeKapatAsync_AktifGorevIadeKolonu_CkReddeder()
+    {
+        // ck_gorev_iade: terminal olmayan goreve iade kapanisi
+        // yazilamaz (SQL ile dogrudan dogrulanir).
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+
+        var hata = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                $"UPDATE tup.teslimat_gorev SET iade_kapanis_zamani = " +
+                $"'{Simdi.AddMinutes(30):yyyy-MM-dd HH:mm:ss+00}' " +
+                $"WHERE id = '{fikstur.GorevId}'"));
+        Assert.Equal("23514", hata.SqlState);
+    }
+
+    private static async Task<TeslimatGorevi> IadeKapatCagirAsync(
+        string dize,
+        DogrulanmisTenantBaglami tenantBaglami,
+        Fikstur fikstur,
+        IReadOnlyList<DispatchServisi.IadeKalemiGirdisi> kalemler,
+        string? gerekce = null,
+        int dakika = 20)
+    {
+        await using var baglam = OrdersBaglami(dize, tenantBaglami);
+        return await DispatchOlustur(baglam).GorevIadeKapatAsync(
+            fikstur.IsletmeId, fikstur.GorevId, fikstur.DepoLokasyonId,
+            kalemler, gerekce, Simdi.AddMinutes(dakika));
+    }
+
     private static async Task<TeslimatOzet> BasarisizBildirCagirAsync(
         string dize,
         DogrulanmisTenantBaglami tenantBaglami,
@@ -1349,7 +1704,7 @@ public sealed class TeslimatVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
-        await uygulayici.UygulaAsync(dize, DeliveryMigrationAdimlari.TeslimatGorevBaglantiSurumu);
+        await uygulayici.UygulaAsync(dize, DeliveryMigrationAdimlari.TeslimatIadeKapanisSurumu);
         return dize;
     }
 
@@ -1515,7 +1870,8 @@ public sealed class TeslimatVeritabaniTests(PostgreSqlKonteyneri postgreSql)
             new StokHareketSozlesmeUyarlayici(baglam.TenantBaglami),
             new TeslimatSozlesmeUyarlayici(baglam.TenantBaglami),
             new MusteriEmanetSozlesmeUyarlayici(baglam.TenantBaglami),
-            new TeslimatTahsilatSozlesmeUyarlayici(baglam.TenantBaglami));
+            new TeslimatTahsilatSozlesmeUyarlayici(baglam.TenantBaglami),
+            new StokSayimSozlesmeUyarlayici(baglam.TenantBaglami));
 
     private static OrdersTenantVeritabaniBaglami OrdersBaglami(
         string dize, DogrulanmisTenantBaglami tenantBaglami) =>

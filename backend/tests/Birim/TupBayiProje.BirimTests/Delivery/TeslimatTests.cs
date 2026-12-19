@@ -115,6 +115,42 @@ public sealed class TeslimatTests
         Assert.Equal(eski, teslimat.GorevId);
     }
 
+    [Fact]
+    public void IadeyiKapat_IlkCagri_KapanisZamaniYazar()
+    {
+        var teslimat = Olustur();
+
+        teslimat.IadeyiKapat(Simdi.AddMinutes(30));
+
+        Assert.Equal(Simdi.AddMinutes(30).ToUniversalTime(), teslimat.IadeKapanisZamani);
+        Assert.Equal(TeslimatDurumu.Planlandi, teslimat.Durum);
+    }
+
+    [Fact]
+    public void IadeyiKapat_TerminalTeslimatta_Yazar()
+    {
+        var teslimat = Olustur();
+        teslimat.DurumDegistir(TeslimatDurumu.Yuklendi, Simdi);
+        teslimat.DurumDegistir(TeslimatDurumu.Yolda, Simdi.AddMinutes(1));
+        teslimat.DurumDegistir(TeslimatDurumu.TeslimEdildi, Simdi.AddMinutes(2));
+
+        teslimat.IadeyiKapat(Simdi.AddMinutes(30));
+
+        Assert.Equal(Simdi.AddMinutes(30).ToUniversalTime(), teslimat.IadeKapanisZamani);
+        Assert.Equal(TeslimatDurumu.TeslimEdildi, teslimat.Durum);
+    }
+
+    [Fact]
+    public void IadeyiKapat_IkinciCagri_ReplayNoOp()
+    {
+        var teslimat = Olustur();
+        teslimat.IadeyiKapat(Simdi.AddMinutes(30));
+
+        teslimat.IadeyiKapat(Simdi.AddMinutes(40));
+
+        Assert.Equal(Simdi.AddMinutes(30).ToUniversalTime(), teslimat.IadeKapanisZamani);
+    }
+
     private static Teslimat Olustur() =>
         Teslimat.PlanlandiOlustur(
             Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Simdi);
