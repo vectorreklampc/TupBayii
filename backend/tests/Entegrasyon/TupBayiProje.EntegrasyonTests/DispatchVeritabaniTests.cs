@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using TupBayiProje.Moduller.Accounting.Altyapi;
 using TupBayiProje.Moduller.Customers.Altyapi;
 using TupBayiProje.Moduller.Delivery.Altyapi;
 using TupBayiProje.Moduller.Customers.Domain;
@@ -565,7 +566,8 @@ public sealed class DispatchVeritabaniTests(PostgreSqlKonteyneri postgreSql)
             new AracUygunlukServisi(),
             new StokHareketSozlesmeUyarlayici(baglam.TenantBaglami),
             new TeslimatSozlesmeUyarlayici(baglam.TenantBaglami),
-            new MusteriEmanetSozlesmeUyarlayici(baglam.TenantBaglami));
+            new MusteriEmanetSozlesmeUyarlayici(baglam.TenantBaglami),
+            new TeslimatTahsilatSozlesmeUyarlayici(baglam.TenantBaglami));
 
     private static async Task AssertSqlHatasiAsync(string dize, string sqlState, string sql)
     {
