@@ -251,6 +251,10 @@ Tek-tx akisi (`SayimYaz`):
   `sayilanTutar` replay'dir; farkli `sayilanTutar` `IDEMPOTENCY_CONFLICT`
   ret koduyla reddedilir — sayim alanlari write-once'tur, sayim
   duzeltmesi kapanis sonrasi correction yoluna aittir (§3).
+- `SayimYaz`'in `Kapali` gun uzerine cagrisi: ayni `sayilanTutar` ile
+  gelen istek kapanmis kaydin replay sonucudur (kayit doner); farkli
+  `sayilanTutar` `GUN_KAPALI` ret koduyla reddedilir — kapali gun
+  sayimi degismez, duzeltme §3 correction yoluna aittir.
 - Beklenen kasa sorgusu (`BeklenenKasa`) read-model'dir; ledger
   turetimlidir, ayri saklanmaz.
 - `is_gunu` tanimi: tenant yerel takvim gunu (isletme saat dilimine gore);
