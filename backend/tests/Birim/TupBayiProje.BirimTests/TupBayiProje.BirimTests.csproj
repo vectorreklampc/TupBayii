@@ -25,5 +25,6 @@
     <ProjectReference Include="..\..\..\src\Moduller\Inventory\Domain\TupBayiProje.Moduller.Inventory.Domain.csproj" />
     <ProjectReference Include="..\..\..\src\Moduller\Cylinders\Sozlesmeler\TupBayiProje.Moduller.Cylinders.Sozlesmeler.csproj" />
     <ProjectReference Include="..\..\..\src\Moduller\TenantOperations\Domain\TupBayiProje.Moduller.TenantOperations.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\Moduller\Sales\Domain\TupBayiProje.Moduller.Sales.Domain.csproj" />
   </ItemGroup>
 </Project>

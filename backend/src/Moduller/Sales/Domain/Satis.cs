@@ -1,0 +1,199 @@
+namespace TupBayiProje.Moduller.Sales.Domain;
+
+// SOT-SAL-001 / Satis-POS sozlesmesi 2: satis aggregate'i — baslik +
+// kalem satirlari + odeme satirlari + kapali durum kumesi. Her satis
+// Taslak olarak dogar ve yalniz Taslak -> Tamamlandi -> (Iptal | Ters)
+// gecisleriyle ilerler; hard-delete yoktur (SOT-SAL-002).
+// genel_toplam kalem tutarlarinin toplamidir (depozito etkisi
+// TBP-122'de); odeme toplami tamamlanmada genel toplama esit olmalidir.
+public sealed class Satis
+{
+    public const int BelgeNoAzamiUzunlugu = 16;
+
+    public const int IdempotencyAnahtariAzamiUzunlugu = 128;
+
+    public const int IstekOzetiAzamiUzunlugu = 64;
+
+    private readonly List<SatisKalemi> kalemler = [];
+
+    private readonly List<SatisOdeme> odemeler = [];
+
+    private Satis(Guid id, Guid isletmeId, Guid? musteriId)
+    {
+        Id = id;
+        IsletmeId = isletmeId;
+        MusteriId = musteriId;
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid IsletmeId { get; private set; }
+
+    // Cari odeme satiri varsa zorunludur (borclandirma musteriye
+    // baglanir); pesin satislarda bos kalabilir.
+    public Guid? MusteriId { get; private set; }
+
+    // SAT-YYYY-NNNNNN; yalniz BelgeNumaraUretici'nden gelir ve
+    // Tamamlandi'da zorunludur.
+    public string? BelgeNo { get; private set; }
+
+    public SatisDurumu Durum { get; private set; }
+
+    public decimal GenelToplam { get; private set; }
+
+    // Intent'ten gelen anahtar — retry katmani uretmez. Ayni anahtar +
+    // ayni istek ozeti tek mantiksal sonuc; farkli ozet kararli
+    // conflict uretir (INV-FIN-004).
+    public string IdempotencyAnahtari { get; private set; } = string.Empty;
+
+    // Tamamlama isteginin normalize ozeti (SHA-256 hex) — replay'de
+    // payload esitligi bununla kanitlanir.
+    public string IstekOzeti { get; private set; } = string.Empty;
+
+    // Reversal kaydinin baglandigi orijinal satis (SOT-SAL-002;
+    // reversal akisi TBP-125).
+    public Guid? TersSatisId { get; private set; }
+
+    public DateTimeOffset OlusturmaZamani { get; private set; }
+
+    public DateTimeOffset? TamamlanmaZamani { get; private set; }
+
+    public DateTimeOffset? IptalZamani { get; private set; }
+
+    public DateTimeOffset? TersZamani { get; private set; }
+
+    public IReadOnlyCollection<SatisKalemi> Kalemler => kalemler;
+
+    public IReadOnlyCollection<SatisOdeme> Odemeler => odemeler;
+
+    public static Satis TaslakOlustur(
+        Guid isletmeId,
+        Guid? musteriId,
+        string idempotencyAnahtari,
+        string istekOzeti,
+        DateTimeOffset simdi)
+    {
+        if (isletmeId == Guid.Empty)
+        {
+            throw new ArgumentException("Isletme kimligi bos olamaz.", nameof(isletmeId));
+        }
+
+        if (musteriId == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "Musteri kimligi bos guid olamaz.", nameof(musteriId));
+        }
+
+        var satis = new Satis(Guid.CreateVersion7(), isletmeId, musteriId)
+        {
+            IdempotencyAnahtari = MetinZorla(
+                idempotencyAnahtari, IdempotencyAnahtariAzamiUzunlugu, nameof(idempotencyAnahtari)),
+            IstekOzeti = MetinZorla(istekOzeti, IstekOzetiAzamiUzunlugu, nameof(istekOzeti)),
+            Durum = SatisDurumu.Taslak,
+            OlusturmaZamani = simdi.ToUniversalTime(),
+        };
+        return satis;
+    }
+
+    public SatisKalemi KalemEkle(
+        Guid tupTuruId, int miktar, int bosIadeMiktari, decimal birimFiyat)
+    {
+        DurumZorla(SatisDurumu.Taslak);
+        var kalem = new SatisKalemi(
+            Id, IsletmeId, kalemler.Count + 1, tupTuruId, miktar, bosIadeMiktari, birimFiyat);
+        kalemler.Add(kalem);
+        GenelToplamYenidenHesapla();
+        return kalem;
+    }
+
+    public SatisOdeme OdemeEkle(OdemeTuru turu, decimal tutar)
+    {
+        DurumZorla(SatisDurumu.Taslak);
+        var odeme = new SatisOdeme(Id, IsletmeId, odemeler.Count + 1, turu, tutar);
+        odemeler.Add(odeme);
+        return odeme;
+    }
+
+    // Taslak -> Tamamlandi. Stok hareketleri ve belge numarasi ayni
+    // transaction'da servis tarafindan yazilir; burasi yalniz aggregate
+    // kurallarini zorlar.
+    public void Tamamla(string belgeNo, DateTimeOffset simdi)
+    {
+        DurumZorla(SatisDurumu.Taslak);
+        if (kalemler.Count == 0)
+        {
+            throw new InvalidOperationException("SATIS_KALEM: satis en az bir kalem icerir.");
+        }
+
+        if (odemeler.Count == 0)
+        {
+            throw new InvalidOperationException("SATIS_ODEME: satis en az bir odeme satiri icerir.");
+        }
+
+        if (odemeler.Sum(odeme => odeme.Tutar) != GenelToplam)
+        {
+            throw new InvalidOperationException(
+                "SATIS_ODEME: odeme toplami genel toplama esit olmalidir (Kalan=0).");
+        }
+
+        if (odemeler.Any(odeme => odeme.Turu == OdemeTuru.Cari) && !MusteriId.HasValue)
+        {
+            throw new InvalidOperationException(
+                "SATIS_CARI: cari odeme satiri musteri baglantisi gerektirir.");
+        }
+
+        if (kalemler.Any(kalem => kalem.BosIadeMiktari > 0))
+        {
+            // Bos iade stok etkisi (MusteridenBosAlim) TBP-121'de
+            // baglanir; o ana dek bos-iadeli kalem tamamlanamaz.
+            throw new InvalidOperationException(
+                "SATIS_BOS_IADE: bos iadeli kalemin stok etkisi henuz baglanmadi.");
+        }
+
+        BelgeNo = MetinZorla(belgeNo, BelgeNoAzamiUzunlugu, nameof(belgeNo));
+        TamamlanmaZamani = simdi.ToUniversalTime();
+        Durum = SatisDurumu.Tamamlandi;
+    }
+
+    // Reversal iliskisini kurar — Ters gecisi ve ters hareketler
+    // TBP-125'te islenir.
+    public void TersBagla(Guid tersSatisId, DateTimeOffset simdi)
+    {
+        DurumZorla(SatisDurumu.Tamamlandi);
+        if (tersSatisId == Guid.Empty || tersSatisId == Id)
+        {
+            throw new ArgumentException(
+                "Ters satis kimligi gecersiz.", nameof(tersSatisId));
+        }
+
+        TersSatisId = tersSatisId;
+        TersZamani = simdi.ToUniversalTime();
+        Durum = SatisDurumu.Ters;
+    }
+
+    private void DurumZorla(SatisDurumu beklenen)
+    {
+        if (Durum != beklenen)
+        {
+            throw new InvalidOperationException(
+                $"SATIS_DURUM: islem {beklenen} durumu gerektirir, {Durum} durumunda.");
+        }
+    }
+
+    private void GenelToplamYenidenHesapla()
+    {
+        GenelToplam = kalemler.Sum(kalem => kalem.Tutar);
+    }
+
+    private static string MetinZorla(string deger, int azamiUzunluk, string parametreAdi)
+    {
+        var normal = (deger ?? string.Empty).Trim();
+        if (normal.Length is 0 || normal.Length > azamiUzunluk)
+        {
+            throw new ArgumentException(
+                $"Metin 1-{azamiUzunluk} karakter olmalidir.", parametreAdi);
+        }
+
+        return normal;
+    }
+}

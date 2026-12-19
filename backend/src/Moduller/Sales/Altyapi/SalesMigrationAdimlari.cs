@@ -1,0 +1,227 @@
+using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
+
+namespace TupBayiProje.Moduller.Sales.Altyapi;
+
+// TBP-119 / SOT-SAL-001..002 / Satis-POS sozlesmesi: Sales'in tup semasi
+// DDL adimlari — diger modul kataloglariyla ayni kalip;
+// SqlTenantMigrationUygulayici forward-only ve idempotent uygular.
+// musteri/tup_turu/ters referanslari ayni tenant DB icindeki sahip modul
+// tablolarina bilesik FK tasir (sahiplik kurali yalniz yazma yetkisini
+// sinirlar).
+public static class SalesMigrationAdimlari
+{
+    public const string SatisSemaSurumu = "20261219120000_SatisSema";
+
+    public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
+    [
+        new TenantMigrationAdimi(
+            SatisSemaSurumu,
+            [
+                // SOT-SAL-001: satis aggregate basligi — kapali durum
+                // kumesi, belge no, idempotency anahtari + istek ozeti,
+                // reversal baglantisi (ters_satis_id, TBP-125).
+                "CREATE TABLE IF NOT EXISTS tup.satis (" +
+                "id uuid CONSTRAINT pk_satis PRIMARY KEY, " +
+                "isletme_id uuid NOT NULL, " +
+                "musteri_id uuid, " +
+                "belge_no varchar(16), " +
+                "durum varchar(12) NOT NULL, " +
+                "genel_toplam numeric(19,4) NOT NULL, " +
+                "idempotency_key varchar(128) NOT NULL, " +
+                "istek_ozeti varchar(64) NOT NULL, " +
+                "ters_satis_id uuid, " +
+                "olusturma_zamani timestamptz NOT NULL, " +
+                "tamamlanma_zamani timestamptz, " +
+                "iptal_zamani timestamptz, " +
+                "ters_zamani timestamptz, " +
+                "CONSTRAINT ck_satis_id_v7 CHECK (uuid_extract_version(id) = 7), " +
+                "CONSTRAINT ck_satis_durum " +
+                "CHECK (durum IN ('Taslak', 'Tamamlandi', 'Iptal', 'Ters')), " +
+                "CONSTRAINT ck_satis_toplam CHECK (genel_toplam >= 0), " +
+                "CONSTRAINT ck_satis_idempotency " +
+                "CHECK (char_length(btrim(idempotency_key, E' \t\n\r\f\v')) BETWEEN 1 AND 128), " +
+                "CONSTRAINT ck_satis_zamanlar CHECK (" +
+                "(durum <> 'Taslak' OR (belge_no IS NULL AND tamamlanma_zamani IS NULL AND " +
+                "iptal_zamani IS NULL AND ters_zamani IS NULL AND ters_satis_id IS NULL)) AND " +
+                "(durum <> 'Tamamlandi' OR (belge_no IS NOT NULL AND tamamlanma_zamani IS NOT NULL AND " +
+                "iptal_zamani IS NULL AND ters_zamani IS NULL)) AND " +
+                "(durum <> 'Iptal' OR iptal_zamani IS NOT NULL) AND " +
+                "(durum <> 'Ters' OR (ters_zamani IS NOT NULL AND ters_satis_id IS NOT NULL)) AND " +
+                "(tamamlanma_zamani IS NULL OR tamamlanma_zamani >= olusturma_zamani) AND " +
+                "(iptal_zamani IS NULL OR iptal_zamani >= olusturma_zamani) AND " +
+                "(ters_zamani IS NULL OR ters_zamani >= tamamlanma_zamani)), " +
+                "CONSTRAINT fk_satis_isletme FOREIGN KEY (isletme_id) " +
+                "REFERENCES tup.isletme(id), " +
+                "CONSTRAINT fk_satis_musteri FOREIGN KEY (isletme_id, musteri_id) " +
+                "REFERENCES tup.musteri (isletme_id, id))",
+
+                "CREATE INDEX IF NOT EXISTS ix_satis_isletme_id " +
+                "ON tup.satis (isletme_id)",
+
+                // Bilesik FK hedefleri (satis_kalemi/odeme/ters self-FK).
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_satis_isletme_id " +
+                "ON tup.satis (isletme_id, id)",
+
+                // Atomik idempotency claim'i — ayni anahtar ikinci
+                // mantiksal satisi veri katmaninda reddeder.
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_satis_idempotency " +
+                "ON tup.satis (isletme_id, idempotency_key)",
+
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_satis_belge_no " +
+                "ON tup.satis (isletme_id, belge_no) " +
+                "WHERE belge_no IS NOT NULL",
+
+                // SOT-SAL-002: orijinal satisin tek aktif reversal'i.
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_satis_ters_tek " +
+                "ON tup.satis (ters_satis_id) " +
+                "WHERE ters_satis_id IS NOT NULL",
+
+                "ALTER TABLE tup.satis " +
+                "ADD CONSTRAINT fk_satis_ters FOREIGN KEY (isletme_id, ters_satis_id) " +
+                "REFERENCES tup.satis (isletme_id, id)",
+
+                // Satis kalemleri — fiyat snapshot'i satis aninda
+                // kopyalanir; bos_iade_miktari parasal etki uretmez.
+                "CREATE TABLE IF NOT EXISTS tup.satis_kalemi (" +
+                "satis_id uuid NOT NULL, " +
+                "sira integer NOT NULL, " +
+                "isletme_id uuid NOT NULL, " +
+                "tup_turu_id uuid NOT NULL, " +
+                "miktar integer NOT NULL, " +
+                "bos_iade_miktari integer NOT NULL DEFAULT 0, " +
+                "birim_fiyat numeric(19,4) NOT NULL, " +
+                "tutar numeric(19,4) NOT NULL, " +
+                "CONSTRAINT pk_satis_kalemi PRIMARY KEY (satis_id, sira), " +
+                "CONSTRAINT ck_skalem_sira CHECK (sira >= 1), " +
+                "CONSTRAINT ck_skalem_miktar CHECK (miktar > 0), " +
+                "CONSTRAINT ck_skalem_bos_iade CHECK (bos_iade_miktari >= 0), " +
+                "CONSTRAINT ck_skalem_birim_fiyat CHECK (birim_fiyat >= 0), " +
+                "CONSTRAINT ck_skalem_tutar CHECK (tutar = miktar * birim_fiyat), " +
+                "CONSTRAINT fk_skalem_isletme FOREIGN KEY (isletme_id) " +
+                "REFERENCES tup.isletme(id), " +
+                "CONSTRAINT fk_skalem_satis FOREIGN KEY (isletme_id, satis_id) " +
+                "REFERENCES tup.satis (isletme_id, id), " +
+                "CONSTRAINT fk_skalem_tup_turu FOREIGN KEY (isletme_id, tup_turu_id) " +
+                "REFERENCES tup.tup_turu (isletme_id, id))",
+
+                // Odeme satirlari — parcali odeme kompozisyonu; her satir
+                // tek kapali tur + pozitif tutar.
+                "CREATE TABLE IF NOT EXISTS tup.satis_odeme (" +
+                "satis_id uuid NOT NULL, " +
+                "sira integer NOT NULL, " +
+                "isletme_id uuid NOT NULL, " +
+                "odeme_turu varchar(10) NOT NULL, " +
+                "tutar numeric(19,4) NOT NULL, " +
+                "CONSTRAINT pk_satis_odeme PRIMARY KEY (satis_id, sira), " +
+                "CONSTRAINT ck_sodeme_sira CHECK (sira >= 1), " +
+                "CONSTRAINT ck_sodeme_turu " +
+                "CHECK (odeme_turu IN ('Nakit', 'Kart', 'Banka', 'Cari')), " +
+                "CONSTRAINT ck_sodeme_tutar CHECK (tutar > 0), " +
+                "CONSTRAINT fk_sodeme_isletme FOREIGN KEY (isletme_id) " +
+                "REFERENCES tup.isletme(id), " +
+                "CONSTRAINT fk_sodeme_satis FOREIGN KEY (isletme_id, satis_id) " +
+                "REFERENCES tup.satis (isletme_id, id))",
+
+                // Tek kanonik giris: satis yalniz Taslak olarak dogar —
+                // Tamamlandi'ye dogrudan insert ile gecilemez; boylece
+                // tutarlilik kontrolleri her zaman UPDATE tetikleyicisinde
+                // (odeme/kalem satirlari o anda mevcut) calisir.
+                "CREATE OR REPLACE FUNCTION tup.satis_giris_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN " +
+                "IF NEW.durum <> 'Taslak' THEN " +
+                "RAISE EXCEPTION 'satis yalniz Taslak durumuyla olusturulur'; " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_satis_giris ON tup.satis",
+                "CREATE TRIGGER trg_satis_giris BEFORE INSERT " +
+                "ON tup.satis FOR EACH ROW " +
+                "EXECUTE FUNCTION tup.satis_giris_engelle()",
+
+                // Satis silinemez (kayit korunur, SOT-SAL-002); terminal
+                // durumlar degisime kapali; gecisler kapali kumeyle
+                // sinirli; Tamamlandi sonrasi kayit alanlari donmus;
+                // Tamamlandi'ye geciste odeme/kalem tutarliligi zorlanir.
+                "CREATE OR REPLACE FUNCTION tup.satis_kilit_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "RAISE EXCEPTION 'satis kaydi silinemez (kayit korunur)'; " +
+                "END IF; " +
+                "IF OLD.durum IN ('Iptal', 'Ters') THEN " +
+                "RAISE EXCEPTION 'terminal durumdaki satis degistirilemez'; " +
+                "END IF; " +
+                "IF NEW.id IS DISTINCT FROM OLD.id OR " +
+                "NEW.isletme_id IS DISTINCT FROM OLD.isletme_id OR " +
+                "NEW.idempotency_key IS DISTINCT FROM OLD.idempotency_key OR " +
+                "NEW.istek_ozeti IS DISTINCT FROM OLD.istek_ozeti OR " +
+                "NEW.olusturma_zamani IS DISTINCT FROM OLD.olusturma_zamani THEN " +
+                "RAISE EXCEPTION 'satis kimlik/idempotency alanlari degistirilemez'; " +
+                "END IF; " +
+                "IF NEW.durum IS DISTINCT FROM OLD.durum AND NOT (" +
+                "(OLD.durum = 'Taslak' AND NEW.durum IN ('Tamamlandi', 'Iptal')) OR " +
+                "(OLD.durum = 'Tamamlandi' AND NEW.durum IN ('Iptal', 'Ters'))) THEN " +
+                "RAISE EXCEPTION 'gecersiz satis durum gecisi'; " +
+                "END IF; " +
+                "IF OLD.durum = 'Tamamlandi' AND (" +
+                "NEW.belge_no IS DISTINCT FROM OLD.belge_no OR " +
+                "NEW.genel_toplam IS DISTINCT FROM OLD.genel_toplam OR " +
+                "NEW.musteri_id IS DISTINCT FROM OLD.musteri_id OR " +
+                "NEW.tamamlanma_zamani IS DISTINCT FROM OLD.tamamlanma_zamani) THEN " +
+                "RAISE EXCEPTION 'tamamlanmis satisin kayit alanlari degistirilemez'; " +
+                "END IF; " +
+                "IF OLD.durum = 'Taslak' AND NEW.durum = 'Tamamlandi' THEN " +
+                "IF NEW.belge_no IS NULL THEN " +
+                "RAISE EXCEPTION 'tamamlanan satis belge numarasi gerektirir'; " +
+                "END IF; " +
+                "IF NOT EXISTS (SELECT 1 FROM tup.satis_kalemi WHERE satis_id = NEW.id) THEN " +
+                "RAISE EXCEPTION 'tamamlanan satis en az bir kalem gerektirir'; " +
+                "END IF; " +
+                "IF (SELECT coalesce(sum(tutar), 0) FROM tup.satis_kalemi " +
+                "WHERE satis_id = NEW.id) <> NEW.genel_toplam THEN " +
+                "RAISE EXCEPTION 'tamamlanan satisin genel toplami kalem toplamina esit olmalidir'; " +
+                "END IF; " +
+                "IF (SELECT coalesce(sum(tutar), 0) FROM tup.satis_odeme " +
+                "WHERE satis_id = NEW.id) <> NEW.genel_toplam THEN " +
+                "RAISE EXCEPTION 'tamamlanan satisin odeme toplami genel toplama esit olmalidir'; " +
+                "END IF; " +
+                "IF NEW.musteri_id IS NULL AND EXISTS (SELECT 1 FROM tup.satis_odeme " +
+                "WHERE satis_id = NEW.id AND odeme_turu = 'Cari') THEN " +
+                "RAISE EXCEPTION 'cari odeme satiri musteri baglantisi gerektirir'; " +
+                "END IF; " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_satis_kilit ON tup.satis",
+                "CREATE TRIGGER trg_satis_kilit BEFORE UPDATE OR DELETE " +
+                "ON tup.satis FOR EACH ROW " +
+                "EXECUTE FUNCTION tup.satis_kilit_engelle()",
+
+                // Kalem/odeme satirlari yalniz satis Taslak'tayken
+                // degistirilebilir; tamamlanmis satis dondurulur.
+                // FOR SHARE satir kilidi durum okumasini eszamanli satis
+                // UPDATE'iyle serilestirir (stok_sayim kalibi).
+                "CREATE OR REPLACE FUNCTION tup.satis_satir_kilit_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "DECLARE ust_satis_id uuid; ust_durum varchar(12); " +
+                "BEGIN " +
+                "ust_satis_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.satis_id " +
+                "ELSE NEW.satis_id END; " +
+                "SELECT durum INTO ust_durum FROM tup.satis " +
+                "WHERE id = ust_satis_id FOR SHARE; " +
+                "IF ust_durum IS DISTINCT FROM 'Taslak' THEN " +
+                "RAISE EXCEPTION 'satis satirlari yalniz Taslak durumdayken degistirilebilir'; " +
+                "END IF; " +
+                "IF TG_OP = 'DELETE' THEN RETURN OLD; END IF; " +
+                "RETURN NEW; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_skalem_kilit ON tup.satis_kalemi",
+                "CREATE TRIGGER trg_skalem_kilit BEFORE INSERT OR UPDATE OR DELETE " +
+                "ON tup.satis_kalemi FOR EACH ROW " +
+                "EXECUTE FUNCTION tup.satis_satir_kilit_engelle()",
+                "DROP TRIGGER IF EXISTS trg_sodeme_kilit ON tup.satis_odeme",
+                "CREATE TRIGGER trg_sodeme_kilit BEFORE INSERT OR UPDATE OR DELETE " +
+                "ON tup.satis_odeme FOR EACH ROW " +
+                "EXECUTE FUNCTION tup.satis_satir_kilit_engelle()",
+            ]),
+    ];
+}
