@@ -108,6 +108,13 @@ karara bağlanır.
   satırları). Her satır tek `OdemeTuru` + pozitif tutar taşır.
 - Tamamlama önkoşulu: `sum(odeme.tutar) = genel_toplam` (Kalan=0).
   Kalan ≠ 0 iken `Tamamlandi` geçişi kararlı hatayla reddedilir.
+- **`Cari` satırı tahsilat değil borçlandırma etkisidir.** Accounting'e
+  iki ayrı etki iletilir: satışın genel toplamı müşteriye **borç**
+  kaydı olarak, `Nakit`/`Kart`/`Banka` ödeme satırları **tahsilat**
+  etkisi olarak yazılır; `Cari` satırı ayrıca tahsilat üretmez — net
+  cari bakiye etkisi tanım gereği `genel_toplam − tahsilatlar =
+  cari_satır_tutarı`dır. Brüt borç + tahsilat ayrımı olmadan net
+  yazımı, çift veya eksik finansal etki demektir (`INV-FIN-001`).
 - `Cari` satırı müşteri kredi şartını tüketir: limit kontrolü
   Accounting tarafında, satışa ait posting ile aynı transaction'da
   yapılır (Figma `7:609` "Kredi limiti kontrol edildi"; ihlal `8:211`).
@@ -122,6 +129,12 @@ karara bağlanır.
   listesinde (harf-duyarsız) ve kapasiteler eşit olmalıdır. Sales kuralı
   kopyalamaz; değerlendirme sonucu (izin/ret + gerekçe) contract
   çıktısıdır.
+- Değerlendirme **satış transaction'ı içinde** yapılır ve karar fiyat
+  snapshot'ı gibi satış satırına yazılır (marka, kapasite, izin sonucu):
+  politika listesinin sonradan değişmesi tamamlanmış satışı geriye
+  dönük etkilemez. Değerlendirme ile commit arasındaki yarış penceresi
+  bu kurala kapatılır — kararın doğruluk anı satışın transaction
+  snapshot'ıdır.
 - Uygun olmayan takas satışın tamamlanmasını kararlı hatayla engeller.
 
 ### 2.6 Idempotency ve kanıt
@@ -143,15 +156,24 @@ karara bağlanır.
 ## 3. Reversal, iptal ve düzeltme (`SOT-SAL-002`)
 
 - İptal: `Tamamlandi → Iptal`; orchestration'ın tersi tek transaction'da
-  yazılır — stok için bağlı ters hareketler (`ters_kayit_id`, tek
-  reversal `ux_hareket_ters_tek`), cari için reversal posting
-  (`ux_cari_ters_tek`), emanet ilişkisi için Cylinders command'ı.
+  yazılır — stok için bağlı ters hareketler (`ters_kayit_id`; stok
+  reversal tekilliği `INV-STK-004` + `ux_hareket_ters_tek`), cari ve
+  ödeme/kasa etkileri için Accounting reversal posting'i
+  (`INV-FIN-002` + `ux_cari_ters_tek`), emanet ilişkisi için Cylinders
+  command'ı.
 - Ters (`Ters`): aynı gün sonrası/teslim sonrası düzeltme; yeni
-  reversal satışı orijinal `satis` kaydına bağlanır. Ters satış da
-  append-only'dir; orijinal satış overwrite edilmez.
+  reversal satışı orijinal `satis` kaydına bağlanır, kendi
+  `SAT-YYYY-NNNNNN` belge numarasını `BelgeNumaraUretici`'nden alır.
+  Orijinal satışın tek aktif reversal'ı olur — tekillik DB'de
+  orijinal-id üzerinde unique ile zorlanır; reversal idempotency
+  anahtarı `satis-ters:{orijinalId}:{sira}` kalıbıyla orijinal
+  satıştan türetilir (`INV-FIN-004`).
+- Ters satış da append-only'dir; orijinal satış overwrite edilmez.
 - Correction (satır düzeltmesi) serbest düzenleme değildir: düzeltme
-  ancak reversal + yeni satış ikilisiyle yapılır (`INV-STK-004` /
-  `INV-FIN-002` kalıbı — defterde düzeltme silme değil, ters kayıttır).
+  ancak reversal + yeni satış ikilisiyle yapılır — kayıtların
+  korunması `INV-STK-004`, finansal reversal `INV-FIN-002`, işlem
+  bütünlüğü `INV-FIN-003`, duplicate/eşzamanlılık koruması
+  `INV-STK-005`/`INV-FIN-004`.
 
 ## 4. Erişim ve authorization kuralları
 
