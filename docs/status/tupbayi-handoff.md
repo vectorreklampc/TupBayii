@@ -1320,3 +1320,33 @@ satis transaction'i icinde degerlendirilmesi.
   cycle/bypass yok.
 - Defer kayitlari sozlesme 5'te belgeli olarak ileri tasindi.
 - Kayit: review.md ACCEPTED(insan onayi); todo.md P09 DONE / P10 acik.
+
+## WORK_DONE — TBP-130 (PR #95, squash ebaa201)
+
+P10 faz-acilis contract paketi: docs/mimari/Siparis-Teslimat-Filo-
+Sahiplik-ve-Durum-Sozlesmesi.md — Orders/Delivery/Fleet SOT kapsami
+(SOT-ORD-001/002, SOT-DEL-001/002, SOT-FLT-001/002), kapali durum
+kumeleri, tek-tx sinirlari, idempotency ve TBP-131..139 dogrulama
+eslemesi.
+
+- Siparis durum kumesi: Olusturuldu -> Atandi -> Yolda -> (TeslimEdildi
+  | Basarisiz | Iptal); taslak yok — telefonla hizli siparis tek
+  atomik cagri, kalem+fiyat/lokasyon snapshot + ORD belge no.
+- Dispatch gorevi: siparis basina tek aktif gorev (unique partial);
+  GorevAta atomic claim, kurye/arac aktif-gorev kisitlari; uygunluk
+  sonucu Fleet contract'indan snapshot.
+- Teslimat + deneme ayrimi: BasarisizBildir yalniz denemeyi kapatir
+  (teslimat Yolda'da kalir, siparis bildirilmez); TeslimatiKapat
+  terminal kapanis + TeslimSonucuBildir(Basarisiz). Retry = yeni
+  deneme (SOT-DEL-002 reconcile), yalniz teslimat Yolda'dayken.
+- TeslimEt tek-tx: siparis dogrulama + Inventory hareketleri
+  (AractanMusteriyeTeslim/MusteridenBosAlim) + emanet + tahsilat
+  (tahsilat:{deliveryId}) + TeslimSonucuBildir; kismi commit yok.
+- IadeKapat (TBP-138): AractanDepoya + farkta SayimFarkDuzeltme.
+- Idempotency: siparis:{intent-key}; atama:{gorevId} ve adim anahtarlari
+  turetilmis; HTTP yazmalari Idempotency-Key tasir.
+- Defer: dispatch/kurye Figma UI (R0.3), rota/GPS, offline kurye
+  (INV-OFF), siparis reaktivasyonu -> TBP-137 karari.
+- Codex 3 tur: P1 x2 (deneme/teslimat kapanis ayrimi, terminal
+  teslimatta retry) duzeltildi -> tur-3 temiz.
+- Doc-only paket: backend testi yok; tutarlilik incelemesi + CI 6/6.
