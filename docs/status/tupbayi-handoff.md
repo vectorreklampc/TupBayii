@@ -1581,3 +1581,32 @@ WORK_DONE TBP-138 (2026-12-19, PR #103, squash da94815)
 - CI 6/6.
 - Siradaki: TBP-139 Delivery GS test paketi (duplicate/assignment-race/
   vehicle-stock oracle'lari), sonra TBP-140 P10-GATE.
+WORK_DONE TBP-139 (2026-12-19, PR #104, squash 302ee00)
+- docs/mimari/Siparis-Teslimat-Golden-Senaryolari.md — TBP-127
+  formatinda 5 Golden Scenario: GS-01 kanonik teslimat turu (gorev ->
+  atama -> yukle -> yola cik -> teslim+tahsilat -> iade kapanis), GS-02
+  duplicate/replay matrisi (11 adim), GS-03 gorev/atama yarislari,
+  GS-04 vehicle-stock concurrency, GS-05 retry+iade kapanis yarislari.
+- 5 yeni gercek-paralel test (GS standardi 9.3):
+  GorevOlusturAsync_EszamanliIkiCagri_TekAktifGorevReplay
+  (ux_gorev_siparis_aktif kaybedeni kazanani replay eder);
+  GorevTeslimEtAsync_EszamanliIkiCagri_TekKazanan (Tamamlandi bariyeri
+  replay — sozlesme 4; hareket+cari cardinality 1);
+  GorevDenemeTekrarlaAsync_EszamanliIkiCagri_TekYeniDeneme (kaybeden
+  DENEME_AKTIF, tek aktif deneme);
+  GorevIadeKapatAsync_EszamanliIkiCagri_TekKapanis (write-once replay);
+  TeslimEtVePosSatis_EszamanliSonStokYarisi_TekKazanan (ayni arac
+  lokasyonunda teslimat vs POS satis — ck_bakiye_miktar tek kazanan,
+  kaybeden sifir iz).
+- Fixture: TumAdimlar += SalesMigrationAdimlari (POS bacagi icin satis
+  semasi); OperasyonAyarlariTanimlaAsync seed (fail-closed politika
+  okumasi); sema-sayisi assert'i 31->35 (yorum guncellendi).
+- Davranis notu: TeslimEt eszamanli kaybedeni GOREV_DURUM degil
+  sahip-ozet replay'i dondurur — sozlesme 4 ile uyumlu, GS-04b'ye
+  islenmedi mi -> islendi.
+- Testler: 30/30 eszamanli filtreli; tam suit 432+69+931/939 (8 bilinen
+  Npgsql havuz flake'i — izole 8/8 yesil).
+- Codex: bulgu yok (test-only patch).
+- CI 6/6.
+- Siradaki: TBP-140 P10-GATE — siparis/teslimat/filo dikey dilimi
+  dogrulamasi (sozlesme 5 kriterleri).
