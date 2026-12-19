@@ -2124,6 +2124,183 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         Assert.Equal(2, await cariDb.CariHareketler.CountAsync(h => h.TersKayitId != null));
     }
 
+    [Fact]
+    public async Task TamamlaAsync_FarkliAnahtarSonStokYarisi_TekKazanan()
+    {
+        // GS-TBP-127-04a: iki farkli idempotency anahtari ayni stok
+        // bakiye satirini yarisir — bakiye decrement atomik/kilitli
+        // oldugundan tam olarak biri commit'ler; kaybeden ck_bakiye_miktar
+        // (23514, negatif bakiye) ile rollback olur. Sessiz
+        // last-write-wins veya cift stok dusumu gozlenemez.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 1);
+
+        // Gercek yarisi garantile: arac bakiye satirini dis bir tx'de
+        // FOR UPDATE tutup iki cagriyi da kilit bekleyicisi yap,
+        // sonra kilidi birak — ikisi ayni satir uzerinde serilesir.
+        await using var kilitBaglantisi = new NpgsqlConnection(dize);
+        await kilitBaglantisi.OpenAsync();
+        await using var kilitIslemi = await kilitBaglantisi.BeginTransactionAsync();
+        await using (var komut = new NpgsqlCommand(
+            "SELECT miktar FROM tup.stok_bakiye WHERE isletme_id = " +
+            $"'{fikstur.IsletmeId}' AND lokasyon_id = '{fikstur.AracLokasyonId}' " +
+            $"AND tup_turu_id = '{fikstur.TupTuruId}' AND stok_durumu = 'Dolu' " +
+            "FOR UPDATE",
+            kilitBaglantisi, kilitIslemi))
+        {
+            await komut.ExecuteNonQueryAsync();
+        }
+
+        static async Task<object> GuvenliCalistirAsync(Func<Task<Satis>> cagri)
+        {
+            try
+            {
+                return await cagri();
+            }
+            catch (Exception hata)
+            {
+                return hata;
+            }
+        }
+
+        Task<object> Cagri(string anahtar) => Task.Run(async () =>
+        {
+            await using var baglam = BaglamOlustur(dize, tenantBaglami);
+            return await GuvenliCalistirAsync(
+                () => ServisOlustur(baglam, tenantBaglami).TamamlaAsync(
+                    fikstur.IsletmeId, fikstur.MusteriId,
+                    [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 1, 500m)],
+                    [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
+                    fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                    anahtar, Simdi));
+        });
+
+        var gorevA = Cagri("satis-yaris-a");
+        var gorevB = Cagri("satis-yaris-b");
+        // En az bir yarismaci kilit bekleyicisi olmadan yarisi
+        // baslatma — aksi halde sirali yurutme yaris kaniti sayilmaz.
+        await KilitBekleyicisiGorAsync(dize);
+        await kilitIslemi.CommitAsync();
+        var sonuclar = await Task.WhenAll(gorevA, gorevB);
+
+        var basarili = sonuclar.OfType<Satis>().ToList();
+        var hatali = sonuclar.OfType<Exception>().ToList();
+        Assert.Single(basarili);
+        Assert.Single(hatali);
+        Assert.Equal(SatisDurumu.Tamamlandi, basarili[0].Durum);
+        Assert.Equal("SAT-2026-000001", basarili[0].BelgeNo);
+        // Kaybeden beklenen ret nedeni: ck_bakiye_miktar (23514) —
+        // yetersiz stok yoluyla ayni kararli hata ailesi (EF sararsa
+        // DbUpdateException icinde PostgresException gelir).
+        var pg = hatali[0] as PostgresException
+            ?? hatali[0].InnerException as PostgresException;
+        Assert.NotNull(pg);
+        Assert.Equal("23514", pg.SqlState);
+
+        // Final state exact: tek satis, tek teslim hareketi, arac 1 -> 0,
+        // musteri 0 -> 1; belge sayaci tek artti.
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        Assert.Equal(1, await oku.Satislar.CountAsync());
+        await using var envanter = EnvanterBaglamiOlustur(dize, tenantBaglami);
+        Assert.Equal(1, await envanter.StokHareketler
+            .CountAsync(h => h.HareketTuru == HareketTuru.AractanMusteriyeTeslim.ToString()));
+        Assert.Equal(0, await BakiyeAsync(envanter, fikstur.AracLokasyonId, fikstur.TupTuruId, StokDurumu.Dolu));
+        Assert.Equal(1, await BakiyeAsync(envanter, fikstur.MusteriLokasyonId, fikstur.TupTuruId, StokDurumu.Dolu));
+        Assert.Equal("1", await TekDegerSorAsync(
+            dize,
+            "SELECT son_sira FROM tup.belge_numara_sayaci WHERE turu = 'SAT'"));
+    }
+
+    [Fact]
+    public async Task TaslagiTamamlaAsync_EszamanliIkiCagri_TekTamamlanma()
+    {
+        // GS-TBP-127-04b: ayni taslak iki eszamanli tamamlama cagrisi
+        // alir — satis satiri FOR UPDATE serilestirir; kaybeden durum
+        // kapisinda SATIS_DURUM ile reddedilir, stok/cari etkisi tek kalir.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+
+        Guid satisId;
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            satisId = (await servis.TaslakOlusturAsync(
+                fikstur.IsletmeId, fikstur.MusteriId,
+                [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 2, 500m)],
+                [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 1000m)],
+                "satis-taslak-yaris", Simdi)).Id;
+        }
+
+        // Iki cagriyi da satis satirinin FOR UPDATE'inde beklet, sonra
+        // kilidi birak — gercek eszamanli yaris.
+        await using var kilitBaglantisi = new NpgsqlConnection(dize);
+        await kilitBaglantisi.OpenAsync();
+        await using var kilitIslemi = await kilitBaglantisi.BeginTransactionAsync();
+        await using (var komut = new NpgsqlCommand(
+            $"SELECT id FROM tup.satis WHERE id = '{satisId}' FOR UPDATE",
+            kilitBaglantisi, kilitIslemi))
+        {
+            await komut.ExecuteNonQueryAsync();
+        }
+
+        static async Task<object> GuvenliCalistirAsync(Func<Task<Satis>> cagri)
+        {
+            try
+            {
+                return await cagri();
+            }
+            catch (InvalidOperationException hata)
+            {
+                return hata;
+            }
+        }
+
+        Task<object> Cagri() => Task.Run(async () =>
+        {
+            await using var baglam = BaglamOlustur(dize, tenantBaglami);
+            return await GuvenliCalistirAsync(
+                () => ServisOlustur(baglam, tenantBaglami).TaslagiTamamlaAsync(
+                    satisId, fikstur.AracLokasyonId, fikstur.MusteriLokasyonId, Simdi));
+        });
+
+        var gorevA = Cagri();
+        var gorevB = Cagri();
+        await KilitBekleyicisiGorAsync(dize);
+        await kilitIslemi.CommitAsync();
+        var sonuclar = await Task.WhenAll(gorevA, gorevB);
+
+        var basarili = sonuclar.OfType<Satis>().ToList();
+        var reddedilen = sonuclar.OfType<InvalidOperationException>().ToList();
+        Assert.Single(basarili);
+        Assert.Single(reddedilen);
+        Assert.Contains("SATIS_DURUM", reddedilen[0].Message);
+        Assert.Equal(SatisDurumu.Tamamlandi, basarili[0].Durum);
+        Assert.Equal("SAT-2026-000001", basarili[0].BelgeNo);
+
+        // Final state exact: tek satis Tamamlandi, kalem/odeme tek
+        // set, tek teslim hareketi, bakiye 5 -> 3 / 0 -> 2, cari 2
+        // satir, sayac 1.
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        var satis = await oku.Satislar.SingleAsync();
+        Assert.Equal(SatisDurumu.Tamamlandi, satis.Durum);
+        Assert.Equal(1, await oku.SatisKalemleri.CountAsync());
+        Assert.Equal(1, await oku.SatisOdemeleri.CountAsync());
+        await using var envanter = EnvanterBaglamiOlustur(dize, tenantBaglami);
+        Assert.Equal(1, await envanter.StokHareketler
+            .CountAsync(h => h.HareketTuru == HareketTuru.AractanMusteriyeTeslim.ToString()));
+        Assert.Equal(3, await BakiyeAsync(envanter, fikstur.AracLokasyonId, fikstur.TupTuruId, StokDurumu.Dolu));
+        Assert.Equal(2, await BakiyeAsync(envanter, fikstur.MusteriLokasyonId, fikstur.TupTuruId, StokDurumu.Dolu));
+        await using var cariDb = CariBaglamiOlustur(dize, tenantBaglami);
+        Assert.Equal(2, await cariDb.CariHareketler.CountAsync());
+        Assert.Equal("1", await TekDegerSorAsync(
+            dize,
+            "SELECT son_sira FROM tup.belge_numara_sayaci WHERE turu = 'SAT'"));
+    }
+
     private static async Task<Guid> IadeTupTuruEkleAsync(
         string dize,
         DogrulanmisTenantBaglami tenantBaglami,
