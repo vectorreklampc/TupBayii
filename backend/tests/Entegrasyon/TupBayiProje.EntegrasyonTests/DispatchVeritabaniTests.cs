@@ -564,7 +564,8 @@ public sealed class DispatchVeritabaniTests(PostgreSqlKonteyneri postgreSql)
             baglam,
             new AracUygunlukServisi(),
             new StokHareketSozlesmeUyarlayici(baglam.TenantBaglami),
-            new TeslimatSozlesmeUyarlayici(baglam.TenantBaglami));
+            new TeslimatSozlesmeUyarlayici(baglam.TenantBaglami),
+            new MusteriEmanetSozlesmeUyarlayici(baglam.TenantBaglami));
 
     private static async Task AssertSqlHatasiAsync(string dize, string sqlState, string sql)
     {
