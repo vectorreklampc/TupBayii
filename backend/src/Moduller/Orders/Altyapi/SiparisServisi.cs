@@ -92,6 +92,7 @@ public sealed class SiparisServisi(
             baglam.Siparisler.Add(siparis);
             await baglam.SaveChangesAsync(iptal);
             await islem.CommitAsync(iptal);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
             return siparis;
         }
         catch (DbUpdateException hata) when (IdempotencyCakismasiMi(hata))

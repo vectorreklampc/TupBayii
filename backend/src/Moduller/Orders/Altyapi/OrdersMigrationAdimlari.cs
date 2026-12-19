@@ -10,6 +10,8 @@ public static class OrdersMigrationAdimlari
 {
     public const string SiparisSemaSurumu = "20261222110000_SiparisSema";
 
+    public const string DispatchSemaSurumu = "20261223110000_DispatchSema";
+
     public static IReadOnlyList<TenantMigrationAdimi> Adimlar { get; } =
     [
         new TenantMigrationAdimi(
@@ -174,6 +176,106 @@ public static class OrdersMigrationAdimlari
                 "CREATE TRIGGER trg_skalem_kilit BEFORE INSERT OR UPDATE OR DELETE " +
                 "ON tup.siparis_kalemi FOR EACH ROW " +
                 "EXECUTE FUNCTION tup.siparis_kalem_kilit_engelle()",
+            ]),
+
+        // TBP-132 / sozlesme 2.2: dispatch gorevi. Siparis basina tek
+        // aktif gorev (Bekliyor|Atandi); kurye ve arac uzerinde tek aktif
+        // atama — uc unique partial kisit atomic claim'in DB tarafi.
+        // arac referansi Fleet'e bilesik FK; arac_lokasyon_id Inventory
+        // snapshot'i; kurye_id Identity mantiksal referansi (FK'siz).
+        new TenantMigrationAdimi(
+            DispatchSemaSurumu,
+            [
+                "CREATE TABLE IF NOT EXISTS tup.teslimat_gorev (" +
+                "id uuid CONSTRAINT pk_teslimat_gorev PRIMARY KEY, " +
+                "isletme_id uuid NOT NULL, " +
+                "siparis_id uuid NOT NULL, " +
+                "durum varchar(12) NOT NULL, " +
+                "kurye_id uuid, " +
+                "arac_id uuid, " +
+                "arac_lokasyon_id uuid, " +
+                "gerekli_kapasite_kg numeric(9,2), " +
+                "olusturma_zamani timestamptz NOT NULL, " +
+                "guncelleme_zamani timestamptz NOT NULL, " +
+                "kapanis_zamani timestamptz, " +
+                "CONSTRAINT ck_gorev_id_v7 CHECK (uuid_extract_version(id) = 7), " +
+                "CONSTRAINT ck_gorev_durum " +
+                "CHECK (durum IN ('Bekliyor', 'Atandi', 'Tamamlandi', 'Iptal', 'Basarisiz')), " +
+                // Atama alanlari hep birlikte dolu ya da bos; Atandi'da
+                // dolu zorunlu, snapshot kapasiteleriyle birlikte.
+                "CONSTRAINT ck_gorev_atama_alanlari CHECK (" +
+                "(kurye_id IS NULL AND arac_id IS NULL AND arac_lokasyon_id IS NULL " +
+                "AND gerekli_kapasite_kg IS NULL) OR " +
+                "(kurye_id IS NOT NULL AND arac_id IS NOT NULL " +
+                "AND arac_lokasyon_id IS NOT NULL AND gerekli_kapasite_kg IS NOT NULL)), " +
+                "CONSTRAINT ck_gorev_atandi_dolu " +
+                "CHECK (durum <> 'Atandi' OR kurye_id IS NOT NULL), " +
+                "CONSTRAINT ck_gorev_zamanlar CHECK (" +
+                "guncelleme_zamani >= olusturma_zamani AND " +
+                "(kapanis_zamani IS NULL OR kapanis_zamani >= olusturma_zamani) AND " +
+                "((durum IN ('Bekliyor', 'Atandi') AND kapanis_zamani IS NULL) OR " +
+                "(durum IN ('Tamamlandi', 'Iptal', 'Basarisiz') AND kapanis_zamani IS NOT NULL))), " +
+                "CONSTRAINT fk_gorev_isletme FOREIGN KEY (isletme_id) " +
+                "REFERENCES tup.isletme(id), " +
+                "CONSTRAINT fk_gorev_siparis FOREIGN KEY (isletme_id, siparis_id) " +
+                "REFERENCES tup.siparis (isletme_id, id), " +
+                "CONSTRAINT fk_gorev_arac FOREIGN KEY (isletme_id, arac_id) " +
+                "REFERENCES tup.arac (isletme_id, id), " +
+                "CONSTRAINT fk_gorev_lokasyon FOREIGN KEY (isletme_id, arac_lokasyon_id) " +
+                "REFERENCES tup.stok_lokasyon (isletme_id, id))",
+
+                // Atomic claim kisitlari: check-then-act yerine DB'nin
+                // unique ihlali ATAMA_CAKISMA'ya cevrilir.
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_gorev_siparis_aktif " +
+                "ON tup.teslimat_gorev (isletme_id, siparis_id) " +
+                "WHERE durum IN ('Bekliyor', 'Atandi')",
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_gorev_kurye_aktif " +
+                "ON tup.teslimat_gorev (isletme_id, kurye_id) " +
+                "WHERE durum = 'Atandi'",
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_gorev_arac_aktif " +
+                "ON tup.teslimat_gorev (isletme_id, arac_id) " +
+                "WHERE durum = 'Atandi'",
+
+                "CREATE INDEX IF NOT EXISTS ix_gorev_kuyruk " +
+                "ON tup.teslimat_gorev (isletme_id, durum, olusturma_zamani)",
+
+                // Kayit koruma: gorev silinemez; kimlik/siparis/olusturma
+                // degismez; atama snapshot'i (kurye/arac/lokasyon/
+                // kapasite) atandiktan sonra degismez; kapali gecis
+                // haritasi domainle bire bir.
+                "CREATE OR REPLACE FUNCTION tup.gorev_kilit_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "RAISE EXCEPTION 'teslimat gorevi silinemez (kayit korunur)'; " +
+                "END IF; " +
+                "IF OLD.durum IN ('Tamamlandi', 'Iptal', 'Basarisiz') THEN " +
+                "RAISE EXCEPTION 'terminal durumdaki gorev degistirilemez'; " +
+                "END IF; " +
+                "IF NEW.id IS DISTINCT FROM OLD.id OR " +
+                "NEW.isletme_id IS DISTINCT FROM OLD.isletme_id OR " +
+                "NEW.siparis_id IS DISTINCT FROM OLD.siparis_id OR " +
+                "NEW.olusturma_zamani IS DISTINCT FROM OLD.olusturma_zamani THEN " +
+                "RAISE EXCEPTION 'gorev kayit alanlari degistirilemez'; " +
+                "END IF; " +
+                "IF OLD.kurye_id IS NOT NULL AND (" +
+                "NEW.kurye_id IS DISTINCT FROM OLD.kurye_id OR " +
+                "NEW.arac_id IS DISTINCT FROM OLD.arac_id OR " +
+                "NEW.arac_lokasyon_id IS DISTINCT FROM OLD.arac_lokasyon_id OR " +
+                "NEW.gerekli_kapasite_kg IS DISTINCT FROM OLD.gerekli_kapasite_kg) THEN " +
+                "RAISE EXCEPTION 'atama snapshoti degistirilemez'; " +
+                "END IF; " +
+                "IF NEW.durum IS DISTINCT FROM OLD.durum AND NOT (" +
+                "(OLD.durum = 'Bekliyor' AND NEW.durum IN ('Atandi', 'Iptal')) OR " +
+                "(OLD.durum = 'Atandi' AND NEW.durum IN ('Tamamlandi', 'Iptal', 'Basarisiz'))) THEN " +
+                "RAISE EXCEPTION 'gecersiz gorev durum gecisi'; " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_gorev_kilit ON tup.teslimat_gorev",
+                "CREATE TRIGGER trg_gorev_kilit BEFORE UPDATE OR DELETE " +
+                "ON tup.teslimat_gorev FOR EACH ROW " +
+                "EXECUTE FUNCTION tup.gorev_kilit_engelle()",
             ]),
     ];
 }
