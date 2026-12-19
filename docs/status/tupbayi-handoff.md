@@ -1152,3 +1152,38 @@ orchestration modeli ve sahip domainlerle erisim kurallari.
   guncelleme, depozitosuz iliski, musterisiz SATIS_DEPOZITO rollback,
   DB kisit kanitlari); bosIade>miktar testi domain reddine cevrildi.
 - Tam suit 342+69+814 sifir dusen; Codex tur-1 temiz; CI 6/6.
+
+## WORK_DONE — TBP-123 (PR #90, squash 63fb866)
+
+SOT-CYL-002 / Satis-POS sozlesmesi 2.5: capraz-tur degisim politikasinin
+satis transaction'i icinde degerlendirilmesi.
+
+- IDegisimPolitikasiSozlesmesi (Cylinders.Sozlesmeler, conn+tx sahip-cagri,
+  yalniz okuma) + DegisimPolitikasiSozlesmeUyarlayici: ayni tur implicit
+  izin; capraz turde iade markasi aktif kabul listesinde (aktiflik
+  PasiflestirmeZamani==null uzerinden — Aktif property EF'de Ignore),
+  tam eslesme OrdinalIgnoreCase (bellek ici; ILIKE joker semantigi
+  tasimaz); kapasite esitligi zorunlu.
+- SatisKalemiGirdisi.IadeTupTuruId: capraz-tur iade kimligi; etkin iade
+  turu MusteridenBosAlim hareketine yazilir; istek ozetine dahil.
+- Karar snapshot'i satira: iade_marka + iade_kapasite_kg +
+  degisim_sonucu (ImplicitIzin/KabulIzin); ret SATIS_DEGISIM ile tam
+  rollback. Bos iadesiz kaleme iade turu verilemez.
+- Sales migration 3. adim (SatisDegisimSurumu): yeni kolonlar +
+  fk_skalem_iade_tup_turu + ck_skalem_iade_tur + ck_skalem_degisim
+  (snapshot hep-birlikte; sonuc iade turuyle uyumlu) +
+  satis_kilit_engelle Tamamlandi dalinda karar zorunlulugu.
+- Implementation notu: karar snapshot'i durum gecisinden once ayni tx'te
+  ayri SaveChanges'le flush edilir — trigger satirlarin son halini gorur.
+- Codex tur-1: iki soru cozuldu — karar zorunlulugu yalniz
+  Taslak→Tamamlandi gecisinde (Iptal/Ters etkilenmez; migration-oncesi
+  Taslak'lar serviste otomatik yeniden degerlendirilir → sozlesmeye not);
+  politika-yarisi kurali sozlesme 2.5'te zaten kabul edilmis (committed-
+  liste aninda karar, snapshot ileriye donuk belge).
+- Testler: 6 yeni Birim + 7 yeni Entegrasyon (implicit snapshot, capraz-
+  tur tam akis + iade-turu hareketi, marka-kabulde-degil/kapasite-farkli/
+  pasif-kabul rollback, ozet ayrimi conflict, bos-iadesiz iade turu
+  reddi, migration adim sayisi).
+- Tam suit 348+69+821 — tek dusen TenantBaglantiPocTests havuz ust
+  siniri (izole 2/2 yesil, diff'le iliskisiz); CI 6/6 (ilk Flutter job
+  Maven 429 — rerun'da gecti).

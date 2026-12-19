@@ -478,3 +478,13 @@ satis_kilit_engelle ile iki katmanda zorlanir. Advisory-lock namespace'i
 cari'yle cakismaz; upsert 23505 riski kilitle onlenir (tx-abort
 yarisi yok). Depozito>0 musteri gerektirmesi trigger'da da kanitli.
 Codex temiz; tam suit yesil; CI 6/6.
+
+## ACCEPTED — TBP-123 (PR #90)
+
+SOT-CYL-002 contract tuketimi sozlesme 2.5'le birebir: evaluation satis
+tx'i icinde, karar (marka+kapasite+sonuc) satira snapshot; capraz-tur
+iade MusteridenBosAlim'i iade turunde yazar. Ret tam rollback
+(SATIS_DEGISIM). Snapshot-tutarlilik ve karar-zorunlulugu ck_skalem_*
+kisitlari + trigger ile veri katmaninda da zorlanir; migration-oncesi
+Taslak'lar icin fail-closed davranis sozlesmede belgeli. Codex sorulari
+doc'a islendi; tam suit yesil; CI 6/6.
