@@ -43,4 +43,21 @@ public interface ITeslimatSozlesmesi
         Guid teslimatId,
         DateTimeOffset simdi,
         CancellationToken iptal = default);
+
+    // TBP-134 / sozlesme 2.3: Yuklendi -> Yolda — kurye yola ciktiginda
+    // teslimat ve aktif denemesi (Acik -> Yolda) ayni tx'te gecer;
+    // siparis tarafi cagiranin sorumlulugundadir (TeslimSonucuBildir,
+    // sozlesme 2.1). Teslimat zaten Yolda ve denemesi de Yolda ise
+    // replay no-op; teslimat Yolda'da ama aktif deneme yoksa
+    // DENEME_YOK (Basarisiz denemeden sonra yeni deneme acilmadan
+    // yola cikilamaz — DenemeTekrarla, TBP-137). Planlandi/Yuklendi
+    // disindaki teslimatlar ve Yuklendi'de aktif deneme yokluğu da
+    // kararli TESLIMAT_DURUM/DENEME_YOK ret kodu uretir.
+    Task<TeslimatOzet> YolaCikAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid gorevId,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default);
 }
