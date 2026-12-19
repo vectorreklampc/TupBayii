@@ -19,6 +19,8 @@ public static class InventoryMigrationAdimlari
 
     public const string StokKilitSirasiSurumu = "20261218200000_StokBakiyeKilitSirasi";
 
+    public const string StokUyumSurumu = "20261219100000_StokUyumSema";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // TBP-108 / SOT-INV-001 / INV-STK-003: kapali lokasyon kumesi —
@@ -461,6 +463,100 @@ public static class InventoryMigrationAdimlari
                 "END IF; " +
                 "END IF; " +
                 "RETURN NEW; END $$",
+            ]),
+
+        // TBP-115 / SOT-INV-003 / ADR-005: reconciliation ve rebuild
+        // sahiplik contract'i. stok_uyum her calismanin gorunur kaydini
+        // tutar (append-only); stok_bakiye_rebuild projection'i
+        // ledger'dan deterministik yeniden uretir — ayni ledger ayni
+        // projection'i verir (guncelleme_zamani ledger'daki son katki
+        // hareketinden gelir, now() kullanilmaz). Rebuild'in dogrudan
+        // yazimi tup.rebuild_izni GUC'iyle trg_bakiye_dogrudan'i
+        // bypass eder; flag'i yalniz bu fonksiyon set eder — cagiran
+        // tarafindan elle flag acilmasi contract ihlalidir.
+        new TenantMigrationAdimi(
+            StokUyumSurumu,
+            [
+                // Reconciliation calisma kaydi: gorunur cikti, append-only.
+                "CREATE TABLE IF NOT EXISTS tup.stok_uyum (" +
+                "id uuid NOT NULL, " +
+                "isletme_id uuid NOT NULL, " +
+                "drift_var boolean NOT NULL, " +
+                "kalem_sayisi integer NOT NULL, " +
+                "onarildi boolean NOT NULL, " +
+                "detay varchar(4000) NOT NULL, " +
+                "calisma_zamani timestamptz NOT NULL, " +
+                "CONSTRAINT pk_stok_uyum PRIMARY KEY (id), " +
+                "CONSTRAINT ck_uyum_kalem CHECK (kalem_sayisi >= 0), " +
+                "CONSTRAINT ck_uyum_drift_tutarli CHECK (drift_var = (kalem_sayisi > 0)), " +
+                "CONSTRAINT ck_uyum_onarim CHECK (onarildi = false OR drift_var), " +
+                "CONSTRAINT fk_uyum_isletme FOREIGN KEY (isletme_id) " +
+                "REFERENCES tup.isletme (id))",
+                "CREATE INDEX IF NOT EXISTS ix_uyum_isletme " +
+                "ON tup.stok_uyum (isletme_id, calisma_zamani)",
+
+                // Append-only: tutanak korunur.
+                "DROP TRIGGER IF EXISTS trg_uyum_append_only ON tup.stok_uyum",
+                "CREATE TRIGGER trg_uyum_append_only BEFORE UPDATE OR DELETE " +
+                "ON tup.stok_uyum FOR EACH ROW EXECUTE FUNCTION tup.append_only_engelle()",
+                "DROP TRIGGER IF EXISTS trg_uyum_truncate ON tup.stok_uyum",
+                "CREATE TRIGGER trg_uyum_truncate BEFORE TRUNCATE " +
+                "ON tup.stok_uyum FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
+
+                // Rebuild'in dogrudan yazim kapisini acan tek yol:
+                // tup.rebuild_izni GUC'i yalniz stok_bakiye_rebuild
+                // fonksiyonu set_config ile acar; WHEN kosulunda flag
+                // '1' degilse engelleme aktif kalir.
+                "DROP TRIGGER IF EXISTS trg_bakiye_dogrudan ON tup.stok_bakiye",
+                "CREATE TRIGGER trg_bakiye_dogrudan BEFORE INSERT OR UPDATE OR DELETE " +
+                "ON tup.stok_bakiye FOR EACH ROW WHEN (" +
+                "pg_trigger_depth() = 0 AND " +
+                "current_setting('tup.rebuild_izni', true) IS DISTINCT FROM '1') " +
+                "EXECUTE FUNCTION tup.stok_bakiye_dogrudan_yazim_engelle()",
+
+                // Projection'i ledger'dan rebuild eder: ledger'da izi
+                // olmayan bakiye satirlari silinir, net degerler set
+                // edilir. Deterministik: ayni ledger ayni sonucu verir.
+                "CREATE OR REPLACE FUNCTION tup.stok_bakiye_rebuild(p_isletme_id uuid) " +
+                "RETURNS void LANGUAGE plpgsql AS $$ " +
+                "BEGIN " +
+                "PERFORM set_config('tup.rebuild_izni', '1', true); " +
+                "DELETE FROM tup.stok_bakiye b " +
+                "WHERE b.isletme_id = p_isletme_id AND NOT EXISTS ( " +
+                "SELECT 1 FROM ( " +
+                "SELECT h.lokasyon_id, h.tup_turu_id, h.stok_durumu " +
+                "FROM ( " +
+                "SELECT kaynak_lokasyon_id AS lokasyon_id, tup_turu_id, " +
+                "kaynak_durumu AS stok_durumu " +
+                "FROM tup.stok_hareket " +
+                "WHERE isletme_id = p_isletme_id AND kaynak_lokasyon_id IS NOT NULL " +
+                "UNION ALL " +
+                "SELECT hedef_lokasyon_id, tup_turu_id, hedef_durumu " +
+                "FROM tup.stok_hareket " +
+                "WHERE isletme_id = p_isletme_id AND hedef_lokasyon_id IS NOT NULL " +
+                ") h GROUP BY h.lokasyon_id, h.tup_turu_id, h.stok_durumu " +
+                ") n WHERE n.lokasyon_id = b.lokasyon_id " +
+                "AND n.tup_turu_id = b.tup_turu_id AND n.stok_durumu = b.stok_durumu); " +
+                "INSERT INTO tup.stok_bakiye " +
+                "(isletme_id, lokasyon_id, tup_turu_id, stok_durumu, miktar, guncelleme_zamani) " +
+                "SELECT p_isletme_id, n.lokasyon_id, n.tup_turu_id, n.stok_durumu, " +
+                "n.miktar, n.son_zaman FROM ( " +
+                "SELECT h.lokasyon_id, h.tup_turu_id, h.stok_durumu, " +
+                "sum(h.delta) AS miktar, max(h.zaman) AS son_zaman FROM ( " +
+                "SELECT kaynak_lokasyon_id AS lokasyon_id, tup_turu_id, " +
+                "kaynak_durumu AS stok_durumu, -miktar AS delta, olusturma_zamani AS zaman " +
+                "FROM tup.stok_hareket " +
+                "WHERE isletme_id = p_isletme_id AND kaynak_lokasyon_id IS NOT NULL " +
+                "UNION ALL " +
+                "SELECT hedef_lokasyon_id, tup_turu_id, hedef_durumu, miktar, olusturma_zamani " +
+                "FROM tup.stok_hareket " +
+                "WHERE isletme_id = p_isletme_id AND hedef_lokasyon_id IS NOT NULL " +
+                ") h GROUP BY h.lokasyon_id, h.tup_turu_id, h.stok_durumu " +
+                ") n " +
+                "ON CONFLICT (isletme_id, lokasyon_id, tup_turu_id, stok_durumu) " +
+                "DO UPDATE SET miktar = EXCLUDED.miktar, " +
+                "guncelleme_zamani = EXCLUDED.guncelleme_zamani; " +
+                "END $$",
             ]),
     ];
 }
