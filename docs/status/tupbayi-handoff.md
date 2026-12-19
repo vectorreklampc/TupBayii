@@ -1551,3 +1551,33 @@ WORK_DONE TBP-137 (2026-12-19, PR #102, squash c2ec448)
   gerektirir.
 - Siradaki: TBP-138 vehicle return ve reconciliation (sozlesme 2.5
   IadeKapat + AractanDepoya toplu kapanis).
+WORK_DONE TBP-138 (2026-12-19, PR #103, squash da94815)
+- GorevIadeKapatAsync (sozlesme 2.5 IadeKapat): tek tx'te gorev FOR
+  UPDATE (terminal + iade kapansiz) -> iade sayim tutanagi (pre-return
+  snapshot) -> AractanDepoya hareketleri (iade:{gorevId}:{sira}) ->
+  teslimat + gorev iade_kapanis_zamani.
+- iade_kapanis_zamani write-once kolon hem teslimat (Delivery) hem
+  teslimat_gorev (Orders) tablosunda; teslimat_kilit_engelle /
+  gorev_kilit_engelle trigger'lari yeniden kuruldu — terminal kayitta
+  yalniz iade_kapanis_zamani NULL->deger yazimi serbest.
+- ITeslimatSozlesmesi.IadeKapatAsync: goreve bagli teslimat varsa
+  IadeyiKapat — write-once, replay no-op (SOT-DEL-002: kurye
+  reconciliation Delivery sahipliginde, Orders orkestre eder).
+- Yeni IStokSayimSozlesmesi + StokSayimSozlesmeUyarlayici: sayilan !=
+  sistem ise arac lokasyonunda Acik StokSayim tutanagi acar; fark
+  duzeltme hareketleri (SayimFarkDuzeltme) mevcut onay->uygula akisina
+  aittir — IadeKapat duzeltme yazmaz (SOT-INV-004).
+- Sifir sayilan kalem: tutanakta reconcile farki olarak kalir, fiziksel
+  hareket yazilmaz (0 miktar hareket defterince reddedilir).
+- Yetersiz arac stogu (sayilan > arac bakiyesi): ck_bakiye_miktar ihlali
+  kararli IADE_STOK hatasina maplenir; tx tamamen geri alinir.
+- Testler: 9 birim (gorev+teslimat IadeyiKapat: terminal-gerekir,
+  write-once, replay, zaman kisiti) + 9 entegrasyon (tek-tx, replay
+  no-op, sayim farki tutanagi, sifir-sayilan, IADE_STOK, non-terminal
+  ret). Odakli 70/70; tam suit 432+69+933/934 (1 bilinen
+  TenantBaglantiPocTests flake — izole 2/2 yesil).
+- Codex: 1xP2 (sifir-miktar kalem hareketi tx'i reddeder — fix + test);
+  tur-2 temiz.
+- CI 6/6.
+- Siradaki: TBP-139 Delivery GS test paketi (duplicate/assignment-race/
+  vehicle-stock oracle'lari), sonra TBP-140 P10-GATE.
