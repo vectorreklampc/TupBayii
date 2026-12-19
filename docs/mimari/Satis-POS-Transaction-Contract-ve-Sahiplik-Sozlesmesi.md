@@ -58,6 +58,20 @@ kayıtlar:
   kapanışı üretir.
 - Depozito, müşteri emanet kaydıyla ilişkili ayrı satır/etkidir;
   `SOT-CYL-003` sorumluluğu Cylinders'ın contract'ı üzerinden işlenir.
+  **TBP-122 kararları:**
+  - Kalem `depozito_birim_tutari` snapshot'ı taşır; depozito etkisi
+    `depozito_tutari = (miktar − bos_iade_miktari) × depozito_birim_tutari`
+    olarak `genel_toplam`'a dahildir — iade edilen boş zaten depozito
+    taşır, değişim net adet üzerinden ücretlendirilir.
+  - `bos_iade_miktari ≤ miktar` kalem başına zorlanır: net negatif
+    depozito **iadesi** demektir; iade/mahsup akışı defer'da olduğundan
+    fail-closed reddedilir (domain + `ck_skalem_bos_sinir`).
+  - Depozito > 0 taşıyan kalem müşteri bağlantısı gerektirir
+    (`SATIS_DEPOZITO` + trigger); yükümlülük emanet takibine bağlanır.
+  - Tamamlamada her müşterili kalem için `IMusteriEmanetSozlesmesi`
+    aynı tx'te çağrılır: Aktif emanet yoksa açılır, varsa depozito
+    birim tutarı **son anlaşmaya** güncellenir (idempotent upsert;
+    serileştirme contract içindeki transaction-scoped advisory lock).
 
 ### 2.2 Kapalı durum kümesi
 
@@ -201,7 +215,7 @@ karara bağlanır.
 | Sale aggregate + orchestration implementasyonu | TBP-119 done (PR #86) | `satis`/`satis_kalemi`/`satis_odeme` + tek-tx `SatisServisi` (Taslak/Tamamla, sahip contract çağrıları `DbConnection`+`DbTransaction` ile aynı tx'te) |
 | Nakit/Kart/Banka/Cari/parçalı ödeme akışları | TBP-120 done (PR #87) | `ICariSatisPostingSozlesmesi`: brüt borc + tahsilat ayrımı, müşteri advisory lock + in-tx limit kontrolü; parçalı ödeme kompozisyon satırları `satis_odeme`'de — ayrı "Parçalı" türü yok |
 | Standart dolu satış + boş dönüş akışı | TBP-121 done (PR #88) | `IStokHareketSozlesmesi.BosIadeYazAsync` → `MusteridenBosAlim` (müşteri Dolu → araç Bos), aynı tx'te; parasal etki yok, aynı tür implicit izin |
-| Depozito ve customer-held cylinder entegrasyonu | TBP-122 | `SOT-CYL-003` contract tüketimi |
+| Depozito ve customer-held cylinder entegrasyonu | TBP-122 done (PR #88+) | `IMusteriEmanetSozlesmesi` upsert + kalem depozito snapshot'ı + `genel_toplam` depozito dahil (§2.1 TBP-122 kararları) |
 | Cross-brand policy POS entegrasyonu | TBP-123 | Policy evaluation contract implementasyonu |
 | Fiyat override, indirim, yetkilendirme | TBP-124 | Yetki kuralı ayrı paket |
 | Sale reversal/cancellation/correction akışları | TBP-125 | Contract §3'te; akış implementasyonu sonraki |

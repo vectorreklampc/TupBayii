@@ -32,8 +32,8 @@ public sealed class SatisTests
     public void KalemEkle_TutarVeGenelToplamiHesaplar()
     {
         var satis = Taslak();
-        satis.KalemEkle(TupTuruId, miktar: 2, bosIadeMiktari: 0, birimFiyat: 980.50m);
-        satis.KalemEkle(TupTuruId, miktar: 1, bosIadeMiktari: 1, birimFiyat: 100m);
+        satis.KalemEkle(TupTuruId, miktar: 2, bosIadeMiktari: 0, birimFiyat: 980.50m, depozitoBirimTutari: 0m);
+        satis.KalemEkle(TupTuruId, miktar: 1, bosIadeMiktari: 1, birimFiyat: 100m, depozitoBirimTutari: 0m);
 
         Assert.Equal(2, satis.Kalemler.Count);
         Assert.Equal(1961m + 100m, satis.GenelToplam);
@@ -47,11 +47,11 @@ public sealed class SatisTests
         var satis = Taslak();
 
         Assert.Throws<ArgumentOutOfRangeException>(
-            () => satis.KalemEkle(TupTuruId, miktar: 0, bosIadeMiktari: 0, birimFiyat: 10m));
+            () => satis.KalemEkle(TupTuruId, miktar: 0, bosIadeMiktari: 0, birimFiyat: 10m, depozitoBirimTutari: 0m));
         Assert.Throws<ArgumentOutOfRangeException>(
-            () => satis.KalemEkle(TupTuruId, miktar: 1, bosIadeMiktari: -1, birimFiyat: 10m));
+            () => satis.KalemEkle(TupTuruId, miktar: 1, bosIadeMiktari: -1, birimFiyat: 10m, depozitoBirimTutari: 0m));
         Assert.Throws<ArgumentOutOfRangeException>(
-            () => satis.KalemEkle(TupTuruId, miktar: 1, bosIadeMiktari: 0, birimFiyat: -0.01m));
+            () => satis.KalemEkle(TupTuruId, miktar: 1, bosIadeMiktari: 0, birimFiyat: -0.01m, depozitoBirimTutari: 0m));
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public sealed class SatisTests
     public void Tamamla_OdemeYokken_Reddeder()
     {
         var satis = Taslak();
-        satis.KalemEkle(TupTuruId, 1, 0, 100m);
+        satis.KalemEkle(TupTuruId, 1, 0, 100m, 0m);
 
         var hata = Assert.Throws<InvalidOperationException>(
             () => satis.Tamamla("SAT-2026-000001", Simdi));
@@ -94,7 +94,7 @@ public sealed class SatisTests
     {
         var satis = Satis.TaslakOlustur(
             IsletmeId, null, "anahtar-c", new string('a', 64), Simdi);
-        satis.KalemEkle(TupTuruId, 1, 0, 100m);
+        satis.KalemEkle(TupTuruId, 1, 0, 100m, 0m);
         satis.OdemeEkle(OdemeTuru.Cari, 100m);
 
         var hata = Assert.Throws<InvalidOperationException>(
@@ -108,13 +108,80 @@ public sealed class SatisTests
         // Bos iade parasal etki uretmez (Figma 7:609) — tutar yalniz
         // dolu adet x fiyat'tir; stok etkisi servis katmaninda yazilir.
         var satis = Taslak();
-        satis.KalemEkle(TupTuruId, 2, bosIadeMiktari: 1, birimFiyat: 100m);
+        satis.KalemEkle(TupTuruId, 2, bosIadeMiktari: 1, birimFiyat: 100m, depozitoBirimTutari: 0m);
         satis.OdemeEkle(OdemeTuru.Nakit, 200m);
 
         satis.Tamamla("SAT-2026-000001", Simdi);
 
         Assert.Equal(SatisDurumu.Tamamlandi, satis.Durum);
         Assert.Equal(200m, satis.GenelToplam);
+    }
+
+    [Fact]
+    public void KalemEkle_DepozitoNetAdetUzerindenGenelToplamaEklenir()
+    {
+        // Degisim satiri: 2 dolu teslim, 1 bos iade -> depozito yalniz
+        // net 1 adet uzerinden (iade edilen bos zaten depozito tasir).
+        var satis = Taslak();
+        var kalem = satis.KalemEkle(
+            TupTuruId, miktar: 2, bosIadeMiktari: 1, birimFiyat: 100m, depozitoBirimTutari: 50m);
+
+        Assert.Equal(200m, kalem.Tutar);
+        Assert.Equal(50m, kalem.DepozitoTutari);
+        Assert.Equal(250m, satis.GenelToplam);
+    }
+
+    [Fact]
+    public void KalemEkle_BosIadeSatisAdediniAsarsa_Reddeder()
+    {
+        // Net negatif = depozito iadesi demektir; iade/mahsup akisi
+        // defer'da oldugundan fail-closed.
+        var satis = Taslak();
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => satis.KalemEkle(
+                TupTuruId, miktar: 1, bosIadeMiktari: 2, birimFiyat: 10m, depozitoBirimTutari: 0m));
+    }
+
+    [Fact]
+    public void KalemEkle_GecersizDepozito_Reddeder()
+    {
+        var satis = Taslak();
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => satis.KalemEkle(
+                TupTuruId, miktar: 1, bosIadeMiktari: 0, birimFiyat: 10m, depozitoBirimTutari: -0.01m));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => satis.KalemEkle(
+                TupTuruId, miktar: 1, bosIadeMiktari: 0, birimFiyat: 10m, depozitoBirimTutari: 1.00001m));
+    }
+
+    [Fact]
+    public void Tamamla_DepozitoKalemiMusterisiz_Reddeder()
+    {
+        // Depozito yukumlulugu musteri emanetine baglanir; baglanti
+        // olmadan takip edilemez.
+        var satis = Satis.TaslakOlustur(
+            IsletmeId, null, "anahtar-d", new string('a', 64), Simdi);
+        satis.KalemEkle(TupTuruId, 1, 0, 100m, 50m);
+        satis.OdemeEkle(OdemeTuru.Nakit, 150m);
+
+        var hata = Assert.Throws<InvalidOperationException>(
+            () => satis.Tamamla("SAT-2026-000001", Simdi));
+        Assert.Contains("SATIS_DEPOZITO", hata.Message);
+    }
+
+    [Fact]
+    public void Tamamla_DepozitosuzKalemMusterisiz_Gecer()
+    {
+        var satis = Satis.TaslakOlustur(
+            IsletmeId, null, "anahtar-e", new string('a', 64), Simdi);
+        satis.KalemEkle(TupTuruId, 1, 0, 100m, 0m);
+        satis.OdemeEkle(OdemeTuru.Nakit, 100m);
+
+        satis.Tamamla("SAT-2026-000001", Simdi);
+
+        Assert.Equal(SatisDurumu.Tamamlandi, satis.Durum);
     }
 
     [Fact]
@@ -173,7 +240,7 @@ public sealed class SatisTests
     private static Satis Tamamlanabilir()
     {
         var satis = Taslak();
-        satis.KalemEkle(TupTuruId, 2, 0, 500m);
+        satis.KalemEkle(TupTuruId, 2, 0, 500m, 0m);
         satis.OdemeEkle(OdemeTuru.Nakit, 600m);
         satis.OdemeEkle(OdemeTuru.Cari, 400m);
         return satis;

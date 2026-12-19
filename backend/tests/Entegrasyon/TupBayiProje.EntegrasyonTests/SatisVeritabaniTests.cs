@@ -56,14 +56,14 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
 
-        await uygulayici.UygulaAsync(dize, SalesMigrationAdimlari.SatisSemaSurumu);
+        await uygulayici.UygulaAsync(dize, SalesMigrationAdimlari.SatisDepozitoSurumu);
 
         Assert.True(await TabloVarMiAsync(dize, "satis"));
         Assert.True(await TabloVarMiAsync(dize, "satis_kalemi"));
         Assert.True(await TabloVarMiAsync(dize, "satis_odeme"));
         // TenantOps 8 + Customers 4 + Pricing 1 + Cylinders 4 +
-        // Inventory 6 + Accounting 3 + Sales 1.
-        Assert.Equal(27, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
+        // Inventory 6 + Accounting 3 + Sales 2.
+        Assert.Equal(28, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
     }
 
     [Fact]
@@ -339,13 +339,15 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         int bosIade,
         decimal fiyat,
         string odemeTuru,
-        decimal tutar)
+        decimal tutar,
+        decimal depozito = 0m)
     {
         var duz = new StringBuilder();
         duz.Append(musteriId?.ToString("D") ?? "-");
         duz.Append('|').Append(tupTuruId.ToString("D")).Append(':').Append(miktar)
             .Append(':').Append(bosIade)
-            .Append(':').Append(fiyat.ToString(CultureInfo.InvariantCulture));
+            .Append(':').Append(fiyat.ToString(CultureInfo.InvariantCulture))
+            .Append(':').Append(depozito.ToString(CultureInfo.InvariantCulture));
         duz.Append("||");
         duz.Append('|').Append(odemeTuru)
             .Append(':').Append(tutar.ToString(CultureInfo.InvariantCulture));
@@ -429,11 +431,11 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     }
 
     [Fact]
-    public async Task TamamlaAsync_BosIadeMusteriEmanetindenFazlaysa_TamRollbackOlur()
+    public async Task TamamlaAsync_BosIadeSatisAdediniAsarsa_DomainReddeder()
     {
-        // Iade, musterinin dolu emaneti + bu satisin tesliminden fazla
-        // olamaz — veri katmani ck_bakiye_miktar ile reddeder ve butun
-        // sahip yazilari geri alinir.
+        // Iade, satis adedini asarsa net depozito iadesi dogar — defer
+        // akisi olmadan domain fail-closed reddeder (ck_skalem_bos_sinir
+        // DB savunmasi ayrica kanitlidir); orchestration'a hic girilmez.
         var dize = await BosTenantVeritabaniAsync();
         var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
         var fikstur = await FiksturKurAsync(dize, tenantBaglami);
@@ -442,8 +444,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         await using (var baglam = BaglamOlustur(dize, tenantBaglami))
         {
             var servis = ServisOlustur(baglam, tenantBaglami);
-            // Teslim 1 dolu yazar; iade 3 istiyor — musteri Dolu 1 < 3.
-            await Assert.ThrowsAsync<DbUpdateException>(async () =>
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
                 await servis.TamamlaAsync(
                     fikstur.IsletmeId, fikstur.MusteriId,
                     [new SatisServisi.SatisKalemiGirdisi(
@@ -785,6 +786,229 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         Assert.Equal(0, await cariDb.CariHareketler.CountAsync());
     }
 
+    [Fact]
+    public async Task TamamlaAsync_DepozitoluSatis_EmanetVeDepozitoToplamiYazar()
+    {
+        // Sozlesme 2.3 adim 4 / SOT-CYL-003: depozito net adet uzerinden
+        // genel toplama eklenir (2 dolu - 1 iade = 1 net); emanet kaydi
+        // kalemin depozito snapshot'iyla ayni tx'te acilir.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+
+        Satis satis;
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            satis = await servis.TamamlaAsync(
+                fikstur.IsletmeId, fikstur.MusteriId,
+                [new SatisServisi.SatisKalemiGirdisi(
+                    fikstur.TupTuruId,
+                    Miktar: 2,
+                    BirimFiyat: 500m,
+                    BosIadeMiktari: 1,
+                    DepozitoBirimTutari: 50m)],
+                [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 1050m)],
+                fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                "satis-tst-dep1", Simdi);
+        }
+
+        Assert.Equal(1050m, satis.GenelToplam);
+        var kalem = satis.Kalemler.Single();
+        Assert.Equal(50m, kalem.DepozitoBirimTutari);
+        Assert.Equal(50m, kalem.DepozitoTutari);
+
+        // Emanet: tek Aktif kayit, satistaki depozito sartiyla.
+        await using var cyl = CylindersBaglamiOlustur(dize, tenantBaglami);
+        var emanet = await cyl.MusteriTupEmanetleri.SingleAsync();
+        Assert.Equal(fikstur.MusteriId, emanet.MusteriId);
+        Assert.Equal(fikstur.TupTuruId, emanet.TupTuruId);
+        Assert.Equal(50m, emanet.DepozitoBirimTutari);
+        Assert.Equal(EmanetDurumu.Aktif, emanet.Durum);
+
+        // Brut borc depozito dahil genel toplami tasir.
+        await using var cariDb = CariBaglamiOlustur(dize, tenantBaglami);
+        Assert.Equal(1050m, await cariDb.CariHareketler
+            .Where(h => h.Turu == CariHareketTuru.Borc)
+            .Select(h => h.Tutar)
+            .SingleAsync());
+    }
+
+    [Fact]
+    public async Task TamamlaAsync_MevcutEmanet_DepozitoSonAnlasmayaGuncellenir()
+    {
+        // Ikinci satis ayni (musteri, tup turu) icin yeni kayit acmaz —
+        // Aktif donemin depozito sarti son anlasmaya guncellenir
+        // (idempotent upsert; ux_emanet_aktif tek donemi zorlar).
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 10);
+
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            await servis.TamamlaAsync(
+                fikstur.IsletmeId, fikstur.MusteriId,
+                [new SatisServisi.SatisKalemiGirdisi(
+                    fikstur.TupTuruId, 2, 500m, DepozitoBirimTutari: 50m)],
+                [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 1100m)],
+                fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                "satis-tst-dep2a", Simdi);
+        }
+
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            await servis.TamamlaAsync(
+                fikstur.IsletmeId, fikstur.MusteriId,
+                [new SatisServisi.SatisKalemiGirdisi(
+                    fikstur.TupTuruId, 1, 500m, DepozitoBirimTutari: 75m)],
+                [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 575m)],
+                fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                "satis-tst-dep2b", Simdi);
+        }
+
+        await using var cyl = CylindersBaglamiOlustur(dize, tenantBaglami);
+        var emanetler = await cyl.MusteriTupEmanetleri.ToListAsync();
+        var emanet = Assert.Single(emanetler);
+        Assert.Equal(EmanetDurumu.Aktif, emanet.Durum);
+        Assert.Equal(75m, emanet.DepozitoBirimTutari);
+    }
+
+    [Fact]
+    public async Task TamamlaAsync_DepozitosuzMusteriliSatis_EmanetKaydiAcilir()
+    {
+        // Depozitosuz satirda bile musteri-tup iliskisi kaydedilir —
+        // fiziksel adet ledger'dan turetilir (SOT-CYL-003 sinir kurali).
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            await servis.TamamlaAsync(
+                fikstur.IsletmeId, fikstur.MusteriId,
+                [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 2, 500m)],
+                [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 1000m)],
+                fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                "satis-tst-dep3", Simdi);
+        }
+
+        await using var cyl = CylindersBaglamiOlustur(dize, tenantBaglami);
+        var emanet = await cyl.MusteriTupEmanetleri.SingleAsync();
+        Assert.Equal(0m, emanet.DepozitoBirimTutari);
+        Assert.Equal(EmanetDurumu.Aktif, emanet.Durum);
+    }
+
+    [Fact]
+    public async Task TamamlaAsync_DepozitoMusterisiz_SatisDepozitoHatasiylaRollbackOlur()
+    {
+        // Depozito yukumlulugu emanet takibi gerektirir — musteri
+        // baglantisi olmadan domain fail-closed reddeder, hicbir sahip
+        // yazisi islenmez.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            var hata = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await servis.TamamlaAsync(
+                    fikstur.IsletmeId, null,
+                    [new SatisServisi.SatisKalemiGirdisi(
+                        fikstur.TupTuruId, 1, 500m, DepozitoBirimTutari: 50m)],
+                    [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 550m)],
+                    fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                    "satis-tst-dep4", Simdi));
+            Assert.Contains("SATIS_DEPOZITO", hata.Message);
+        }
+
+        await using var cyl = CylindersBaglamiOlustur(dize, tenantBaglami);
+        Assert.Equal(0, await cyl.MusteriTupEmanetleri.CountAsync());
+        await using var envanter = EnvanterBaglamiOlustur(dize, tenantBaglami);
+        Assert.Equal(5, await BakiyeAsync(envanter, fikstur.AracLokasyonId, fikstur.TupTuruId, StokDurumu.Dolu));
+        // Satis satiri da commit'lenmez — Taslak dahil hicbir iz kalmaz.
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        Assert.Equal(0, await oku.Satislar.CountAsync());
+    }
+
+    [Fact]
+    public async Task Kisitlar_DepozitoVeBosSiniriniDbDerinligindeZorlar()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+
+        var satisId = Guid.CreateVersion7();
+        await KomutCalistirAsync(
+            dize,
+            "INSERT INTO tup.satis (id, isletme_id, musteri_id, durum, genel_toplam, " +
+            "idempotency_key, istek_ozeti, olusturma_zamani) VALUES (" +
+            $"'{satisId}', '{fikstur.IsletmeId}', '{fikstur.MusteriId}', 'Taslak', 0, " +
+            "'k-dep', 'ozet', now())");
+
+        // bos_iade > miktar depozito iadesi demektir — defer akisi
+        // olmadan ck_skalem_bos_sinir reddeder (23514).
+        await AssertSqlHatasiAsync(
+            dize, "23514",
+            "INSERT INTO tup.satis_kalemi (satis_id, sira, isletme_id, tup_turu_id, miktar, " +
+            "bos_iade_miktari, birim_fiyat, tutar) VALUES (" +
+            $"'{satisId}', 1, '{fikstur.IsletmeId}', '{fikstur.TupTuruId}', 1, 2, 5, 5)");
+
+        // depozito_tutari formulden sapamaz (23514).
+        await AssertSqlHatasiAsync(
+            dize, "23514",
+            "INSERT INTO tup.satis_kalemi (satis_id, sira, isletme_id, tup_turu_id, miktar, " +
+            "bos_iade_miktari, birim_fiyat, tutar, depozito_birim_tutari, depozito_tutari) VALUES (" +
+            $"'{satisId}', 2, '{fikstur.IsletmeId}', '{fikstur.TupTuruId}', 2, 0, 5, 10, 50, 999)");
+
+        // Musterisiz satista depozitolu kalemle Tamamlandi gecisi
+        // trigger tarafindan reddedilir.
+        var depozitosuzId = Guid.CreateVersion7();
+        await KomutCalistirAsync(
+            dize,
+            "INSERT INTO tup.satis (id, isletme_id, musteri_id, durum, genel_toplam, " +
+            "idempotency_key, istek_ozeti, olusturma_zamani) VALUES (" +
+            $"'{depozitosuzId}', '{fikstur.IsletmeId}', NULL, 'Taslak', 150, " +
+            "'k-dep2', 'ozet', now()); " +
+            "INSERT INTO tup.satis_kalemi (satis_id, sira, isletme_id, tup_turu_id, miktar, " +
+            "bos_iade_miktari, birim_fiyat, tutar, depozito_birim_tutari, depozito_tutari) VALUES (" +
+            $"'{depozitosuzId}', 1, '{fikstur.IsletmeId}', '{fikstur.TupTuruId}', 1, 0, 100, 100, 50, 50); " +
+            "INSERT INTO tup.satis_odeme (satis_id, sira, isletme_id, odeme_turu, tutar) " +
+            $"VALUES ('{depozitosuzId}', 1, '{fikstur.IsletmeId}', 'Nakit', 150)");
+
+        await AssertSqlHatasiAsync(
+            dize, "P0001",
+            $"UPDATE tup.satis SET durum = 'Tamamlandi', belge_no = 'SAT-2026-000009', " +
+            $"tamamlanma_zamani = now() WHERE id = '{depozitosuzId}'");
+
+        // Depozito dahil genel toplam kontrolu: kalem tutar+depozito
+        // toplamina esit olmayan genel_toplam reddedilir.
+        var toplamId = Guid.CreateVersion7();
+        await KomutCalistirAsync(
+            dize,
+            "INSERT INTO tup.satis (id, isletme_id, musteri_id, durum, genel_toplam, " +
+            "idempotency_key, istek_ozeti, olusturma_zamani) VALUES (" +
+            $"'{toplamId}', '{fikstur.IsletmeId}', '{fikstur.MusteriId}', 'Taslak', 100, " +
+            "'k-dep3', 'ozet', now()); " +
+            "INSERT INTO tup.satis_kalemi (satis_id, sira, isletme_id, tup_turu_id, miktar, " +
+            "bos_iade_miktari, birim_fiyat, tutar, depozito_birim_tutari, depozito_tutari) VALUES (" +
+            $"'{toplamId}', 1, '{fikstur.IsletmeId}', '{fikstur.TupTuruId}', 1, 0, 100, 100, 50, 50); " +
+            "INSERT INTO tup.satis_odeme (satis_id, sira, isletme_id, odeme_turu, tutar) " +
+            $"VALUES ('{toplamId}', 1, '{fikstur.IsletmeId}', 'Nakit', 100)");
+
+        await AssertSqlHatasiAsync(
+            dize, "P0001",
+            $"UPDATE tup.satis SET durum = 'Tamamlandi', belge_no = 'SAT-2026-000010', " +
+            $"tamamlanma_zamani = now() WHERE id = '{toplamId}'");
+    }
+
     private static async Task KrediSartiKurAsync(
         string dize, DogrulanmisTenantBaglami tenantBaglami, Fikstur fikstur,
         decimal? limit, int? vadeGunu)
@@ -808,13 +1032,21 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         new(baglam,
             new StokHareketSozlesmeUyarlayici(tenantBaglami),
             new BelgeNumaraSozlesmeUyarlayici(),
-            new CariSatisPostingSozlesmeUyarlayici(tenantBaglami));
+            new CariSatisPostingSozlesmeUyarlayici(tenantBaglami),
+            new MusteriEmanetSozlesmeUyarlayici(tenantBaglami));
+
+    private static CylindersTenantVeritabaniBaglami CylindersBaglamiOlustur(
+        string baglantiDizesi, DogrulanmisTenantBaglami tenantBaglami) =>
+        new(new DbContextOptionsBuilder<CylindersTenantVeritabaniBaglami>()
+            .UseNpgsql(baglantiDizesi)
+            .Options,
+            tenantBaglami);
 
     private async Task<string> BosTenantVeritabaniAsync()
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         await new SqlTenantMigrationUygulayici(TumAdimlar)
-            .UygulaAsync(dize, SalesMigrationAdimlari.SatisSemaSurumu);
+            .UygulaAsync(dize, SalesMigrationAdimlari.SatisDepozitoSurumu);
         return dize;
     }
 

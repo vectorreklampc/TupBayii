@@ -12,6 +12,8 @@ public static class SalesMigrationAdimlari
 {
     public const string SatisSemaSurumu = "20261219120000_SatisSema";
 
+    public const string SatisDepozitoSurumu = "20261219220000_SatisDepozito";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         new TenantMigrationAdimi(
@@ -222,6 +224,87 @@ public static class SalesMigrationAdimlari
                 "CREATE TRIGGER trg_sodeme_kilit BEFORE INSERT OR UPDATE OR DELETE " +
                 "ON tup.satis_odeme FOR EACH ROW " +
                 "EXECUTE FUNCTION tup.satis_satir_kilit_engelle()",
+            ]),
+
+        // TBP-122 / SOT-CYL-003 + sozlesme 2.1: kaleme depozito
+        // snapshot'i — net adet (teslim - bos iade) uzerinden depozito
+        // tutari; genel_toplam kontrolu depozito dahil sum'e genisler.
+        // bos_iade <= miktar sinirlama: net negatif depozito iadesi
+        // demektir; iade/mahsup akisi defer'da oldugundan reddedilir.
+        new TenantMigrationAdimi(
+            SatisDepozitoSurumu,
+            [
+                "ALTER TABLE tup.satis_kalemi " +
+                "ADD COLUMN IF NOT EXISTS depozito_birim_tutari numeric(19,4) NOT NULL DEFAULT 0, " +
+                "ADD COLUMN IF NOT EXISTS depozito_tutari numeric(19,4) NOT NULL DEFAULT 0",
+
+                "ALTER TABLE tup.satis_kalemi " +
+                "ADD CONSTRAINT ck_skalem_bos_sinir CHECK (bos_iade_miktari <= miktar)",
+
+                "ALTER TABLE tup.satis_kalemi " +
+                "ADD CONSTRAINT ck_skalem_depozito_birim CHECK (depozito_birim_tutari >= 0)",
+
+                "ALTER TABLE tup.satis_kalemi " +
+                "ADD CONSTRAINT ck_skalem_depozito_tutar " +
+                "CHECK (depozito_tutari = (miktar - bos_iade_miktari) * depozito_birim_tutari)",
+
+                // Tamamlandi gecisindeki tutarlilik kontrolu: genel
+                // toplam kalem tutarlari + depozito tutarlarinin
+                // toplamidir; depozito tasiyan kalem musteri baglantisi
+                // gerektirir (emanet takibi — fail-closed).
+                "CREATE OR REPLACE FUNCTION tup.satis_kilit_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "RAISE EXCEPTION 'satis kaydi silinemez (kayit korunur)'; " +
+                "END IF; " +
+                "IF OLD.durum IN ('Iptal', 'Ters') THEN " +
+                "RAISE EXCEPTION 'terminal durumdaki satis degistirilemez'; " +
+                "END IF; " +
+                "IF NEW.id IS DISTINCT FROM OLD.id OR " +
+                "NEW.isletme_id IS DISTINCT FROM OLD.isletme_id OR " +
+                "NEW.idempotency_key IS DISTINCT FROM OLD.idempotency_key OR " +
+                "NEW.istek_ozeti IS DISTINCT FROM OLD.istek_ozeti OR " +
+                "NEW.olusturma_zamani IS DISTINCT FROM OLD.olusturma_zamani THEN " +
+                "RAISE EXCEPTION 'satis kimlik/idempotency alanlari degistirilemez'; " +
+                "END IF; " +
+                "IF NEW.durum IS DISTINCT FROM OLD.durum AND NOT (" +
+                "(OLD.durum = 'Taslak' AND NEW.durum IN ('Tamamlandi', 'Iptal')) OR " +
+                "(OLD.durum = 'Tamamlandi' AND NEW.durum IN ('Iptal', 'Ters'))) THEN " +
+                "RAISE EXCEPTION 'gecersiz satis durum gecisi'; " +
+                "END IF; " +
+                "IF OLD.durum = 'Tamamlandi' AND (" +
+                "NEW.belge_no IS DISTINCT FROM OLD.belge_no OR " +
+                "NEW.genel_toplam IS DISTINCT FROM OLD.genel_toplam OR " +
+                "NEW.musteri_id IS DISTINCT FROM OLD.musteri_id OR " +
+                "NEW.tamamlanma_zamani IS DISTINCT FROM OLD.tamamlanma_zamani) THEN " +
+                "RAISE EXCEPTION 'tamamlanmis satisin kayit alanlari degistirilemez'; " +
+                "END IF; " +
+                "IF OLD.durum = 'Taslak' AND NEW.durum = 'Tamamlandi' THEN " +
+                "IF NEW.belge_no IS NULL THEN " +
+                "RAISE EXCEPTION 'tamamlanan satis belge numarasi gerektirir'; " +
+                "END IF; " +
+                "IF NOT EXISTS (SELECT 1 FROM tup.satis_kalemi WHERE satis_id = NEW.id) THEN " +
+                "RAISE EXCEPTION 'tamamlanan satis en az bir kalem gerektirir'; " +
+                "END IF; " +
+                "IF (SELECT coalesce(sum(tutar + depozito_tutari), 0) FROM tup.satis_kalemi " +
+                "WHERE satis_id = NEW.id) <> NEW.genel_toplam THEN " +
+                "RAISE EXCEPTION 'tamamlanan satisin genel toplami kalem ve depozito toplamina esit olmalidir'; " +
+                "END IF; " +
+                "IF (SELECT coalesce(sum(tutar), 0) FROM tup.satis_odeme " +
+                "WHERE satis_id = NEW.id) <> NEW.genel_toplam THEN " +
+                "RAISE EXCEPTION 'tamamlanan satisin odeme toplami genel toplama esit olmalidir'; " +
+                "END IF; " +
+                "IF NEW.musteri_id IS NULL AND EXISTS (SELECT 1 FROM tup.satis_odeme " +
+                "WHERE satis_id = NEW.id AND odeme_turu = 'Cari') THEN " +
+                "RAISE EXCEPTION 'cari odeme satiri musteri baglantisi gerektirir'; " +
+                "END IF; " +
+                "IF NEW.musteri_id IS NULL AND EXISTS (SELECT 1 FROM tup.satis_kalemi " +
+                "WHERE satis_id = NEW.id AND depozito_birim_tutari > 0) THEN " +
+                "RAISE EXCEPTION 'depozito kalemi musteri baglantisi gerektirir'; " +
+                "END IF; " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
             ]),
     ];
 }
