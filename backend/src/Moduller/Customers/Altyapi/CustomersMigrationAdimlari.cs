@@ -2,7 +2,7 @@ using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
 
 namespace TupBayiProje.Moduller.Customers.Altyapi;
 
-// TBP-96 / ADR-016: Customers'in tup semasi DDL adimlari — Tenant Ops
+// TBP-96 / ADR-016: Customers'in tup semasi DDL adimlari â€” Tenant Ops
 // kataloguyla ayni kalip; SqlTenantMigrationUygulayici forward-only ve
 // idempotent uygular. musteri.isletme_id fiziksel FK'si ayni tenant DB
 // icindeki tup.isletme'ye isaret eder (moduller arasi tablo FK'si tek
@@ -17,9 +17,11 @@ public static class CustomersMigrationAdimlari
 
     public const string MusteriVersiyonSurumu = "20261214060000_MusteriVersiyon";
 
+    public const string MusteriAdresFkHedefSurumu = "20261222100000_MusteriAdresFkHedef";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
-        // TBP-96 / SOT-CUS-001: bireysel/ticari musteri — kimlik, iletisim,
+        // TBP-96 / SOT-CUS-001: bireysel/ticari musteri â€” kimlik, iletisim,
         // durum. Adres TBP-97'de, arama/duplicate policy TBP-98'de; cari
         // bakiye bu tabloda tutulmaz (SOT-ACC-001).
         new TenantMigrationAdimi(
@@ -46,7 +48,7 @@ public static class CustomersMigrationAdimlari
                 "CREATE INDEX IF NOT EXISTS ix_musteri_isletme_id ON tup.musteri (isletme_id)",
 
                 // Telefonla hizli aramanin (TBP-98) fiziksel dayanagi; tekil
-                // degildir — duplicate policy karari henuz bagli degil.
+                // degildir â€” duplicate policy karari henuz bagli degil.
                 "CREATE INDEX IF NOT EXISTS ix_musteri_telefon ON tup.musteri (telefon)",
             ]),
 
@@ -97,7 +99,7 @@ public static class CustomersMigrationAdimlari
 
         // TBP-98 / SOT-CUS-001 uzantisi: telefonla hizli arama + duplicate
         // policy. Telefon kanonik bicimi yalniz rakamdir (10-15); ayni
-        // isletmede ayni telefonu iki AKTIF musteri tasiyamaz — pasif kayit
+        // isletmede ayni telefonu iki AKTIF musteri tasiyamaz â€” pasif kayit
         // numarayi serbest birakir.
         new TenantMigrationAdimi(
             MusteriTelefonSurumu,
@@ -107,7 +109,7 @@ public static class CustomersMigrationAdimlari
                 "UPDATE tup.musteri SET telefon = regexp_replace(telefon, '[^0-9]', '', 'g') " +
                 "WHERE telefon IS NOT NULL",
 
-                // Kanonik araliga girmeyen artiklar silinir — arama ve duplicate
+                // Kanonik araliga girmeyen artiklar silinir â€” arama ve duplicate
                 // karsilastirmasinda zaten yerleri yoktur.
                 "UPDATE tup.musteri SET telefon = NULL " +
                 "WHERE telefon IS NOT NULL AND telefon !~ '^[0-9]{10,15}$'",
@@ -140,6 +142,16 @@ public static class CustomersMigrationAdimlari
             [
                 "ALTER TABLE tup.musteri " +
                 "ADD COLUMN IF NOT EXISTS versiyon integer NOT NULL DEFAULT 1",
+            ]),
+
+        // TBP-131 / Siparis-Teslimat-Filo sozlesmesi 2.1: siparisin adres
+        // referansi (isletme, musteri, adres) bilesik FK'si icin hedef —
+        // adres ancak ayni isletmenin ayni musterisine baglanabilir.
+        new TenantMigrationAdimi(
+            MusteriAdresFkHedefSurumu,
+            [
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_adres_isletme_musteri_id " +
+                "ON tup.musteri_adresi (isletme_id, musteri_id, id)",
             ]),
     ];
 }

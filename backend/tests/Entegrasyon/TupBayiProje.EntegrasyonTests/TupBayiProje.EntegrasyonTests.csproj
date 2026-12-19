@@ -31,5 +31,6 @@
     <ProjectReference Include="..\..\..\src\Moduller\Inventory\Altyapi\TupBayiProje.Moduller.Inventory.Altyapi.csproj" />
     <ProjectReference Include="..\..\..\src\Moduller\TenantOperations\Altyapi\TupBayiProje.Moduller.TenantOperations.Altyapi.csproj" />
     <ProjectReference Include="..\..\..\src\Moduller\Sales\Altyapi\TupBayiProje.Moduller.Sales.Altyapi.csproj" />
+    <ProjectReference Include="..\..\..\src\Moduller\Orders\Altyapi\TupBayiProje.Moduller.Orders.Altyapi.csproj" />
   </ItemGroup>
 </Project>

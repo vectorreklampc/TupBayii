@@ -1,0 +1,179 @@
+using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
+
+namespace TupBayiProje.Moduller.Orders.Altyapi;
+
+// TBP-131 / SOT-ORD-001..002 + Siparis-Teslimat-Filo sahiplik sozlesmesi:
+// Orders modulunun tenant DB DDL adimlari. siparis basligi atomik
+// olusturma + kapali durum makinesi; siparis_kalemi snapshot satirlari
+// yalniz olusturma transaction'inda yazilir (age(xmin)=0 kurali).
+public static class OrdersMigrationAdimlari
+{
+    public const string SiparisSemaSurumu = "20261222110000_SiparisSema";
+
+    public static IReadOnlyList<TenantMigrationAdimi> Adimlar { get; } =
+    [
+        new TenantMigrationAdimi(
+            SiparisSemaSurumu,
+            [
+                "CREATE TABLE IF NOT EXISTS tup.siparis (" +
+                "id uuid CONSTRAINT pk_siparis PRIMARY KEY, " +
+                "isletme_id uuid NOT NULL, " +
+                "musteri_id uuid NOT NULL, " +
+                "musteri_adres_id uuid NOT NULL, " +
+                "musteri_lokasyon_id uuid NOT NULL, " +
+                "belge_no varchar(16) NOT NULL, " +
+                "durum varchar(12) NOT NULL, " +
+                "tahmini_toplam numeric(19,4) NOT NULL, " +
+                "siparis_notu varchar(500), " +
+                "idempotency_key varchar(128) NOT NULL, " +
+                "istek_ozeti varchar(64) NOT NULL, " +
+                "olusturma_zamani timestamptz NOT NULL, " +
+                "guncelleme_zamani timestamptz NOT NULL, " +
+                "kapanis_zamani timestamptz, " +
+                "CONSTRAINT ck_siparis_id_v7 CHECK (uuid_extract_version(id) = 7), " +
+                "CONSTRAINT ck_siparis_durum " +
+                "CHECK (durum IN ('Olusturuldu', 'Atandi', 'Yolda', 'TeslimEdildi', " +
+                "'Basarisiz', 'Iptal')), " +
+                "CONSTRAINT ck_siparis_toplam CHECK (tahmini_toplam >= 0), " +
+                "CONSTRAINT ck_siparis_idempotency " +
+                "CHECK (char_length(btrim(idempotency_key, E' \t\n\r\f\v')) " +
+                "BETWEEN 1 AND 128), " +
+                "CONSTRAINT ck_siparis_zamanlar CHECK (" +
+                "guncelleme_zamani >= olusturma_zamani AND " +
+                "(kapanis_zamani IS NULL OR kapanis_zamani >= olusturma_zamani) AND " +
+                "((durum IN ('Olusturuldu', 'Atandi', 'Yolda') AND kapanis_zamani IS NULL) OR " +
+                "(durum IN ('TeslimEdildi', 'Basarisiz', 'Iptal') AND " +
+                "kapanis_zamani IS NOT NULL))), " +
+                "CONSTRAINT fk_siparis_isletme FOREIGN KEY (isletme_id) " +
+                "REFERENCES tup.isletme(id), " +
+                "CONSTRAINT fk_siparis_musteri FOREIGN KEY (isletme_id, musteri_id) " +
+                "REFERENCES tup.musteri (isletme_id, id), " +
+                "CONSTRAINT fk_siparis_adres " +
+                "FOREIGN KEY (isletme_id, musteri_id, musteri_adres_id) " +
+                "REFERENCES tup.musteri_adresi (isletme_id, musteri_id, id), " +
+                "CONSTRAINT fk_siparis_lokasyon " +
+                "FOREIGN KEY (isletme_id, musteri_lokasyon_id) " +
+                "REFERENCES tup.stok_lokasyon (isletme_id, id))",
+
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_siparis_isletme_id " +
+                "ON tup.siparis (isletme_id, id)",
+
+                // Intent-key atomik claim — ayni anahtar + ayni istek replay,
+                // farkli istek kararli conflict (sozlesme 4.1).
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_siparis_idempotency " +
+                "ON tup.siparis (isletme_id, idempotency_key)",
+
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_siparis_belge_no " +
+                "ON tup.siparis (isletme_id, belge_no)",
+
+                "CREATE INDEX IF NOT EXISTS ix_siparis_isletme_id " +
+                "ON tup.siparis (isletme_id)",
+
+                "CREATE INDEX IF NOT EXISTS ix_siparis_durum " +
+                "ON tup.siparis (isletme_id, durum)",
+
+                "CREATE TABLE IF NOT EXISTS tup.siparis_kalemi (" +
+                "siparis_id uuid NOT NULL, " +
+                "sira integer NOT NULL, " +
+                "isletme_id uuid NOT NULL, " +
+                "urun_id uuid NOT NULL, " +
+                "tup_turu_id uuid NOT NULL, " +
+                "miktar integer NOT NULL, " +
+                "birim_fiyat numeric(19,4) NOT NULL, " +
+                "fiyat_kaynak_turu varchar(16) NOT NULL, " +
+                "fiyat_kaynak_id uuid NOT NULL, " +
+                "tutar numeric(19,4) NOT NULL, " +
+                "CONSTRAINT pk_siparis_kalemi PRIMARY KEY (siparis_id, sira), " +
+                "CONSTRAINT ck_skalem_sira CHECK (sira >= 1), " +
+                "CONSTRAINT ck_skalem_miktar CHECK (miktar > 0), " +
+                "CONSTRAINT ck_skalem_birim_fiyat CHECK (birim_fiyat > 0), " +
+                "CONSTRAINT ck_skalem_kaynak_turu " +
+                "CHECK (fiyat_kaynak_turu IN ('Liste', 'MusteriOzel')), " +
+                "CONSTRAINT ck_skalem_tutar CHECK (tutar = miktar * birim_fiyat), " +
+                "CONSTRAINT fk_skalem_siparis FOREIGN KEY (isletme_id, siparis_id) " +
+                "REFERENCES tup.siparis (isletme_id, id), " +
+                "CONSTRAINT fk_skalem_urun FOREIGN KEY (isletme_id, urun_id) " +
+                "REFERENCES tup.urun (isletme_id, id), " +
+                "CONSTRAINT fk_skalem_tup FOREIGN KEY (isletme_id, tup_turu_id) " +
+                "REFERENCES tup.tup_turu (isletme_id, id))",
+
+                "CREATE INDEX IF NOT EXISTS ix_skalem_isletme_id " +
+                "ON tup.siparis_kalemi (isletme_id)",
+
+                // SOT-ORD-002 kayit koruma: siparis silinemez; kimlik,
+                // idempotency ve islem alanlari (musteri/adres/lokasyon/
+                // belge/toplam/not) olusturma sonrasi degistirilemez —
+                // tek degisebilen alanlar durum, guncelleme_zamani ve
+                // kapanis_zamani'dir. Kapali gecis haritasi domaindeki
+                // haritayla bire bir aynidir (cift katman).
+                "CREATE OR REPLACE FUNCTION tup.siparis_kilit_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "RAISE EXCEPTION 'siparis kaydi silinemez (kayit korunur)'; " +
+                "END IF; " +
+                "IF OLD.durum IN ('TeslimEdildi', 'Basarisiz', 'Iptal') THEN " +
+                "RAISE EXCEPTION 'terminal durumdaki siparis degistirilemez'; " +
+                "END IF; " +
+                "IF NEW.id IS DISTINCT FROM OLD.id OR " +
+                "NEW.isletme_id IS DISTINCT FROM OLD.isletme_id OR " +
+                "NEW.musteri_id IS DISTINCT FROM OLD.musteri_id OR " +
+                "NEW.musteri_adres_id IS DISTINCT FROM OLD.musteri_adres_id OR " +
+                "NEW.musteri_lokasyon_id IS DISTINCT FROM OLD.musteri_lokasyon_id OR " +
+                "NEW.belge_no IS DISTINCT FROM OLD.belge_no OR " +
+                "NEW.tahmini_toplam IS DISTINCT FROM OLD.tahmini_toplam OR " +
+                "NEW.siparis_notu IS DISTINCT FROM OLD.siparis_notu OR " +
+                "NEW.idempotency_key IS DISTINCT FROM OLD.idempotency_key OR " +
+                "NEW.istek_ozeti IS DISTINCT FROM OLD.istek_ozeti OR " +
+                "NEW.olusturma_zamani IS DISTINCT FROM OLD.olusturma_zamani THEN " +
+                "RAISE EXCEPTION 'olusturulmus siparisin kayit alanlari degistirilemez'; " +
+                "END IF; " +
+                "IF NEW.durum IS DISTINCT FROM OLD.durum AND NOT (" +
+                "(OLD.durum = 'Olusturuldu' AND NEW.durum IN ('Atandi', 'Iptal')) OR " +
+                "(OLD.durum = 'Atandi' AND NEW.durum IN ('Yolda', 'Iptal')) OR " +
+                "(OLD.durum = 'Yolda' AND NEW.durum IN ('TeslimEdildi', 'Basarisiz'))) THEN " +
+                "RAISE EXCEPTION 'gecersiz siparis durum gecisi'; " +
+                "END IF; " +
+                "IF OLD.durum = 'Olusturuldu' AND NEW.durum = 'Atandi' THEN " +
+                "IF NOT EXISTS (SELECT 1 FROM tup.siparis_kalemi " +
+                "WHERE siparis_id = NEW.id) THEN " +
+                "RAISE EXCEPTION 'atanacak siparis en az bir kalem gerektirir'; " +
+                "END IF; " +
+                "IF (SELECT coalesce(sum(tutar), 0) FROM tup.siparis_kalemi " +
+                "WHERE siparis_id = NEW.id) <> NEW.tahmini_toplam THEN " +
+                "RAISE EXCEPTION 'atanacak siparis toplami kalem toplamina esit olmalidir'; " +
+                "END IF; " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_siparis_kilit ON tup.siparis",
+                "CREATE TRIGGER trg_siparis_kilit BEFORE UPDATE OR DELETE " +
+                "ON tup.siparis FOR EACH ROW " +
+                "EXECUTE FUNCTION tup.siparis_kilit_engelle()",
+
+                // Kalem satirlari yalniz siparisin olusturuldugu
+                // transaction'da yazilir (age(xmin)=0 — xmin satiri yazan
+                // xact'tir); UPDATE/DELETE tamamen yasak — snapshot
+                // satirlari degismez. FOR SHARE ust kayit kilidi
+                // eszamanli siparis UPDATE'iyle serilestirir.
+                "CREATE OR REPLACE FUNCTION tup.siparis_kalem_kilit_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "DECLARE ust_xmin xid; " +
+                "BEGIN " +
+                "IF TG_OP <> 'INSERT' THEN " +
+                "RAISE EXCEPTION 'siparis kalemleri degistirilemez veya silinemez'; " +
+                "END IF; " +
+                "SELECT xmin INTO ust_xmin FROM tup.siparis " +
+                "WHERE id = NEW.siparis_id FOR SHARE; " +
+                "IF ust_xmin IS NULL OR age(ust_xmin) > 0 THEN " +
+                "RAISE EXCEPTION 'siparis kalemleri yalniz olusturma isleminde yazilir'; " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_skalem_kilit ON tup.siparis_kalemi",
+                "CREATE TRIGGER trg_skalem_kilit BEFORE INSERT OR UPDATE OR DELETE " +
+                "ON tup.siparis_kalemi FOR EACH ROW " +
+                "EXECUTE FUNCTION tup.siparis_kalem_kilit_engelle()",
+            ]),
+    ];
+}
