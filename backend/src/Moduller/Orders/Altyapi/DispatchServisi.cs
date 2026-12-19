@@ -103,11 +103,14 @@ public sealed class DispatchServisi(
                     $"SIPARIS_YOK: aktif siparis bulunamadi ({siparisId}).");
             }
 
-            if (kilitDurum != SiparisDurumu.Olusturuldu.ToString())
+            // Yeniden-dispatch (TBP-137): onceki gorev iptal edilmisse
+            // siparis Atandi'da kalir — o durumda da gorev acilabilir.
+            if (kilitDurum != SiparisDurumu.Olusturuldu.ToString() &&
+                kilitDurum != SiparisDurumu.Atandi.ToString())
             {
                 throw new InvalidOperationException(
-                    $"SIPARIS_DURUM: gorev yalniz Olusturuldu siparis icin acilir " +
-                    $"(currentState={kilitDurum}).");
+                    $"SIPARIS_DURUM: gorev yalniz Olusturuldu/Atandi " +
+                    $"siparis icin acilir (currentState={kilitDurum}).");
             }
 
             await baglam.Database.UseTransactionAsync(islem, iptal);
@@ -264,7 +267,13 @@ public sealed class DispatchServisi(
                 s => s.IsletmeId == isletmeId && s.Id == gorev.SiparisId, iptal);
             gorev.Ata(kuryeId, aracId, aracLokasyonId, gerekliKapasite, simdi);
             // Gorev Atandi olunca siparis de Atandi olur — ayni commit.
-            siparis.DurumDegistir(SiparisDurumu.Atandi, simdi);
+            // Yeniden-dispatch'te (onceki gorev iptal, TBP-137) siparis
+            // zaten Atandi'dadir — kapali kumede Atandi->Atandi yoktur,
+            // tekrar cagrilmasi replay olarak okunur.
+            if (siparis.Durum != SiparisDurumu.Atandi)
+            {
+                siparis.DurumDegistir(SiparisDurumu.Atandi, simdi);
+            }
             await baglam.SaveChangesAsync(iptal);
             await islem.CommitAsync(iptal);
             await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
@@ -881,6 +890,406 @@ public sealed class DispatchServisi(
             await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
             throw;
         }
+    }
+
+    // BasarisizBildir adimi (TBP-137 / sozlesme 2.3): kurye sahadan
+    // basarisizligi bildirir — yalniz aktif deneme Basarisiz + kapali
+    // kume neden kodu yazilir. Tek tx'te gorev FOR UPDATE (Atandi)
+    // + Delivery BasarisizBildir; gorev Atandi'da ve siparis Yolda'da
+    // kalir, stok hareketi/sonuc bildirimi yoktur.
+    public async Task<TeslimatOzet> GorevBasarisizBildirAsync(
+        Guid isletmeId,
+        Guid gorevId,
+        string nedenKodu,
+        string? notMetni,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default)
+    {
+        var baglanti = (NpgsqlConnection)baglam.Database.GetDbConnection();
+        if (baglanti.State == System.Data.ConnectionState.Closed)
+        {
+            await baglanti.OpenAsync(iptal);
+        }
+
+        await using var islem = await baglanti.BeginTransactionAsync(iptal);
+        try
+        {
+            await GorevAtandiKilitleAsync(baglanti, islem, isletmeId, gorevId, iptal);
+            var ozet = await teslimat.BasarisizBildirAsync(
+                baglanti, islem, isletmeId, gorevId, nedenKodu, notMetni, simdi, iptal);
+            await islem.CommitAsync(iptal);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+            return ozet;
+        }
+        catch
+        {
+            await islem.RollbackAsync(CancellationToken.None);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+            throw;
+        }
+    }
+
+    // DenemeTekrarla adimi (TBP-137 / sozlesme 2.3): basarisiz denemeden
+    // sonra ayni teslimat altinda yeni deneme Acik acilir — teslimat
+    // Yolda'da kalmalidir ve aktif deneme olmamalidir. Gorev ve siparis
+    // degismez; yeni deneme YolaCik/TeslimEt/BasarisizBildir akisini
+    // bastan izler.
+    public async Task<TeslimatOzet> GorevDenemeTekrarlaAsync(
+        Guid isletmeId,
+        Guid gorevId,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default)
+    {
+        var baglanti = (NpgsqlConnection)baglam.Database.GetDbConnection();
+        if (baglanti.State == System.Data.ConnectionState.Closed)
+        {
+            await baglanti.OpenAsync(iptal);
+        }
+
+        await using var islem = await baglanti.BeginTransactionAsync(iptal);
+        try
+        {
+            await GorevAtandiKilitleAsync(baglanti, islem, isletmeId, gorevId, iptal);
+            var ozet = await teslimat.DenemeTekrarlaAsync(
+                baglanti, islem, isletmeId, gorevId, simdi, iptal);
+            await islem.CommitAsync(iptal);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+            return ozet;
+        }
+        catch
+        {
+            await islem.RollbackAsync(CancellationToken.None);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+            throw;
+        }
+    }
+
+    // TeslimatiKapat adimi (TBP-137 / sozlesme 2.3): "vazgec/tekrar
+    // denenmeyecek" is karari — tek tx'te teslimat Basarisiz +
+    // siparis FOR UPDATE Basarisiz + gorev Basarisiz
+    // (TeslimSonucuBildir(Basarisiz) semantigi). Aktif deneme varken
+    // kapama DENEME_AKTIF ile reddedilir. Fiziksel ters hareket bu
+    // adimda yazilmaz — iade/arac-iade akisina aittir (TBP-138).
+    public async Task<TeslimatOzet> GorevTeslimatiKapatAsync(
+        Guid isletmeId,
+        Guid gorevId,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default)
+    {
+        var baglanti = (NpgsqlConnection)baglam.Database.GetDbConnection();
+        if (baglanti.State == System.Data.ConnectionState.Closed)
+        {
+            await baglanti.OpenAsync(iptal);
+        }
+
+        await using var islem = await baglanti.BeginTransactionAsync(iptal);
+        try
+        {
+            var kilitSiparis = await GorevAtandiKilitleAsync(
+                baglanti, islem, isletmeId, gorevId, iptal);
+            var ozet = await teslimat.TeslimatiKapatAsync(
+                baglanti, islem, isletmeId, gorevId, simdi, iptal);
+
+            // Siparis FOR UPDATE — iptal yarisi serilestirilir.
+            var siparisDurum = await SiparisKilitleAsync(
+                baglanti, islem, isletmeId, kilitSiparis, iptal);
+            if (siparisDurum is null)
+            {
+                throw new InvalidOperationException(
+                    $"SIPARIS_YOK: siparis bulunamadi ({kilitSiparis}).");
+            }
+
+            if (siparisDurum == SiparisDurumu.Basarisiz.ToString())
+            {
+                // Sonuc-bildir replay'i — uc taraf da terminale ulasmis.
+                await islem.CommitAsync(iptal);
+                await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+                return ozet;
+            }
+
+            if (siparisDurum != SiparisDurumu.Yolda.ToString())
+            {
+                throw new InvalidOperationException(
+                    $"SIPARIS_DURUM: {siparisDurum} durumundaki siparis " +
+                    $"basarisiz kapatilamaz (currentState={siparisDurum}).");
+            }
+
+            await baglam.Database.UseTransactionAsync(islem, iptal);
+            var siparis = await baglam.Siparisler.SingleAsync(
+                s => s.IsletmeId == isletmeId && s.Id == kilitSiparis, iptal);
+            var gorev = await baglam.TeslimatGorevleri.SingleAsync(
+                g => g.IsletmeId == isletmeId && g.Id == gorevId, iptal);
+            siparis.DurumDegistir(SiparisDurumu.Basarisiz, simdi);
+            gorev.DurumDegistir(GorevDurumu.Basarisiz, simdi);
+            await baglam.SaveChangesAsync(iptal);
+            await islem.CommitAsync(iptal);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+            return ozet;
+        }
+        catch
+        {
+            await islem.RollbackAsync(CancellationToken.None);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+            throw;
+        }
+    }
+
+    // GorevIptal adimi (TBP-137 / sozlesme 2.2): gorev Bekliyor veya
+    // Atandi'dan Iptal'a cekilir — kurye/arac aktif-gorev kisitlarindan
+    // serbest kalir. Siparis ve teslimat denemesi etkilenmez: yeniden
+    // dispatch'te teslimat gorev_id'si TeslimatiBaslat replay'inde yeni
+    // goreve baglanir ve akis kaldigi yerden devam eder (sozlesme 3'teki
+    // deneme iptal kaskadi siparis iptaline aittir). Teslimati Yolda
+    // olan gorev iptal edilemez — teslimat once terminal yapilmalidir
+    // (BasarisizBildir + TeslimatiKapat veya TeslimEt).
+    public async Task<TeslimatGorevi> GorevIptalAsync(
+        Guid isletmeId,
+        Guid gorevId,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default)
+    {
+        var baglanti = (NpgsqlConnection)baglam.Database.GetDbConnection();
+        if (baglanti.State == System.Data.ConnectionState.Closed)
+        {
+            await baglanti.OpenAsync(iptal);
+        }
+
+        await using var islem = await baglanti.BeginTransactionAsync(iptal);
+        try
+        {
+            string? kilitDurum;
+            await using (var kilitKomut = new NpgsqlCommand(
+                "SELECT durum FROM tup.teslimat_gorev " +
+                "WHERE isletme_id = @i AND id = @g FOR UPDATE",
+                baglanti,
+                islem))
+            {
+                kilitKomut.Parameters.AddWithValue("@i", isletmeId);
+                kilitKomut.Parameters.AddWithValue("@g", gorevId);
+                kilitDurum = (string?)await kilitKomut.ExecuteScalarAsync(iptal);
+            }
+
+            if (kilitDurum is null)
+            {
+                throw new InvalidOperationException(
+                    $"GOREV_YOK: aktif gorev bulunamadi ({gorevId}).");
+            }
+
+            if (kilitDurum == GorevDurumu.Iptal.ToString())
+            {
+                // Iptal replay'i — dogal anahtar tek mantiksal sonuc.
+                await islem.CommitAsync(iptal);
+                await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+                return await baglam.TeslimatGorevleri
+                    .AsNoTracking()
+                    .SingleAsync(g => g.Id == gorevId, iptal);
+            }
+
+            // Teslimati Yolda olan gorev iptal edilemez — teslimat
+            // sahipsiz kalir ve kapanis adimlari gorev Atandi
+            // gerektirir; once BasarisizBildir+TeslimatiKapat veya
+            // TeslimEt ile kapatilmalidir.
+            try
+            {
+                var teslimatOzet = await teslimat.TeslimatGetirByGorevAsync(
+                    baglanti, islem, isletmeId, gorevId, iptal);
+                if (teslimatOzet.Durum == TeslimatDurumuAdi.Yolda)
+                {
+                    throw new InvalidOperationException(
+                        "DENEME_AKTIF: yoldaki teslimati olan gorev iptal " +
+                        "edilemez — once teslimat kapanisi yapilmalidir.");
+                }
+            }
+            catch (InvalidOperationException hata) when (
+                hata.Message.StartsWith("TESLIMAT_YOK", StringComparison.Ordinal))
+            {
+                // Teslimat henuz acilmamis (yukle oncesi) — iptal serbest.
+            }
+
+            await baglam.Database.UseTransactionAsync(islem, iptal);
+            var gorev = await baglam.TeslimatGorevleri.SingleAsync(
+                g => g.IsletmeId == isletmeId && g.Id == gorevId, iptal);
+            gorev.DurumDegistir(GorevDurumu.Iptal, simdi);
+            await baglam.SaveChangesAsync(iptal);
+            await islem.CommitAsync(iptal);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+            return gorev;
+        }
+        catch
+        {
+            await islem.RollbackAsync(CancellationToken.None);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+            throw;
+        }
+    }
+
+    // SiparisIptal adimi (TBP-137 / sozlesme 2.1/3): siparis
+    // Olusturuldu veya Atandi'dayken iptal edilir — Yolda'dan sonra
+    // iptal yoktur. Tek tx'te: aktif gorev (varsa) FOR UPDATE ->
+    // siparis FOR UPDATE -> acik deneme (varsa) IptalEdildi ->
+    // gorev Iptal + siparis Iptal, ayni commit. Siparis zaten Iptal
+    // ise kararli replay doner; Yolda ve sonrasi SIPARIS_DURUM ret.
+    public async Task<Siparis> SiparisIptalAsync(
+        Guid isletmeId,
+        Guid siparisId,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default)
+    {
+        var baglanti = (NpgsqlConnection)baglam.Database.GetDbConnection();
+        if (baglanti.State == System.Data.ConnectionState.Closed)
+        {
+            await baglanti.OpenAsync(iptal);
+        }
+
+        await using var islem = await baglanti.BeginTransactionAsync(iptal);
+        try
+        {
+            // Once aktif gorev bulunur ve gorev->siparis kilit sirasi
+            // TeslimEt'le ayni tutulur (kilit sirasi tersligi deadlock
+            // riski tasir). Gorev sorgusu kilitsiz okunur — aktif-gorev
+            // unique kisiti teklik garantiler.
+            Guid? gorevId;
+            await using (var gorevKomut = new NpgsqlCommand(
+                "SELECT id FROM tup.teslimat_gorev " +
+                "WHERE isletme_id = @i AND siparis_id = @s " +
+                "AND durum IN ('Bekliyor', 'Atandi')",
+                baglanti,
+                islem))
+            {
+                gorevKomut.Parameters.AddWithValue("@i", isletmeId);
+                gorevKomut.Parameters.AddWithValue("@s", siparisId);
+                gorevId = (Guid?)await gorevKomut.ExecuteScalarAsync(iptal);
+            }
+
+            if (gorevId is not null)
+            {
+                await using var kilitKomut = new NpgsqlCommand(
+                    "SELECT durum FROM tup.teslimat_gorev " +
+                    "WHERE isletme_id = @i AND id = @g FOR UPDATE",
+                    baglanti,
+                    islem);
+                kilitKomut.Parameters.AddWithValue("@i", isletmeId);
+                kilitKomut.Parameters.AddWithValue("@g", gorevId.Value);
+                await kilitKomut.ExecuteNonQueryAsync(iptal);
+            }
+
+            var siparisDurum = await SiparisKilitleAsync(
+                baglanti, islem, isletmeId, siparisId, iptal);
+            if (siparisDurum is null)
+            {
+                throw new InvalidOperationException(
+                    $"SIPARIS_YOK: siparis bulunamadi ({siparisId}).");
+            }
+
+            if (siparisDurum == SiparisDurumu.Iptal.ToString())
+            {
+                // Iptal replay'i — tek mantiksal sonuc.
+                await islem.CommitAsync(iptal);
+                await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+                return await baglam.Siparisler
+                    .AsNoTracking()
+                    .SingleAsync(s => s.Id == siparisId, iptal);
+            }
+
+            if (siparisDurum != SiparisDurumu.Olusturuldu.ToString() &&
+                siparisDurum != SiparisDurumu.Atandi.ToString())
+            {
+                throw new InvalidOperationException(
+                    $"SIPARIS_DURUM: {siparisDurum} durumundaki siparis " +
+                    $"iptal edilemez (currentState={siparisDurum}).");
+            }
+
+            if (gorevId is not null)
+            {
+                await teslimat.DenemeIptalEtAsync(
+                    baglanti, islem, isletmeId, gorevId.Value, simdi, iptal);
+            }
+
+            await baglam.Database.UseTransactionAsync(islem, iptal);
+            var siparis = await baglam.Siparisler.SingleAsync(
+                s => s.IsletmeId == isletmeId && s.Id == siparisId, iptal);
+            if (gorevId is not null)
+            {
+                var gorev = await baglam.TeslimatGorevleri.SingleAsync(
+                    g => g.IsletmeId == isletmeId && g.Id == gorevId.Value, iptal);
+                gorev.DurumDegistir(GorevDurumu.Iptal, simdi);
+            }
+
+            siparis.DurumDegistir(SiparisDurumu.Iptal, simdi);
+            await baglam.SaveChangesAsync(iptal);
+            await islem.CommitAsync(iptal);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+            return siparis;
+        }
+        catch
+        {
+            await islem.RollbackAsync(CancellationToken.None);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+            throw;
+        }
+    }
+
+    // Gorev FOR UPDATE kilitleri icin ortak yardimci: Atandi durumu
+    // disindaki gorev GOREV_DURUM ret kodu uretir; gorev yoksa
+    // GOREV_YOK. Kilitli gorevin siparis kimligini dondurur.
+    private static async Task<Guid> GorevAtandiKilitleAsync(
+        NpgsqlConnection baglanti,
+        NpgsqlTransaction islem,
+        Guid isletmeId,
+        Guid gorevId,
+        CancellationToken iptal)
+    {
+        string? kilitDurum = null;
+        Guid? kilitSiparis = null;
+        await using (var kilitKomut = new NpgsqlCommand(
+            "SELECT durum, siparis_id FROM tup.teslimat_gorev " +
+            "WHERE isletme_id = @i AND id = @g FOR UPDATE",
+            baglanti,
+            islem))
+        {
+            kilitKomut.Parameters.AddWithValue("@i", isletmeId);
+            kilitKomut.Parameters.AddWithValue("@g", gorevId);
+            await using var okuyucu = await kilitKomut.ExecuteReaderAsync(iptal);
+            if (await okuyucu.ReadAsync(iptal))
+            {
+                kilitDurum = okuyucu.GetString(0);
+                kilitSiparis = okuyucu.GetGuid(1);
+            }
+        }
+
+        if (kilitDurum is null)
+        {
+            throw new InvalidOperationException(
+                $"GOREV_YOK: aktif gorev bulunamadi ({gorevId}).");
+        }
+
+        if (kilitDurum != GorevDurumu.Atandi.ToString())
+        {
+            throw new InvalidOperationException(
+                $"GOREV_DURUM: {kilitDurum} durumundaki gorev icin bu " +
+                $"adim yapilamaz (currentState={kilitDurum}).");
+        }
+
+        return kilitSiparis!.Value;
+    }
+
+    // Siparis satirini FOR UPDATE kilitler ve durumunu dondurur;
+    // satir yoksa null.
+    private static async Task<string?> SiparisKilitleAsync(
+        NpgsqlConnection baglanti,
+        NpgsqlTransaction islem,
+        Guid isletmeId,
+        Guid siparisId,
+        CancellationToken iptal)
+    {
+        await using var kilitKomut = new NpgsqlCommand(
+            "SELECT durum FROM tup.siparis " +
+            "WHERE isletme_id = @i AND id = @s FOR UPDATE",
+            baglanti,
+            islem);
+        kilitKomut.Parameters.AddWithValue("@i", isletmeId);
+        kilitKomut.Parameters.AddWithValue("@s", siparisId);
+        return (string?)await kilitKomut.ExecuteScalarAsync(iptal);
     }
 
     // Teslimat tahsilatinin kredi politikasi — Tenant Operations'in

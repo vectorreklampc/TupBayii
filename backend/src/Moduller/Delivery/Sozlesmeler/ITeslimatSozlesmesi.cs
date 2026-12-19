@@ -78,6 +78,66 @@ public interface ITeslimatSozlesmesi
         DateTimeOffset simdi,
         CancellationToken iptal = default);
 
+    // TBP-137 / sozlesme 2.3: BasarisizBildir — yalniz aktif (Yolda)
+    // denemeyi kapali-kume neden koduyla Basarisiz yapar; teslimat
+    // Yolda'da kalir, Orders'a sonuc bildirilmez, stok hareketi
+    // uretilmez. Kurye karsi adimlari (DenemeTekrarla/TeslimatiKapat)
+    // ayri cagrilardir. Aktif deneme zaten ayni neden koduyla
+    // Basarisiz ise kararli replay olarak doner; aktif deneme yoksa
+    // DENEME_YOK, teslimat bulunamazsa TESLIMAT_YOK, neden kume
+    // disindaysa DENEME_NEDEN ret kodu firlatir.
+    Task<TeslimatOzet> BasarisizBildirAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid gorevId,
+        string nedenKodu,
+        string? notMetni,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default);
+
+    // TBP-137 / sozlesme 2.3: DenemeTekrarla — yalniz teslimat
+    // Yolda'dayken ve aktif deneme yokken gecerlidir; ayni teslimat
+    // altinda yeni deneme Acik acilir (sira = en buyuk sira + 1).
+    // Basarisiz deneme terminal kalir — retry yeni denemedir.
+    // Teslimat terminal ise (TeslimEdildi|Basarisiz) veya Yolda
+    // disindaysa kararli TESLIMAT_DURUM + currentState, aktif deneme
+    // varsa DENEME_AKTIF ret kodu firlatir.
+    Task<TeslimatOzet> DenemeTekrarlaAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid gorevId,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default);
+
+    // TBP-137 / sozlesme 2.3: TeslimatiKapat — teslimati Yolda'dan
+    // terminale (Basarisiz) kapatir; "vazgec/tekrar denenmeyecek" is
+    // kararidir. Siparis/gorev tarafi cagiranin sorumlulugundadir
+    // (TeslimSonucuBildir(Basarisiz) ayni tx'te). Aktif deneme varken
+    // kapama DENEME_AKTIF ret kodu uretir — once BasarisizBildir veya
+    // deneme iptali gerekir. Teslimat zaten Basarisiz ise kararli
+    // replay; TeslimEdildi ise TESLIMAT_DURUM ret kodu firlatir.
+    Task<TeslimatOzet> TeslimatiKapatAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid gorevId,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default);
+
+    // TBP-137 / sozlesme 3 iptal agaci: gorev/siparis iptalinde (varsa)
+    // acik denemeyi IptalEdildi yapar. Teslimat yoksa veya aktif deneme
+    // yoksa no-op doner — iptal agaci "varsa" semantigi tasir. Stok
+    // hareketi veya sonuc bildirimi uretmez.
+    Task DenemeIptalEtAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid gorevId,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default);
+
     // Gorev'e bagli teslimatin salt-okur ozeti — orkestrasyon replay
     // kontrolu icin (gorev Tamamlandi ise teslimat zaten TeslimEdildi).
     // Bulunamayan teslimat TESLIMAT_YOK ret kodu firlatir.

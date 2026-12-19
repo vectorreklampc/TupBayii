@@ -93,6 +93,28 @@ public sealed class Teslimat
         denemeler.FirstOrDefault(
             d => d.Durum is DenemeDurumu.Acik or DenemeDurumu.Yolda);
 
+    // Gorev iptali sonrasi yeniden-dispatch baglamasi (TBP-137 /
+    // sozlesme 2.3 reconcile): terminal olmayan teslimat yeni goreve
+    // baglanir — deneme kayitlari ve durum korunur, boylece iptal
+    // edilen gorevin teslimati yeni gorev uzerinden YolaCik/TeslimEt
+    // akisina devam edebilir. Terminal teslimatta bag degismez.
+    public void GoreveYenidenBagla(Guid yeniGorevId)
+    {
+        if (yeniGorevId == Guid.Empty)
+        {
+            throw new ArgumentException("Gorev kimligi bos olamaz.", nameof(yeniGorevId));
+        }
+
+        if (Durum is TeslimatDurumu.TeslimEdildi or TeslimatDurumu.Basarisiz)
+        {
+            throw new InvalidOperationException(
+                $"TESLIMAT_DURUM: {Durum} durumundaki teslimat yeni goreve " +
+                "baglanamaz (currentState=" + Durum + ").");
+        }
+
+        GorevId = yeniGorevId;
+    }
+
     public static Teslimat PlanlandiOlustur(
         Guid isletmeId, Guid siparisId, Guid gorevId, DateTimeOffset simdi)
     {

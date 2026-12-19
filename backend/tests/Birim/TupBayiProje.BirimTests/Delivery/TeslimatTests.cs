@@ -88,6 +88,33 @@ public sealed class TeslimatTests
         Assert.Equal(TeslimatDurumu.Planlandi, teslimat.Durum);
     }
 
+    [Fact]
+    public void GoreveYenidenBagla_AktifTeslimatta_GorevBaglanir()
+    {
+        var teslimat = Olustur();
+        var yeniGorev = Guid.CreateVersion7();
+
+        teslimat.GoreveYenidenBagla(yeniGorev);
+
+        Assert.Equal(yeniGorev, teslimat.GorevId);
+        Assert.Equal(TeslimatDurumu.Planlandi, teslimat.Durum);
+    }
+
+    [Fact]
+    public void GoreveYenidenBagla_TerminalTeslimatta_Reddeder()
+    {
+        var teslimat = Olustur();
+        teslimat.DurumDegistir(TeslimatDurumu.Yuklendi, Simdi);
+        teslimat.DurumDegistir(TeslimatDurumu.Yolda, Simdi.AddMinutes(1));
+        teslimat.DurumDegistir(TeslimatDurumu.Basarisiz, Simdi.AddMinutes(2));
+        var eski = teslimat.GorevId;
+
+        var hata = Assert.Throws<InvalidOperationException>(
+            () => teslimat.GoreveYenidenBagla(Guid.CreateVersion7()));
+        Assert.Contains("TESLIMAT_DURUM", hata.Message);
+        Assert.Equal(eski, teslimat.GorevId);
+    }
+
     private static Teslimat Olustur() =>
         Teslimat.PlanlandiOlustur(
             Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Simdi);

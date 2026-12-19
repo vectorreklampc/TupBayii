@@ -851,27 +851,474 @@ public sealed class TeslimatVeritabaniTests(PostgreSqlKonteyneri postgreSql)
             $"'{ozet.Id}', 2, 'Acik', {sonra}, {sonra})");
     }
 
-    private static async Task<TeslimatOzet> TeslimEtCagirAsync(
+    [Fact]
+    public async Task GorevBasarisizBildirAsync_YoldaDenemede_YalnizDenemeKapanir()
+    {
+        // Sozlesme 2.3: BasarisizBildir yalniz denemeyi kapatir —
+        // teslimat Yolda'da kalir, siparis/gorev etkilenmez, stok
+        // hareketi uretilmez.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+        var yolda = await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+
+        var ozet = await BasarisizBildirCagirAsync(
+            dize, tenantBaglami, fikstur, "MUSTERI_YOK");
+
+        Assert.Equal("Yolda", ozet.Durum);
+        Assert.Equal(yolda.Id, ozet.Id);
+        await using var delivery = DeliveryBaglami(dize, tenantBaglami);
+        var deneme = await delivery.Denemeler.AsNoTracking()
+            .SingleAsync(d => d.TeslimatId == ozet.Id);
+        Assert.Equal(DenemeDurumu.Basarisiz, deneme.Durum);
+        Assert.Equal("MUSTERI_YOK", deneme.NedenKodu);
+        Assert.NotNull(deneme.KapanisZamani);
+
+        await using var orders = OrdersBaglami(dize, tenantBaglami);
+        Assert.Equal(
+            SiparisDurumu.Yolda,
+            (await orders.Siparisler.SingleAsync(s => s.Id == fikstur.SiparisId)).Durum);
+        Assert.Equal(
+            GorevDurumu.Atandi,
+            (await orders.TeslimatGorevleri.SingleAsync(g => g.Id == fikstur.GorevId)).Durum);
+        await using var envanter = EnvanterBaglami(dize, tenantBaglami);
+        Assert.Equal(
+            0,
+            await envanter.StokHareketler.CountAsync(
+                h => h.HareketAnahtari.StartsWith($"teslim:{ozet.Id}:")));
+    }
+
+    [Fact]
+    public async Task GorevBasarisizBildirAsync_TekrarAyniNeden_ReplayIkinciEtkiYok()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+        await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+        await BasarisizBildirCagirAsync(dize, tenantBaglami, fikstur, "ADRES_HATALI");
+
+        var ikinci = await BasarisizBildirCagirAsync(
+            dize, tenantBaglami, fikstur, "ADRES_HATALI");
+
+        Assert.Equal("Yolda", ikinci.Durum);
+        // Farkli nedenle tekrar — aktif deneme yok, kararli DENEME_YOK.
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => BasarisizBildirCagirAsync(dize, tenantBaglami, fikstur, "DIGER"));
+        Assert.Contains("DENEME_YOK", hata.Message);
+    }
+
+    [Fact]
+    public async Task GorevBasarisizBildirAsync_KumeDisiNeden_TumTxGeriAlinir()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+        var yolda = await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+
+        var hata = await Assert.ThrowsAsync<ArgumentException>(
+            () => BasarisizBildirCagirAsync(dize, tenantBaglami, fikstur, "SERBEST"));
+        Assert.Contains("DENEME_NEDEN", hata.Message);
+
+        await using var delivery = DeliveryBaglami(dize, tenantBaglami);
+        var deneme = await delivery.Denemeler.AsNoTracking()
+            .SingleAsync(d => d.TeslimatId == yolda.Id);
+        Assert.Equal(DenemeDurumu.Yolda, deneme.Durum);
+        Assert.Null(deneme.NedenKodu);
+    }
+
+    [Fact]
+    public async Task GorevDenemeTekrarlaAsync_BasarisizSonrasi_YeniSiraVeZincirTamamlanir()
+    {
+        // SOT-DEL-002 reconcile: Basarisiz deneme terminal kalir, yeni
+        // deneme ayni teslimat altinda acilir ve TeslimEt ile
+        // tamamlanir.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+        var yolda = await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+        await BasarisizBildirCagirAsync(dize, tenantBaglami, fikstur, "MUSTERI_YOK");
+
+        var tekrar = await DenemeTekrarlaCagirAsync(dize, tenantBaglami, fikstur);
+
+        Assert.Equal("Yolda", tekrar.Durum);
+        Assert.Equal(yolda.Id, tekrar.Id);
+        await using var delivery = DeliveryBaglami(dize, tenantBaglami);
+        var denemeler = await delivery.Denemeler.AsNoTracking()
+            .Where(d => d.TeslimatId == yolda.Id)
+            .OrderBy(d => d.Sira)
+            .ToListAsync();
+        Assert.Equal(2, denemeler.Count);
+        Assert.Equal(DenemeDurumu.Basarisiz, denemeler[0].Durum);
+        Assert.Equal(DenemeDurumu.Acik, denemeler[1].Durum);
+
+        // Yeni deneme akisi bastan izler: Acik -> Yolda -> TeslimEdildi
+        // (zamanlar deneme olusumundan sonradir).
+        await YolaCikCagirAsync(dize, tenantBaglami, fikstur, dakika: 21);
+        var ozet = await TeslimEtCagirAsync(
+            dize, tenantBaglami, fikstur,
+            [new DispatchServisi.TeslimKalemiGirdisi(1, AlinanBos: 1, DepozitoBirimTutari: 75m)],
+            dakika: 22);
+        Assert.Equal("TeslimEdildi", ozet.Durum);
+        var son = await delivery.Denemeler.AsNoTracking()
+            .SingleAsync(d => d.TeslimatId == yolda.Id && d.Sira == 2);
+        Assert.Equal(DenemeDurumu.TeslimEdildi, son.Durum);
+        Assert.Equal(1, son.AlinanBosAdet);
+    }
+
+    [Fact]
+    public async Task GorevDenemeTekrarlaAsync_AktifDenemeVarken_DenemeAktifRed()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+        await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => DenemeTekrarlaCagirAsync(dize, tenantBaglami, fikstur));
+        Assert.Contains("DENEME_AKTIF", hata.Message);
+    }
+
+    [Fact]
+    public async Task GorevDenemeTekrarlaAsync_YolOncesiVeTerminal_TeslimatDurumRed()
+    {
+        // Yuklendi teslimatta retry yok (deneme zaten Acik'tir —
+        // DENEME_AKTIF domain guard'i); terminal teslimatta TESLIMAT_DURUM.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => DenemeTekrarlaCagirAsync(dize, tenantBaglami, fikstur));
+        Assert.Contains("TESLIMAT_DURUM", hata.Message);
+
+        await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+        await TeslimEtCagirAsync(
+            dize, tenantBaglami, fikstur,
+            [new DispatchServisi.TeslimKalemiGirdisi(1, AlinanBos: 0, DepozitoBirimTutari: 0m)]);
+
+        // Gorev Tamamlandi oldugu icin dispatch katmani GOREV_DURUM
+        // verir — terminal teslimatta deneme tekrari yoktur.
+        var terminal = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => DenemeTekrarlaCagirAsync(dize, tenantBaglami, fikstur));
+        Assert.Contains("GOREV_DURUM", terminal.Message);
+    }
+
+    [Fact]
+    public async Task GorevTeslimatiKapatAsync_BasarisizDenemedenSonra_TumTaraflarTerminal()
+    {
+        // "Vazgec" is karari: teslimat + siparis + gorev tek commit'te
+        // Basarisiz terminale cekilir.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+        var yolda = await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+        await BasarisizBildirCagirAsync(dize, tenantBaglami, fikstur, "ODEME_REDDI");
+
+        var ozet = await TeslimatiKapatCagirAsync(dize, tenantBaglami, fikstur);
+
+        Assert.Equal("Basarisiz", ozet.Durum);
+        Assert.Equal(yolda.Id, ozet.Id);
+        await using var orders = OrdersBaglami(dize, tenantBaglami);
+        Assert.Equal(
+            SiparisDurumu.Basarisiz,
+            (await orders.Siparisler.SingleAsync(s => s.Id == fikstur.SiparisId)).Durum);
+        Assert.Equal(
+            GorevDurumu.Basarisiz,
+            (await orders.TeslimatGorevleri.SingleAsync(g => g.Id == fikstur.GorevId)).Durum);
+    }
+
+    [Fact]
+    public async Task GorevTeslimatiKapatAsync_AktifDenemeVarken_DenemeAktifRed()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+        await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => TeslimatiKapatCagirAsync(dize, tenantBaglami, fikstur));
+        Assert.Contains("DENEME_AKTIF", hata.Message);
+
+        await using var orders = OrdersBaglami(dize, tenantBaglami);
+        Assert.Equal(
+            SiparisDurumu.Yolda,
+            (await orders.Siparisler.SingleAsync(s => s.Id == fikstur.SiparisId)).Durum);
+    }
+
+    [Fact]
+    public async Task GorevTeslimatiKapatAsync_TekrarCagri_ReplayIkinciEtkiYok()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+        await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+        await BasarisizBildirCagirAsync(dize, tenantBaglami, fikstur, "MUSTERI_YOK");
+        await TeslimatiKapatCagirAsync(dize, tenantBaglami, fikstur);
+
+        // Gorev Basarisiz terminalde — GorevAtandiKilitle GOREV_DURUM
+        // verir; delivery contract replay'i TeslimatiKapatAsync
+        // uzerinden ayri dogrulanir (gorev terminal oldugu icin
+        // dispatch erisemez).
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => TeslimatiKapatCagirAsync(dize, tenantBaglami, fikstur));
+        Assert.Contains("GOREV_DURUM", hata.Message);
+    }
+
+    [Fact]
+    public async Task GorevIptalAsync_AtandiGorev_GorevIptalTeslimatKorunur()
+    {
+        // Gorev iptali teslimat akisini bozmaz — yeniden dispatch'te
+        // teslimat yeni goreve baglanir.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+
+        await using (var baglam = OrdersBaglami(dize, tenantBaglami))
+        {
+            var iptal = await DispatchOlustur(baglam).GorevIptalAsync(
+                fikstur.IsletmeId, fikstur.GorevId, Simdi.AddMinutes(13));
+            Assert.Equal(GorevDurumu.Iptal, iptal.Durum);
+        }
+
+        await using var orders = OrdersBaglami(dize, tenantBaglami);
+        // Siparis Atandi'da kalir — yeniden dispatch yolu acik.
+        Assert.Equal(
+            SiparisDurumu.Atandi,
+            (await orders.Siparisler.SingleAsync(s => s.Id == fikstur.SiparisId)).Durum);
+
+        // Yeniden dispatch: yeni gorev ayni siparise acilip atanabilir.
+        var dispatch = DispatchOlustur(orders);
+        var yeniGorev = await dispatch.GorevOlusturAsync(
+            fikstur.IsletmeId, fikstur.SiparisId, Simdi.AddMinutes(14));
+        Assert.NotEqual(fikstur.GorevId, yeniGorev.Id);
+        await dispatch.GorevAtaAsync(
+            fikstur.IsletmeId, yeniGorev.Id, fikstur.KuryeId, fikstur.AracId,
+            Simdi.AddMinutes(15));
+
+        // Yukle replay: teslimat yeni goreve baglanir, hareket tekrar
+        // yazilmaz, Acik deneme korunur.
+        var yukle = await dispatch.GorevYukleAsync(
+            fikstur.IsletmeId, yeniGorev.Id, fikstur.DepoLokasyonId,
+            Simdi.AddMinutes(16));
+        Assert.Equal("Yuklendi", yukle.Durum);
+
+        var yola = await dispatch.GorevYolaCikAsync(
+            fikstur.IsletmeId, yeniGorev.Id, Simdi.AddMinutes(17));
+        Assert.Equal("Yolda", yola.Durum);
+        await using var delivery = DeliveryBaglami(dize, tenantBaglami);
+        var teslimat = await delivery.Teslimatlar.AsNoTracking()
+            .SingleAsync(t => t.Id == yola.Id);
+        Assert.Equal(yeniGorev.Id, teslimat.GorevId);
+        var deneme = await delivery.Denemeler.AsNoTracking()
+            .SingleAsync(d => d.TeslimatId == yola.Id);
+        Assert.Equal(DenemeDurumu.Yolda, deneme.Durum);
+    }
+
+    [Fact]
+    public async Task GorevIptalAsync_YoldakiTeslimatli_DenemeAktifRed()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+        await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+
+        await using var baglam = OrdersBaglami(dize, tenantBaglami);
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => DispatchOlustur(baglam).GorevIptalAsync(
+                fikstur.IsletmeId, fikstur.GorevId, Simdi.AddMinutes(13)));
+        Assert.Contains("DENEME_AKTIF", hata.Message);
+    }
+
+    [Fact]
+    public async Task SiparisIptalAsync_AtandiSiparis_IptalAgaciTekCommit()
+    {
+        // Sozlesme 3: gorev Iptal + acik deneme IptalEdildi + siparis
+        // Iptal ayni commit'te.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+
+        await using (var baglam = OrdersBaglami(dize, tenantBaglami))
+        {
+            var iptal = await DispatchOlustur(baglam).SiparisIptalAsync(
+                fikstur.IsletmeId, fikstur.SiparisId, Simdi.AddMinutes(13));
+            Assert.Equal(SiparisDurumu.Iptal, iptal.Durum);
+        }
+
+        await using var orders = OrdersBaglami(dize, tenantBaglami);
+        Assert.Equal(
+            GorevDurumu.Iptal,
+            (await orders.TeslimatGorevleri.SingleAsync(g => g.Id == fikstur.GorevId)).Durum);
+        await using var delivery = DeliveryBaglami(dize, tenantBaglami);
+        var deneme = await delivery.Denemeler.AsNoTracking().SingleAsync();
+        Assert.Equal(DenemeDurumu.IptalEdildi, deneme.Durum);
+        Assert.NotNull(deneme.KapanisZamani);
+
+        // Iptal replay'i kararli sonuc dondurur.
+        await using (var baglam2 = OrdersBaglami(dize, tenantBaglami))
+        {
+            var replay = await DispatchOlustur(baglam2).SiparisIptalAsync(
+                fikstur.IsletmeId, fikstur.SiparisId, Simdi.AddMinutes(14));
+            Assert.Equal(SiparisDurumu.Iptal, replay.Durum);
+        }
+    }
+
+    [Fact]
+    public async Task SiparisIptalAsync_OlusturulduVeYoldaSiparis_RetYollari()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5, ataMi: false);
+
+        // Gorev Bekliyor'da acilmis: Olusturuldu'daki siparisin iptali
+        // gorevi de Iptal'a ceker (kurye/arac serbest kalir).
+        await using (var baglam = OrdersBaglami(dize, tenantBaglami))
+        {
+            var dispatch = DispatchOlustur(baglam);
+            var iptal = await dispatch.SiparisIptalAsync(
+                fikstur.IsletmeId, fikstur.SiparisId, Simdi.AddMinutes(13));
+            Assert.Equal(SiparisDurumu.Iptal, iptal.Durum);
+            Assert.Equal(
+                GorevDurumu.Iptal,
+                (await baglam.TeslimatGorevleri.SingleAsync(g => g.Id == fikstur.GorevId)).Durum);
+        }
+
+    }
+
+    [Fact]
+    public async Task SiparisIptalAsync_YoldaSiparis_SiparisDurumRedVeTxGeriAlinir()
+    {
+        // Yolda'daki siparis iptal edilemez — sozlesme 2.1/3; gorev ve
+        // deneme korunur.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+        var yolda = await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+
+        await using var baglam = OrdersBaglami(dize, tenantBaglami);
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => DispatchOlustur(baglam).SiparisIptalAsync(
+                fikstur.IsletmeId, fikstur.SiparisId, Simdi.AddMinutes(13)));
+        Assert.Contains("SIPARIS_DURUM", hata.Message);
+
+        await using var orders = OrdersBaglami(dize, tenantBaglami);
+        Assert.Equal(
+            GorevDurumu.Atandi,
+            (await orders.TeslimatGorevleri.SingleAsync(g => g.Id == fikstur.GorevId)).Durum);
+        await using var delivery = DeliveryBaglami(dize, tenantBaglami);
+        Assert.Equal(
+            DenemeDurumu.Yolda,
+            (await delivery.Denemeler.SingleAsync(d => d.TeslimatId == yolda.Id)).Durum);
+    }
+
+    [Fact]
+    public async Task DenemeKaydi_NedenKurallari_VeritabaniReddeder()
+    {
+        // Cift katman: neden kodu yalniz Basarisiz denemeye yazilir;
+        // Basarisiz deneme neden kodsuz kapanamaz; kume disi deger
+        // ck_deneme_neden'i asar.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+        var yolda = await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+
+        await using var delivery = DeliveryBaglami(dize, tenantBaglami);
+        var deneme = await delivery.Denemeler.SingleAsync(d => d.TeslimatId == yolda.Id);
+        var sonra = "TIMESTAMPTZ '2026-12-23T12:30:00+00:00'";
+
+        // Neden kodu Yolda denemeye yazilamaz.
+        await AssertSqlHatasiAsync(
+            dize,
+            "P0001",
+            $"UPDATE tup.teslimat_denemesi SET neden_kodu = 'MUSTERI_YOK', " +
+            $"guncelleme_zamani = {sonra} WHERE id = '{deneme.Id}'");
+
+        // Basarisiz'a neden kodsuz gecilemez.
+        await AssertSqlHatasiAsync(
+            dize,
+            "P0001",
+            $"UPDATE tup.teslimat_denemesi SET durum = 'Basarisiz', " +
+            $"guncelleme_zamani = {sonra}, kapanis_zamani = {sonra} " +
+            $"WHERE id = '{deneme.Id}'");
+
+        // Kume disi neden ck_deneme_neden'i asar.
+        await AssertSqlHatasiAsync(
+            dize,
+            "23514",
+            $"UPDATE tup.teslimat_denemesi SET durum = 'Basarisiz', " +
+            $"neden_kodu = 'SERBEST', guncelleme_zamani = {sonra}, " +
+            $"kapanis_zamani = {sonra} WHERE id = '{deneme.Id}'");
+    }
+
+    private static async Task<TeslimatOzet> BasarisizBildirCagirAsync(
         string dize,
         DogrulanmisTenantBaglami tenantBaglami,
         Fikstur fikstur,
-        IReadOnlyList<DispatchServisi.TeslimKalemiGirdisi> kalemler,
-        IReadOnlyList<CariTahsilatSatiri>? tahsilatlar = null)
+        string nedenKodu)
     {
         await using var baglam = OrdersBaglami(dize, tenantBaglami);
-        return await DispatchOlustur(baglam).GorevTeslimEtAsync(
-            fikstur.IsletmeId, fikstur.GorevId, kalemler, tahsilatlar,
-            teslimNotu: "kapida teslim", Simdi.AddMinutes(12));
+        return await DispatchOlustur(baglam).GorevBasarisizBildirAsync(
+            fikstur.IsletmeId, fikstur.GorevId, nedenKodu,
+            notMetni: "kurye notu", Simdi.AddMinutes(13));
     }
 
-    private static async Task<TeslimatOzet> YolaCikCagirAsync(
+    private static async Task<TeslimatOzet> DenemeTekrarlaCagirAsync(
         string dize,
         DogrulanmisTenantBaglami tenantBaglami,
         Fikstur fikstur)
     {
         await using var baglam = OrdersBaglami(dize, tenantBaglami);
+        return await DispatchOlustur(baglam).GorevDenemeTekrarlaAsync(
+            fikstur.IsletmeId, fikstur.GorevId, Simdi.AddMinutes(14));
+    }
+
+    private static async Task<TeslimatOzet> TeslimatiKapatCagirAsync(
+        string dize,
+        DogrulanmisTenantBaglami tenantBaglami,
+        Fikstur fikstur)
+    {
+        await using var baglam = OrdersBaglami(dize, tenantBaglami);
+        return await DispatchOlustur(baglam).GorevTeslimatiKapatAsync(
+            fikstur.IsletmeId, fikstur.GorevId, Simdi.AddMinutes(15));
+    }
+
+    private static async Task<TeslimatOzet> TeslimEtCagirAsync(
+        string dize,
+        DogrulanmisTenantBaglami tenantBaglami,
+        Fikstur fikstur,
+        IReadOnlyList<DispatchServisi.TeslimKalemiGirdisi> kalemler,
+        IReadOnlyList<CariTahsilatSatiri>? tahsilatlar = null,
+        int dakika = 12)
+    {
+        await using var baglam = OrdersBaglami(dize, tenantBaglami);
+        return await DispatchOlustur(baglam).GorevTeslimEtAsync(
+            fikstur.IsletmeId, fikstur.GorevId, kalemler, tahsilatlar,
+            teslimNotu: "kapida teslim", Simdi.AddMinutes(dakika));
+    }
+
+    private static async Task<TeslimatOzet> YolaCikCagirAsync(
+        string dize,
+        DogrulanmisTenantBaglami tenantBaglami,
+        Fikstur fikstur,
+        int dakika = 11)
+    {
+        await using var baglam = OrdersBaglami(dize, tenantBaglami);
         return await DispatchOlustur(baglam).GorevYolaCikAsync(
-            fikstur.IsletmeId, fikstur.GorevId, Simdi.AddMinutes(11));
+            fikstur.IsletmeId, fikstur.GorevId, Simdi.AddMinutes(dakika));
     }
 
     private static async Task<TeslimatOzet> YukleCagirAsync(
@@ -902,7 +1349,7 @@ public sealed class TeslimatVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
-        await uygulayici.UygulaAsync(dize, DeliveryMigrationAdimlari.TeslimatDenemesiKanitSurumu);
+        await uygulayici.UygulaAsync(dize, DeliveryMigrationAdimlari.TeslimatGorevBaglantiSurumu);
         return dize;
     }
 
