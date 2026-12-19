@@ -1187,3 +1187,40 @@ satis transaction'i icinde degerlendirilmesi.
 - Tam suit 348+69+821 — tek dusen TenantBaglantiPocTests havuz ust
   siniri (izole 2/2 yesil, diff'le iliskisiz); CI 6/6 (ilk Flutter job
   Maven 429 — rerun'da gecti).
+
+## WORK_DONE — TBP-124 (2026-12-19, PR #91, squash 2874367)
+
+- satis basligina indirim_tutari + indirim_gerekcesi +
+  fiyat_onay_kullanici_id snapshot'i; genel_toplam = urun ara toplami -
+  indirim + depozito toplami (Figma 7:609 Tutar Ozeti). Indirim yalniz
+  urun ara toplamini asamaz — depozito indirilemez (SATIS_INDIRIM).
+- satis_kalemi.liste_birim_fiyat: cagiranin Pricing'den cozdugu
+  referans fiyat snapshot'i (lokasyon cozumleme precedenti);
+  birim_fiyat <> liste = override (FiyatOverrideMi). Liste verilmezse
+  override tespit edilemez — caller yukumlulugu sozlesmeye yazildi.
+- Yetki kurali: fiyat_degisikligi_yonetici_onayi_zorunlu TenantOps
+  ayarindan in-tx okunur (degerlendirme-ani committed deger; satir
+  yoksa fail-closed zorunlu). Ayar acikken indirim>0 veya override'li
+  kalem onaysizsa SATIS_FIYAT_YETKI tam rollback; kural servis +
+  satis_kilit_engelle (P0001) cift katman; tamamlanmista alanlar
+  dondurulur. Onaylayan kimligin rol dogrulamasi TBP-78 rol modeline
+  defer (sozlesme 4) — kayit beyan+karar ani belgesi.
+- Cylinders: DegisimPolitikasiSozlesmeUyarlayici'na
+  farkli_marka_degisimi_izinli ana anahtari baglandi (TBP-123 boslugu)
+  — false iken capraz degisim kabul listesinden bagimsiz ret; ayni-tur
+  implicit etkilenmez; ayar satiri yoksa fail-closed kapali.
+- Sales migration 4. adim (SatisFiyatYetkiSurumu): yeni kolonlar +
+  ck_satis_indirim_tutar/gerekce + ck_skalem_liste_fiyat +
+  satis_kilit_engelle toplam formulu ve yetki zorunlulugu.
+- KrediPolitikasiOkuAsync -> IsletmeAyarlariOkuAsync (iki bayrak tek
+  sorguda); istek ozeti liste_fiyat+indirim+onay segmentleriyle genisledi.
+- Codex: 2 tur — P2 rol-dogrulamasi bulgusu sozlesme 4 TBP-78 defer'i
+  ile belgelenmis (kaynak yok, bilincli sinir); P2 test eksigi (cari+
+  hareket izi kanitlari) giderildi.
+- Testler: 6 yeni Birim + 8 yeni Entegrasyon (marka-izni-kapali capraz
+  ret, indirim+onay tam akis + cari brut borc indirimli, onaysiz ayar
+  acik/kapali, override onaysiz/onayli, gerekce/ara-toplam domain
+  reddi, trigger P0001 kaniti); capraz testler flag=true seed'ler.
+- Tam suit 354+69+829 — 3 dusen hep Npgsql conn-timeout flake'i
+  (TenantBaglantiPocTests x2 + DenetimYaziciTests, izole 3/3 yesil,
+  diff'le iliskisiz); CI 6/6.

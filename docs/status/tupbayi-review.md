@@ -488,3 +488,15 @@ iade MusteridenBosAlim'i iade turunde yazar. Ret tam rollback
 kisitlari + trigger ile veri katmaninda da zorlanir; migration-oncesi
 Taslak'lar icin fail-closed davranis sozlesmede belgeli. Codex sorulari
 doc'a islendi; tam suit yesil; CI 6/6.
+
+## ACCEPTED — TBP-124 (2026-12-19, PR #91)
+
+Indirim satis basliginda skaler snapshot (Figma 7:609 tek 'Indirim'
+ozet satiriyla uyumlu); liste_birim_fiyat override tespiti caller-
+referansli ve caller yukumlulugu sozlesmede belgeli. Yetki kurali
+servis + trigger'da cift katman; in-tx ayar okumasi degerlendirme-ani
+kuralina uygun; onaylayan kimligin rol dogrulamasi TBP-78 defer'i —
+kabul edilmis sinir, sozlesme 4'te kayitli.
+FarkliMarkaDegisimiIzinli ana anahtari TBP-123 boslugunu kapatti.
+Codex 2 tur: kalan bulgu defer-notlu; tam suit tek flake gruplu (izole
+yesil); CI 6/6.
