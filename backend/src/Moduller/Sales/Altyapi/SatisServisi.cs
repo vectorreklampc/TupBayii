@@ -5,6 +5,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using TupBayiProje.Moduller.Accounting.Sozlesmeler;
+using TupBayiProje.Moduller.Cylinders.Sozlesmeler;
 using TupBayiProje.Moduller.Inventory.Sozlesmeler;
 using TupBayiProje.Moduller.Sales.Domain;
 using TupBayiProje.Moduller.TenantOperations.Sozlesmeler;
@@ -25,7 +26,8 @@ public sealed class SatisServisi(
     SalesTenantVeritabaniBaglami baglam,
     IStokHareketSozlesmesi stok,
     IBelgeNumaraSozlesmesi belgeNumara,
-    ICariSatisPostingSozlesmesi cariPosting)
+    ICariSatisPostingSozlesmesi cariPosting,
+    IMusteriEmanetSozlesmesi emanet)
 {
     private readonly SalesTenantVeritabaniBaglami baglam =
         baglam ?? throw new ArgumentNullException(nameof(baglam));
@@ -39,8 +41,15 @@ public sealed class SatisServisi(
     private readonly ICariSatisPostingSozlesmesi cariPosting =
         cariPosting ?? throw new ArgumentNullException(nameof(cariPosting));
 
+    private readonly IMusteriEmanetSozlesmesi emanet =
+        emanet ?? throw new ArgumentNullException(nameof(emanet));
+
     public sealed record SatisKalemiGirdisi(
-        Guid TupTuruId, int Miktar, decimal BirimFiyat, int BosIadeMiktari = 0);
+        Guid TupTuruId,
+        int Miktar,
+        decimal BirimFiyat,
+        int BosIadeMiktari = 0,
+        decimal DepozitoBirimTutari = 0m);
 
     public sealed record SatisOdemeGirdisi(OdemeTuru Turu, decimal Tutar);
 
@@ -285,6 +294,26 @@ public sealed class SatisServisi(
                 krediLimitAsimiReddedilir,
                 simdi,
                 iptal);
+
+            // Sozlesme 2.3 adim 4 / SOT-CYL-003: musteri-tup emanet
+            // iliskisi Cylinders contract'iyla ayni tx'te islenir —
+            // Aktif emanet garanti edilir, depozito sarti kalemin
+            // snapshot'i olarak son anlasmaya islenir (depozitosuz
+            // satirda iliski kaydi yine acilir). Cari adiminin
+            // musteri advisory lock'i bu yazimlari zaten
+            // serilestirir; contract'in kendi kilidi de korur.
+            foreach (var kalem in satis.Kalemler)
+            {
+                await emanet.EmanetIsleAsync(
+                    baglanti,
+                    islem,
+                    satis.IsletmeId,
+                    satis.MusteriId.Value,
+                    kalem.TupTuruId,
+                    kalem.DepozitoBirimTutari,
+                    simdi,
+                    iptal);
+            }
         }
 
         await baglam.SaveChangesAsync(iptal);
@@ -315,7 +344,12 @@ public sealed class SatisServisi(
         ArgumentNullException.ThrowIfNull(odemeler);
         foreach (var kalem in kalemler)
         {
-            satis.KalemEkle(kalem.TupTuruId, kalem.Miktar, kalem.BosIadeMiktari, kalem.BirimFiyat);
+            satis.KalemEkle(
+                kalem.TupTuruId,
+                kalem.Miktar,
+                kalem.BosIadeMiktari,
+                kalem.BirimFiyat,
+                kalem.DepozitoBirimTutari);
         }
 
         foreach (var odeme in odemeler)
@@ -374,7 +408,8 @@ public sealed class SatisServisi(
             duz.Append('|').Append(kalem.TupTuruId.ToString("D"))
                 .Append(':').Append(kalem.Miktar)
                 .Append(':').Append(kalem.BosIadeMiktari)
-                .Append(':').Append(kalem.BirimFiyat.ToString(CultureInfo.InvariantCulture));
+                .Append(':').Append(kalem.BirimFiyat.ToString(CultureInfo.InvariantCulture))
+                .Append(':').Append(kalem.DepozitoBirimTutari.ToString(CultureInfo.InvariantCulture));
         }
 
         duz.Append("||");

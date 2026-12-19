@@ -112,6 +112,13 @@ public sealed class SalesTenantVeritabaniBaglami : DbContext
                 tablo.HasCheckConstraint("ck_skalem_birim_fiyat", "birim_fiyat >= 0");
                 tablo.HasCheckConstraint("ck_skalem_sira", "sira >= 1");
                 tablo.HasCheckConstraint("ck_skalem_tutar", "tutar = miktar * birim_fiyat");
+                tablo.HasCheckConstraint(
+                    "ck_skalem_bos_sinir", "bos_iade_miktari <= miktar");
+                tablo.HasCheckConstraint(
+                    "ck_skalem_depozito_birim", "depozito_birim_tutari >= 0");
+                tablo.HasCheckConstraint(
+                    "ck_skalem_depozito_tutar",
+                    "depozito_tutari = (miktar - bos_iade_miktari) * depozito_birim_tutari");
             });
             varlik.HasKey(kalem => new { kalem.SatisId, kalem.Sira }).HasName("pk_satis_kalemi");
             varlik.Property(kalem => kalem.SatisId).HasColumnName("satis_id");
@@ -125,6 +132,12 @@ public sealed class SalesTenantVeritabaniBaglami : DbContext
                 .HasColumnType("numeric(19,4)");
             varlik.Property(kalem => kalem.Tutar)
                 .HasColumnName("tutar")
+                .HasColumnType("numeric(19,4)");
+            varlik.Property(kalem => kalem.DepozitoBirimTutari)
+                .HasColumnName("depozito_birim_tutari")
+                .HasColumnType("numeric(19,4)");
+            varlik.Property(kalem => kalem.DepozitoTutari)
+                .HasColumnName("depozito_tutari")
                 .HasColumnType("numeric(19,4)");
         });
 

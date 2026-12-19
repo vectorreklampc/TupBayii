@@ -4,8 +4,9 @@ namespace TupBayiProje.Moduller.Sales.Domain;
 // kalem satirlari + odeme satirlari + kapali durum kumesi. Her satis
 // Taslak olarak dogar ve yalniz Taslak -> Tamamlandi -> (Iptal | Ters)
 // gecisleriyle ilerler; hard-delete yoktur (SOT-SAL-002).
-// genel_toplam kalem tutarlarinin toplamidir (depozito etkisi
-// TBP-122'de); odeme toplami tamamlanmada genel toplama esit olmalidir.
+// genel_toplam kalem tutarlari + depozito tutarlarinin toplamidir
+// (TBP-122: depozito net adet uzerinden, odeme toplamina dahildir);
+// odeme toplami tamamlanmada genel toplama esit olmalidir.
 public sealed class Satis
 {
     public const int BelgeNoAzamiUzunlugu = 16;
@@ -96,11 +97,22 @@ public sealed class Satis
     }
 
     public SatisKalemi KalemEkle(
-        Guid tupTuruId, int miktar, int bosIadeMiktari, decimal birimFiyat)
+        Guid tupTuruId,
+        int miktar,
+        int bosIadeMiktari,
+        decimal birimFiyat,
+        decimal depozitoBirimTutari)
     {
         DurumZorla(SatisDurumu.Taslak);
         var kalem = new SatisKalemi(
-            Id, IsletmeId, kalemler.Count + 1, tupTuruId, miktar, bosIadeMiktari, birimFiyat);
+            Id,
+            IsletmeId,
+            kalemler.Count + 1,
+            tupTuruId,
+            miktar,
+            bosIadeMiktari,
+            birimFiyat,
+            depozitoBirimTutari);
         kalemler.Add(kalem);
         GenelToplamYenidenHesapla();
         return kalem;
@@ -142,6 +154,14 @@ public sealed class Satis
                 "SATIS_CARI: cari odeme satiri musteri baglantisi gerektirir.");
         }
 
+        // Depozito yukumlulugu musteri emanetine baglanir (SOT-CYL-003);
+        // musteri baglantisi olmadan takip edilemez — fail-closed.
+        if (kalemler.Any(kalem => kalem.DepozitoBirimTutari > 0) && !MusteriId.HasValue)
+        {
+            throw new InvalidOperationException(
+                "SATIS_DEPOZITO: depozito kalemi musteri baglantisi gerektirir.");
+        }
+
         BelgeNo = MetinZorla(belgeNo, BelgeNoAzamiUzunlugu, nameof(belgeNo));
         TamamlanmaZamani = simdi.ToUniversalTime();
         Durum = SatisDurumu.Tamamlandi;
@@ -174,7 +194,7 @@ public sealed class Satis
 
     private void GenelToplamYenidenHesapla()
     {
-        GenelToplam = kalemler.Sum(kalem => kalem.Tutar);
+        GenelToplam = kalemler.Sum(kalem => kalem.Tutar + kalem.DepozitoTutari);
     }
 
     private static string MetinZorla(string deger, int azamiUzunluk, string parametreAdi)
