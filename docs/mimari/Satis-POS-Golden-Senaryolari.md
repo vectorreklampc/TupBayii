@@ -58,25 +58,25 @@ Cari 450.00]`, `aracLokasyonId`, `musteriLokasyonId` tek istekte.
 
 | Boyut | Önce | Beklenen sonra | Oracle | Kanıt |
 |---|---|---|---|---|
-| Domain state | 0 satış | 1 satış `Tamamlandi`, `belgeNo=SAT-2026-000001`, `genelToplam=1050.00` (2×500 − 0 + 50) | §2.3 | SVT `TamamlaAsync_UctanUca_*`, `DepozitoluSatis_*` |
-| Stok/movement | araç 5 Dolu / müşteri 0 | `AractanMusteriyeTeslim` 2 (`satis:{id}:1`) + `MusteridenBosAlim` 1 (`satis:{id}:1:iade`); araç 3 Dolu + 1 Bos, müşteri 1 Dolu | §2.3 adım 2 | SVT `BosIadeliKalem_*` |
-| Cari | 0 | Borç 1050.00 + Tahsilat 600.00 (Nakit ayağı); net cari 450.00 | §2.4 | SVT `MusteriliSatis_*`, `DepozitoluSatis_*` |
-| Payment | yok | `satis_odeme` 2 satır, toplam = genel toplam 1050.00 | §2.4 | SVT `UctanUca_*` (2 ödeme satırı), `DepozitoluSatis_*` |
-| Emanet | yok | 1 `MusteriTupEmaneti` Aktif, `depozitoBirimTutari=50.00` | SOT-CYL-003 | SVT `DepozitoluSatis_*`, `DepozitosuzMusteriliSatis_*` |
+| Domain state | 0 satış | 1 satış `Tamamlandi`, `belgeNo=SAT-2026-000001`, `genelToplam=1050.00` (2×500 − 0 + 50) | §2.3 | SVT `TamamlaAsync_UctanUca_TekCommitteSatisBelgeVeTeslimYazar`, `TamamlaAsync_DepozitoluSatis_EmanetVeDepozitoToplamiYazar` |
+| Stok/movement | araç 5 Dolu / müşteri 0 | `AractanMusteriyeTeslim` 2 (`satis:{id}:1`) + `MusteridenBosAlim` 1 (`satis:{id}:1:iade`); araç 3 Dolu + 1 Bos, müşteri 1 Dolu | §2.3 adım 2 | SVT `TamamlaAsync_BosIadeliKalem_IadeHareketiVeBakiyeleriYazar` |
+| Cari | 0 | Borç 1050.00 + Tahsilat 600.00 (Nakit ayağı); net cari 450.00 | §2.4 | SVT `TamamlaAsync_MusteriliSatis_BrutBorcVeTahsilatSatirlariYazar`, `TamamlaAsync_DepozitoluSatis_EmanetVeDepozitoToplamiYazar` |
+| Payment | yok | `satis_odeme` 2 satır, toplam = genel toplam 1050.00 | §2.4 | SVT `TamamlaAsync_UctanUca_TekCommitteSatisBelgeVeTeslimYazar` (2 ödeme satırı), `TamamlaAsync_DepozitoluSatis_EmanetVeDepozitoToplamiYazar` |
+| Emanet | yok | 1 `MusteriTupEmaneti` Aktif, `depozitoBirimTutari=50.00` | SOT-CYL-003 | SVT `TamamlaAsync_DepozitoluSatis_EmanetVeDepozitoToplamiYazar`, `TamamlaAsync_DepozitosuzMusteriliSatis_EmanetKaydiAcilir` |
 | Outbox/event | N/A — satış slice'ında event henüz yok | N/A | §5 defer | — |
 | Audit | N/A — tenant business audit hedefi kararsız (CLAUDE.md §11) | N/A | §5 defer | — |
-| API sonucu | — | 201, `belgeNo`, `genelToplam`, `kalemler`, `odemeler`; GET detay aynı döner | openapi | SAT `SatisTamamlama_GecerliIstek_*` |
+| API sonucu | — | 201, `belgeNo`, `genelToplam`, `kalemler`, `odemeler`; GET detay aynı döner | openapi | SAT `SatisTamamlama_GecerliIstek_201BelgeVeDetayGetirilebilir` |
 | Observability | N/A | N/A — telemetry ayrı iş paketi | — | — |
 
 ### Negatif ve Failure
 
 - Boş iade satış adedini aşarsa domain reddeder (`ck_skalem_bos_sinir`
   DB savunması ayrıca kanıtlı) — hiçbir iz kalmaz: SVT
-  `BosIadeSatisAdediniAsarsa_*`.
+  `TamamlaAsync_BosIadeSatisAdediniAsarsa_DomainReddeder`.
 - Ödeme satırları toplamı genel toplamı karşılamazsa
-  `SATIS_ODEME`/422 — SAT `SatisTamamlama_OdemeToplamiUyusmaz_*`.
+  `SATIS_ODEME`/422 — SAT `SatisTamamlama_OdemeToplamiUyusmaz_422SatisOdeme`.
 - Depozitolu satış müşterisizse `SATIS_DEPOZITO` rollback — SVT
-  `DepozitoMusterisiz_*`.
+  `TamamlaAsync_DepozitoMusterisiz_SatisDepozitoHatasiylaRollbackOlur`.
 
 ### Concurrency ve Idempotency
 
@@ -112,11 +112,11 @@ GS-03/GS-04'e bakınız.
 
 | Boyut | Önce | Beklenen sonra | Oracle | Kanıt |
 |---|---|---|---|---|
-| Domain state | 0 satış | 0 satış/kalem/ödeme satırı | §2.3 | SVT `YetersizStok_*` |
-| Stok/movement | araç 2 Dolu | 2 Dolu; 0 teslim hareketi | INV-STK | SVT `YetersizStok_*` |
-| Belge sayacı | 0 | 0 — rollback'te numara yanmaz | §2.3 | SVT `YetersizStok_*` |
-| Cari | 0 | 0 kayıt | §2.4 | SVT `YetersizStok_*` |
-| API sonucu | — | 422 `STOK_YETERSIZ`, satış izi yok | openapi | SAT `SatisTamamlama_YetersizStok_*` |
+| Domain state | 0 satış | 0 satış/kalem/ödeme satırı | §2.3 | SVT `TamamlaAsync_YetersizStok_TekIzBirakmadanRollbackOlur` |
+| Stok/movement | araç 2 Dolu | 2 Dolu; 0 teslim hareketi | INV-STK | SVT `TamamlaAsync_YetersizStok_TekIzBirakmadanRollbackOlur` |
+| Belge sayacı | 0 | 0 — rollback'te numara yanmaz | §2.3 | SVT `TamamlaAsync_YetersizStok_TekIzBirakmadanRollbackOlur` |
+| Cari | 0 | 0 kayıt | §2.4 | SVT `TamamlaAsync_YetersizStok_TekIzBirakmadanRollbackOlur` |
+| API sonucu | — | 422 `STOK_YETERSIZ`, satış izi yok | openapi | SAT `SatisTamamlama_YetersizStok_422StokYetersizVeIziYok` |
 
 ### Negatif ve Failure
 
@@ -159,11 +159,11 @@ GS-01 ile aynı.
 
 | Eylem | Beklenen | Kanıt |
 |---|---|---|
-| Replay (servis) | aynı `Satis` döner; satış/hareket/sayac/cari cardinality 1 | SVT `AyniAnahtarAyniIstek_*` |
-| Replay (HTTP) | 201 aynı `belgeNo`; tek kayıt | SAT `SatisTamamlama_AyniAnahtarAyniIstek_*` |
-| Conflict (servis) | `SATIS_IDEMPOTENCY_CONFLICT` | SVT `AyniAnahtarFarkliIstek_*` |
-| Conflict (HTTP) | 409 `IDEMPOTENCY_CONFLICT` | SAT `SatisTamamlama_AyniAnahtarFarkliIstek_*` |
-| Key eksik | 400 | SAT `SatisTamamlama_IdempotencyAnahtariYoksa_*` |
+| Replay (servis) | aynı `Satis` döner; satış/hareket/sayac/cari cardinality 1 | SVT `TamamlaAsync_AyniAnahtarAyniIstek_MevcutSatisiReplayEder` |
+| Replay (HTTP) | 201 aynı `belgeNo`; tek kayıt | SAT `SatisTamamlama_AyniAnahtarAyniIstek_ReplayVeTekKayit` |
+| Conflict (servis) | `SATIS_IDEMPOTENCY_CONFLICT` | SVT `TamamlaAsync_AyniAnahtarFarkliIstek_KararliConflictVerir` |
+| Conflict (HTTP) | 409 `IDEMPOTENCY_CONFLICT` | SAT `SatisTamamlama_AyniAnahtarFarkliIstek_409IdempotencyConflict` |
+| Key eksik | 400 | SAT `SatisTamamlama_IdempotencyAnahtariYoksa_400` |
 | UI anahtar üretimi | istemci-üretimli UUID, istekte taşınır | `pos_ekrani_test.dart` satış testi |
 
 ### Hassasiyet
@@ -188,11 +188,11 @@ sırası sözleşmede sabit.
 
 | # | Given | Eşzamanlı eylem | Beklenen son | Kanıt |
 |---|---|---|---|---|
-| 04a | Araç 1 Dolu | 2 farklı anahtarla 1'er adet `completeSale` | tam 1 commit; kaybeden `ck_bakiye_miktar` rollback; araç 0, müşteri 1, 1 teslim hareketi, sayaç 1 | SVT `FarkliAnahtarSonStokYarisi_*` |
-| 04b | 1 `Taslak` satış | 2 eşzamanlı `TaslagiTamamlaAsync` | 1 `Tamamlandi` + `SATIS_DURUM` red; tek hareket + 2 cari satır | SVT `TaslagiTamamlaAsync_EszamanliIkiCagri_*` |
-| 04c | Boş | 2 eşzamanlı **aynı anahtarlı** `completeSale` | kaybeden unique claim'de bloklanıp kazananı replay eder; 1 satış, 0 hareket kaybedenden, sayaç 1 | SVT `EszamanliAyniAnahtar_*` |
-| 04d | 1 `Tamamlandi` satış | 2 eşzamanlı `TersSatisOlustur` | tek reversal belgesi; kaybeden replay/ret | SVT `TersSatisOlusturAsync_EszamanliIkiCagri_*` |
-| 04e | 1 `Tamamlandi` satış | 1 `IptalEt` + 1 `TersSatisOlustur` yarışı | tek kazanan (durum `Iptal` **xor** `Ters`); tek ters-etki seti (1 `TersKayit` stok + 2 ters cari) | SVT `IptalVeTers_Eszamanli_*` |
+| 04a | Araç 1 Dolu | 2 farklı anahtarla 1'er adet `completeSale` | tam 1 commit; kaybeden `ck_bakiye_miktar` rollback; araç 0, müşteri 1, 1 teslim hareketi, sayaç 1 | SVT `TamamlaAsync_FarkliAnahtarSonStokYarisi_TekKazanan` |
+| 04b | 1 `Taslak` satış | 2 eşzamanlı `TaslagiTamamlaAsync` | 1 `Tamamlandi` + `SATIS_DURUM` red; tek hareket + 2 cari satır | SVT `TaslagiTamamlaAsync_EszamanliIkiCagri_TekTamamlanma` |
+| 04c | Boş | 2 eşzamanlı **aynı anahtarlı** `completeSale` | kaybeden unique claim'de bloklanıp kazananı replay eder; 1 satış, 0 hareket kaybedenden, sayaç 1 | SVT `TamamlaAsync_EszamanliAyniAnahtar_KaybedenKazananiReplayEder` |
+| 04d | 1 `Tamamlandi` satış | 2 eşzamanlı `TersSatisOlustur` | tek reversal belgesi; kaybeden replay/ret | SVT `TersSatisOlusturAsync_EszamanliIkiCagri_TekReversalUretir` |
+| 04e | 1 `Tamamlandi` satış | 1 `IptalEt` + 1 `TersSatisOlustur` yarışı | tek kazanan (durum `Iptal` **xor** `Ters`); tek ters-etki seti (1 `TersKayit` stok + 2 ters cari) | SVT `IptalVeTers_Eszamanli_TekKazananTekTersEtkiUretir` |
 
 ### Then — tüm yarışlarda ortak
 
@@ -234,20 +234,20 @@ state ve cardinality oracle'ıdır (GS standardı §9.3).
 
 | Boyut | Önce | Beklenen sonra | Oracle | Kanıt |
 |---|---|---|---|---|
-| Domain state | orijinal Tamamlandi | orijinal `Ters` + reversal `Tamamlandi` `SAT-2026-000002`, `ters_satis_id` çift yönlü bağ | §3 | SVT `TersSatisOlusturAsync_TamAkis_*` |
+| Domain state | orijinal Tamamlandi | orijinal `Ters` + reversal `Tamamlandi` `SAT-2026-000002`, `ters_satis_id` çift yönlü bağ | §3 | SVT `TersSatisOlusturAsync_TamAkis_ReversalBelgeVeTersEtkilerYazar` |
 | Stok/movement | teslim+iade | 2 `TersKayit` (`satis-ters:{orij}:1`, `:1:iade`); bakiyeler satış öncesine döner (araç 5D/0B, müşteri 1D/0B) | §3 | SVT aynı test |
 | Cari | Borç 1100 + Tahsilat 1100 | +2 ters satır (Borç↔Alacak flip); net cari 0 | §3 | SVT aynı test |
-| API sonucu | — | 201 reversal detayı; `GET /satislar/{orijinal}` `Ters` | openapi | SAT `SatisTers_*` |
-| İptal varyantı | Tamamlandi | `Iptal` + aynı ters etkiler, reversal belgesi **yok** | §3 | SVT `IptalEtAsync_TamamlandiSatis_*`, SAT `SatisIptal_*` |
-| Taslak iptali | Taslak | `Iptal`, sıfır yan etki | §3 | SVT `IptalEtAsync_TaslakSatis_*` |
+| API sonucu | — | 201 reversal detayı; `GET /satislar/{orijinal}` `Ters` | openapi | SAT `SatisTers_ReversalBelgesiVeOrijinalTersOlur` |
+| İptal varyantı | Tamamlandi | `Iptal` + aynı ters etkiler, reversal belgesi **yok** | §3 | SVT `IptalEtAsync_TamamlandiSatis_TersEtkilerVeIptalDurumuYazar`, SAT `SatisIptal_EtkileriGeriAlirVeReplay` |
+| Taslak iptali | Taslak | `Iptal`, sıfır yan etki | §3 | SVT `IptalEtAsync_TaslakSatis_SadeceDurumDegisir` |
 | Emanet | Aktif | Aktif kalır — yükümlülük ledger adedinden türemsel | §3 kararı | SVT reversal bakiye kanıtı |
 
 ### Negatif ve Failure
 
 - `Taslak`/`Iptal` orijinalde reversal `SATIS_DURUM` — SVT
-  `TersSatisOlusturAsync_TaslakVeyaIptalOrijinal_*`.
+  `TersSatisOlusturAsync_TaslakVeyaIptalOrijinal_Reddeder`.
 - Reversal replay'i aynı reversal'ı döndürür; ikinci etki yok — SVT
-  `TersSatisOlusturAsync_TekrarCagri_*`, `IptalEtAsync_TekrarCagri_*`.
+  `TersSatisOlusturAsync_TekrarCagri_AyniReversaliReplayEder`, `IptalEtAsync_TekrarCagri_IdempotentReplayIkinciEtkiUretmez`.
 
 ### Hassasiyet
 
@@ -270,10 +270,10 @@ Belge no sırası `SAT-2026-000001` → `SAT-2026-000002` exact;
 
 | # | Given | Eylem | Beklenen | Kanıt |
 |---|---|---|---|---|
-| 06a | `fiyat_degisikligi_yonetici_onayi_zorunlu=true` | indirim veya override onaysız | `SATIS_FIYAT_YETKI` tam rollback (servis + P0001 trigger çift katman) | SVT `IndirimOnaysizAyarAcik_*`, `FiyatOverrideOnaysiz_*`, `Sema_Trigger_*` |
-| 06b | aynı | onaylı (`fiyatOnayKullaniciId`) | commit + onay snapshot | SVT `IndirimliOnayli_*`, `FiyatOverrideOnayli_*` |
-| 06c | kredi limiti aşımı + zorunlu | `completeSale` | `KREDI_LIMIT_ASIMI` tam rollback / 409 | SVT `KrediLimitAsimi_*`, SAT `SatisTamamlama_CariLimitAsimi_*` |
-| 06d | `farkli_marka_degisimi_izinli=false` | çapraz marka iade | rollback `SATIS_DEGISIM` | SVT `MarkaIzniKapali_*`, `CaprazTurMarkaKabuldeDegil_*` |
+| 06a | `fiyat_degisikligi_yonetici_onayi_zorunlu=true` | indirim veya override onaysız | `SATIS_FIYAT_YETKI` tam rollback (servis + P0001 trigger çift katman) | SVT `TamamlaAsync_IndirimOnaysizAyarAcik_SatisFiyatYetkiRollback`, `TamamlaAsync_FiyatOverrideOnaysiz_SatisFiyatYetkiRollback`, `Sema_Trigger_IndirimOnaysizTamamlama_P0001` |
+| 06b | aynı | onaylı (`fiyatOnayKullaniciId`) | commit + onay snapshot | SVT `TamamlaAsync_IndirimliOnayli_GenelToplamVeKayitYazilir`, `TamamlaAsync_FiyatOverrideOnayli_CommitVeSnapshotYazilir` |
+| 06c | kredi limiti aşımı + zorunlu | `completeSale` | `KREDI_LIMIT_ASIMI` tam rollback / 409 | SVT `TamamlaAsync_KrediLimitAsimi_PolitikaZorunluysaTamRollbackOlur`, SAT `SatisTamamlama_CariLimitAsimi_409KrediLimitAsimi` |
+| 06d | `farkli_marka_degisimi_izinli=false` | çapraz marka iade | rollback `SATIS_DEGISIM` | SVT `TamamlaAsync_MarkaIzniKapali_CaprazTurKabuldeOlsaRollback`, `TamamlaAsync_CaprazTurMarkaKabuldeDegil_SatisDegisimRollback` |
 | 06e | beltecsiz istek | herhangi satış ucu | 403 | SAT `SatisUclari_OperatorBelteci_403` |
 
 ### Concurrency ve Idempotency
