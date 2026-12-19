@@ -100,6 +100,84 @@ public sealed class StokHareketSozlesmeUyarlayici(DogrulanmisTenantBaglami tenan
         return hareket.Id;
     }
 
+    public async Task<Guid> YuklemeYazAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid tupTuruId,
+        Guid depoLokasyonId,
+        Guid aracLokasyonId,
+        bool doluMu,
+        int miktar,
+        string hareketAnahtari,
+        CancellationToken iptal = default) =>
+        await TransferYazAsync(
+            baglanti, islem, isletmeId, tupTuruId,
+            HareketTuru.DepodanAraca,
+            depoLokasyonId, aracLokasyonId, doluMu, miktar, hareketAnahtari, iptal);
+
+    public async Task<Guid> BosaltmaYazAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid tupTuruId,
+        Guid aracLokasyonId,
+        Guid depoLokasyonId,
+        bool doluMu,
+        int miktar,
+        string hareketAnahtari,
+        CancellationToken iptal = default) =>
+        await TransferYazAsync(
+            baglanti, islem, isletmeId, tupTuruId,
+            HareketTuru.AractanDepoya,
+            aracLokasyonId, depoLokasyonId, doluMu, miktar, hareketAnahtari, iptal);
+
+    // Depo<->arac transferlerinin ortak govdesi: iki tarafta durum
+    // doluMu ile aynidir (StokHareketYazici AyniDurum kurali);
+    // kaynak bakiyesi sahip kisitla zorlanir.
+    private async Task<Guid> TransferYazAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid tupTuruId,
+        HareketTuru turu,
+        Guid kaynakLokasyonId,
+        Guid hedefLokasyonId,
+        bool doluMu,
+        int miktar,
+        string hareketAnahtari,
+        CancellationToken iptal)
+    {
+        ArgumentNullException.ThrowIfNull(baglanti);
+        ArgumentNullException.ThrowIfNull(islem);
+        if (islem.Connection != baglanti)
+        {
+            throw new ArgumentException(
+                "Islem baglantisi verilen baglantiyla ayni olmalidir.", nameof(islem));
+        }
+
+        var secenekler = new DbContextOptionsBuilder<InventoryTenantVeritabaniBaglami>()
+            .UseNpgsql(baglanti)
+            .Options;
+        await using var baglam = new InventoryTenantVeritabaniBaglami(secenekler, tenantBaglami);
+        await baglam.Database.UseTransactionAsync(islem, iptal);
+
+        var durum = doluMu ? StokDurumu.Dolu : StokDurumu.Bos;
+        var hareket = await new StokHareketYazici(baglam).YazAsync(
+            isletmeId,
+            tupTuruId,
+            turu,
+            kaynakLokasyonId,
+            durum,
+            hedefLokasyonId,
+            durum,
+            miktar,
+            hareketAnahtari,
+            tersKayitId: null,
+            iptal);
+        return hareket.Id;
+    }
+
     public async Task<Guid> TersHareketYazAsync(
         DbConnection baglanti,
         DbTransaction islem,
