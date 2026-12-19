@@ -1442,3 +1442,28 @@ Orders modulu dikey dilimi: telefonla hizli siparis servis katmani
   CI 6/6.
 - Siradaki: TBP-134 kurye mobile teslimat akisi (Figma R0.3 defer
   kontrolu + TeslimEt orchestration).
+
+WORK_DONE TBP-134 (2026-12-19, PR #99, squash 6924fff)
+- Delivery: teslimat_denemesi aggregate + sema — kapali kume
+  Acik->Yolda->TeslimEdildi|Basarisiz|IptalEdildi; ux partial index
+  teslimat basina tek Acik|Yolda deneme; kilit/gecis trigger'lari.
+- ITeslimatSozlesmesi.YolaCikAsync: teslimat Yuklendi->Yolda + deneme
+  Acik->Yolda ayni tx; replay no-op; DENEME_YOK kararli ret.
+- DispatchServisi.GorevYolaCikAsync: tek-tx — gorev FOR UPDATE
+  (Atandi) -> teslimat+deneme Yolda -> siparis FOR UPDATE + Yolda,
+  ayni commit (sozlesme 2.2-2.3).
+- Mobil (tup_mobile): Figma 32:37/32:92/70:526 kurye akisi — gorev
+  listesi + ozet + filtre, teslimat detay (FULL/EMPTY sayac, Alinan
+  EMPTY stepper 0..beklenen, not), basarisiz (neden kapali kume,
+  'Arac stoku degismez' uyarisi, kuyruk toggle). KuryeAkisModeli
+  domain guard'larini UI'da yansitir; retry yeni denemeNo ile.
+- Kapsam disi (defer): kurye HTTP yuzeyi openapi'da yok — mobil akis
+  model uzerinden calisir; TeslimEt -> TBP-135, DenemeTekrarla -> TBP-137.
+- Testler: 24 birim + 19 entegrasyon + 9 mobil widget; tam suit
+  406+69+893/895 (2 Npgsql flake, izole yesil); CI 6/6.
+- Codex: tur-1 1xP2 (kapali deneme yeniden aciliyordu -> denemeNo
+  modellemesi), tur-2 temiz. pubspec.lock yerel-SDK gurultusu main
+  surumune donduruldu (CI enforce-lockfile).
+- Siradaki: TBP-135 teslimat tamamlama TeslimEt tek-tx orkestrasyon
+  (sozlesme 2.4 adim 1-3,5-6: Inventory + emanet + tahsilat
+  tahsilat:{deliveryId} + TeslimSonucuBildir).
