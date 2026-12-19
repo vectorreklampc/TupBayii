@@ -448,3 +448,12 @@ odeme/hareket/belge-sayaci izi tamamen temiz; eszamanli ayni-anahtar
 yarisi 23505->recovery->replay ile kanitli; trigger kanitlari DB
 derinliginde. Codex 2 tur -> temiz (kultur-bagimli hash ve rollback-
 recovery tx bulgusu giderildi). Tam suit yesil, CI 6/6.
+
+## ACCEPTED — TBP-120 (PR #87, squash 1aa1342)
+
+Sozlesme 2.3-2.4 ile birebir: brut borc + tahsilat ayrimi (Cari satiri
+ayri tahsilat uretmez, net etki cari tutari), musteri advisory lock
+serilestirmesi, in-tx limit kontrolu + politika flag'i in-tx okunarak
+degerlendirme-ani kuralina uygun. Limit reddi tek-tx rollback'ini
+kanitli (kismi commit izi yok). Musterisiz satis cari uretmez. Codex
+temiz; tam suit yesil (tek flake izole dogrulandi); CI 6/6.

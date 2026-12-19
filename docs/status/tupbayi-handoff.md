@@ -1087,3 +1087,26 @@ orchestration modeli ve sahip domainlerle erisim kurallari.
   eszamanli ayni-anahtar replay testiyle kanitlandi.
 - Testler: 12 Birim + 9 Entegrasyon; tam suit 337+69+802 sifir dusen;
   dotnet format verify temiz; CI 6/6.
+
+## WORK_DONE — TBP-120 (PR #87, squash 1aa1342, 2026-12-19)
+
+- Accounting.Sozlesmeler projesi kuruldu: ICariSatisPostingSozlesmesi
+  (conn+tx sahip-cagri modeli) + CariTahsilatSatiri(sira, tutar).
+- CariSatisPostingSozlesmeUyarlayici: musteri advisory lock
+  (20261214+hashtext, MusteriCariUclari kalibi) + acik bakiye + net
+  cari etki limit degerlendirmesi ayni tx'te; KREDI_LIMIT_ASIMI
+  kararli hata. Brut Borc (genel_toplam, vade_tarihi kredi sartindan)
+  + Alacak satirlari (Nakit/Kart/Banka); Cari satiri ayri tahsilat
+  uretmez — net etki tanim geregi cari tutari. Deterministik
+  anahtarlar: satis-cari:{satisId}:borc / :tahsilat:{sira}.
+- SatisServisi orchestration'a 3. adim eklendi (belge -> stok -> cari):
+  musteri varken posting ayni tx'te; isletme kredi politikasi TenantOps
+  ayarindan in-tx okunur (satir yoksa fail-closed true). Musterisiz
+  satis posting atlar.
+- Testler: 5 yeni Entegrasyon (brut/tahsilat ayrimi + net 0 bakiye,
+  cari bakiye +400 + vade=30g, limit+politika tam rollback — satis/
+  cari/hareket/sayac izi temiz, politika-acik commit, musterisiz
+  posting yok) + replay testinde cari tekillik kaniti.
+- Tam suit 337+69+807 (tek dusen MigrationIsi_GecersizDurumDegeri —
+  conn-timeout yuk flak'i, izole 2/2 yesil, diff'le iliskisiz);
+  Codex tur-1 temiz; CI 6/6.
