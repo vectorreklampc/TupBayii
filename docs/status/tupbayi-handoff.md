@@ -1127,3 +1127,28 @@ orchestration modeli ve sahip domainlerle erisim kurallari.
   birim testi bos-iadeli tamamlamanin parasal etkisiz oldugunu kanitlar.
 - Odakli: 12 Birim + 16 Entegrasyon; tam suit 337+69+809 sifir dusen;
   dotnet format verify temiz; Codex tur-1 temiz; CI 6/6.
+
+## WORK_DONE — TBP-122 (PR #89, squash, 2026-12-19)
+
+- IMusteriEmanetSozlesmesi (Cylinders.Sozlesmeler) + MusteriEmanetSozlesmeUyarlayici:
+  conn+tx sahip-cagri modeli; Aktif emanet yoksa acilir, varsa depozito
+  birim tutari son anlasmaya guncellenir (idempotent upsert).
+  Serilestirme: (musteri, tup turu) bazinda pg_advisory_xact_lock,
+  namespace 20261222 (cari'nin 20261214'uyle cakismaz).
+- SatisKalemi: depozito_birim_tutari snapshot + depozito_tutari =
+  (miktar - bos_iade) x birim — degisim net adet uzerinden; bos_iade <=
+  miktar zorlanir (net negatif = depozito iadesi, defer'da: fail-closed).
+- genel_toplam = sum(tutar + depozito_tutari); satis_kilit_engelle
+  guncellendi (depozito dahil sum + musteri-depozito kontrolu);
+  depozito>0 musteri baglantisi gerektirir (SATIS_DEPOZITO).
+- Orchestration adim 4: musterili satista her kalem icin emanet ayni
+  tx'te islenir (depozitosuz satirda iliski kaydi yine acilir — fiziksel
+  adet ledger'dan turetilir). IstekOzeti depozito dahil invariant.
+- Sales migration 2. adim (SatisDepozitoSurumu): depozito kolonlar,
+  ck_skalem_bos_sinir/depozito_*, trigger guncellemesi.
+- Kararlar sozlesme 2.1'e islendi (TBP-122 kararlari blogu) + defer
+  satiri kapatildi.
+- Testler: 5 yeni Birim + 5 yeni Entegrasyon (emanet acilis, son-anlasma
+  guncelleme, depozitosuz iliski, musterisiz SATIS_DEPOZITO rollback,
+  DB kisit kanitlari); bosIade>miktar testi domain reddine cevrildi.
+- Tam suit 342+69+814 sifir dusen; Codex tur-1 temiz; CI 6/6.

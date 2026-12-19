@@ -467,3 +467,14 @@ akisin tam kapanmasi saglandi; emanet yetersizligi full-rollback kanitli
 (INV-STK-005). Capraz marka/tur policy'si defer tablosunda acikca
 TBP-123'te; ayni-tur degisim implicit izinli. Codex temiz; tam suit
 yesil; CI 6/6.
+
+## ACCEPTED — TBP-122 (PR #89)
+
+SOT-CYL-003 contract tuketimi sozlesme 2.3 adim 4'le birebir: emanet
+upsert'i satisin tek commit'ine katilir, depozito sarti son anlasmaya
+islenir; net-adet depozito hesabi (iade bosu depozito tasir) ve
+bos_iade<=miktar fail-closed karari hem domain hem ck_skalem_bos_sinir/
+satis_kilit_engelle ile iki katmanda zorlanir. Advisory-lock namespace'i
+cari'yle cakismaz; upsert 23505 riski kilitle onlenir (tx-abort
+yarisi yok). Depozito>0 musteri gerektirmesi trigger'da da kanitli.
+Codex temiz; tam suit yesil; CI 6/6.
