@@ -1,0 +1,200 @@
+# Satış ve POS Transaction Contract'ı ve Sahiplik Sözleşmesi
+
+**Jira:** `TBP-118` (P09 epic `TBP-117`)
+**Durum:** Önerildi — normatif kayıtlar mevcut; modül implementasyonu
+TBP-119…127'ye ait
+**Normatif dayanaklar:** ADR-001, ADR-004, ADR-005, ADR-015,
+`INV-STK-001`–`005`, `INV-FIN-001`–`003`, `INV-TEN-001`–`004`,
+`../standartlar/TupBayiProje_Source_of_Truth_ve_Domain_Ownership.md`
+(`SOT-SAL-001`–`002`, `SOT-CYL-001`–`003`, `SOT-INV-001`–`004`,
+`SOT-PRI-001`, `SOT-ACC-001`, `SOT-CUS-001`),
+`Cylinder-Inventory-SOT-ve-Sahiplik-Sozlesmesi.md` (§3 atomik
+sahip-çağrı kuralı), `Musteri-Pricing-Cari-SOT-ve-Sahiplik-Sozlesmesi.md`,
+`TupBayiProje_Global_Invariantlar.md`
+**Figma dayanağı (VERIFIED):** POS ana `4:2`, ödeme/tamamlama `7:609`,
+yetersiz stok `8:169`, kredi limiti `8:211`
+
+Bu belge P09 kapsamındaki Sales bounded context'inin authoritative
+kapsamını, POS satış transaction'ının atomik orchestration modelini ve
+diğer sahip domainlerle erişim kurallarını kapalı sözleşme olarak
+tanımlar. Satış state'inin sahibi Sales'tir; stok etkisi Inventory'nin,
+finansal etki Accounting'in, tüp/depozito ilişkisi Cylinders'ın
+contract'ları üzerinden tek commit sınırında yazılır.
+
+## 1. Source of truth kapsamı
+
+| Kayıt | Sahip | Veri | Fiziksel kaynak | Tek yazma yetkisi | Diğer domainlerin erişimi |
+|---|---|---|---|---|---|
+| `SOT-SAL-001` | Sales | Sale aggregate, satış satırları, uygulanan fiyat snapshot'ı, ödeme satırları ve satış state | Tenant DB | Sales | Sale command/query/event contract'ları |
+| `SOT-SAL-002` | Sales | Sale cancellation, reversal ve correction ilişkisi | Tenant DB | Sales | Accounting ve Inventory sahiplerine tanımlı reversal command'ları |
+
+Sales'in satış içinde **sahip olmadığı** ve contract üzerinden tükettiği
+kayıtlar:
+
+| İhtiyaç | Sahip kayıt | Erişim |
+|---|---|---|
+| Stok etkisi (dolu teslim, boş alım) | `SOT-INV-002` ledger | `StokHareketYazici` — canonical `HareketTuru` |
+| Cari/depozito finansal kayıt | `SOT-ACC-001` | Accounting posting contract'ı (advisory lock + tek tx) |
+| Fiyat çözümleme | `SOT-PRI-001` | Pricing query contract'ı; sonuç satış satırına **snapshot** yazılır |
+| Müşteri + kredi şartı | `SOT-CUS-001`, `SOT-ACC-001` | Müşteri kimliği referansı; kredi kararı Accounting'den |
+| Takas/değişim uygunluğu | `SOT-CYL-002` | `tup_degisim_kabul` üzerinden policy evaluation contract'ı |
+| Müşterideki tüp/depozito ilişkisi | `SOT-CYL-003` | `musteri_tup_emaneti` command contract'ı |
+| Belge numarası (`SAT-YYYY-NNNNNN`) | Tenant Operations | `BelgeNumaraUretici` — `BelgeTuru` sözlüğüne satış türü TBP-119'da eklenir |
+| Hareket türü sözlüğü | `SOT-CYL-001` | `HareketTuru` enum'u — yerel tür string'i `BLOCKED` |
+
+## 2. Satış transaction modeli
+
+### 2.1 Sale aggregate
+
+- Satış: `satis` başlığı + `satis_kalemi` satırları (tüp türü referansı,
+  adet, **uygulanan birim fiyat snapshot'ı**, depozito kalemi) +
+  `satis_odeme` ödeme satırları + tüp değişim bilgisi.
+- Fiyat snapshot'ı satış anında kopyalanır (`SOT-SAL-001`): sonradan
+  Pricing kaydı değişse satışın tutarı değişmez. Snapshot'sız satır
+  `BLOCKED`.
+- Boş tüp iadesi ayrı kalemdir ve **parasal etkisi yoktur** (Figma
+  `7:609`: "EMPTY iadesi otomatik parasal indirim değildir") — iade
+  yalnız fiziksel hareket (`MusteridenBosAlim`) ve gerekiyorsa emanet
+  kapanışı üretir.
+- Depozito, müşteri emanet kaydıyla ilişkili ayrı satır/etkidir;
+  `SOT-CYL-003` sorumluluğu Cylinders'ın contract'ı üzerinden işlenir.
+
+### 2.2 Kapalı durum kümesi
+
+```
+Taslak → Tamamlandi → (Iptal | Ters)
+```
+
+- `Taslak`: "Taslağa Kaydet" ile yazılabilen, stok/cari etkisi
+  **üretmeyen** taslak. Taslak üzerinde orchestration çalışmaz.
+- `Tamamlandi`: orchestration'ın tek commit'iyle yazılan terminal-öncesi
+  durum; yalnızca `Iptal` (henüz teslim edilmemiş/aynı gün iptal akışı)
+  veya `Ters` (reversal) ile devam eder.
+- `Iptal`/`Ters`: terminal. Reversal ilişkisi `SOT-SAL-002` altında
+  orijinal satışa bağlı ters kayıtla tutulur; satış hard-delete
+  edilemez.
+- Geçersiz geçiş kararlı hata kodu üretir; serbest string state yoktur.
+
+### 2.3 Atomik orchestration (tek commit sınırı)
+
+"Satışı Tamamla" tek iş işlemidir ve bütün sahip yazıları **aynı tenant
+DB transaction'ında** commit/rollback olur (Cylinder-Inventory SOT §3
+bağlayıcı kuralı — sahipler aynı tenant DB'yi paylaşır):
+
+1. Sale aggregate `Tamamlandi` olarak yazılır (Sales).
+2. Stok hareketleri `StokHareketYazici` üzerinden yazılır: dolu teslim
+   `AractanMusteriyeTeslim` (araç→müşteri Dolu), boş iade varsa
+   `MusteridenBosAlim` (müşteri→araç). Satış noktası lokasyonu
+   contract parametresidir; POS araç/depo lokasyonunu çözümleyen kural
+   TBP-119'un kararıdır.
+3. Cari/depozito posting'i Accounting contract'ıyla yazılır (cari
+   satış + ödeme satırları; müşteri advisory lock kalıbı korunur).
+4. Emanet/depozito ilişkisi Cylinders contract'ıyla işlenir.
+
+Görünür kısmi-commit state'i yasaktır: adımlardan biri başarısızsa
+(yetersiz stok `8:169`, kredi limiti `8:211`, unique-claim çakışması)
+bütün transaction rollback olur ve UI'a kararlı hata kodu döner.
+Ertelenmiş (outbox/inbox) koreografi bu sözleşmede **seçilmemiştir**;
+ileride gerekirse ara state'ler ve telafi kayıtları tanımlanarak ayrı
+karara bağlanır.
+
+### 2.4 Ödeme modeli
+
+- `OdemeTuru` kapalı kümesi: `Nakit`, `Kart`, `Cari` (Banka TBP-120
+  kapsamında ayrı satır türü olarak genişletilebilir — küme
+  implementasyon paketinde kapanır).
+- **Parçalı ödeme bir yöntem değil kompozisyondur**: satış birden çok
+  `satis_odeme` satırı taşıyabilir (Figma `7:609`: Nakit+Kart+Cari
+  satırları). Her satır tek `OdemeTuru` + pozitif tutar taşır.
+- Tamamlama önkoşulu: `sum(odeme.tutar) = genel_toplam` (Kalan=0).
+  Kalan ≠ 0 iken `Tamamlandi` geçişi kararlı hatayla reddedilir.
+- `Cari` satırı müşteri kredi şartını tüketir: limit kontrolü
+  Accounting tarafında, satışa ait posting ile aynı transaction'da
+  yapılır (Figma `7:609` "Kredi limiti kontrol edildi"; ihlal `8:211`).
+
+### 2.5 Tüp değişimi ve takas değerlendirmesi
+
+- Boş iade ↔ dolu teslim eşleşmesi (Figma `7:609`: "1 EMPTY → 1 FULL •
+  Depozito uygulanır") satışın değişim satırıdır. Aynı tüp türünde
+  değişim implicit izinlidir.
+- Çapraz marka/tür takasında izin `SOT-CYL-002` policy evaluation
+  contract'ından alınır: iade markası işletmenin aktif kabul
+  listesinde (harf-duyarsız) ve kapasiteler eşit olmalıdır. Sales kuralı
+  kopyalamaz; değerlendirme sonucu (izin/ret + gerekçe) contract
+  çıktısıdır.
+- Uygun olmayan takas satışın tamamlanmasını kararlı hatayla engeller.
+
+### 2.6 Idempotency ve kanıt
+
+- Satış tamamlama `Idempotency-Key` zorunludur (`x-idempotency-required`);
+  anahtar intent'ten gelir, retry katmanı üretmez. Aynı anahtar + aynı
+  payload tek mantıksal sonuç; aynı anahtar + farklı payload kararlı
+  conflict (INV-FIN-001).
+- Türetilen hareket anahtarları satış kimliğinden belirlenir:
+  `satis:{id}:{sira}` (TBP-110'daki deterministik sıra-numarası
+  kalıbı) — tekrar tamamlama aynı anahtarları üretir, `ux_hareket_anahtar`
+  atomik claim'i duplicate yazımı veri katmanında reddeder.
+- Belge numarası `SAT-YYYY-NNNNNN` biçimindedir ve yalnız
+  `BelgeNumaraUretici`'nden gelir (Tenant Operations sözlüğü; `BelgeTuru`
+  uzantısı TBP-119'da).
+- Orchestration tek transaction'dır; savepoint'li kısmi deneme
+  görünür state üretmez.
+
+## 3. Reversal, iptal ve düzeltme (`SOT-SAL-002`)
+
+- İptal: `Tamamlandi → Iptal`; orchestration'ın tersi tek transaction'da
+  yazılır — stok için bağlı ters hareketler (`ters_kayit_id`, tek
+  reversal `ux_hareket_ters_tek`), cari için reversal posting
+  (`ux_cari_ters_tek`), emanet ilişkisi için Cylinders command'ı.
+- Ters (`Ters`): aynı gün sonrası/teslim sonrası düzeltme; yeni
+  reversal satışı orijinal `satis` kaydına bağlanır. Ters satış da
+  append-only'dir; orijinal satış overwrite edilmez.
+- Correction (satır düzeltmesi) serbest düzenleme değildir: düzeltme
+  ancak reversal + yeni satış ikilisiyle yapılır (`INV-STK-004` /
+  `INV-FIN-002` kalıbı — defterde düzeltme silme değil, ters kayıttır).
+
+## 4. Erişim ve authorization kuralları
+
+- Satış uçları `TenantOturumuPolitikasi` ister (P05/TBP-77): operatör
+  belirteci `403 FORBIDDEN`.
+- Fiyat override/indirim yetkilendirmesi TBP-124'ün konusudur;
+  contract'ta `indirim` satırı ayrı tutulur ve yetki kuralı
+  implementasyon paketinde kapanır.
+- Tenant bağlamı `DogrulanmisTenantBaglami` zinciriyle çözülür
+  (ADR-015); istemci beyanı bağlantı seçimine girmez.
+- Sales, Inventory/Accounting/Cylinders/Pricing tablolarına doğrudan
+  yazamaz; tüm etkiler sahiplerin command contract'ıyla yapılır.
+  Modüller aynı tenant DB'yi paylaşır — tek transaction teknik
+  olarak tek `NpgsqlTransaction` üzerinden sağlanır.
+
+## 5. Kapsam dışı (defer kayıtları)
+
+| Konu | Durum | Gerekçe |
+|---|---|---|
+| Sale aggregate + orchestration implementasyonu | TBP-119 | Bu paket contract'ı tanımlar |
+| Nakit/Kart/Banka/Cari/parçalı ödeme akışları | TBP-120 | `OdemeTuru` kümesi ve posting şekli bu pakette sabitlendi; akış detayı implementasyonda |
+| Standart dolu satış + boş dönüş akışı | TBP-121 | Contract §2.3/§2.5'te |
+| Depozito ve customer-held cylinder entegrasyonu | TBP-122 | `SOT-CYL-003` contract tüketimi |
+| Cross-brand policy POS entegrasyonu | TBP-123 | Policy evaluation contract implementasyonu |
+| Fiyat override, indirim, yetkilendirme | TBP-124 | Yetki kuralı ayrı paket |
+| Sale reversal/cancellation/correction akışları | TBP-125 | Contract §3'te; akış implementasyonu sonraki |
+| Onaylı Figma'dan Desktop POS | TBP-126 | UI katmanı |
+| POS Golden Scenario + atomicity/concurrency/idempotency | TBP-127 | Kanıt paketi |
+| Araç/depo satış noktası lokasyon çözümleme | TBP-119 kararı | Contract'ta parametre olarak tanımlı |
+| `BelgeTuru` satış uzantısı | TBP-119 | `BelgeNumaraUretici` sözlüğü Tenant Operations'ın |
+| Kart provizyon/banka entegrasyonu | Kapsam dışı | `Kart`/`Banka` satırları kasa kaydıdır; provizyon ayrı faz |
+| Depozito iade/mahsup akışı | Sonraki paket/faz | `SOT-CYL-003` kapanış semantiği ayrı karar |
+| Offline satış kuyruğu | Kapsam dışı | `INV-OFF-*` ile ayrı fazda kararlaştırılır |
+
+## 6. Doğrulama
+
+- Bu sözleşmenin bağlayıcı kuralları: tek commit sınırı, fiyat
+  snapshot'ı, kapalı `SaleDurumu`, ödeme satırı toplamı = genel toplam,
+  boş iadenin parasal etkisizliği, policy evaluation'ın Sales dışında
+  tutulması, reversal'ın bağlı ters kayıt modeli.
+- Kanıt: TBP-119…127 implementasyon paketlerinde — state machine
+  kısıtları, atomik rollback testleri (yetersiz stok/kredi
+  limiti/duplicate), idempotency replay kanıtları ve Golden Scenario.
+- Figma izlenebilirliği: `4:2` POS ana, `7:609` ödeme/tamamlama
+  (yöntem çipleri, parçalı tutarlar, depozito satırı, belge no),
+  `8:169` yetersiz stok, `8:211` kredi limiti.
