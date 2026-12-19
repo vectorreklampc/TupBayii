@@ -32,6 +32,8 @@ public sealed class InventoryTenantVeritabaniBaglami : DbContext
 
     public DbSet<StokSayimKalemi> StokSayimKalemleri => Set<StokSayimKalemi>();
 
+    public DbSet<StokUyum> StokUyumlar => Set<StokUyum>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Sema);
@@ -241,6 +243,30 @@ public sealed class InventoryTenantVeritabaniBaglami : DbContext
             varlik.Property(kalem => kalem.SayilanMiktar).HasColumnName("sayilan_miktar");
             varlik.Property(kalem => kalem.SistemMiktari).HasColumnName("sistem_miktari");
             varlik.Property(kalem => kalem.Fark).HasColumnName("fark");
+        });
+
+        modelBuilder.Entity<StokUyum>(varlik =>
+        {
+            varlik.ToTable("stok_uyum", tablo =>
+            {
+                tablo.HasCheckConstraint("ck_uyum_id_v7", "uuid_extract_version(id) = 7");
+                tablo.HasCheckConstraint("ck_uyum_kalem", "kalem_sayisi >= 0");
+                tablo.HasCheckConstraint(
+                    "ck_uyum_drift_tutarli",
+                    "drift_var = (kalem_sayisi > 0)");
+                tablo.HasCheckConstraint(
+                    "ck_uyum_onarim",
+                    "onarildi = false OR drift_var");
+            });
+            varlik.HasKey(uyum => uyum.Id).HasName("pk_stok_uyum");
+            varlik.Property(uyum => uyum.Id).HasColumnName("id").ValueGeneratedNever();
+            varlik.Property(uyum => uyum.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(uyum => uyum.DriftVar).HasColumnName("drift_var");
+            varlik.Property(uyum => uyum.KalemSayisi).HasColumnName("kalem_sayisi");
+            varlik.Property(uyum => uyum.Onarildi).HasColumnName("onarildi");
+            varlik.Property(uyum => uyum.Detay).HasColumnName("detay").HasMaxLength(4000);
+            varlik.Property(uyum => uyum.CalismaZamani).HasColumnName("calisma_zamani");
+            // Append-only kisitlari ve isletme FK'si yalniz DDL'de kurulur.
         });
     }
 }
