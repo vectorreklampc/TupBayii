@@ -87,12 +87,27 @@ const _cikisDogrulanamadi = (
 /// Windows ve Android ortak giris/cikis kabugu (Figma TBP-248 login
 /// durumlari). Basarili giristen sonra sube/depo yetkisi henuz olmadigi icin
 /// yonlendirme yapmaz; parola ve token hicbir metinde gosterilmez.
+/// Oturum acildiktan sonra gosterilen devam ekrani uretici. Ikinci
+/// parametre cikis islevidir: cagrilinca oturum kapanir ve kabuk giris
+/// formuna doner (TBP-126 post-login shell).
+typedef DevamEkraniUretici =
+    Widget Function(AktifOturum oturum, Future<void> Function() cikisYap);
+
 class GirisKabugu extends StatefulWidget {
-  const GirisKabugu({super.key, required this.yonetici, required this.duzen});
+  const GirisKabugu({
+    super.key,
+    required this.yonetici,
+    required this.duzen,
+    this.devamEkrani,
+  });
 
   /// `null` ise sunucu adresi yapilandirilmamistir; form gosterilmez.
   final OturumYoneticisi? yonetici;
   final GirisDuzeni duzen;
+
+  /// `null` ise `oturumAcik` durumunda yer tutucu metin gosterilir
+  /// (sube/depo yetkisi henuz yok davranisi korunur).
+  final DevamEkraniUretici? devamEkrani;
 
   @override
   State<GirisKabugu> createState() => _GirisKabuguState();
@@ -104,6 +119,10 @@ class _GirisKabuguState extends State<GirisKabugu> {
   var _durum = _Durum.yukleniyor;
   var _cikisYapiliyor = false;
   _Uyari? _uyari;
+
+  /// `devamEkrani` verildiginde oturumAcik durumunda ekrana verilir;
+  /// cikis sonrasi form durumunda temizlenir.
+  AktifOturum? _aktifOturum;
 
   @override
   void initState() {
@@ -134,6 +153,10 @@ class _GirisKabuguState extends State<GirisKabugu> {
     if (yonetici == null) return;
     try {
       final sonuc = await yonetici.kayitliOturumuDogrula();
+      _aktifOturum = switch (sonuc) {
+        (sunucudaDogrulandi: true, oturum: final oturum) => oturum,
+        _ => null,
+      };
       _guncelle(switch (sonuc) {
         null => _Durum.form,
         (sunucudaDogrulandi: true, oturum: _) => _Durum.oturumAcik,
@@ -160,7 +183,7 @@ class _GirisKabuguState extends State<GirisKabugu> {
     }
     _guncelle(_Durum.gonderiliyor);
     try {
-      await widget.yonetici!.oturumAc(
+      _aktifOturum = await widget.yonetici!.oturumAc(
         kullaniciAdi: kullaniciAdi,
         parola: parola,
       );
@@ -177,6 +200,7 @@ class _GirisKabuguState extends State<GirisKabugu> {
     setState(() => _cikisYapiliyor = true);
     try {
       final kapandi = await widget.yonetici!.oturumKapat();
+      _aktifOturum = null;
       _guncelle(
         _Durum.form,
         kapandi
@@ -284,6 +308,13 @@ class _GirisKabuguState extends State<GirisKabugu> {
       ],
     );
 
+    final devamEkrani = widget.devamEkrani;
+    final aktifOturum = _aktifOturum;
+    if (_durum == _Durum.oturumAcik &&
+        devamEkrani != null &&
+        aktifOturum != null) {
+      return devamEkrani(aktifOturum, _cikisYap);
+    }
     return Scaffold(
       backgroundColor: TupRenkler.tuval,
       body: SafeArea(

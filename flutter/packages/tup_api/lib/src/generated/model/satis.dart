@@ -3,9 +3,10 @@
 //
 
 // ignore_for_file: unused_element
-import 'package:tup_api/src/generated/model/stok_hareketi.dart';
 import 'package:tup_api/src/generated/model/satis_kalemi_sonucu.dart';
 import 'package:tup_api/src/generated/model/para_tutari.dart';
+import 'package:tup_api/src/generated/model/satis_durumu.dart';
+import 'package:tup_api/src/generated/model/satis_odeme_sonucu.dart';
 import 'package:json_annotation/json_annotation.dart';
 
 part 'satis.g.dart';
@@ -21,78 +22,125 @@ class Satis {
   Satis({
     required this.satisId,
 
-    required this.durum,
+    this.belgeNo,
 
-    required this.odemeTuru,
+    required this.durum,
 
     this.musteriId,
 
+    required this.genelToplam,
+
+    required this.indirimTutari,
+
+    this.indirimGerekcesi,
+
+    this.fiyatOnayKullaniciId,
+
+    this.tersSatisId,
+
     required this.kalemler,
 
-    required this.toplamTutar,
+    required this.odemeler,
 
-    required this.stokHareketleri,
+    required this.olusturmaZamaniUtc,
 
-    required this.olusmaZamaniUtc,
+    this.tamamlanmaZamaniUtc,
+
+    this.iptalZamaniUtc,
+
+    this.tersZamaniUtc,
   });
 
   @JsonKey(name: r'satisId', required: true, includeIfNull: false)
   final String satisId;
 
+  /// SAT-YYYY-NNNNNN; yalniz Tamamlandi/Ters satislarda vardir.
+  @JsonKey(name: r'belgeNo', required: false, includeIfNull: false)
+  final String? belgeNo;
+
   @JsonKey(
     name: r'durum',
     required: true,
     includeIfNull: false,
-    unknownEnumValue: SatisDurumEnum.unknownDefaultOpenApi,
+    unknownEnumValue: SatisDurumu.unknownDefaultOpenApi,
   )
-  final SatisDurumEnum durum;
-
-  @JsonKey(
-    name: r'odemeTuru',
-    required: true,
-    includeIfNull: false,
-    unknownEnumValue: SatisOdemeTuruEnum.unknownDefaultOpenApi,
-  )
-  final SatisOdemeTuruEnum odemeTuru;
+  final SatisDurumu durum;
 
   @JsonKey(name: r'musteriId', required: false, includeIfNull: false)
   final String? musteriId;
 
+  /// urun ara toplami - indirim + depozito.
+  @JsonKey(name: r'genelToplam', required: true, includeIfNull: false)
+  final ParaTutari genelToplam;
+
+  @JsonKey(name: r'indirimTutari', required: true, includeIfNull: false)
+  final ParaTutari indirimTutari;
+
+  @JsonKey(name: r'indirimGerekcesi', required: false, includeIfNull: false)
+  final String? indirimGerekcesi;
+
+  @JsonKey(name: r'fiyatOnayKullaniciId', required: false, includeIfNull: false)
+  final String? fiyatOnayKullaniciId;
+
+  /// Cift yonlu bag: reversal satista orijinalin, Ters satista reversal'in id'si.
+  @JsonKey(name: r'tersSatisId', required: false, includeIfNull: false)
+  final String? tersSatisId;
+
   @JsonKey(name: r'kalemler', required: true, includeIfNull: false)
   final List<SatisKalemiSonucu> kalemler;
 
-  @JsonKey(name: r'toplamTutar', required: true, includeIfNull: false)
-  final ParaTutari toplamTutar;
+  @JsonKey(name: r'odemeler', required: true, includeIfNull: false)
+  final List<SatisOdemeSonucu> odemeler;
 
-  @JsonKey(name: r'stokHareketleri', required: true, includeIfNull: false)
-  final List<StokHareketi> stokHareketleri;
+  @JsonKey(name: r'olusturmaZamaniUtc', required: true, includeIfNull: false)
+  final DateTime olusturmaZamaniUtc;
 
-  @JsonKey(name: r'olusmaZamaniUtc', required: true, includeIfNull: false)
-  final DateTime olusmaZamaniUtc;
+  @JsonKey(name: r'tamamlanmaZamaniUtc', required: false, includeIfNull: false)
+  final DateTime? tamamlanmaZamaniUtc;
+
+  @JsonKey(name: r'iptalZamaniUtc', required: false, includeIfNull: false)
+  final DateTime? iptalZamaniUtc;
+
+  @JsonKey(name: r'tersZamaniUtc', required: false, includeIfNull: false)
+  final DateTime? tersZamaniUtc;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is Satis &&
           other.satisId == satisId &&
+          other.belgeNo == belgeNo &&
           other.durum == durum &&
-          other.odemeTuru == odemeTuru &&
           other.musteriId == musteriId &&
+          other.genelToplam == genelToplam &&
+          other.indirimTutari == indirimTutari &&
+          other.indirimGerekcesi == indirimGerekcesi &&
+          other.fiyatOnayKullaniciId == fiyatOnayKullaniciId &&
+          other.tersSatisId == tersSatisId &&
           other.kalemler == kalemler &&
-          other.toplamTutar == toplamTutar &&
-          other.stokHareketleri == stokHareketleri &&
-          other.olusmaZamaniUtc == olusmaZamaniUtc;
+          other.odemeler == odemeler &&
+          other.olusturmaZamaniUtc == olusturmaZamaniUtc &&
+          other.tamamlanmaZamaniUtc == tamamlanmaZamaniUtc &&
+          other.iptalZamaniUtc == iptalZamaniUtc &&
+          other.tersZamaniUtc == tersZamaniUtc;
 
   @override
   int get hashCode =>
       satisId.hashCode +
+      belgeNo.hashCode +
       durum.hashCode +
-      odemeTuru.hashCode +
       musteriId.hashCode +
+      genelToplam.hashCode +
+      indirimTutari.hashCode +
+      indirimGerekcesi.hashCode +
+      fiyatOnayKullaniciId.hashCode +
+      tersSatisId.hashCode +
       kalemler.hashCode +
-      toplamTutar.hashCode +
-      stokHareketleri.hashCode +
-      olusmaZamaniUtc.hashCode;
+      odemeler.hashCode +
+      olusturmaZamaniUtc.hashCode +
+      tamamlanmaZamaniUtc.hashCode +
+      iptalZamaniUtc.hashCode +
+      tersZamaniUtc.hashCode;
 
   factory Satis.fromJson(Map<String, dynamic> json) => _$SatisFromJson(json);
 
@@ -102,36 +150,4 @@ class Satis {
   String toString() {
     return toJson().toString();
   }
-}
-
-enum SatisDurumEnum {
-  @JsonValue(r'TAMAMLANDI')
-  TAMAMLANDI(r'TAMAMLANDI'),
-  @JsonValue(r'IPTAL_EDILDI')
-  IPTAL_EDILDI(r'IPTAL_EDILDI'),
-  @JsonValue(r'unknown_default_open_api')
-  unknownDefaultOpenApi(r'unknown_default_open_api');
-
-  const SatisDurumEnum(this.value);
-
-  final String value;
-
-  @override
-  String toString() => value;
-}
-
-enum SatisOdemeTuruEnum {
-  @JsonValue(r'NAKIT')
-  NAKIT(r'NAKIT'),
-  @JsonValue(r'CARI')
-  CARI(r'CARI'),
-  @JsonValue(r'unknown_default_open_api')
-  unknownDefaultOpenApi(r'unknown_default_open_api');
-
-  const SatisOdemeTuruEnum(this.value);
-
-  final String value;
-
-  @override
-  String toString() => value;
 }

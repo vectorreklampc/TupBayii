@@ -3,8 +3,9 @@
 //
 
 // ignore_for_file: unused_element
-import 'package:tup_api/src/generated/model/satis_kalemi.dart';
-import 'package:tup_api/src/generated/model/satis_tamamlama_istegi_odeme.dart';
+import 'package:tup_api/src/generated/model/satis_odeme_istegi.dart';
+import 'package:tup_api/src/generated/model/satis_kalemi_istegi.dart';
+import 'package:tup_api/src/generated/model/para_tutari.dart';
 import 'package:json_annotation/json_annotation.dart';
 
 part 'satis_tamamlama_istegi.g.dart';
@@ -17,23 +18,91 @@ part 'satis_tamamlama_istegi.g.dart';
 )
 class SatisTamamlamaIstegi {
   /// Returns a new [SatisTamamlamaIstegi] instance.
-  SatisTamamlamaIstegi({required this.kalemler, required this.odeme});
+  SatisTamamlamaIstegi({
+    this.taslak = false,
+
+    this.musteriId,
+
+    this.aracLokasyonId,
+
+    this.musteriLokasyonId,
+
+    required this.kalemler,
+
+    this.odemeler,
+
+    this.indirimTutari,
+
+    this.indirimGerekcesi,
+
+    this.fiyatOnayKullaniciId,
+  });
+
+  /// true: yalniz Taslak kaydi acilir (lokasyon/odeme zorunlu degil, stok/cari etkisi yok). false: tek adimda Tamamlandi.
+  @JsonKey(
+    defaultValue: false,
+    name: r'taslak',
+    required: false,
+    includeIfNull: false,
+  )
+  final bool? taslak;
+
+  /// Cari odeme satiri veya pozitif depozito varsa zorunludur.
+  @JsonKey(name: r'musteriId', required: false, includeIfNull: false)
+  final String? musteriId;
+
+  /// Dolunun ciktigi arac lokasyonu (stok_lokasyon id).
+  @JsonKey(name: r'aracLokasyonId', required: false, includeIfNull: false)
+  final String? aracLokasyonId;
+
+  /// Teslim/iade lokasyonu (musteri stok lokasyonu id).
+  @JsonKey(name: r'musteriLokasyonId', required: false, includeIfNull: false)
+  final String? musteriLokasyonId;
 
   @JsonKey(name: r'kalemler', required: true, includeIfNull: false)
-  final List<SatisKalemi> kalemler;
+  final List<SatisKalemiIstegi> kalemler;
 
-  @JsonKey(name: r'odeme', required: true, includeIfNull: false)
-  final SatisTamamlamaIstegiOdeme odeme;
+  /// Odeme satirlari; toplamlari genel_toplam'i karsilamalidir.
+  @JsonKey(name: r'odemeler', required: false, includeIfNull: false)
+  final List<SatisOdemeIstegi>? odemeler;
+
+  /// Satis-duzeyi indirim; urun ara toplamini asamaz, depozito indirilemez.
+  @JsonKey(name: r'indirimTutari', required: false, includeIfNull: false)
+  final ParaTutari? indirimTutari;
+
+  /// indirimTutari>0 iken zorunlu.
+  @JsonKey(name: r'indirimGerekcesi', required: false, includeIfNull: false)
+  final String? indirimGerekcesi;
+
+  /// Yonetici onayinin kullanici kimligi snapshot'i; politika isletme ayarindan okunur.
+  @JsonKey(name: r'fiyatOnayKullaniciId', required: false, includeIfNull: false)
+  final String? fiyatOnayKullaniciId;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is SatisTamamlamaIstegi &&
+          other.taslak == taslak &&
+          other.musteriId == musteriId &&
+          other.aracLokasyonId == aracLokasyonId &&
+          other.musteriLokasyonId == musteriLokasyonId &&
           other.kalemler == kalemler &&
-          other.odeme == odeme;
+          other.odemeler == odemeler &&
+          other.indirimTutari == indirimTutari &&
+          other.indirimGerekcesi == indirimGerekcesi &&
+          other.fiyatOnayKullaniciId == fiyatOnayKullaniciId;
 
   @override
-  int get hashCode => kalemler.hashCode + odeme.hashCode;
+  int get hashCode =>
+      taslak.hashCode +
+      musteriId.hashCode +
+      aracLokasyonId.hashCode +
+      musteriLokasyonId.hashCode +
+      kalemler.hashCode +
+      odemeler.hashCode +
+      indirimTutari.hashCode +
+      indirimGerekcesi.hashCode +
+      fiyatOnayKullaniciId.hashCode;
 
   factory SatisTamamlamaIstegi.fromJson(Map<String, dynamic> json) =>
       _$SatisTamamlamaIstegiFromJson(json);

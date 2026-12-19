@@ -239,7 +239,10 @@ void main() {
         final hata = await gercekAg(
           () => yonetici
               .oturumAc(kullaniciAdi: _kullanici, parola: _parola)
-              .then<OturumHatasi?>((_) => null, onError: (Object h) => h),
+              .then<OturumHatasi?>(
+                (_) => null,
+                onError: (Object h) => h as OturumHatasi,
+              ),
         );
 
         expect(hata, isA<OturumHatasi>());

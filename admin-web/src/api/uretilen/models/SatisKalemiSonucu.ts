@@ -13,6 +13,13 @@
  */
 
 import { mapValues } from "../runtime";
+import type { DegisimIzinSonucu } from "./DegisimIzinSonucu";
+import {
+  DegisimIzinSonucuFromJSON,
+  DegisimIzinSonucuFromJSONTyped,
+  DegisimIzinSonucuToJSON,
+  DegisimIzinSonucuToJSONTyped,
+} from "./DegisimIzinSonucu";
 import type { ParaTutari } from "./ParaTutari";
 import {
   ParaTutariFromJSON,
@@ -29,10 +36,16 @@ import {
 export interface SatisKalemiSonucu {
   /**
    *
+   * @type {number}
+   * @memberof SatisKalemiSonucu
+   */
+  sira: number;
+  /**
+   *
    * @type {string}
    * @memberof SatisKalemiSonucu
    */
-  urunId: string;
+  tupTuruId: string;
   /**
    *
    * @type {number}
@@ -47,6 +60,12 @@ export interface SatisKalemiSonucu {
   bosIadeMiktari: number;
   /**
    *
+   * @type {string}
+   * @memberof SatisKalemiSonucu
+   */
+  iadeTupTuruId?: string;
+  /**
+   *
    * @type {ParaTutari}
    * @memberof SatisKalemiSonucu
    */
@@ -56,7 +75,43 @@ export interface SatisKalemiSonucu {
    * @type {ParaTutari}
    * @memberof SatisKalemiSonucu
    */
+  listeBirimFiyati?: ParaTutari;
+  /**
+   *
+   * @type {ParaTutari}
+   * @memberof SatisKalemiSonucu
+   */
   tutar: ParaTutari;
+  /**
+   *
+   * @type {ParaTutari}
+   * @memberof SatisKalemiSonucu
+   */
+  depozitoBirimTutari: ParaTutari;
+  /**
+   *
+   * @type {ParaTutari}
+   * @memberof SatisKalemiSonucu
+   */
+  depozitoTutari: ParaTutari;
+  /**
+   *
+   * @type {string}
+   * @memberof SatisKalemiSonucu
+   */
+  iadeMarka?: string;
+  /**
+   *
+   * @type {number}
+   * @memberof SatisKalemiSonucu
+   */
+  iadeKapasiteKg?: number;
+  /**
+   *
+   * @type {DegisimIzinSonucu}
+   * @memberof SatisKalemiSonucu
+   */
+  degisimSonucu?: DegisimIzinSonucu;
 }
 
 /**
@@ -65,13 +120,21 @@ export interface SatisKalemiSonucu {
 export function instanceOfSatisKalemiSonucu(
   value: object,
 ): value is SatisKalemiSonucu {
-  if (!("urunId" in value) || value["urunId"] === undefined) return false;
+  if (!("sira" in value) || value["sira"] === undefined) return false;
+  if (!("tupTuruId" in value) || value["tupTuruId"] === undefined) return false;
   if (!("miktar" in value) || value["miktar"] === undefined) return false;
   if (!("bosIadeMiktari" in value) || value["bosIadeMiktari"] === undefined)
     return false;
   if (!("birimFiyat" in value) || value["birimFiyat"] === undefined)
     return false;
   if (!("tutar" in value) || value["tutar"] === undefined) return false;
+  if (
+    !("depozitoBirimTutari" in value) ||
+    value["depozitoBirimTutari"] === undefined
+  )
+    return false;
+  if (!("depozitoTutari" in value) || value["depozitoTutari"] === undefined)
+    return false;
   return true;
 }
 
@@ -87,11 +150,27 @@ export function SatisKalemiSonucuFromJSONTyped(
     return json;
   }
   return {
-    urunId: json["urunId"],
+    sira: json["sira"],
+    tupTuruId: json["tupTuruId"],
     miktar: json["miktar"],
     bosIadeMiktari: json["bosIadeMiktari"],
+    iadeTupTuruId:
+      json["iadeTupTuruId"] == null ? undefined : json["iadeTupTuruId"],
     birimFiyat: ParaTutariFromJSON(json["birimFiyat"]),
+    listeBirimFiyati:
+      json["listeBirimFiyati"] == null
+        ? undefined
+        : ParaTutariFromJSON(json["listeBirimFiyati"]),
     tutar: ParaTutariFromJSON(json["tutar"]),
+    depozitoBirimTutari: ParaTutariFromJSON(json["depozitoBirimTutari"]),
+    depozitoTutari: ParaTutariFromJSON(json["depozitoTutari"]),
+    iadeMarka: json["iadeMarka"] == null ? undefined : json["iadeMarka"],
+    iadeKapasiteKg:
+      json["iadeKapasiteKg"] == null ? undefined : json["iadeKapasiteKg"],
+    degisimSonucu:
+      json["degisimSonucu"] == null
+        ? undefined
+        : DegisimIzinSonucuFromJSON(json["degisimSonucu"]),
   };
 }
 
@@ -108,10 +187,18 @@ export function SatisKalemiSonucuToJSONTyped(
   }
 
   return {
-    urunId: value["urunId"],
+    sira: value["sira"],
+    tupTuruId: value["tupTuruId"],
     miktar: value["miktar"],
     bosIadeMiktari: value["bosIadeMiktari"],
+    iadeTupTuruId: value["iadeTupTuruId"],
     birimFiyat: ParaTutariToJSON(value["birimFiyat"]),
+    listeBirimFiyati: ParaTutariToJSON(value["listeBirimFiyati"]),
     tutar: ParaTutariToJSON(value["tutar"]),
+    depozitoBirimTutari: ParaTutariToJSON(value["depozitoBirimTutari"]),
+    depozitoTutari: ParaTutariToJSON(value["depozitoTutari"]),
+    iadeMarka: value["iadeMarka"],
+    iadeKapasiteKg: value["iadeKapasiteKg"],
+    degisimSonucu: DegisimIzinSonucuToJSON(value["degisimSonucu"]),
   };
 }

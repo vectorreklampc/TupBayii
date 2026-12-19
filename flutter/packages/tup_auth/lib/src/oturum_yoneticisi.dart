@@ -74,6 +74,11 @@ final class OturumYoneticisi {
   final DefaultApi _api;
   final FlutterSecureStorage _depo;
 
+  /// Oturum-bagli ekranlarin (POS vb.) ayni istemciyi ve taban adresini
+  /// paylasmasi icin generated API erisimi; yetki basligi her cagrida
+  /// [AktifOturum.yetkiBasligi] ile verilir.
+  DefaultApi get api => _api;
+
   /// Son siradaki islemin bitisi; hata yutulur ki sonraki islemler calissin.
   Future<void> _sira = Future.value();
 

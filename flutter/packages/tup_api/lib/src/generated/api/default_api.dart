@@ -24,9 +24,12 @@ import 'package:tup_api/src/generated/model/kredi_sarti_istegi.dart';
 import 'package:tup_api/src/generated/model/list_customer_addresses200_response.dart';
 import 'package:tup_api/src/generated/model/list_customer_cari_hareketler200_response.dart';
 import 'package:tup_api/src/generated/model/list_products200_response.dart';
+import 'package:tup_api/src/generated/model/list_sales200_response.dart';
 import 'package:tup_api/src/generated/model/list_sessions200_response.dart';
 import 'package:tup_api/src/generated/model/list_stock200_response.dart';
 import 'package:tup_api/src/generated/model/list_stock_movements200_response.dart';
+import 'package:tup_api/src/generated/model/list_stok_lokasyonlar200_response.dart';
+import 'package:tup_api/src/generated/model/list_tup_turleri200_response.dart';
 import 'package:tup_api/src/generated/model/mevcut_operator_oturumu.dart';
 import 'package:tup_api/src/generated/model/mevcut_oturum.dart';
 import 'package:tup_api/src/generated/model/musteri.dart';
@@ -40,11 +43,15 @@ import 'package:tup_api/src/generated/model/oturum_yaniti.dart';
 import 'package:tup_api/src/generated/model/parola_degistirme_istegi.dart';
 import 'package:tup_api/src/generated/model/parola_degistirme_yaniti.dart';
 import 'package:tup_api/src/generated/model/satis.dart';
+import 'package:tup_api/src/generated/model/satis_durumu.dart';
 import 'package:tup_api/src/generated/model/satis_iptal_istegi.dart';
 import 'package:tup_api/src/generated/model/satis_tamamlama_istegi.dart';
+import 'package:tup_api/src/generated/model/satis_taslak_tamamlama_istegi.dart';
+import 'package:tup_api/src/generated/model/satis_ters_istegi.dart';
 import 'package:tup_api/src/generated/model/search_customers_by_phone200_response.dart';
 import 'package:tup_api/src/generated/model/stok_duzeltme_istegi.dart';
 import 'package:tup_api/src/generated/model/stok_hareketi.dart';
+import 'package:tup_api/src/generated/model/stok_lokasyon_turu.dart';
 import 'package:tup_api/src/generated/model/tenant_provisioning_baslatma_istegi.dart';
 import 'package:tup_api/src/generated/model/tenant_provisioning_durum.dart';
 import 'package:tup_api/src/generated/model/urun_fiyati.dart';
@@ -54,8 +61,8 @@ class DefaultApi {
 
   const DefaultApi(this._dio);
 
-  /// Satisi ters kayitla iptal et (TBP-252)
-  /// Tamamlanmis kayit degistirilmez; kasa/cari ve stok etkileri atomik ters kayitlarla geri alinir ve audit uretilir. Iptal edilmis satis ikinci ters kayit uretmez.
+  /// Satisi iptal et — etkileri atomik ters kayitlarla geri alinir (TBP-125)
+  /// Tamamlandi satisin stok/cari etkileri tek transaction&#39;da bagli ters kayitlarla geri alinir ve satis Iptal olur; Taslak satis yalniz durum degistirir. Zaten Iptal olan satis idempotent replay ile ayni kaydi dondurur (ikinci ters etki uretilmez). Terminal (Iptal/Ters) veya baska durumdaki satista 409 SATIS_DURUM doner.
   ///
   /// Parameters:
   /// * [idempotencyKey] - Ayni logical islem retry'larinda ayni kalan client anahtari; kapsam sunucuda (tenant, operasyon, anahtar) olarak cozulur. Ayni anahtar ve ayni payload kayitli sonucu ikinci etki olmadan doner. Ayni anahtar farkli payload ile 409 IDEMPOTENCY_CONFLICT doner. Ilk istek islenirken gelen kopya ikinci yurutme baslatmaz, 409 IDEMPOTENCY_IN_PROGRESS doner; client ayni anahtar ve payload ile daha sonra tekrar dener.
@@ -73,7 +80,7 @@ class DefaultApi {
   Future<Response<Satis>> cancelSale({
     required String idempotencyKey,
     required String satisId,
-    required SatisIptalIstegi satisIptalIstegi,
+    SatisIptalIstegi? satisIptalIstegi,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -328,8 +335,108 @@ class DefaultApi {
     );
   }
 
-  /// Satis tamamla: nakit veya cari (TBP-252, stok etkisi TBP-251)
-  /// Satis, odeme/cari etkisi ve dolu cikis/bos iade stok hareketleri tek atomik islemde yazilir. Fiyat ve tutar sunucuda hesaplanir. Is kurali reddi (ornegin yetersiz stok) 422 doner; kararli kodlari ilgili Jira tanimlar.
+  /// Taslak satisi tamamla (TBP-126)
+  /// Kayitli Taslak satis orchestration ile Tamamlandi&#39;ya gecer; satis satiri FOR UPDATE serilestirilir. Satis zaten Tamamlandi ise tekrar cagri 409 SATIS_DURUM dondurur — istemci kaynagi GET ile sorgular (kor tekrar yapilmaz). indirimTutari/fiyatOnayKullaniciId verilirse taslagin kayitli degerlerinin uzerine yazilir; verilmezse taslak degerleri korunur.
+  ///
+  /// Parameters:
+  /// * [idempotencyKey] - Ayni logical islem retry'larinda ayni kalan client anahtari; kapsam sunucuda (tenant, operasyon, anahtar) olarak cozulur. Ayni anahtar ve ayni payload kayitli sonucu ikinci etki olmadan doner. Ayni anahtar farkli payload ile 409 IDEMPOTENCY_CONFLICT doner. Ilk istek islenirken gelen kopya ikinci yurutme baslatmaz, 409 IDEMPOTENCY_IN_PROGRESS doner; client ayni anahtar ve payload ile daha sonra tekrar dener.
+  /// * [satisId]
+  /// * [satisTaslakTamamlamaIstegi]
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [Satis] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<Satis>> completeDraftSale({
+    required String idempotencyKey,
+    required String satisId,
+    required SatisTaslakTamamlamaIstegi satisTaslakTamamlamaIstegi,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/api/v1/satislar/{satisId}/tamamla'.replaceAll(
+      '{'
+      r'satisId'
+      '}',
+      satisId.toString(),
+    );
+    final _options = Options(
+      method: r'POST',
+      headers: <String, dynamic>{
+        r'Idempotency-Key': idempotencyKey,
+        ...?headers,
+      },
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      contentType: 'application/json',
+      validateStatus: validateStatus,
+    );
+
+    dynamic _bodyData;
+
+    try {
+      _bodyData = jsonEncode(satisTaslakTamamlamaIstegi);
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _options.compose(_dio.options, _path),
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    final _response = await _dio.request<Object>(
+      _path,
+      data: _bodyData,
+      options: _options,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    Satis? _responseData;
+
+    try {
+      final rawData = _response.data;
+      _responseData = rawData == null
+          ? null
+          : deserialize<Satis, Satis>(rawData, 'Satis', growable: true);
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<Satis>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
+  /// Satis taslak kaydet veya tek adimda tamamla (TBP-126)
+  /// taslak&#x3D;true iken yalniz Taslak satis kaydi acilir (stok/cari etkisi yok; aracLokasyonId/musteriLokasyonId/odemeler zorunlu degil). taslak&#x3D;false (varsayilan) iken satis + belge no + stok teslim/iade hareketleri + cari posting tek atomik islemde yazilir (TBP-119…125 orchestration&#39;i). Fiyat/tutar/depozito snapshot&#39;lari istemci beyanidir; kalem birimFiyat listeBirimFiyati&#39;ndan farkliysa veya indirimTutari&gt;0 ise isletme ayari fiyat_degisikligi_yonetici_onayi_zorunlu onay ister (fiyatOnayKullaniciId). Ayni Idempotency-Key + ayni istek ozeti replay, farkli ozet 409 SATIS_IDEMPOTENCY_CONFLICT dondurur. Is kurali reddi 422 doner; kararli kodlar x-error-codes&#39;tadir.
   ///
   /// Parameters:
   /// * [idempotencyKey] - Ayni logical islem retry'larinda ayni kalan client anahtari; kapsam sunucuda (tenant, operasyon, anahtar) olarak cozulur. Ayni anahtar ve ayni payload kayitli sonucu ikinci etki olmadan doner. Ayni anahtar farkli payload ile 409 IDEMPOTENCY_CONFLICT doner. Ilk istek islenirken gelen kopya ikinci yurutme baslatmaz, 409 IDEMPOTENCY_IN_PROGRESS doner; client ayni anahtar ve payload ile daha sonra tekrar dener.
@@ -1335,6 +1442,84 @@ class DefaultApi {
     );
   }
 
+  /// Satis detayi (TBP-126)
+  ///
+  ///
+  /// Parameters:
+  /// * [satisId]
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [Satis] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<Satis>> getSale({
+    required String satisId,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/api/v1/satislar/{satisId}'.replaceAll(
+      '{'
+      r'satisId'
+      '}',
+      satisId.toString(),
+    );
+    final _options = Options(
+      method: r'GET',
+      headers: <String, dynamic>{...?headers},
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      validateStatus: validateStatus,
+    );
+
+    final _response = await _dio.request<Object>(
+      _path,
+      options: _options,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    Satis? _responseData;
+
+    try {
+      final rawData = _response.data;
+      _responseData = rawData == null
+          ? null
+          : deserialize<Satis, Satis>(rawData, 'Satis', growable: true);
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<Satis>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
   /// Provisioning is durumunu getir (TBP-69)
   /// Bilinmeyen tenantId fail-closed 404 doner; varlik sizdirilmaz. Control-plane operasyonu; SaaS operator yetkilendirme modeli ayri karar konusudur (todo.md acik sorular).
   ///
@@ -1675,6 +1860,94 @@ class DefaultApi {
     );
   }
 
+  /// Satis listesi (TBP-126; taslak devam ettirme dahil)
+  /// durum filtresi ve sayfalama ile satis kayitlarini yeni-kayit-once sirasinda dondurur.
+  ///
+  /// Parameters:
+  /// * [durum]
+  /// * [page] - Bir tabanli sayfa numarasi.
+  /// * [pageSize] - Sunucunun sinirladigi sayfa boyutu.
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [ListSales200Response] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<ListSales200Response>> listSales({
+    SatisDurumu? durum,
+    int? page,
+    int? pageSize,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/api/v1/satislar';
+    final _options = Options(
+      method: r'GET',
+      headers: <String, dynamic>{...?headers},
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      validateStatus: validateStatus,
+    );
+
+    final _queryParameters = <String, dynamic>{
+      if (durum != null) r'durum': durum,
+      if (page != null) r'page': page,
+      if (pageSize != null) r'pageSize': pageSize,
+    };
+
+    final _response = await _dio.request<Object>(
+      _path,
+      options: _options,
+      queryParameters: _queryParameters,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    ListSales200Response? _responseData;
+
+    try {
+      final rawData = _response.data;
+      _responseData = rawData == null
+          ? null
+          : deserialize<ListSales200Response, ListSales200Response>(
+              rawData,
+              'ListSales200Response',
+              growable: true,
+            );
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<ListSales200Response>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
   /// Kendi acik oturumlarini listele (TBP-75)
   /// Salt-okunur. Cagiranin iptal edilmemis ve suresi dolmamis oturumlari; mevcutMu ile cagiran oturum isaretlenir. DELETE /oturumlar/{oturumId} ile iptal edilebilecek kimlikleri saglar.
   ///
@@ -1921,6 +2194,178 @@ class DefaultApi {
     }
 
     return Response<ListStockMovements200Response>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
+  /// Satis noktasi (arac/depo) ve musteri stok lokasyonlarini listeler; POS satis isteginde lokasyon cozumlemesi icindir.
+  ///
+  ///
+  /// Parameters:
+  /// * [page] - Bir tabanli sayfa numarasi.
+  /// * [pageSize] - Sunucunun sinirladigi sayfa boyutu.
+  /// * [turu]
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [ListStokLokasyonlar200Response] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<ListStokLokasyonlar200Response>> listStokLokasyonlar({
+    int? page,
+    int? pageSize,
+    StokLokasyonTuru? turu,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/api/v1/stok-lokasyonlar';
+    final _options = Options(
+      method: r'GET',
+      headers: <String, dynamic>{...?headers},
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      validateStatus: validateStatus,
+    );
+
+    final _queryParameters = <String, dynamic>{
+      if (page != null) r'page': page,
+      if (pageSize != null) r'pageSize': pageSize,
+      if (turu != null) r'turu': turu,
+    };
+
+    final _response = await _dio.request<Object>(
+      _path,
+      options: _options,
+      queryParameters: _queryParameters,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    ListStokLokasyonlar200Response? _responseData;
+
+    try {
+      final rawData = _response.data;
+      _responseData = rawData == null
+          ? null
+          : deserialize<
+              ListStokLokasyonlar200Response,
+              ListStokLokasyonlar200Response
+            >(rawData, 'ListStokLokasyonlar200Response', growable: true);
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<ListStokLokasyonlar200Response>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
+  /// Satis urun katalogu olarak kullanilan tup turlerini listeler.
+  ///
+  ///
+  /// Parameters:
+  /// * [page] - Bir tabanli sayfa numarasi.
+  /// * [pageSize] - Sunucunun sinirladigi sayfa boyutu.
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [ListTupTurleri200Response] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<ListTupTurleri200Response>> listTupTurleri({
+    int? page,
+    int? pageSize,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/api/v1/tup-turleri';
+    final _options = Options(
+      method: r'GET',
+      headers: <String, dynamic>{...?headers},
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      validateStatus: validateStatus,
+    );
+
+    final _queryParameters = <String, dynamic>{
+      if (page != null) r'page': page,
+      if (pageSize != null) r'pageSize': pageSize,
+    };
+
+    final _response = await _dio.request<Object>(
+      _path,
+      options: _options,
+      queryParameters: _queryParameters,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    ListTupTurleri200Response? _responseData;
+
+    try {
+      final rawData = _response.data;
+      _responseData = rawData == null
+          ? null
+          : deserialize<ListTupTurleri200Response, ListTupTurleri200Response>(
+              rawData,
+              'ListTupTurleri200Response',
+              growable: true,
+            );
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<ListTupTurleri200Response>(
       data: _responseData,
       headers: _response.headers,
       isRedirect: _response.isRedirect,
@@ -2626,6 +3071,106 @@ class DefaultApi {
     }
 
     return Response<CariHareket>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
+  /// Satis reversal belgesi olustur (TBP-125)
+  /// Tamamlandi satisin kalem/odeme/indirim kopyasiyla yeni SAT belge nolu reversal satisi Tamamlandi dogar ve orijinali isaretler; orijinal Ters&#39;e gecer (cift yonlu bag). Stok/cari etkileri ayni transaction&#39;da bagli ters kayitlarla geri alinir. Her orijinal en fazla bir reversal&#39;a sahiptir (ux_satis_ters_tek); tekrar cagri mevcut reversal&#39;i replay eder. Dogal idempotency: &#39;satis-ters:{orijinalId}&#39; anahtari sunucuda turetilir.
+  ///
+  /// Parameters:
+  /// * [idempotencyKey] - Ayni logical islem retry'larinda ayni kalan client anahtari; kapsam sunucuda (tenant, operasyon, anahtar) olarak cozulur. Ayni anahtar ve ayni payload kayitli sonucu ikinci etki olmadan doner. Ayni anahtar farkli payload ile 409 IDEMPOTENCY_CONFLICT doner. Ilk istek islenirken gelen kopya ikinci yurutme baslatmaz, 409 IDEMPOTENCY_IN_PROGRESS doner; client ayni anahtar ve payload ile daha sonra tekrar dener.
+  /// * [satisId]
+  /// * [satisTersIstegi]
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [Satis] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<Satis>> reverseSale({
+    required String idempotencyKey,
+    required String satisId,
+    SatisTersIstegi? satisTersIstegi,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/api/v1/satislar/{satisId}/ters'.replaceAll(
+      '{'
+      r'satisId'
+      '}',
+      satisId.toString(),
+    );
+    final _options = Options(
+      method: r'POST',
+      headers: <String, dynamic>{
+        r'Idempotency-Key': idempotencyKey,
+        ...?headers,
+      },
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      contentType: 'application/json',
+      validateStatus: validateStatus,
+    );
+
+    dynamic _bodyData;
+
+    try {
+      _bodyData = jsonEncode(satisTersIstegi);
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _options.compose(_dio.options, _path),
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    final _response = await _dio.request<Object>(
+      _path,
+      data: _bodyData,
+      options: _options,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    Satis? _responseData;
+
+    try {
+      final rawData = _response.data;
+      _responseData = rawData == null
+          ? null
+          : deserialize<Satis, Satis>(rawData, 'Satis', growable: true);
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<Satis>(
       data: _responseData,
       headers: _response.headers,
       isRedirect: _response.isRedirect,

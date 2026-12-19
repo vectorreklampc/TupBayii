@@ -1,0 +1,640 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using TupBayiProje.Moduller.Accounting.Altyapi;
+using TupBayiProje.Moduller.Accounting.Domain;
+using TupBayiProje.Moduller.Customers.Altyapi;
+using TupBayiProje.Moduller.Customers.Domain;
+using TupBayiProje.Moduller.Cylinders.Altyapi;
+using TupBayiProje.Moduller.Cylinders.Domain;
+using TupBayiProje.Moduller.Cylinders.Sozlesmeler;
+using TupBayiProje.Moduller.Identity.Domain;
+using TupBayiProje.Moduller.Inventory.Altyapi;
+using TupBayiProje.Moduller.Inventory.Domain;
+using TupBayiProje.Moduller.Pricing.Altyapi;
+using TupBayiProje.Moduller.Sales.Altyapi;
+using TupBayiProje.Moduller.Tenancy.Altyapi;
+using TupBayiProje.Moduller.Tenancy.Domain;
+using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
+using TupBayiProje.Moduller.Tenancy.Uygulama;
+using TupBayiProje.Moduller.TenantOperations.Altyapi;
+using TupBayiProje.Moduller.TenantOperations.Domain;
+using Xunit;
+
+namespace TupBayiProje.EntegrasyonTests;
+
+// TBP-126 / contracts openapi satislar yollari: SatisUclari gercek tenant
+// DB'ye karsi uctan uca dogrulanir (tenant DB cozumu, oturum politikasi,
+// SatisServisi orchestration'i ve kararli hata kodlari dahil). Servis
+// davranisinin detay kanitlari SatisVeritabaniTests'tedir — burada HTTP
+// sinirinin contract dogruluklari olculur.
+[Collection(PostgreSqlKoleksiyonu.Ad)]
+public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
+{
+    private const string Parola = "Guclu-Parola-42!";
+    private const string SatislarYolu = "/api/v1/satislar";
+    private const string OperatorOturumYolu = "/api/v1/operator-oturumlar";
+
+    private static readonly DateTimeOffset Simdi = new(2026, 12, 19, 9, 0, 0, TimeSpan.Zero);
+
+    private static readonly IReadOnlyList<TenantMigrationAdimi> TumAdimlar =
+    [
+        .. TenantOperationsMigrationAdimlari.Adimlar,
+        .. CustomersMigrationAdimlari.Adimlar,
+        .. PricingMigrationAdimlari.Adimlar,
+        .. AccountingMigrationAdimlari.Adimlar,
+        .. CylindersMigrationAdimlari.Adimlar,
+        .. InventoryMigrationAdimlari.Adimlar,
+        .. SalesMigrationAdimlari.Adimlar,
+    ];
+
+    [Fact]
+    public async Task SatisTamamlama_GecerliIstek_201BelgeVeDetayGetirilebilir()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec, SatisIstegi(f), "sat-1");
+        Assert.Equal(HttpStatusCode.Created, yanit.StatusCode);
+        var govde = await GovdeAsync(yanit);
+        Assert.Equal("TAMAMLANDI", govde.GetProperty("durum").GetString());
+        Assert.StartsWith("SAT-", govde.GetProperty("belgeNo").GetString());
+        Assert.Equal("1000.00", govde.GetProperty("genelToplam").GetProperty("tutar").GetString());
+        Assert.Equal(f.MusteriId, govde.GetProperty("musteriId").GetGuid());
+        var kalem = Assert.Single(govde.GetProperty("kalemler").EnumerateArray());
+        Assert.Equal(f.TupTuruId, kalem.GetProperty("tupTuruId").GetGuid());
+        Assert.Equal(2, kalem.GetProperty("miktar").GetInt32());
+        var odeme = Assert.Single(govde.GetProperty("odemeler").EnumerateArray());
+        Assert.Equal("NAKIT", odeme.GetProperty("odemeTuru").GetString());
+
+        var satisId = govde.GetProperty("satisId").GetGuid();
+        using var detay = await ortam.IstekAsync(HttpMethod.Get, $"{SatislarYolu}/{satisId}", belirtec);
+        Assert.Equal(HttpStatusCode.OK, detay.StatusCode);
+        Assert.Equal(satisId, (await GovdeAsync(detay)).GetProperty("satisId").GetGuid());
+    }
+
+    [Fact]
+    public async Task SatisTamamlama_AyniAnahtarAyniIstek_ReplayVeTekKayit()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+
+        using var ilk = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec, SatisIstegi(f), "sat-replay");
+        var ilkId = (await GovdeAsync(ilk)).GetProperty("satisId").GetGuid();
+
+        using var ikinci = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec, SatisIstegi(f), "sat-replay");
+        Assert.Equal(HttpStatusCode.Created, ikinci.StatusCode);
+        Assert.Equal(ilkId, (await GovdeAsync(ikinci)).GetProperty("satisId").GetGuid());
+
+        using var liste = await ortam.IstekAsync(HttpMethod.Get, SatislarYolu, belirtec);
+        var govde = await GovdeAsync(liste);
+        Assert.Equal(1, govde.GetProperty("pagination").GetProperty("totalItems").GetInt32());
+    }
+
+    [Fact]
+    public async Task SatisTamamlama_AyniAnahtarFarkliIstek_409IdempotencyConflict()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+
+        await ortam.IstekAsync(HttpMethod.Post, SatislarYolu, belirtec, SatisIstegi(f), "sat-cakis");
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec, SatisIstegi(f, miktar: 3), "sat-cakis");
+        await HataDogrulaAsync(yanit, HttpStatusCode.Conflict, "SATIS_IDEMPOTENCY_CONFLICT");
+    }
+
+    [Fact]
+    public async Task SatisTamamlama_IdempotencyAnahtariYoksa_400()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec, SatisIstegi(f));
+        await HataDogrulaAsync(yanit, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+    }
+
+    [Fact]
+    public async Task SatisTamamlama_YetersizStok_422StokYetersizVeIziYok()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec,
+            SatisIstegi(f, miktar: 99, odemeTutari: "49500.00"), "sat-stok");
+        await HataDogrulaAsync(yanit, HttpStatusCode.UnprocessableEntity, "STOK_YETERSIZ");
+
+        using var liste = await ortam.IstekAsync(HttpMethod.Get, SatislarYolu, belirtec);
+        Assert.Equal(0, (await GovdeAsync(liste)).GetProperty("pagination").GetProperty("totalItems").GetInt32());
+    }
+
+    [Fact]
+    public async Task SatisTamamlama_OdemeToplamiUyusmaz_422SatisOdeme()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec,
+            SatisIstegi(f, odemeTutari: "500.00"), "sat-odeme");
+        await HataDogrulaAsync(yanit, HttpStatusCode.UnprocessableEntity, "SATIS_ODEME");
+    }
+
+    [Fact]
+    public async Task SatisTamamlama_CariLimitAsimi_409KrediLimitAsimi()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync(krediLimiti: 100m);
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec,
+            SatisIstegi(f, odemeTuru: "CARI"), "sat-kredi");
+        await HataDogrulaAsync(yanit, HttpStatusCode.Conflict, "KREDI_LIMIT_ASIMI");
+    }
+
+    [Fact]
+    public async Task TaslakKaydetTamamla_VeListeFiltresi()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+
+        // Taslak: lokasyon/odeme zorunlu degil, stok etkisi yok.
+        using var taslak = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec,
+            new
+            {
+                taslak = true,
+                musteriId = f.MusteriId,
+                aracLokasyonId = (Guid?)null,
+                musteriLokasyonId = (Guid?)null,
+                kalemler = new[]
+                {
+                    new
+                    {
+                        tupTuruId = f.TupTuruId,
+                        miktar = 2,
+                        birimFiyat = new { tutar = "500.00", paraBirimi = "TRY" },
+                    },
+                },
+                odemeler = new[]
+                {
+                    new { odemeTuru = "NAKIT", tutar = new { tutar = "1000.00", paraBirimi = "TRY" } },
+                },
+            },
+            "sat-taslak");
+        Assert.Equal(HttpStatusCode.Created, taslak.StatusCode);
+        var taslakGovde = await GovdeAsync(taslak);
+        Assert.Equal("TASLAK", taslakGovde.GetProperty("durum").GetString());
+        Assert.Equal(JsonValueKind.Null, taslakGovde.GetProperty("belgeNo").ValueKind);
+        var taslakId = taslakGovde.GetProperty("satisId").GetGuid();
+
+        using var filtreli = await ortam.IstekAsync(
+            HttpMethod.Get, $"{SatislarYolu}?durum=TASLAK", belirtec);
+        var liste = await GovdeAsync(filtreli);
+        Assert.Equal(taslakId, Assert.Single(liste.GetProperty("data").EnumerateArray())
+            .GetProperty("satisId").GetGuid());
+
+        using var tamamla = await ortam.IstekAsync(
+            HttpMethod.Post, $"{SatislarYolu}/{taslakId}/tamamla", belirtec,
+            new { aracLokasyonId = f.AracLokasyonId, musteriLokasyonId = f.MusteriLokasyonId }, "sat-taslak-tamamla");
+        Assert.Equal(HttpStatusCode.OK, tamamla.StatusCode);
+        var tamamGovde = await GovdeAsync(tamamla);
+        Assert.Equal("TAMAMLANDI", tamamGovde.GetProperty("durum").GetString());
+        Assert.StartsWith("SAT-", tamamGovde.GetProperty("belgeNo").GetString());
+
+        // Ikinci tamamlama kor tekrar degil durum cakismasidir.
+        using var tekrar = await ortam.IstekAsync(
+            HttpMethod.Post, $"{SatislarYolu}/{taslakId}/tamamla", belirtec,
+            new { aracLokasyonId = f.AracLokasyonId, musteriLokasyonId = f.MusteriLokasyonId }, "sat-taslak-tamamla-2");
+        await HataDogrulaAsync(tekrar, HttpStatusCode.Conflict, "SATIS_DURUM");
+    }
+
+    [Fact]
+    public async Task SatisIptal_EtkileriGeriAlirVeReplay()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+        var satisId = await ortam.SatisTamamlaAsync(belirtec, f);
+
+        using var iptal = await ortam.IstekAsync(
+            HttpMethod.Post, $"{SatislarYolu}/{satisId}/iptal", belirtec,
+            new { aciklama = "musteri vazgecti" }, "sat-iptal");
+        Assert.Equal(HttpStatusCode.OK, iptal.StatusCode);
+        Assert.Equal("IPTAL", (await GovdeAsync(iptal)).GetProperty("durum").GetString());
+
+        // Replay: ayni kayit doner, ikinci ters etki uretilmez.
+        using var replay = await ortam.IstekAsync(
+            HttpMethod.Post, $"{SatislarYolu}/{satisId}/iptal", belirtec, null, "sat-iptal-2");
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        Assert.Equal("IPTAL", (await GovdeAsync(replay)).GetProperty("durum").GetString());
+
+        Assert.Equal(5, await Ortam.BakiyeAsync(f, f.AracLokasyonId, StokDurumu.Dolu));
+        Assert.Equal(0, await Ortam.BakiyeAsync(f, f.MusteriLokasyonId, StokDurumu.Dolu));
+    }
+
+    [Fact]
+    public async Task SatisTers_ReversalBelgesiVeOrijinalTersOlur()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+        var satisId = await ortam.SatisTamamlaAsync(belirtec, f);
+
+        using var ters = await ortam.IstekAsync(
+            HttpMethod.Post, $"{SatislarYolu}/{satisId}/ters", belirtec, null, "sat-ters");
+        Assert.Equal(HttpStatusCode.Created, ters.StatusCode);
+        var tersGovde = await GovdeAsync(ters);
+        var tersId = tersGovde.GetProperty("satisId").GetGuid();
+        Assert.NotEqual(satisId, tersId);
+        Assert.Equal(satisId, tersGovde.GetProperty("tersSatisId").GetGuid());
+        Assert.StartsWith("SAT-", tersGovde.GetProperty("belgeNo").GetString());
+
+        using var orijinal = await ortam.IstekAsync(
+            HttpMethod.Get, $"{SatislarYolu}/{satisId}", belirtec);
+        var orijinalGovde = await GovdeAsync(orijinal);
+        Assert.Equal("TERS", orijinalGovde.GetProperty("durum").GetString());
+        Assert.Equal(tersId, orijinalGovde.GetProperty("tersSatisId").GetGuid());
+
+        // Dogal idempotency: tekrar cagri ayni reversal'i dondurur.
+        using var replay = await ortam.IstekAsync(
+            HttpMethod.Post, $"{SatislarYolu}/{satisId}/ters", belirtec, null, "sat-ters-2");
+        Assert.Equal(HttpStatusCode.Created, replay.StatusCode);
+        Assert.Equal(tersId, (await GovdeAsync(replay)).GetProperty("satisId").GetGuid());
+    }
+
+    [Fact]
+    public async Task PosLookup_TupTurleriVeStokLokasyonlar()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+
+        using var turler = await ortam.IstekAsync(
+            HttpMethod.Get, "/api/v1/tup-turleri", belirtec);
+        Assert.Equal(HttpStatusCode.OK, turler.StatusCode);
+        var turGovde = await GovdeAsync(turler);
+        var tur = Assert.Single(turGovde.GetProperty("data").EnumerateArray());
+        Assert.Equal(f.TupTuruId, tur.GetProperty("tupTuruId").GetGuid());
+        Assert.Equal("Aygaz", tur.GetProperty("marka").GetString());
+        Assert.Equal(12m, tur.GetProperty("kapasiteKg").GetDecimal());
+
+        using var lokasyonlar = await ortam.IstekAsync(
+            HttpMethod.Get, "/api/v1/stok-lokasyonlar", belirtec);
+        Assert.Equal(HttpStatusCode.OK, lokasyonlar.StatusCode);
+        var lokasyonGovde = await GovdeAsync(lokasyonlar);
+        Assert.Equal(3, lokasyonGovde.GetProperty("pagination").GetProperty("totalItems").GetInt32());
+        var arac = lokasyonGovde.GetProperty("data").EnumerateArray()
+            .Single(l => l.GetProperty("turu").GetString() == "ARAC");
+        Assert.Equal(f.AracLokasyonId, arac.GetProperty("stokLokasyonId").GetGuid());
+        Assert.Equal(f.MusteriId, lokasyonGovde.GetProperty("data").EnumerateArray()
+            .Single(l => l.GetProperty("turu").GetString() == "MUSTERI")
+            .GetProperty("musteriId").GetGuid());
+
+        // Turu filtresi
+        using var filtreli = await ortam.IstekAsync(
+            HttpMethod.Get, "/api/v1/stok-lokasyonlar?turu=MUSTERI", belirtec);
+        Assert.Equal(1, (await GovdeAsync(filtreli)).GetProperty("pagination")
+            .GetProperty("totalItems").GetInt32());
+    }
+
+    [Fact]
+    public async Task SatisUclari_OperatorBelteci_403()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        await ortam.OperatorEkleAsync("pos.operator");
+        var operatorBelirtec = await ortam.OperatorOturumuAcAsync("pos.operator");
+
+        using var yanit = await ortam.IstekAsync(HttpMethod.Get, SatislarYolu, operatorBelirtec);
+        await HataDogrulaAsync(yanit, HttpStatusCode.Forbidden, "FORBIDDEN");
+    }
+
+    // ---------------- ortam ----------------
+
+    private static object SatisIstegi(
+        SatisFiksturu f, int miktar = 2,
+        string odemeTuru = "NAKIT", string odemeTutari = "1000.00") => new
+        {
+            taslak = false,
+            musteriId = f.MusteriId,
+            aracLokasyonId = f.AracLokasyonId,
+            musteriLokasyonId = f.MusteriLokasyonId,
+            kalemler = new[]
+        {
+            new
+            {
+                tupTuruId = f.TupTuruId,
+                miktar,
+                birimFiyat = new { tutar = "500.00", paraBirimi = "TRY" },
+            },
+        },
+            odemeler = new[]
+        {
+            new { odemeTuru, tutar = new { tutar = odemeTutari, paraBirimi = "TRY" } },
+        },
+        };
+
+    private async Task<Ortam> OrtamOlusturAsync()
+    {
+        var masterDize = await postgreSql.BosVeritabaniOlusturAsync();
+        await using (var tenancy = PostgreSqlKonteyneri.BaglamOlustur(masterDize))
+        {
+            await tenancy.Database.MigrateAsync();
+        }
+
+        await using (var identity = PostgreSqlKonteyneri.IdentityBaglamiOlustur(masterDize))
+        {
+            await identity.Database.MigrateAsync();
+        }
+
+        await PostgreSqlKonteyneri.TenancyOkumaYetkisiniUygulaAsync(masterDize);
+
+        var hedef = new NpgsqlConnectionStringBuilder(masterDize);
+        var saat = new AyarlanabilirSaat(Simdi);
+        var fabrika = new TenantApiFabrikasi(
+            masterDize,
+            postgreSql.TenancyRuntimeBaglantiDizesi(masterDize),
+            $"{hedef.Host}:{hedef.Port}",
+            hedef.Password!,
+            saat);
+        return new Ortam(postgreSql, masterDize, fabrika, fabrika.CreateClient());
+    }
+
+    private static async Task<JsonElement> GovdeAsync(HttpResponseMessage yanit)
+    {
+        Assert.Equal("application/json", yanit.Content.Headers.ContentType?.MediaType);
+        using var belge = JsonDocument.Parse(await yanit.Content.ReadAsStringAsync());
+        return belge.RootElement.Clone();
+    }
+
+    private static async Task HataDogrulaAsync(HttpResponseMessage yanit, HttpStatusCode durum, string kod)
+    {
+        Assert.Equal(durum, yanit.StatusCode);
+        var govde = await GovdeAsync(yanit);
+        Assert.Equal(kod, govde.GetProperty("code").GetString());
+        var izKimligi = govde.GetProperty("traceId").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(izKimligi));
+        Assert.Equal(izKimligi, Assert.Single(yanit.Headers.GetValues("TraceId")));
+    }
+
+    private sealed record SatisFiksturu(
+        string TenantDize,
+        DogrulanmisTenantBaglami TenantBaglami,
+        Guid IsletmeId,
+        Guid MusteriId,
+        Guid TupTuruId,
+        Guid DepoLokasyonId,
+        Guid AracLokasyonId,
+        Guid MusteriLokasyonId);
+
+    private sealed class SabitParolaOkuyucu(string parola) : ITenantVeritabaniParolaOkuyucu
+    {
+        public Task<TenantVeritabaniParolasi> OkuAsync(
+            DogrulanmisTenantBaglami tenantBaglami, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new TenantVeritabaniParolasi(parola));
+    }
+
+    private sealed class TenantApiFabrikasi(
+        string masterBaglantiDizesi,
+        string tenancyRuntimeDizesi,
+        string izinliHedef,
+        string tenantDbParolasi,
+        AyarlanabilirSaat saat) : WebApplicationFactory<Program>
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseSetting("ConnectionStrings:Master", masterBaglantiDizesi);
+            builder.UseSetting("ConnectionStrings:TenancyRuntime", tenancyRuntimeDizesi);
+            builder.UseSetting("TenantSecret:AllowedTarget", izinliHedef);
+            builder.ConfigureTestServices(servisler =>
+            {
+                servisler.AddSingleton<TimeProvider>(saat);
+                servisler.AddScoped<ITenantVeritabaniParolaOkuyucu>(_ => new SabitParolaOkuyucu(tenantDbParolasi));
+            });
+        }
+    }
+
+    private sealed class Ortam(
+        PostgreSqlKonteyneri postgreSql,
+        string masterDize,
+        TenantApiFabrikasi fabrika,
+        HttpClient istemci) : IAsyncDisposable
+    {
+        public HttpClient Istemci { get; } = istemci;
+
+        private sealed record TenantHazirligi(
+            Guid TenantId, string TenantDize, DogrulanmisTenantBaglami TenantBaglami);
+
+        private TenantHazirligi? _hazirlik;
+
+        private async Task<TenantHazirligi> TenantHazirlaAsync()
+        {
+            if (_hazirlik is not null)
+            {
+                return _hazirlik;
+            }
+
+            var tenant = Tenant.Olustur();
+            var tenantDize = await postgreSql.BosVeritabaniOlusturAsync();
+            await new SqlTenantMigrationUygulayici(TumAdimlar)
+                .UygulaAsync(tenantDize, SalesMigrationAdimlari.SatisFiyatYetkiSurumu);
+
+            var parcali = new NpgsqlConnectionStringBuilder(tenantDize);
+            var kayit = TenantVeritabani.Olustur(tenant.Id);
+            kayit.BaglantiYaz(parcali.Host!, parcali.Port, parcali.Database!, "postgres");
+            await using (var master = PostgreSqlKonteyneri.BaglamOlustur(masterDize))
+            {
+                master.Add(tenant);
+                master.Add(kayit);
+                await master.SaveChangesAsync();
+            }
+
+            _hazirlik = new TenantHazirligi(
+                tenant.Id, tenantDize, SentetikTenantBaglamiCozucu.Coz(tenant));
+            return _hazirlik;
+        }
+
+        public async Task KullaniciEkleAsync(string kullaniciAdi, Guid tenantId)
+        {
+            await using var baglam = PostgreSqlKonteyneri.IdentityBaglamiOlustur(masterDize);
+            baglam.Add(Kullanici.Olustur(tenantId, kullaniciAdi, Parola));
+            await baglam.SaveChangesAsync();
+        }
+
+        public async Task<string> KullaniciOturumuAcAsync(string kullaniciAdi, Guid? tenantId = null)
+        {
+            var id = tenantId ?? (await TenantHazirlaAsync()).TenantId;
+            await KullaniciEkleAsync(kullaniciAdi, id);
+            using var yanit = await Istemci.PostAsJsonAsync(
+                "/api/v1/oturumlar", new { kullaniciAdi, parola = Parola });
+            Assert.Equal(HttpStatusCode.Created, yanit.StatusCode);
+            return (await GovdeAsync(yanit)).GetProperty("accessToken").GetString()!;
+        }
+
+        public async Task OperatorEkleAsync(string kullaniciAdi)
+        {
+            await using var baglam = PostgreSqlKonteyneri.IdentityBaglamiOlustur(masterDize);
+            baglam.Add(SaaSOperatoru.Olustur(kullaniciAdi, Parola));
+            await baglam.SaveChangesAsync();
+        }
+
+        public async Task<string> OperatorOturumuAcAsync(string kullaniciAdi)
+        {
+            using var yanit = await Istemci.PostAsJsonAsync(
+                OperatorOturumYolu, new { kullaniciAdi, parola = Parola });
+            Assert.Equal(HttpStatusCode.Created, yanit.StatusCode);
+            return (await GovdeAsync(yanit)).GetProperty("accessToken").GetString()!;
+        }
+
+        // Satis fiksturu: isletme + ayarlar, depo/arac/musteri lokasyonlari,
+        // tup turu, musteri ve aracta 5 dolu bakiye.
+        public async Task<SatisFiksturu> SatisFiksturuKurAsync(decimal? krediLimiti = null)
+        {
+            var hazirlik = await TenantHazirlaAsync();
+            var tenantDize = hazirlik.TenantDize;
+            var tenantBaglami = hazirlik.TenantBaglami;
+
+            var isletme = Isletme.Olustur("Bayii", Simdi);
+            var depo = Depo.Olustur(isletme.Id, null, "Ana Depo", DepoTuru.AnaDepo, Simdi);
+            var tupTuru = TupTuru.Olustur(isletme.Id, "12 kg Ev Tupu", "Aygaz", 12m, Simdi);
+            var musteri = Musteri.Olustur(
+                isletme.Id, MusteriTuru.Bireysel, "Satis Musterisi", null, null, Simdi);
+
+            await using (var ops = new TenantOperationsTenantVeritabaniBaglami(
+                new DbContextOptionsBuilder<TenantOperationsTenantVeritabaniBaglami>()
+                    .UseNpgsql(tenantDize).Options,
+                tenantBaglami))
+            {
+                ops.Isletmeler.Add(isletme);
+                ops.Depolar.Add(depo);
+                ops.IsletmeOperasyonAyarlari.Add(IsletmeOperasyonAyarlari.Olustur(isletme.Id, Simdi));
+                await ops.SaveChangesAsync();
+            }
+
+            await using (var customers = new CustomersTenantVeritabaniBaglami(
+                new DbContextOptionsBuilder<CustomersTenantVeritabaniBaglami>()
+                    .UseNpgsql(tenantDize).Options,
+                tenantBaglami))
+            {
+                customers.Musteriler.Add(musteri);
+                await customers.SaveChangesAsync();
+            }
+
+            await using (var cylinders = new CylindersTenantVeritabaniBaglami(
+                new DbContextOptionsBuilder<CylindersTenantVeritabaniBaglami>()
+                    .UseNpgsql(tenantDize).Options,
+                tenantBaglami))
+            {
+                cylinders.TupTurleri.Add(tupTuru);
+                await cylinders.SaveChangesAsync();
+            }
+
+            StokLokasyon depoLokasyon, aracLokasyon, musteriLokasyon;
+            await using (var envanter = new InventoryTenantVeritabaniBaglami(
+                new DbContextOptionsBuilder<InventoryTenantVeritabaniBaglami>()
+                    .UseNpgsql(tenantDize).Options,
+                tenantBaglami))
+            {
+                depoLokasyon = StokLokasyon.DepoIcinOlustur(isletme.Id, depo.Id, Simdi);
+                aracLokasyon = StokLokasyon.AracIcinOlustur(isletme.Id, Guid.CreateVersion7(), Simdi);
+                musteriLokasyon = StokLokasyon.MusteriIcinOlustur(isletme.Id, musteri.Id, Simdi);
+                envanter.StokLokasyonlar.AddRange(depoLokasyon, aracLokasyon, musteriLokasyon);
+                await envanter.SaveChangesAsync();
+                var yazici = new StokHareketYazici(envanter);
+                await yazici.YazAsync(
+                    isletme.Id, tupTuru.Id, HareketTuru.TedariktenDoluKabul,
+                    null, null, depoLokasyon.Id, StokDurumu.Dolu, 5, "kabul-1");
+                await yazici.YazAsync(
+                    isletme.Id, tupTuru.Id, HareketTuru.DepodanAraca,
+                    depoLokasyon.Id, StokDurumu.Dolu, aracLokasyon.Id, StokDurumu.Dolu, 5, "tasima-1");
+                await envanter.SaveChangesAsync();
+            }
+
+            if (krediLimiti is not null)
+            {
+                await using var cari = new AccountingTenantVeritabaniBaglami(
+                    new DbContextOptionsBuilder<AccountingTenantVeritabaniBaglami>()
+                        .UseNpgsql(tenantDize).Options,
+                    tenantBaglami);
+                cari.MusteriKrediSartlari.Add(
+                    MusteriKrediSarti.Olustur(isletme.Id, musteri.Id, krediLimiti.Value, 30, Simdi));
+                await cari.SaveChangesAsync();
+            }
+
+            return new SatisFiksturu(
+                tenantDize, tenantBaglami, isletme.Id, musteri.Id, tupTuru.Id,
+                depoLokasyon.Id, aracLokasyon.Id, musteriLokasyon.Id);
+        }
+
+        public async Task<Guid> SatisTamamlaAsync(string belirtec, SatisFiksturu f)
+        {
+            using var yanit = await IstekAsync(
+                HttpMethod.Post, SatislarYolu, belirtec, SatisIstegi(f), $"sat-{Guid.NewGuid():N}");
+            var govdeMetin = await yanit.Content.ReadAsStringAsync();
+            Assert.True(yanit.StatusCode == HttpStatusCode.Created, $"{yanit.StatusCode}: {govdeMetin}");
+            return (await GovdeAsync(yanit)).GetProperty("satisId").GetGuid();
+        }
+
+        public static async Task<int> BakiyeAsync(SatisFiksturu f, Guid lokasyonId, StokDurumu durum)
+        {
+            await using var envanter = new InventoryTenantVeritabaniBaglami(
+                new DbContextOptionsBuilder<InventoryTenantVeritabaniBaglami>()
+                    .UseNpgsql(f.TenantDize).Options,
+                f.TenantBaglami);
+            return await envanter.StokBakiyeler
+                .Where(b => b.LokasyonId == lokasyonId && b.TupTuruId == f.TupTuruId &&
+                    b.StokDurumu == durum)
+                .Select(b => (int?)b.Miktar)
+                .SingleOrDefaultAsync() ?? 0;
+        }
+
+        public async Task<HttpResponseMessage> IstekAsync(
+            HttpMethod yontem, string yol, string? belirtec, object? govde = null,
+            string? idempotencyAnahtari = null)
+        {
+            using var istek = new HttpRequestMessage(yontem, yol);
+            if (belirtec is not null)
+            {
+                istek.Headers.Authorization = new AuthenticationHeaderValue("Bearer", belirtec);
+            }
+
+            if (idempotencyAnahtari is not null)
+            {
+                istek.Headers.TryAddWithoutValidation("Idempotency-Key", idempotencyAnahtari);
+            }
+
+            if (govde is not null)
+            {
+                istek.Content = JsonContent.Create(govde);
+            }
+
+            return await Istemci.SendAsync(istek);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            Istemci.Dispose();
+            await fabrika.DisposeAsync();
+            NpgsqlConnection.ClearAllPools();
+        }
+    }
+}

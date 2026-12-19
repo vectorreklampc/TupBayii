@@ -12,6 +12,13 @@ import 'package:tup_desktop/main.dart';
 class _SahteSunucu implements HttpClientAdapter {
   final istekler = <String>[];
 
+  static const _sayfalama = {
+    'page': 1,
+    'pageSize': 100,
+    'totalItems': 1,
+    'totalPages': 1,
+  };
+
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
@@ -20,19 +27,38 @@ class _SahteSunucu implements HttpClientAdapter {
   ) async {
     istekler.add('${options.method} ${options.uri}');
     final simdi = DateTime.now().toUtc();
-    final govde = options.method == 'POST'
-        ? {
-            'oturumId': '11111111-1111-4111-8111-111111111111',
-            'accessToken': 'sentetik-erisim-tokeni',
-            'tokenType': 'Bearer',
-            'sonaErmeZamaniUtc': simdi
-                .add(const Duration(hours: 8))
-                .toIso8601String(),
-          }
-        : {
-            'oturumId': '11111111-1111-4111-8111-111111111111',
-            'sonlandirmaZamaniUtc': simdi.toIso8601String(),
-          };
+    final yol = '${options.method} ${options.uri.path}';
+    final govde = switch (yol) {
+      'POST /api/v1/oturumlar' => {
+        'oturumId': '11111111-1111-4111-8111-111111111111',
+        'accessToken': 'sentetik-erisim-tokeni',
+        'tokenType': 'Bearer',
+        'sonaErmeZamaniUtc': simdi
+            .add(const Duration(hours: 8))
+            .toIso8601String(),
+      },
+      'GET /api/v1/tup-turleri' => {
+        'data': [
+          {
+            'tupTuruId': 'tur-1',
+            'ad': '12 KG Ev Tüpü',
+            'marka': 'X',
+            'kapasiteKg': 12,
+          },
+        ],
+        'pagination': _sayfalama,
+      },
+      'GET /api/v1/stok-lokasyonlar' => {
+        'data': [
+          {'stokLokasyonId': 'lok-arac', 'turu': 'ARAC', 'aracId': 'arac-1'},
+        ],
+        'pagination': _sayfalama,
+      },
+      _ => {
+        'oturumId': '11111111-1111-4111-8111-111111111111',
+        'sonlandirmaZamaniUtc': simdi.toIso8601String(),
+      },
+    };
     return ResponseBody.fromString(
       jsonEncode(govde),
       options.method == 'POST' ? 201 : 200,
@@ -58,6 +84,9 @@ void main() {
     tester,
   ) async {
     FlutterSecureStorage.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1600, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
     final sunucu = _SahteSunucu();
     final dio = Dio(BaseOptions(baseUrl: 'https://api.ornek.test'))
       ..httpClientAdapter = sunucu;
@@ -71,13 +100,16 @@ void main() {
     await tester.enterText(find.byType(TextField).at(1), 'p');
     await tester.tap(find.text('Giriş yap'));
     await tester.pumpAndSettle();
-    expect(find.text('Oturum açık'), findsOneWidget);
+    // Basarili giriste devamEkrani POS'a gider (Figma 7:609).
+    expect(find.text('Ödeme ve Satış Tamamlama'), findsOneWidget);
 
-    await tester.tap(find.text('Çıkış yap'));
+    await tester.tap(find.text('Çıkış'));
     await tester.pumpAndSettle();
-    expect(find.text('Oturum kapatıldı'), findsOneWidget);
+    expect(find.text('İşletme hesabınızla giriş yapın.'), findsOneWidget);
     expect(sunucu.istekler, [
       'POST https://api.ornek.test/api/v1/oturumlar',
+      'GET https://api.ornek.test/api/v1/tup-turleri?pageSize=100',
+      'GET https://api.ornek.test/api/v1/stok-lokasyonlar?pageSize=100',
       'DELETE https://api.ornek.test/api/v1/oturumlar/mevcut',
     ]);
   });

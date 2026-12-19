@@ -13,51 +13,69 @@ Satis _$SatisFromJson(Map<String, dynamic> json) =>
         requiredKeys: const [
           'satisId',
           'durum',
-          'odemeTuru',
+          'genelToplam',
+          'indirimTutari',
           'kalemler',
-          'toplamTutar',
-          'stokHareketleri',
-          'olusmaZamaniUtc',
+          'odemeler',
+          'olusturmaZamaniUtc',
         ],
       );
       final val = Satis(
         satisId: $checkedConvert('satisId', (v) => v as String),
+        belgeNo: $checkedConvert('belgeNo', (v) => v as String?),
         durum: $checkedConvert(
           'durum',
           (v) => $enumDecode(
-            _$SatisDurumEnumEnumMap,
+            _$SatisDurumuEnumMap,
             v,
-            unknownValue: SatisDurumEnum.unknownDefaultOpenApi,
-          ),
-        ),
-        odemeTuru: $checkedConvert(
-          'odemeTuru',
-          (v) => $enumDecode(
-            _$SatisOdemeTuruEnumEnumMap,
-            v,
-            unknownValue: SatisOdemeTuruEnum.unknownDefaultOpenApi,
+            unknownValue: SatisDurumu.unknownDefaultOpenApi,
           ),
         ),
         musteriId: $checkedConvert('musteriId', (v) => v as String?),
+        genelToplam: $checkedConvert(
+          'genelToplam',
+          (v) => ParaTutari.fromJson(v as Map<String, dynamic>),
+        ),
+        indirimTutari: $checkedConvert(
+          'indirimTutari',
+          (v) => ParaTutari.fromJson(v as Map<String, dynamic>),
+        ),
+        indirimGerekcesi: $checkedConvert(
+          'indirimGerekcesi',
+          (v) => v as String?,
+        ),
+        fiyatOnayKullaniciId: $checkedConvert(
+          'fiyatOnayKullaniciId',
+          (v) => v as String?,
+        ),
+        tersSatisId: $checkedConvert('tersSatisId', (v) => v as String?),
         kalemler: $checkedConvert(
           'kalemler',
           (v) => (v as List<dynamic>)
               .map((e) => SatisKalemiSonucu.fromJson(e as Map<String, dynamic>))
               .toList(),
         ),
-        toplamTutar: $checkedConvert(
-          'toplamTutar',
-          (v) => ParaTutari.fromJson(v as Map<String, dynamic>),
-        ),
-        stokHareketleri: $checkedConvert(
-          'stokHareketleri',
+        odemeler: $checkedConvert(
+          'odemeler',
           (v) => (v as List<dynamic>)
-              .map((e) => StokHareketi.fromJson(e as Map<String, dynamic>))
+              .map((e) => SatisOdemeSonucu.fromJson(e as Map<String, dynamic>))
               .toList(),
         ),
-        olusmaZamaniUtc: $checkedConvert(
-          'olusmaZamaniUtc',
+        olusturmaZamaniUtc: $checkedConvert(
+          'olusturmaZamaniUtc',
           (v) => DateTime.parse(v as String),
+        ),
+        tamamlanmaZamaniUtc: $checkedConvert(
+          'tamamlanmaZamaniUtc',
+          (v) => v == null ? null : DateTime.parse(v as String),
+        ),
+        iptalZamaniUtc: $checkedConvert(
+          'iptalZamaniUtc',
+          (v) => v == null ? null : DateTime.parse(v as String),
+        ),
+        tersZamaniUtc: $checkedConvert(
+          'tersZamaniUtc',
+          (v) => v == null ? null : DateTime.parse(v as String),
         ),
       );
       return val;
@@ -65,23 +83,26 @@ Satis _$SatisFromJson(Map<String, dynamic> json) =>
 
 Map<String, dynamic> _$SatisToJson(Satis instance) => <String, dynamic>{
   'satisId': instance.satisId,
-  'durum': _$SatisDurumEnumEnumMap[instance.durum]!,
-  'odemeTuru': _$SatisOdemeTuruEnumEnumMap[instance.odemeTuru]!,
+  'belgeNo': ?instance.belgeNo,
+  'durum': _$SatisDurumuEnumMap[instance.durum]!,
   'musteriId': ?instance.musteriId,
+  'genelToplam': instance.genelToplam.toJson(),
+  'indirimTutari': instance.indirimTutari.toJson(),
+  'indirimGerekcesi': ?instance.indirimGerekcesi,
+  'fiyatOnayKullaniciId': ?instance.fiyatOnayKullaniciId,
+  'tersSatisId': ?instance.tersSatisId,
   'kalemler': instance.kalemler.map((e) => e.toJson()).toList(),
-  'toplamTutar': instance.toplamTutar.toJson(),
-  'stokHareketleri': instance.stokHareketleri.map((e) => e.toJson()).toList(),
-  'olusmaZamaniUtc': instance.olusmaZamaniUtc.toIso8601String(),
+  'odemeler': instance.odemeler.map((e) => e.toJson()).toList(),
+  'olusturmaZamaniUtc': instance.olusturmaZamaniUtc.toIso8601String(),
+  'tamamlanmaZamaniUtc': ?instance.tamamlanmaZamaniUtc?.toIso8601String(),
+  'iptalZamaniUtc': ?instance.iptalZamaniUtc?.toIso8601String(),
+  'tersZamaniUtc': ?instance.tersZamaniUtc?.toIso8601String(),
 };
 
-const _$SatisDurumEnumEnumMap = {
-  SatisDurumEnum.TAMAMLANDI: 'TAMAMLANDI',
-  SatisDurumEnum.IPTAL_EDILDI: 'IPTAL_EDILDI',
-  SatisDurumEnum.unknownDefaultOpenApi: 'unknown_default_open_api',
-};
-
-const _$SatisOdemeTuruEnumEnumMap = {
-  SatisOdemeTuruEnum.NAKIT: 'NAKIT',
-  SatisOdemeTuruEnum.CARI: 'CARI',
-  SatisOdemeTuruEnum.unknownDefaultOpenApi: 'unknown_default_open_api',
+const _$SatisDurumuEnumMap = {
+  SatisDurumu.TASLAK: 'TASLAK',
+  SatisDurumu.TAMAMLANDI: 'TAMAMLANDI',
+  SatisDurumu.IPTAL: 'IPTAL',
+  SatisDurumu.TERS: 'TERS',
+  SatisDurumu.unknownDefaultOpenApi: 'unknown_default_open_api',
 };
