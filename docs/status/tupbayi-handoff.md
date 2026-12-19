@@ -1467,3 +1467,28 @@ WORK_DONE TBP-134 (2026-12-19, PR #99, squash 6924fff)
 - Siradaki: TBP-135 teslimat tamamlama TeslimEt tek-tx orkestrasyon
   (sozlesme 2.4 adim 1-3,5-6: Inventory + emanet + tahsilat
   tahsilat:{deliveryId} + TeslimSonucuBildir).
+
+WORK_DONE TBP-135 (2026-12-19, PR #100, squash d4780be)
+- DispatchServisi.GorevTeslimEtAsync: sozlesme 2.4 tek-tx — gorev
+  FOR UPDATE (Atandi, Tamamlandi->replay) -> siparis FOR UPDATE
+  (Yolda) -> her kalem AractanMusteriyeTeslim + alinan bos icin
+  MusteridenBosAlim ('teslim:{teslimatId}:{sira}' / 'teslim-bos:...')
+  -> IMusteriEmanetSozlesmesi (kalem depozito sarti) -> teslimat +
+  deneme TeslimEdildi + kanit -> siparis TeslimEdildi + gorev
+  Tamamlandi, ayni commit; hata'da tam rollback.
+- teslimat_denemesi.alinan_bos_adet + ck_deneme_alinan_bos; kilit
+  fonksiyonu: kanit yalniz TeslimEdildi denemeye yazilir.
+- ITeslimatSozlesmesi += TeslimEtAsync + TeslimatGetirByGorevAsync.
+- Girdi sozlesmesi: kume bire-bir eslesme (eksik/fazla/cift ->
+  SIPARIS_KALEM), alinanBos 0..miktar, depozito>=0, kalemsiz siparis
+  savunma ret'i.
+- Kapsam disi (defer): tahsilat adimi -> TBP-136; kismi-teslimat
+  (kalem-basi teslim adedi) sozlesme degisikligi gerektirir — §2.4
+  tam-adet semantigi; BasarisizBildir/DenemeTekrarla -> TBP-137.
+- Testler: 4 deneme birim + 10 entegrasyon (tek-tx, replay, rollback,
+  trigger kanit); tam suit 412+69+900/902 (2 Npgsql flake, izole yesil).
+- Codex: 5 tur — P1x4 + P2x1 duzeltildi (fazla/cift kalem girdisi,
+  negatif depozito on-ret, kismi-teslim notu, kalemsiz guard); tur-5
+  temiz. CI 6/6.
+- Siradaki: TBP-136 teslimatta tahsilat (tahsilat:{deliveryId}
+  turetilmis anahtar, Accounting command conn+tx).
