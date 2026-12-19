@@ -39,7 +39,7 @@ kayıtlar:
 | Müşteri + kredi şartı | `SOT-CUS-001`, `SOT-ACC-001` | Müşteri kimliği referansı; kredi kararı Accounting'den |
 | Takas/değişim uygunluğu | `SOT-CYL-002` | `tup_degisim_kabul` üzerinden policy evaluation contract'ı |
 | Müşterideki tüp/depozito ilişkisi | `SOT-CYL-003` | `musteri_tup_emaneti` command contract'ı |
-| Belge numarası (`SAT-YYYY-NNNNNN`) | Tenant Operations | `BelgeNumaraUretici` — `BelgeTuru` sözlüğüne satış türü TBP-119'da eklenir |
+| Belge numarası (`SAT-YYYY-NNNNNN`) | Tenant Operations | `BelgeNumaraUretici` — `BelgeTuru.Satis` TBP-91'de eklendi; TBP-119'da tx-aware çekirdek + contract uyarlayıcısı geldi |
 | Hareket türü sözlüğü | `SOT-CYL-001` | `HareketTuru` enum'u — yerel tür string'i `BLOCKED` |
 
 ## 2. Satış transaction modeli
@@ -86,7 +86,8 @@ bağlayıcı kuralı — sahipler aynı tenant DB'yi paylaşır):
    `AractanMusteriyeTeslim` (araç→müşteri Dolu), boş iade varsa
    `MusteridenBosAlim` (müşteri→araç). Satış noktası lokasyonu
    contract parametresidir; POS araç/depo lokasyonunu çözümleyen kural
-   TBP-119'un kararıdır.
+   TBP-119'da kararlaştı: çağıran lokasyon kimliklerini açık verir,
+   servis çözümleme yapmaz (POS katmanı kuralı).
 3. Cari/depozito posting'i Accounting contract'ıyla yazılır (cari
    satış + ödeme satırları; müşteri advisory lock kalıbı korunur).
 4. Emanet/depozito ilişkisi Cylinders contract'ıyla işlenir.
@@ -153,7 +154,7 @@ karara bağlanır.
   atomik claim'i duplicate yazımı veri katmanında reddeder.
 - Belge numarası `SAT-YYYY-NNNNNN` biçimindedir ve yalnız
   `BelgeNumaraUretici`'nden gelir (Tenant Operations sözlüğü; `BelgeTuru`
-  uzantısı TBP-119'da).
+  uzantısı TBP-119'da tx-aware çekirdekle tüketildi).
 - Orchestration tek transaction'dır; savepoint'li kısmi deneme
   görünür state üretmez.
 
@@ -197,7 +198,7 @@ karara bağlanır.
 
 | Konu | Durum | Gerekçe |
 |---|---|---|
-| Sale aggregate + orchestration implementasyonu | TBP-119 | Bu paket contract'ı tanımlar |
+| Sale aggregate + orchestration implementasyonu | TBP-119 done (PR #86) | `satis`/`satis_kalemi`/`satis_odeme` + tek-tx `SatisServisi` (Taslak/Tamamla, sahip contract çağrıları `DbConnection`+`DbTransaction` ile aynı tx'te) |
 | Nakit/Kart/Banka/Cari/parçalı ödeme akışları | TBP-120 | `OdemeTuru` kümesi ve posting şekli bu pakette sabitlendi; akış detayı implementasyonda |
 | Standart dolu satış + boş dönüş akışı | TBP-121 | Contract §2.3/§2.5'te |
 | Depozito ve customer-held cylinder entegrasyonu | TBP-122 | `SOT-CYL-003` contract tüketimi |
@@ -206,8 +207,8 @@ karara bağlanır.
 | Sale reversal/cancellation/correction akışları | TBP-125 | Contract §3'te; akış implementasyonu sonraki |
 | Onaylı Figma'dan Desktop POS | TBP-126 | UI katmanı |
 | POS Golden Scenario + atomicity/concurrency/idempotency | TBP-127 | Kanıt paketi |
-| Araç/depo satış noktası lokasyon çözümleme | TBP-119 kararı | Contract'ta parametre olarak tanımlı |
-| `BelgeTuru` satış uzantısı | TBP-119 | `BelgeNumaraUretici` sözlüğü Tenant Operations'ın |
+| Araç/depo satış noktası lokasyon çözümleme | TBP-119'da kararlaştı | Çağıran `kaynakLokasyonId`/`hedefLokasyonId`'yi açık parametre verir; lokasyon çözümleme kuralı POS katmanının işi (servis contract'ta parametre olarak kalır) |
+| `BelgeTuru` satış uzantısı | TBP-119'da kapatıldı | `BelgeTuru.Satis`+`SAT` prefix'i TBP-91'de vardı; TBP-119 tx-aware `BelgeNumaraUretici` çekirdeği + `IBelgeNumaraSozlesmesi` uyarlayıcısını ekledi |
 | Kart provizyon/banka entegrasyonu | Kapsam dışı | `Kart`/`Banka` satırları kasa kaydıdır; provizyon ayrı faz |
 | Depozito iade/mahsup akışı | Sonraki paket/faz | `SOT-CYL-003` kapanış semantiği ayrı karar |
 | Offline satış kuyruğu | Kapsam dışı | `INV-OFF-*` ile ayrı fazda kararlaştırılır |

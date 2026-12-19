@@ -1,0 +1,62 @@
+using System.Data.Common;
+using Microsoft.EntityFrameworkCore;
+using TupBayiProje.Moduller.Cylinders.Sozlesmeler;
+using TupBayiProje.Moduller.Inventory.Domain;
+using TupBayiProje.Moduller.Inventory.Sozlesmeler;
+using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
+
+namespace TupBayiProje.Moduller.Inventory.Altyapi;
+
+// TBP-119 / Satis-POS sozlesmesi 2.3: IStokHareketSozlesmesi
+// implementasyonu. Her cagrida baglam cagiranin baglantisi uzerine
+// kurulur ve verilen transaction'a enlist edilir — sahip yazilari
+// cagiranin tek commit sinirina katilir. Hareket turu ve taraf
+// durumlari Inventory'nin kapali kuralidir (StokHareketYazici).
+public sealed class StokHareketSozlesmeUyarlayici(DogrulanmisTenantBaglami tenantBaglami)
+    : IStokHareketSozlesmesi
+{
+    private readonly DogrulanmisTenantBaglami tenantBaglami =
+        tenantBaglami ?? throw new ArgumentNullException(nameof(tenantBaglami));
+
+    public async Task<Guid> TeslimYazAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid tupTuruId,
+        Guid aracLokasyonId,
+        Guid musteriLokasyonId,
+        int miktar,
+        string hareketAnahtari,
+        CancellationToken iptal = default)
+    {
+        ArgumentNullException.ThrowIfNull(baglanti);
+        ArgumentNullException.ThrowIfNull(islem);
+        if (islem.Connection != baglanti)
+        {
+            throw new ArgumentException(
+                "Islem baglantisi verilen baglantiyla ayni olmalidir.", nameof(islem));
+        }
+
+        // Cagiranin baglantisini/transaction'ini kullanan tek-adimlik
+        // baglam — disaridan verilen baglanti bu baglamca kapatilmaz.
+        var secenekler = new DbContextOptionsBuilder<InventoryTenantVeritabaniBaglami>()
+            .UseNpgsql(baglanti)
+            .Options;
+        await using var baglam = new InventoryTenantVeritabaniBaglami(secenekler, tenantBaglami);
+        await baglam.Database.UseTransactionAsync(islem, iptal);
+
+        var hareket = await new StokHareketYazici(baglam).YazAsync(
+            isletmeId,
+            tupTuruId,
+            HareketTuru.AractanMusteriyeTeslim,
+            aracLokasyonId,
+            StokDurumu.Dolu,
+            musteriLokasyonId,
+            StokDurumu.Dolu,
+            miktar,
+            hareketAnahtari,
+            tersKayitId: null,
+            iptal);
+        return hareket.Id;
+    }
+}

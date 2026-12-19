@@ -1,0 +1,19 @@
+using System.Data.Common;
+
+namespace TupBayiProje.Moduller.TenantOperations.Sozlesmeler;
+
+// TBP-91 + Satis-POS sozlesmesi 2.6: insan okunabilir belge numarasi
+// yalniz Tenant Operations'in authoritative sozlugunden uretilir.
+// baglanti + islem cagiranin tek commit siniridir — sayac artimi ayni
+// transaction'a katilir, boylece cagiran rollback'inde numara yanmaz
+// ve uretim kismi-commit birakmaz.
+public interface IBelgeNumaraSozlesmesi
+{
+    // SAT-YYYY-NNNNNN biciminde siradaki satis belge numarasi.
+    Task<string> SonrakiSatisNumarasiAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        int yil,
+        CancellationToken iptal = default);
+}

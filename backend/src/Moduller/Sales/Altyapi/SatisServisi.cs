@@ -1,0 +1,320 @@
+using System.Data.Common;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using TupBayiProje.Moduller.Inventory.Sozlesmeler;
+using TupBayiProje.Moduller.Sales.Domain;
+using TupBayiProje.Moduller.TenantOperations.Sozlesmeler;
+
+namespace TupBayiProje.Moduller.Sales.Altyapi;
+
+// SOT-SAL-001 / Satis-POS sozlesmesi 2.3-2.6 (TBP-119): satis
+// tamamlamanin atomik orchestration'i. Tum sahip yazilari (satis
+// aggregate'i, SAT belge numarasi, stok teslim hareketleri) ayni
+// NpgsqlConnection + NpgsqlTransaction'a katilir — kismi commit
+// gorunmez; bir adim duserse hepsi rollback olur. Idempotency anahtari
+// intent'ten gelir; ayni anahtar + ayni istek ozeti tek mantiksal
+// sonuc, farkli ozet kararli conflict uretir (INV-FIN-004). Stok
+// hareket anahtarlari 'satis:{satisId}:{kalemSira}' kalibiyla
+// deterministiktir — tekrar tamamlama ayni anahtarlari uretir ve
+// ux_hareket_anahtar duplicate yazimi veri katmaninda reddeder.
+public sealed class SatisServisi(
+    SalesTenantVeritabaniBaglami baglam,
+    IStokHareketSozlesmesi stok,
+    IBelgeNumaraSozlesmesi belgeNumara)
+{
+    private readonly SalesTenantVeritabaniBaglami baglam =
+        baglam ?? throw new ArgumentNullException(nameof(baglam));
+
+    private readonly IStokHareketSozlesmesi stok =
+        stok ?? throw new ArgumentNullException(nameof(stok));
+
+    private readonly IBelgeNumaraSozlesmesi belgeNumara =
+        belgeNumara ?? throw new ArgumentNullException(nameof(belgeNumara));
+
+    public sealed record SatisKalemiGirdisi(
+        Guid TupTuruId, int Miktar, decimal BirimFiyat, int BosIadeMiktari = 0);
+
+    public sealed record SatisOdemeGirdisi(OdemeTuru Turu, decimal Tutar);
+
+    // Idempotent taslak olusturma — stok/cari etkisi uretmez.
+    public async Task<Satis> TaslakOlusturAsync(
+        Guid isletmeId,
+        Guid? musteriId,
+        IReadOnlyList<SatisKalemiGirdisi> kalemler,
+        IReadOnlyList<SatisOdemeGirdisi> odemeler,
+        string idempotencyAnahtari,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default)
+    {
+        var istekOzeti = IstekOzetiHesapla(musteriId, kalemler, odemeler);
+        var mevcut = await IdempotencydenGetirAsync(isletmeId, idempotencyAnahtari, iptal);
+        if (mevcut is not null)
+        {
+            return ReplayVeyaCakis(mevcut, istekOzeti);
+        }
+
+        var satis = Satis.TaslakOlustur(
+            isletmeId, musteriId, idempotencyAnahtari, istekOzeti, simdi);
+        SatirlariEkle(satis, kalemler, odemeler);
+
+        baglam.Satislar.Add(satis);
+        try
+        {
+            await baglam.SaveChangesAsync(iptal);
+        }
+        catch (DbUpdateException hata) when (IdempotencyCakismasiMi(hata))
+        {
+            var sahiplenen = await IdempotencydenGetirAsync(isletmeId, idempotencyAnahtari, iptal);
+            if (sahiplenen is null)
+            {
+                throw;
+            }
+
+            return ReplayVeyaCakis(sahiplenen, istekOzeti);
+        }
+
+        return satis;
+    }
+
+    // Tek adimli tamamlama (openapi completeSale): taslak satis +
+    // sahip cagrilari + Tamamlandi gecisi tek transaction'da.
+    public async Task<Satis> TamamlaAsync(
+        Guid isletmeId,
+        Guid? musteriId,
+        IReadOnlyList<SatisKalemiGirdisi> kalemler,
+        IReadOnlyList<SatisOdemeGirdisi> odemeler,
+        Guid aracLokasyonId,
+        Guid musteriLokasyonId,
+        string idempotencyAnahtari,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default)
+    {
+        var istekOzeti = IstekOzetiHesapla(musteriId, kalemler, odemeler);
+        var mevcut = await IdempotencydenGetirAsync(isletmeId, idempotencyAnahtari, iptal);
+        if (mevcut is not null)
+        {
+            return ReplayVeyaCakis(mevcut, istekOzeti);
+        }
+
+        var satis = Satis.TaslakOlustur(
+            isletmeId, musteriId, idempotencyAnahtari, istekOzeti, simdi);
+        SatirlariEkle(satis, kalemler, odemeler);
+        baglam.Satislar.Add(satis);
+
+        var baglanti = (NpgsqlConnection)baglam.Database.GetDbConnection();
+        await AcikTutAsync(baglanti, iptal);
+        await using var islem = await baglanti.BeginTransactionAsync(iptal);
+        await baglam.Database.UseTransactionAsync(islem, iptal);
+
+        try
+        {
+            await baglam.SaveChangesAsync(iptal);
+        }
+        catch (DbUpdateException hata) when (IdempotencyCakismasiMi(hata))
+        {
+            // Anahtari baska bir istek ayni anda claim etti — islem
+            // rollback olur; sahiplenen kayit replay/conflict'e gider.
+            await islem.RollbackAsync(iptal);
+            var sahiplenen = await IdempotencydenGetirAsync(isletmeId, idempotencyAnahtari, iptal);
+            if (sahiplenen is null)
+            {
+                throw;
+            }
+
+            return ReplayVeyaCakis(sahiplenen, istekOzeti);
+        }
+
+        try
+        {
+            await OrchestrasyonuCalistirAsync(
+                satis, aracLokasyonId, musteriLokasyonId, baglanti, islem, simdi, iptal);
+            await islem.CommitAsync(iptal);
+        }
+        catch
+        {
+            await islem.RollbackAsync(CancellationToken.None);
+            throw;
+        }
+
+        return satis;
+    }
+
+    // Onceden taslak kaydedilmis satisi tamamlar — satis satiri
+    // FOR UPDATE kilitlenir (eszamanli ikinci tamamlama denemesi
+    // durum kapisinda serilestirilir).
+    public async Task<Satis> TaslagiTamamlaAsync(
+        Guid satisId,
+        Guid aracLokasyonId,
+        Guid musteriLokasyonId,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default)
+    {
+        var baglanti = (NpgsqlConnection)baglam.Database.GetDbConnection();
+        await AcikTutAsync(baglanti, iptal);
+        await using var islem = await baglanti.BeginTransactionAsync(iptal);
+        await baglam.Database.UseTransactionAsync(islem, iptal);
+
+        try
+        {
+            var satis = await baglam.Satislar
+                .FromSqlInterpolated(
+                    $"SELECT * FROM tup.satis WHERE id = {satisId} FOR UPDATE")
+                .Include(s => s.Kalemler)
+                .Include(s => s.Odemeler)
+                .SingleOrDefaultAsync(iptal)
+                ?? throw new InvalidOperationException(
+                    "SATIS_YOK: satis kaydi bulunamadi.");
+
+            await OrchestrasyonuCalistirAsync(
+                satis, aracLokasyonId, musteriLokasyonId, baglanti, islem, simdi, iptal);
+            await islem.CommitAsync(iptal);
+            return satis;
+        }
+        catch
+        {
+            await islem.RollbackAsync(CancellationToken.None);
+            throw;
+        }
+    }
+
+    // SOT-SAL-002 / sozlesme 2.3 adimlari: belge no -> stok teslim
+    // hareketleri -> Tamamlandi gecisi. Hepsi verilen conn+tx'e katilir.
+    private async Task OrchestrasyonuCalistirAsync(
+        Satis satis,
+        Guid aracLokasyonId,
+        Guid musteriLokasyonId,
+        DbConnection baglanti,
+        DbTransaction islem,
+        DateTimeOffset simdi,
+        CancellationToken iptal)
+    {
+        if (aracLokasyonId == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "Arac lokasyon kimligi bos olamaz.", nameof(aracLokasyonId));
+        }
+
+        if (musteriLokasyonId == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "Musteri lokasyon kimligi bos olamaz.", nameof(musteriLokasyonId));
+        }
+
+        if (aracLokasyonId == musteriLokasyonId)
+        {
+            throw new ArgumentException(
+                "Arac ve musteri lokasyonlari farkli olmalidir.", nameof(musteriLokasyonId));
+        }
+
+        var belgeNo = await belgeNumara.SonrakiSatisNumarasiAsync(
+            baglanti, islem, satis.IsletmeId, simdi.Year, iptal);
+
+        // Durum kapisini hareket yazimindan once zorla — iptal/terminal
+        // satista deftere tek hareket dusmez (erken kapi, TBP-110 dersi).
+        satis.Tamamla(belgeNo, simdi);
+
+        foreach (var kalem in satis.Kalemler.OrderBy(kalem => kalem.Sira))
+        {
+            await stok.TeslimYazAsync(
+                baglanti,
+                islem,
+                satis.IsletmeId,
+                kalem.TupTuruId,
+                aracLokasyonId,
+                musteriLokasyonId,
+                kalem.Miktar,
+                $"satis:{satis.Id}:{kalem.Sira}",
+                iptal);
+        }
+
+        await baglam.SaveChangesAsync(iptal);
+    }
+
+    private static void SatirlariEkle(
+        Satis satis,
+        IReadOnlyList<SatisKalemiGirdisi> kalemler,
+        IReadOnlyList<SatisOdemeGirdisi> odemeler)
+    {
+        ArgumentNullException.ThrowIfNull(kalemler);
+        ArgumentNullException.ThrowIfNull(odemeler);
+        foreach (var kalem in kalemler)
+        {
+            satis.KalemEkle(kalem.TupTuruId, kalem.Miktar, kalem.BosIadeMiktari, kalem.BirimFiyat);
+        }
+
+        foreach (var odeme in odemeler)
+        {
+            satis.OdemeEkle(odeme.Turu, odeme.Tutar);
+        }
+    }
+
+    private async Task<Satis?> IdempotencydenGetirAsync(
+        Guid isletmeId, string idempotencyAnahtari, CancellationToken iptal)
+    {
+        var anahtar = (idempotencyAnahtari ?? string.Empty).Trim();
+        if (anahtar.Length is 0)
+        {
+            throw new ArgumentException(
+                "Idempotency anahtari intent'ten gelmelidir.", nameof(idempotencyAnahtari));
+        }
+
+        return await baglam.Satislar
+            .Include(satis => satis.Kalemler)
+            .Include(satis => satis.Odemeler)
+            .SingleOrDefaultAsync(
+                satis => satis.IsletmeId == isletmeId && satis.IdempotencyAnahtari == anahtar,
+                iptal);
+    }
+
+    private static Satis ReplayVeyaCakis(Satis mevcut, string istekOzeti)
+    {
+        // Ayni anahtar + ayni payload tek mantiksal sonuc — mevcut
+        // kayit replay edilir; farkli payload kararli conflict.
+        return mevcut.IstekOzeti == istekOzeti
+            ? mevcut
+            : throw new InvalidOperationException(
+                "SATIS_IDEMPOTENCY_CONFLICT: ayni anahtar farkli istekle tekrarlandi.");
+    }
+
+    private static bool IdempotencyCakismasiMi(DbUpdateException hata) =>
+        hata.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg &&
+        (pg.ConstraintName?.Contains("ux_satis_idempotency") == true ||
+         pg.Message.Contains("ux_satis_idempotency"));
+
+    private static string IstekOzetiHesapla(
+        Guid? musteriId,
+        IReadOnlyList<SatisKalemiGirdisi> kalemler,
+        IReadOnlyList<SatisOdemeGirdisi> odemeler)
+    {
+        ArgumentNullException.ThrowIfNull(kalemler);
+        ArgumentNullException.ThrowIfNull(odemeler);
+        var duz = new StringBuilder();
+        duz.Append(musteriId?.ToString("D") ?? "-");
+        foreach (var kalem in kalemler)
+        {
+            duz.Append('|').Append(kalem.TupTuruId.ToString("D"))
+                .Append(':').Append(kalem.Miktar)
+                .Append(':').Append(kalem.BosIadeMiktari)
+                .Append(':').Append(kalem.BirimFiyat);
+        }
+
+        duz.Append("||");
+        foreach (var odeme in odemeler)
+        {
+            duz.Append('|').Append(odeme.Turu).Append(':').Append(odeme.Tutar);
+        }
+
+        return Convert.ToHexString(
+            SHA256.HashData(Encoding.UTF8.GetBytes(duz.ToString())));
+    }
+
+    private static async Task AcikTutAsync(NpgsqlConnection baglanti, CancellationToken iptal)
+    {
+        if (baglanti.State == System.Data.ConnectionState.Closed)
+        {
+            await baglanti.OpenAsync(iptal);
+        }
+    }
+}
