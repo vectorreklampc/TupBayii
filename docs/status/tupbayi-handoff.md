@@ -1257,3 +1257,37 @@ satis transaction'i icinde degerlendirilmesi.
   8 yeni Entegrasyon (iptal tam akis, replay, taslak iptal, reversal
   tam akis bos-iadeli, replay, durum reddi, 2 eszamanli yaris).
 - Tam suit 357+69+835 — sifir dusen; CI 6/6. PR #92 squash df0b789.
+
+## WORK_DONE TBP-126 — Satis API uclari + Figma 7:609 desktop POS (2026-12-19)
+
+- Tam dikey dilim: openapi Satis semalari TBP-119..125 gercegine
+  guncellendi (kalemler/odemeler[]/aracLokasyonId/musteriLokasyonId/
+  indirim+fiyatOnayKullaniciId, durum Taslak/Tamamlandi/Iptal/Ters,
+  belgeNo, tersSatisId); yeni ops listSales/getSale/completeDraftSale
+  (taslak bayragi)/cancelSale/reverseSale/listTupTurleri/
+  listStokLokasyonlar; pilot matris satirlari revize + 6 yeni davranis.
+- Backend: SatisUclari (TenantOturumuPolitikasi; SATIS_*/KREDI_LIMIT_
+  ASIMI/STOK_*/CARI_TERS -> HATA_ZARFI 400/409 eslemesi) + PosUclari
+  lookup uclari (cagiran lokasyon kimligini acik verir — contract
+  kurali); TenantUcYardimcilari'na ortak helper'lar tasindi;
+  SalesMigrationAdimlari DI'a eklendi.
+- Flutter: GirisKabugu devamEkrani callback + OturumYoneticisi.api
+  getter (tup_auth); PosEkrani — katalog, musteri secici, kalem
+  kartlari, Tutar Ozeti (ara toplam - indirim + depozito, Figma 7:609),
+  Nakit/Kart/Banka/Cari + Parcali odeme, Taslak/Tamamla, Idempotency-
+  Key intent'ten, hata kodlari POS uyarisina mapli.
+- tup_api + admin-web uretilen client regen; pubspec.lock CI'daki
+  Flutter 3.41.6 pin'leriyle uretildi (3.50.1 cozumlemesi SDK-pinned
+  paketleri yukseltiyordu).
+- Codex: P0/P1 yok; Idempotency-Key-on-derived-key bulgusu contract
+  invariant'i yonunde korundu (stok/finans yazmasi header zorunlu).
+- Testler: SatisApiEntegrasyonTests 12/12; contracts test 52/52;
+  flutter tup_desktop 5/5, tup_auth 114/114, analyze temiz; tam suit
+  357+69+848/849 (1 Npgsql conn-timeout flake, izole rerun yesil).
+- Canli dogrulama: yerel docker stack (postgres + openbao TLS/AppRole
+  + api + seed) uzerinden POST /api/v1/oturumlar login ve
+  /tup-turleri + /stok-lokasyonlar gercek veri dondu.
+- PR #93. CI 5/6 yesil; kalan kapi kirici-degisiklik-onay — PR
+  body'sinde etki/gecis plani bolumleri dolu; yazardan farkli kisiden
+  head SHA (b088b35) icin APPROVED review gerekli (Human Gate,
+  merge bekliyor).
