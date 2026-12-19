@@ -1610,3 +1610,54 @@ WORK_DONE TBP-139 (2026-12-19, PR #104, squash 302ee00)
 - CI 6/6.
 - Siradaki: TBP-140 P10-GATE — siparis/teslimat/filo dikey dilimi
   dogrulamasi (sozlesme 5 kriterleri).
+
+## QUESTION — P10-GATE insan onayi (TBP-140 / TBP-129 epic)
+
+P10 Siparis, Teslimat ve Filo dikey dilimi tamamlandi. Onay istenen
+kapsam:
+
+- **SOT sozlesmesi**: `docs/mimari/Siparis-Teslimat-Filo-Sahiplik-ve-
+  Durum-Sozlesmesi.md` (TBP-130, PR #95) — SOT-ORD-001/002,
+  SOT-DEL-001/002, SOT-FLT-001/002; kapali durum kumeleri, tek-tx
+  sinirlari, idempotency anahtar sozlugu, TBP-131..139 dogrulama
+  eslemesi ve defer tablosu.
+- **Orders**: `Siparis` aggregate — kapali kume Olusturuldu->Atandi->
+  Yolda->(TeslimEdildi|Basarisiz|Iptal); `ORD-*` belge no, kalem+fiyat/
+  lokasyon snapshot, intent-key replay/conflict (PR #96);
+  `TeslimatGorevi` + dispatch kuyrugu — siparis/kurye/arac basina tek
+  aktif gorev partial unique, GorevAta tek-tx atomic claim +
+  FILO_UYGUNSUZ, Atandi replay no-op, gorev iptali denemeyi korur ve
+  yeniden-dispatch GoreveYenidenBagla ile baglar (PR #97, #102).
+- **Delivery**: `Teslimat` + `TeslimatDenemesi` aggregate'leri —
+  Planlandi->Yuklendi->Yolda->(TeslimEdildi|Basarisiz), deneme
+  Acik->Yolda->(TeslimEdildi|Basarisiz|IptalEdildi), teslimat basina
+  tek aktif deneme; Yukle/Bosalt/YolaCik/TeslimEt/BasarisizBildir/
+  DenemeTekrarla/TeslimatiKapat/IadeKapat adimlarinin hepsi tek-tx,
+  turetilmis idempotency anahtarlari ve durum-bariyeri replay'iyle
+  (PR #98, #99, #100, #102, #103).
+- **Fleet**: `Arac` aggregate + IAracUygunlukSozlesmesi (aktif arac +
+  kapasite + kurye sube atamasi, salt-okur) (PR #97).
+- **Teslimat finansi**: TeslimEt ayni tx'te AractanMusteriyeTeslim +
+  MusteridenBosAlim + emanet (alinan_bos_adet kaniti trigger-korumali)
+  + tahsilat:{teslimatId} brut Borc/Alacak cari posting + kredi limiti
+  fail-closed + TeslimSonucuBildir (PR #100, #101).
+- **Iade/reconciliation**: IadeKapat iade_kapanis_zamani write-once +
+  sayim farki varsa Acik StokSayim tutanagi; fark duzeltmesi mevcut
+  sayim onay->uygula akisina ait (SOT-INV-004) (PR #103).
+- **Mobil**: kurye akisi tup_mobile'da — gorev listesi, teslimat detay,
+  basarisiz neden ekrani (Figma 32:37/32:92/70:526 dogrulamali) (PR
+  #99).
+- **Oracle paketi**: GS-TBP-139-01..05 normatif senaryolari
+  (docs/mimari/Siparis-Teslimat-Golden-Senaryolari.md) + 5 gercek-
+  paralel yaris testi — atama, gorev-acma, TeslimEt, DenemeTekrarla,
+  IadeKapat ve teslimat-vs-POS son-stok yarisi (PR #104).
+- **Defer'ler** (sozlesme 5'te kayitli): kurye HTTP yuzeyi, kismi
+  teslimat adedi, rota optimizasyonu, GPS takip, offline komut zarfi,
+  e-Fatura, TES-* belge no, kurye komisyonu, Basarisiz siparis
+  reaktivasyonu, depozito iade/mahsup kapanisi.
+- **Kanit**: 10 PR (#95-104), her birinde CI 6/6 + codex review;
+  son tam suit 432 Birim + 69 Mimari + 934 Entegrasyon (bilinen
+  Npgsql havuz flake'leri izole yesil).
+
+Soru: P10-GATE onaylaniyor mu? Onayla P11 (Kasa, Tahsilat ve Gun Sonu)
+acilir.
