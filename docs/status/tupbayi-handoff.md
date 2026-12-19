@@ -1669,3 +1669,20 @@ WORK_DONE TBP-140 (2026-12-19, insan onayi)
   gecmis (her PR CI 6/6 + codex), kanit kayitli, cycle/bypass yok.
 - Defer kayitlari sozlesme 5'te belgeli olarak ileri tasindi.
 - Kayit: review.md ACCEPTED(insan onayi); todo.md P10 DONE / P11 acik.
+
+WORK_DONE TBP-142 (2026-12-19, PR #105, squash 6423207)
+- docs/mimari/Kasa-Tahsilat-Gider-GunSonu-Sahiplik-ve-Durum-Sozlesmesi.md —
+  P11 normatif sozlesmesi (TBP-130 sablonu). SOT-ACC-002 rafine: kasa+vardiya
+  (tek acik vardiya claim), kasa_hareket append-only ledger (yon+kapali
+  KasaHareketTuru), musteri tahsilati (cari Alacak + kasa Giris + TAH-*
+  ayni tx), operasyonel gider (kapali GiderTuru + yetki), gun sonu
+  (unique kasa+gun claim, beklenen turetimi SayimFarki haric, sayim
+  write-once, fark onayi ayrı yetki, gun kilidi FOR UPDATE trigger).
+- Codex tur-1: 3xP1+5xP2 duzeltildi (fark satiri kilit sirasi, SayimFarki
+  beklenen haric, is_gunu server-turetimi + FOR UPDATE yaris kurali,
+  SayimYaz write-once/conflict, KasaAcis intent-key, Cari tahsilat
+  TAHSILAT_TUR ret, TAH/DUZ belge bicimi {onek}-{yyyy}-{sira6}).
+  Tur-2: 1 Orta (kapali-gun SayimYaz: ayni sayim replay, farkli GUN_KAPALI)
+  duzeltildi; baska bulgu yok.
+- CI 6/6. Doc-only — test kosulmadi.
+- Sıradaki: TBP-143 kasa/vardiya acilis modeli (sozlesme §2.1-2.2).
