@@ -1989,6 +1989,141 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         }
     }
 
+    [Fact]
+    public async Task TersSatisOlusturAsync_EszamanliIkiCagri_TekReversalUretir()
+    {
+        // FOR UPDATE orijinali serilestirir: kazanan reversal'i yazar,
+        // kaybeden kilidin ardindan durum=Ters gorur ve bagli reversal'i
+        // replay eder — tek reversal belgesi, tek ters-etki seti.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+
+        Guid orijinalId;
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            orijinalId = (await servis.TamamlaAsync(
+                fikstur.IsletmeId,
+                fikstur.MusteriId,
+                [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 1, 500m)],
+                [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
+                fikstur.AracLokasyonId,
+                fikstur.MusteriLokasyonId,
+                "satis-ters-yaris",
+                Simdi)).Id;
+        }
+
+        // Her cagri kendi baglaminda — EF context'i tx'e bagli oldugundan
+        // eszamanli cagrilar baglam paylasamaz.
+        var birinci = Task.Run(async () =>
+        {
+            await using var baglam = BaglamOlustur(dize, tenantBaglami);
+            return await ServisOlustur(baglam, tenantBaglami)
+                .TersSatisOlusturAsync(fikstur.IsletmeId, orijinalId, Simdi);
+        });
+        var ikinci = Task.Run(async () =>
+        {
+            await using var baglam = BaglamOlustur(dize, tenantBaglami);
+            return await ServisOlustur(baglam, tenantBaglami)
+                .TersSatisOlusturAsync(fikstur.IsletmeId, orijinalId, Simdi);
+        });
+        var sonuclar = await Task.WhenAll(birinci, ikinci);
+
+        Assert.Equal(sonuclar[0].Id, sonuclar[1].Id);
+        Assert.Equal(SatisDurumu.Tamamlandi, sonuclar[0].Durum);
+
+        await using var baglam2 = BaglamOlustur(dize, tenantBaglami);
+        Assert.Equal(2, await baglam2.Satislar.CountAsync());
+        var orijinal = await baglam2.Satislar.SingleAsync(s => s.Id == orijinalId);
+        Assert.Equal(SatisDurumu.Ters, orijinal.Durum);
+        Assert.Equal(sonuclar[0].Id, orijinal.TersSatisId);
+
+        await using var envanter = EnvanterBaglamiOlustur(dize, tenantBaglami);
+        Assert.Equal(1, await envanter.StokHareketler
+            .CountAsync(h => h.HareketTuru == HareketTuru.TersKayit.ToString()));
+        await using var cariDb = CariBaglamiOlustur(dize, tenantBaglami);
+        Assert.Equal(2, await cariDb.CariHareketler.CountAsync(h => h.TersKayitId != null));
+    }
+
+    [Fact]
+    public async Task IptalVeTers_Eszamanli_TekKazananTekTersEtkiUretir()
+    {
+        // Iptal ve reversal ayni orijinal satis satirini FOR UPDATE
+        // kilitler — yalniz biri commit'ler; kaybeden terminal durum
+        // kapisinda SATIS_DURUM alir. Ters etki tek set yazilir.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+
+        Guid orijinalId;
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            orijinalId = (await servis.TamamlaAsync(
+                fikstur.IsletmeId,
+                fikstur.MusteriId,
+                [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 1, 500m)],
+                [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
+                fikstur.AracLokasyonId,
+                fikstur.MusteriLokasyonId,
+                "satis-iptal-ters-yaris",
+                Simdi)).Id;
+        }
+
+        static async Task<object> GuvenliCalistirAsync(Func<Task<Satis>> cagri)
+        {
+            try
+            {
+                return await cagri();
+            }
+            catch (InvalidOperationException hata)
+            {
+                return hata;
+            }
+        }
+
+        var iptalGorevi = Task.Run(async () =>
+        {
+            await using var baglam = BaglamOlustur(dize, tenantBaglami);
+            return await GuvenliCalistirAsync(
+                () => ServisOlustur(baglam, tenantBaglami)
+                    .IptalEtAsync(orijinalId, Simdi));
+        });
+        var tersGorevi = Task.Run(async () =>
+        {
+            await using var baglam = BaglamOlustur(dize, tenantBaglami);
+            return await GuvenliCalistirAsync(
+                () => ServisOlustur(baglam, tenantBaglami)
+                    .TersSatisOlusturAsync(fikstur.IsletmeId, orijinalId, Simdi));
+        });
+        var sonuclar = await Task.WhenAll(iptalGorevi, tersGorevi);
+
+        var basarili = sonuclar.OfType<Satis>().ToList();
+        var reddedilen = sonuclar.OfType<InvalidOperationException>().ToList();
+        Assert.Single(basarili);
+        Assert.Single(reddedilen);
+        Assert.Contains("SATIS_DURUM", reddedilen[0].Message);
+
+        await using var baglam2 = BaglamOlustur(dize, tenantBaglami);
+        var orijinal = await baglam2.Satislar.SingleAsync(s => s.Id == orijinalId);
+        Assert.Contains(orijinal.Durum, new[] { SatisDurumu.Iptal, SatisDurumu.Ters });
+        // Ters kazandiysa reversal belgesi de tablodadir.
+        Assert.Equal(
+            orijinal.Durum == SatisDurumu.Ters ? 2 : 1,
+            await baglam2.Satislar.CountAsync());
+
+        // Hangi akis kazanirsa kazansin ters etki tek set: 1 stok
+        // TersKayit + borc/tahsilat tersleri (2 cari satir).
+        await using var envanter = EnvanterBaglamiOlustur(dize, tenantBaglami);
+        Assert.Equal(1, await envanter.StokHareketler
+            .CountAsync(h => h.HareketTuru == HareketTuru.TersKayit.ToString()));
+        await using var cariDb = CariBaglamiOlustur(dize, tenantBaglami);
+        Assert.Equal(2, await cariDb.CariHareketler.CountAsync(h => h.TersKayitId != null));
+    }
+
     private static async Task<Guid> IadeTupTuruEkleAsync(
         string dize,
         DogrulanmisTenantBaglami tenantBaglami,
