@@ -1291,3 +1291,23 @@ satis transaction'i icinde degerlendirilmesi.
   body'sinde etki/gecis plani bolumleri dolu; yazardan farkli kisiden
   head SHA (b088b35) icin APPROVED review gerekli (Human Gate,
   merge bekliyor).
+
+## WORK_DONE TBP-127 — POS Golden Scenario + yaris/idempotency kanitlari (2026-12-19, PR #94, squash d87f0f8)
+
+- docs/mimari/Satis-POS-Golden-Senaryolari.md: GS-TBP-127-01..06
+  normatif senaryolari (Test Oracle std 10 sablonu; Jira erisilemez
+  oldugundan todo.md SOT kuraliyla burada) — kanonik satis, atomik
+  rollback, idempotency replay/conflict, 5 eszamanli yaris, reversal/
+  iptal, yetki/limit retleri; her satir 8 etki matrisi + gercek test
+  adiyla eslenik (41 referans dogrulandi).
+- Yeni testler: TamamlaAsync_FarkliAnahtarSonStokYarisi_TekKazanan
+  (dis FOR UPDATE bariyeri ile garantili gercek yaris; kaybeden
+  ck_bakiye_miktar 23514) ve TaslagiTamamlaAsync_EszamanliIkiCagri_
+  TekTamamlanma (kaybeden SATIS_DURUM; final state tam exact).
+- Davranis degisikligi yok — kanit katmani (test + dokuman).
+- Codex: P1 (kaybeden ret-nedeni + final state eksigi) ve P2 (senkron
+  baslangic + wildcard test adlari) fix'lendi; kilit bariyeri
+  kalibi eklendi.
+- Odakli: 46/46 SatisVeritabaniTests; yaris testleri 3/3 tekrar yesil.
+- Tam suit 357+69+851 — 2 Npgsql conn-timeout flake'i (izole 4/4
+  yesil, diff'le ilgisiz); CI 6/6.
