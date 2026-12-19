@@ -19,7 +19,7 @@ kumesi (`backend/src/Moduller/Cylinders/Sozlesmeler/HareketTuru.cs`).
 | --- | --- | --- | --- |
 | SOT-ORD-001 | Orders | Siparis aggregate'i (baslik + kalemler), fiyat/lokasyon snapshot'i, `ORD-*` belge no, kapali durum kumesi | `ISiparisSozlesmesi` — Olustur (intent-key), IptalEt, DurumSorgula |
 | SOT-ORD-002 | Orders | Dispatch kuyrugu ve atama istegi (`teslimat_gorev`) | `IDispatchSozlesmesi` — GorevOlustur, GorevAta (atomic claim), GorevIptal |
-| SOT-DEL-001 | Delivery | Teslimat aggregate'i, teslimat denemeleri, teslim kaniti, basarisizlik nedenleri, cift-kayit reconcile | `ITeslimatSozlesmesi` — TeslimatiBaslat, YuklemeyiTamamla, YolaCik, TeslimEt, BasarisizBildir, DenemeTekrarla, IadeKapat |
+| SOT-DEL-001 | Delivery | Teslimat aggregate'i, teslimat denemeleri, teslim kaniti, basarisizlik nedenleri, cift-kayit reconcile | `ITeslimatSozlesmesi` — TeslimatiBaslat, YuklemeyiTamamla, YolaCik, TeslimEt, BasarisizBildir, DenemeTekrarla, TeslimatiKapat, IadeKapat |
 | SOT-DEL-002 | Delivery | Kurye/teslimat akisinin reconciliation'i | ayni sozlesmenin DenemeTekrarla + IadeKapat adimlari |
 | SOT-FLT-001 | Fleet | Arac kimligi, arac durumu, kapasite profili | `IFiloSozlesmesi` — AracKaydet, AracDurum, AktifAracListesi |
 | SOT-FLT-002 | Fleet | Kurye + arac atama uygunluk sonucu | `IAracUygunlukSozlesmesi` — UygunlukSorgula(kuryeId, aracId, gerekliKapasite) |
@@ -67,7 +67,14 @@ Atandi      -> Iptal   (gorev iptali + arac/kurye serbest kalir)
 - `Yolda`'ya gecis Delivery'nin `YolaCik` adimindan `TeslimSonucuBildir`
   komutuyla olur; siparis Yolda'dayken iptal edilemez — once teslimat
   basarisiz kapanir veya iade akisi isletilir.
+- `Basarisiz`'a gecis yalniz teslimat terminal kapanisiyla olur
+  (`TeslimSonucuBildir(Basarisiz)` — §2.3); tek basarisiz **deneme**
+  siparisi Basarisiz yapmaz, siparis `Yolda`'da kalir ve teslimat yeni
+  denemeyle ilerleyebilir.
 - Terminal durumlar: `TeslimEdildi`, `Basarisiz`, `Iptal`.
+  `Basarisiz`'den siparisi yeniden acma/aktive etme kurali bu fazda
+  tanimlanmaz — TBP-137 kapsaminda ayri karar (§5); o karara kadar
+  Basarisiz siparis icin tek yol yeni siparis kaydidir.
 - Gecersiz gecis: `SATIS_DURUM` kalibinin siparis karsiligi kararli hata
   kodu (or. `SIPARIS_DURUM`) ve `currentState` doner; yan etki birakmaz.
 
@@ -94,7 +101,7 @@ koleksiyonu tutar. Teslimat durumu:
 
 ```text
 Planlandi -> Yuklendi -> Yolda -> TeslimEdildi
-                              -> Basarisiz
+                              -> Basarisiz   (TeslimatiKapat — is karariyla terminal kapanis)
 ```
 
 Deneme durumu:
@@ -103,10 +110,21 @@ Deneme durumu:
 Acik -> Yolda -> TeslimEdildi | Basarisiz | IptalEdildi
 ```
 
+- Iki farkli kapanis birbirine karistirilmaz:
+  - `BasarisizBildir(nedenKodu)` yalniz aktif **denemeyi** `Basarisiz`
+    yapar (deneme icin terminal). Teslimat `Yolda`'da kalir — Orders'a
+    sonuc bildirilmez, siparis `Yolda`'da kalir.
+  - `TeslimatiKapat(Basarisiz)` teslimati terminal kapatir ve ayni tx'te
+    `TeslimSonucuBildir(Basarisiz)` ile siparisi `Basarisiz`'e ceker.
+    Basarisiz denemeden sonra "vazgec/tekrar denenmeyecek" is kararidir.
 - Retry (TBP-137): basarisiz denemeyi yeniden acmak yerine ayni teslimat
   altinda **yeni deneme** acilir (SOT-DEL-002: cift/duplicate courier
-  kayitlari tekil teslimat altinda reconcile edilir). Bir teslimatta ayni
-  anda en fazla bir `Acik|Yolda` denemesi bulunur (unique partial index).
+  kayitlari tekil teslimat altinda reconcile edilir). `DenemeTekrarla`
+  yalniz teslimat `Yolda`'dayken gecerlidir; yeni deneme `Acik` acilir ve
+  `YolaCik`/`TeslimEt`/`BasarisizBildir` akisini bastan izler. Boylece
+  `Basarisiz` deneme terminal kalirken ayni teslimat basariyla
+  tamamlanabilir. Bir teslimatta ayni anda en fazla bir `Acik|Yolda`
+  denemesi bulunur (unique partial index).
 - Basarisizlik neden kodu kapali kumedir (or. `MUSTERI_YOK`, `ADRES_HATALI`,
   `ODEME_REDDI`, `DIGER`); serbest metin state degildir. `Basarisiz` duruma
   gecis neden kodu olmadan mumkun degildir.
@@ -130,9 +148,11 @@ ve asagidaki adimlari **ayni tx** icinde siralar:
    siparis `TeslimEdildi` olur, gorev `Tamamlandi` olur.
 
 Herhangi bir adim duserse tum tx rollback olur: kismi teslimat, kismi stok
-veya kismi tahsilat kalamaz. `Basarisiz` kapanisi da tek tx'tir (deneme +
-teslimat durumu + `TeslimSonucuBildir(Basarisiz)`); stok hareketi uretmez —
-fiziksel ters hareket ancak iade/arac-iade akisinda yazilir.
+veya kismi tahsilat kalamaz. `BasarisizBildir` tek tx'te yalniz deneme
+durumunu + neden kodunu yazar (stok hareketi uretmez, sonuc bildirmez).
+`TeslimatiKapat(Basarisiz)` tek tx'te teslimat durumu +
+`TeslimSonucuBildir(Basarisiz)` yazar; fiziksel ters hareket ancak
+iade/arac-iade akisinda yazilir.
 
 ### 2.5 Arac yukleme/bosaltma ve iade-kapanis (TBP-133/138)
 
@@ -186,6 +206,7 @@ fiziksel ters hareket ancak iade/arac-iade akisinda yazilir.
 | e-Fatura entegrasyonu | R1.0 | — |
 | Teslimat belge no'su | Teslimat `ORD-*` siparis belgesine referans verir; ayri `TES-*` prefixi uretilmez (BelgeTuru'nde karsiligi yok — ihtiyac dogarsa BelgeTuru genisletme ayrı karar) | — |
 | Kurye komisyon/prim muhasebesi | Teslimat tahsilati musteri borcudur; kurye primi ayri paket | — |
+| `Basarisiz` siparisin yeniden acilmasi | Siparis `Basarisiz` terminal; yeniden teslimat icin yeni siparis. Siparis seviyesinde reaktivasyon is kurali TBP-137'de ayri karar | TBP-137 |
 | Depozito iade/mahsup kapanis akisi | SOT-CYL-003 P09 defer'i — teslimatta alinan boslerin mahsup akisi ayni karara bagli | TBP-131+ |
 
 ## 6. Dogrulama — P10 ticket ↔ sozlesme maddesi
