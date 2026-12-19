@@ -37,6 +37,25 @@ public interface ICariSatisPostingSozlesmesi
         bool krediLimitAsimiReddedilir,
         DateTimeOffset simdi,
         CancellationToken iptal = default);
+
+    // Satis reversal posting'i (TBP-125 / sozlesme 3): orijinal
+    // satisin 'satis-cari:{satisId}:*' anahtarli her kaydina bagli
+    // ters kayit yazar — Borc<->Alacak terslenir, orijinal kayitlar
+    // mutasyona ugramaz (INV-FIN-004 kayit-koruma). Ters anahtarlar
+    // 'satis-ters:{satisId}:*' kalibindadir; ux_cari_ters_tek +
+    // ux_cari_anahtar tekrar cagrinin ikinci etki uretmesini engeller.
+    // Orijinal borc kaydi bulunamazsa kararli CARI_TERS hatasi
+    // firlatilir (musterili tamamlanmis satisin posting'i eksik —
+    // supheli durum, sessiz gecilmez). Yazilan ters kayit kimlikleri
+    // dondurulur.
+    Task<IReadOnlyList<Guid>> SatisTersPostingYazAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid musteriId,
+        Guid satisId,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default);
 }
 
 // Nakit/Kart/Banka odeme satirinin tahsilat etkisi; sira satis_odeme

@@ -416,6 +416,52 @@ public sealed class SatisTests
         Assert.Equal(SatisDurumu.Tamamlandi, satis.Durum);
     }
 
+    [Fact]
+    public void IptalEt_TaslakVeTamamlandidanGecer_TerminaldenReddeder()
+    {
+        // Taslak iptali effectsiz durum degisikligidir.
+        var taslak = Taslak();
+        taslak.IptalEt(Simdi);
+        Assert.Equal(SatisDurumu.Iptal, taslak.Durum);
+        Assert.Equal(Simdi.UtcDateTime, taslak.IptalZamani?.UtcDateTime);
+        Assert.Throws<InvalidOperationException>(() => taslak.IptalEt(Simdi));
+
+        // Tamamlandi -> Iptal gecerlidir; Ters terminaldir.
+        var tamamlanan = Tamamlanabilir();
+        tamamlanan.Tamamla("SAT-2026-000001", Simdi);
+        tamamlanan.IptalEt(Simdi);
+        Assert.Equal(SatisDurumu.Iptal, tamamlanan.Durum);
+
+        var ters = Tamamlanabilir();
+        ters.Tamamla("SAT-2026-000001", Simdi);
+        ters.TersBagla(Guid.CreateVersion7(), Simdi);
+        Assert.Throws<InvalidOperationException>(() => ters.IptalEt(Simdi));
+    }
+
+    [Fact]
+    public void Tamamla_TersSatisIdReversalKaydiniIsaretler()
+    {
+        var orijinal = Guid.CreateVersion7();
+        var ters = Tamamlanabilir();
+        ters.Tamamla("SAT-2026-000002", Simdi, tersSatisId: orijinal);
+
+        Assert.Equal(SatisDurumu.Tamamlandi, ters.Durum);
+        Assert.Equal(orijinal, ters.TersSatisId);
+        Assert.Null(ters.TersZamani);
+    }
+
+    [Fact]
+    public void Tamamla_TersSatisIdBosVeyaKendiniIsaretleyemez()
+    {
+        var bosId = Tamamlanabilir();
+        Assert.Throws<ArgumentException>(
+            () => bosId.Tamamla("SAT-2026-000001", Simdi, tersSatisId: Guid.Empty));
+
+        var kendi = Tamamlanabilir();
+        Assert.Throws<ArgumentException>(
+            () => kendi.Tamamla("SAT-2026-000001", Simdi, tersSatisId: kendi.Id));
+    }
+
     private static Satis Taslak() =>
         Satis.TaslakOlustur(IsletmeId, MusteriId, "anahtar-1", new string('a', 64), Simdi);
 

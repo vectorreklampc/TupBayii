@@ -99,4 +99,63 @@ public sealed class StokHareketSozlesmeUyarlayici(DogrulanmisTenantBaglami tenan
             iptal);
         return hareket.Id;
     }
+
+    public async Task<Guid> TersHareketYazAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        string orijinalHareketAnahtari,
+        string tersAnahtari,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default)
+    {
+        ArgumentNullException.ThrowIfNull(baglanti);
+        ArgumentNullException.ThrowIfNull(islem);
+        if (islem.Connection != baglanti)
+        {
+            throw new ArgumentException(
+                "Islem baglantisi verilen baglantiyla ayni olmalidir.", nameof(islem));
+        }
+
+        var secenekler = new DbContextOptionsBuilder<InventoryTenantVeritabaniBaglami>()
+            .UseNpgsql(baglanti)
+            .Options;
+        await using var baglam = new InventoryTenantVeritabaniBaglami(secenekler, tenantBaglami);
+        await baglam.Database.UseTransactionAsync(islem, iptal);
+
+        var orijinal = await baglam.StokHareketler
+            .SingleOrDefaultAsync(
+                hareket => hareket.IsletmeId == isletmeId &&
+                    hareket.HareketAnahtari == orijinalHareketAnahtari,
+                iptal);
+        if (orijinal is null)
+        {
+            throw new InvalidOperationException(
+                $"STOK_TERS: '{orijinalHareketAnahtari}' anahtarli hareket bulunamadi.");
+        }
+
+        // Ters-in-tersi yasak: ters kaydin kendisi terslenemez;
+        // orijinalin ikinci tersi ux_hareket_ters_tek ile engellenir.
+        if (orijinal.TersKayitId.HasValue)
+        {
+            throw new InvalidOperationException(
+                $"STOK_TERS: '{orijinalHareketAnahtari}' zaten bir ters kayittir.");
+        }
+
+        // Taraflar yer degistirir — bakiye tetikleyicisi kaynak-/hedef+
+        // uyguladigindan ters satir orijinal etkiyi geri alir.
+        var ters = await new StokHareketYazici(baglam).YazAsync(
+            isletmeId,
+            orijinal.TupTuruId,
+            HareketTuru.TersKayit,
+            orijinal.HedefLokasyonId,
+            orijinal.HedefDurumu,
+            orijinal.KaynakLokasyonId,
+            orijinal.KaynakDurumu,
+            orijinal.Miktar,
+            tersAnahtari,
+            tersKayitId: orijinal.Id,
+            iptal);
+        return ters.Id;
+    }
 }

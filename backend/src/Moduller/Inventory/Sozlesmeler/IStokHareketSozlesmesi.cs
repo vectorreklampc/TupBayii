@@ -43,4 +43,23 @@ public interface IStokHareketSozlesmesi
         int miktar,
         string hareketAnahtari,
         CancellationToken iptal = default);
+
+    // Ters kayit: orijinal hareketin kaynak/hedef taraflari yer
+    // degistirilmis TersKayit turunde satir yazar — ledger etkisi
+    // ters satirla geri alinir (INV-STK-004 kayit-koruma; orijinal
+    // hareket mutasyona ugramaz). orijinalHareketAnahtari ile
+    // (isletme_id, hareket_anahtari) tekilinde bulunur; bulunamazsa
+    // kararli STOK_TERS hatasi firlatilir. Orijinalin zaten bir ters
+    // kaydi varsa veya orijinalin kendisi bir ters kayitsa cagri
+    // reddedilir (ters-in-tersi yasak). tersAnahtari cagiranin
+    // deterministik anahtaridir ('satis-ters:{orijinalId}:{sira}'
+    // kalibi) — tekrar yazim veri katmaninda reddedilir.
+    Task<Guid> TersHareketYazAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        string orijinalHareketAnahtari,
+        string tersAnahtari,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default);
 }

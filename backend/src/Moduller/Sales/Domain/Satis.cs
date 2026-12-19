@@ -217,8 +217,9 @@ public sealed class Satis
 
     // Taslak -> Tamamlandi. Stok hareketleri ve belge numarasi ayni
     // transaction'da servis tarafindan yazilir; burasi yalniz aggregate
-    // kurallarini zorlar.
-    public void Tamamla(string belgeNo, DateTimeOffset simdi)
+    // kurallarini zorlar. tersSatisId verilirse bu kayit bir reversal
+    // belgesidir ve orijinalini isaretler (sozlesme 3).
+    public void Tamamla(string belgeNo, DateTimeOffset simdi, Guid? tersSatisId = null)
     {
         DurumZorla(SatisDurumu.Taslak);
         if (kalemler.Count == 0)
@@ -264,12 +265,43 @@ public sealed class Satis
         // burada yazilmis bir onay kaydi varken kapsam disinda da
         // saklanabilir — red yalniz ayar acik + onaysiz durumdadir.
         BelgeNo = MetinZorla(belgeNo, BelgeNoAzamiUzunlugu, nameof(belgeNo));
+        if (tersSatisId.HasValue)
+        {
+            if (tersSatisId.Value == Guid.Empty || tersSatisId.Value == Id)
+            {
+                throw new ArgumentException(
+                    "Ters satis kimligi gecersiz.", nameof(tersSatisId));
+            }
+
+            // Reversal kaydi orijinalini gecis aninda isaretler —
+            // Taslak satirinda ters_satis_id null sarti (ck_satis_zamanlar)
+            // bunu gecisle birlikte yazmayi zorunlu kilar.
+            TersSatisId = tersSatisId.Value;
+        }
+
         TamamlanmaZamani = simdi.ToUniversalTime();
         Durum = SatisDurumu.Tamamlandi;
     }
 
-    // Reversal iliskisini kurar — Ters gecisi ve ters hareketler
-    // TBP-125'te islenir.
+    // Taslak|Ters -> Iptal yasak degildir ancak bu aggregate'de iptal
+    // yalniz Taslak (taslak silme) veya Tamamlandi (sozlesme 3 iptal
+    // akisi — ters etkiler servisin tx'inde yazilir) durumundan yapilir;
+    // Ters zaten terminaldir.
+    public void IptalEt(DateTimeOffset simdi)
+    {
+        if (Durum is not (SatisDurumu.Taslak or SatisDurumu.Tamamlandi))
+        {
+            throw new InvalidOperationException(
+                $"SATIS_DURUM: islem Taslak veya Tamamlandi durumu gerektirir, {Durum} durumunda.");
+        }
+
+        IptalZamani = simdi.ToUniversalTime();
+        Durum = SatisDurumu.Iptal;
+    }
+
+    // Reversal iliskisini kurar — orijinal satis Tamamlandi'dan Ters'e
+    // gecer ve reversal kaydina isaret eder (sozlesme 3; ters
+    // hareketler ayni transaction'da servis tarafindan yazilir).
     public void TersBagla(Guid tersSatisId, DateTimeOffset simdi)
     {
         DurumZorla(SatisDurumu.Tamamlandi);
