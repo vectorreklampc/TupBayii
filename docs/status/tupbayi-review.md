@@ -524,3 +524,22 @@ her birinde CI 6/6. Atomiklik/idempotency/concurrency kanitlari gercek
 paralel yarislarla (FOR UPDATE bariyerli) sabit. Defer listesi
 sozlesme 5'te kayitli (kart provizyon, depozito iade/mahsup, offline
 kuyruk, rol dogrulamasi TBP-78, tenant audit hedefi). P10 acildi.
+
+## ACCEPTED — TBP-140 P10-GATE (insan onayı, 2026-12-19)
+
+P10 Siparis, Teslimat ve Filo dikey dilimi insan onayiyla kapatildi:
+SOT sozlesmesi (SOT-ORD-001/002, SOT-DEL-001/002, SOT-FLT-001/002,
+TBP-130) + Siparis/TeslimatGorevi/Teslimat/TeslimatDenemesi/Arac
+aggregate'leri + dispatch atomic claim (FILO_UYGUNSUZ) + Yukle/Bosalt/
+YolaCik/TeslimEt/BasarisizBildir/DenemeTekrarla/TeslimatiKapat/
+IadeKapat tek-tx adimlari + teslimat tahsilati (tahsilat:{deliveryId}
+brut Borc/Alacak, kredi limiti fail-closed) + iade sayim tutanagi
+(SOT-INV-004 duzeltme ayrimi) + kurye mobil akisi (Figma
+32:37/32:92/70:526) + GS-TBP-139-01..05 normatif senaryolari tamam.
+10 PR (#95-104) merge, her birinde CI 6/6 + codex review. Idempotency
+replay ve concurrency kanitlari gercek paralel yarislarla (FOR UPDATE
++ unique claim + ck_bakiye_miktar bariyerli) sabit. Defer listesi
+sozlesme 5'te kayitli (kurye HTTP yuzeyi, kismi teslimat adedi, rota
+optimizasyonu, GPS, offline komut zarfi, e-Fatura, TES-* belge no,
+kurye komisyonu, Basarisiz reaktivasyon, depozito iade/mahsup). P11
+acildi.

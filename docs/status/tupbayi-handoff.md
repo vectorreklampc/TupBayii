@@ -1661,3 +1661,11 @@ kapsam:
 
 Soru: P10-GATE onaylaniyor mu? Onayla P11 (Kasa, Tahsilat ve Gun Sonu)
 acilir.
+
+WORK_DONE TBP-140 (2026-12-19, insan onayi)
+- P10-GATE politika 5.2'nin 6 kriteri saglandi: 10/10 is Done
+  (PR #95-104), cikis kaniti SOT sozlesmesi + GS-TBP-139-01..05 +
+  per-ticket acceptance testleri, acik karar yok, risk kapilari
+  gecmis (her PR CI 6/6 + codex), kanit kayitli, cycle/bypass yok.
+- Defer kayitlari sozlesme 5'te belgeli olarak ileri tasindi.
+- Kayit: review.md ACCEPTED(insan onayi); todo.md P10 DONE / P11 acik.
