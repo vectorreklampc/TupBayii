@@ -457,3 +457,13 @@ serilestirmesi, in-tx limit kontrolu + politika flag'i in-tx okunarak
 degerlendirme-ani kuralina uygun. Limit reddi tek-tx rollback'ini
 kanitli (kismi commit izi yok). Musterisiz satis cari uretmez. Codex
 temiz; tam suit yesil (tek flake izole dogrulandi); CI 6/6.
+
+## ACCEPTED — TBP-121 (PR #88, squash b2c8226)
+
+Sozlesme 2.3 adim 2 / 2.5 ile birebir: MusteridenBosAlim ters yonlu
+hareket (musteri Dolu -> arac Bos) teslim ile ayni transaction'da;
+bos-iade stok etkisi kanitli, parasal etki yok. Defer gate acilmasiyla
+akisin tam kapanmasi saglandi; emanet yetersizligi full-rollback kanitli
+(INV-STK-005). Capraz marka/tur policy'si defer tablosunda acikca
+TBP-123'te; ayni-tur degisim implicit izinli. Codex temiz; tam suit
+yesil; CI 6/6.

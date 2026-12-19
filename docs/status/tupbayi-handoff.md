@@ -1110,3 +1110,20 @@ orchestration modeli ve sahip domainlerle erisim kurallari.
 - Tam suit 337+69+807 (tek dusen MigrationIsi_GecersizDurumDegeri —
   conn-timeout yuk flak'i, izole 2/2 yesil, diff'le iliskisiz);
   Codex tur-1 temiz; CI 6/6.
+
+## WORK_DONE — TBP-121 (PR #88, squash b2c8226, 2026-12-19)
+
+- IStokHareketSozlesmesi.BosIadeYazAsync + StokHareketSozlesmeUyarlayici:
+  HareketTuru.MusteridenBosAlim, musteri/Dolu -> arac/Bos (emanet duser,
+  bos girer; parasal etki uretmez). conn+tx sahip-cagri modeli korunur.
+- Satis.Tamamla'daki SATIS_BOS_IADE defer gate'i kaldirildi; orchestration
+  kalem basina teslim + iade hareketini ayni tx'e yazar; deterministik
+  anahtar kalibi satis:{satisId}:{sira}:iade.
+- Ayni tup turu degisimi implicit izinlidir; capraz marka/tur takas
+  policy evaluation'i sozlesme 2.5 uyarinca TBP-123 defer'inda kalir
+  (defer satiri guncellendi).
+- Testler: iade hareketi + bakiye kanitlari (musteri Dolu -1, arac Bos +1),
+  emaneti asan iade tam rollback (satis/cari/hareket/sayac izi temiz);
+  birim testi bos-iadeli tamamlamanin parasal etkisiz oldugunu kanitlar.
+- Odakli: 12 Birim + 16 Entegrasyon; tam suit 337+69+809 sifir dusen;
+  dotnet format verify temiz; Codex tur-1 temiz; CI 6/6.
