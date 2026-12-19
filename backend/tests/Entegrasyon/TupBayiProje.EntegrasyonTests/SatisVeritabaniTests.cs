@@ -4,6 +4,8 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using TupBayiProje.Moduller.Accounting.Altyapi;
+using TupBayiProje.Moduller.Accounting.Domain;
+using TupBayiProje.Moduller.Accounting.Sozlesmeler;
 using TupBayiProje.Moduller.Customers.Altyapi;
 using TupBayiProje.Moduller.Customers.Domain;
 using TupBayiProje.Moduller.Cylinders.Altyapi;
@@ -44,6 +46,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         .. PricingMigrationAdimlari.Adimlar,
         .. CylindersMigrationAdimlari.Adimlar,
         .. InventoryMigrationAdimlari.Adimlar,
+        .. AccountingMigrationAdimlari.Adimlar,
         .. SalesMigrationAdimlari.Adimlar,
     ];
 
@@ -59,8 +62,8 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         Assert.True(await TabloVarMiAsync(dize, "satis_kalemi"));
         Assert.True(await TabloVarMiAsync(dize, "satis_odeme"));
         // TenantOps 8 + Customers 4 + Pricing 1 + Cylinders 4 +
-        // Inventory 6 + Sales 1.
-        Assert.Equal(24, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
+        // Inventory 6 + Accounting 3 + Sales 1.
+        Assert.Equal(27, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
     }
 
     [Fact]
@@ -206,6 +209,9 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         Assert.Equal("1", await TekDegerSorAsync(
             dize,
             "SELECT son_sira FROM tup.belge_numara_sayaci WHERE turu = 'SAT'"));
+        // Replay ikinci cari etki uretmez — tek brut borc + tek tahsilat.
+        await using var cariDb = CariBaglamiOlustur(dize, tenantBaglami);
+        Assert.Equal(2, await cariDb.CariHareketler.CountAsync());
     }
 
     [Fact]
@@ -512,11 +518,207 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
             $"tamamlanma_zamani = now() WHERE id = '{cariSatisId}'");
     }
 
+    [Fact]
+    public async Task TamamlaAsync_MusteriliSatis_BrutBorcVeTahsilatSatirlariYazar()
+    {
+        // Sozlesme 2.4 brut ayrimi: genel toplam tek Borc, her
+        // Nakit/Kart/Banka satiri ayri Alacak — net cari etki 0.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+
+        Satis satis;
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            satis = await servis.TamamlaAsync(
+                fikstur.IsletmeId, fikstur.MusteriId,
+                [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 2, 500m)],
+                [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 600m),
+                 new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Kart, 400m)],
+                fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                "satis-tst-cari1", Simdi);
+        }
+
+        await using var cariDb = CariBaglamiOlustur(dize, tenantBaglami);
+        var hareketler = await cariDb.CariHareketler
+            .Where(h => h.MusteriId == fikstur.MusteriId)
+            .OrderBy(h => h.Turu).ThenBy(h => h.Tutar)
+            .ToListAsync();
+
+        Assert.Equal(3, hareketler.Count);
+        var borc = hareketler.Single(h => h.Turu == CariHareketTuru.Borc);
+        Assert.Equal(1000m, borc.Tutar);
+        Assert.Equal("SAT-2026-000001", borc.BelgeNo);
+        Assert.Equal($"satis-cari:{satis.Id}:borc", borc.IdempotencyAnahtari);
+
+        var alacaklar = hareketler.Where(h => h.Turu == CariHareketTuru.Alacak).ToList();
+        Assert.Equal([400m, 600m], alacaklar.Select(h => h.Tutar).ToList());
+        Assert.All(alacaklar, h =>
+            Assert.StartsWith($"satis-cari:{satis.Id}:tahsilat:", h.IdempotencyAnahtari));
+
+        // Net cari etki tanim geregi genel_toplam - tahsilatlar = 0.
+        var bakiye = hareketler.Sum(
+            h => h.Turu == CariHareketTuru.Borc ? h.Tutar : -h.Tutar);
+        Assert.Equal(0m, bakiye);
+    }
+
+    [Fact]
+    public async Task TamamlaAsync_CariSatirli_BakiyeNetCariKadarArtarVeVadeYazar()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+        await KrediSartiKurAsync(dize, tenantBaglami, fikstur, 10000m, vadeGunu: 30);
+
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            await servis.TamamlaAsync(
+                fikstur.IsletmeId, fikstur.MusteriId,
+                [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 2, 500m)],
+                [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 600m),
+                 new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Cari, 400m)],
+                fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                "satis-tst-cari2", Simdi);
+        }
+
+        await using var cariDb = CariBaglamiOlustur(dize, tenantBaglami);
+        var hareketler = await cariDb.CariHareketler
+            .Where(h => h.MusteriId == fikstur.MusteriId)
+            .ToListAsync();
+
+        // Borc=1000, Alacak=600; Cari satiri ayri kayit uretmez — net
+        // bakiye etkisi tanim geregi cari satirinin tutaridir.
+        Assert.Equal(2, hareketler.Count);
+        var bakiye = hareketler.Sum(
+            h => h.Turu == CariHareketTuru.Borc ? h.Tutar : -h.Tutar);
+        Assert.Equal(400m, bakiye);
+
+        // Vade tarihi musteri kredi sartindan posting aninda hesaplanir.
+        var borc = hareketler.Single(h => h.Turu == CariHareketTuru.Borc);
+        Assert.Equal(
+            DateOnly.FromDateTime(Simdi.UtcDateTime).AddDays(30), borc.VadeTarihi);
+    }
+
+    [Fact]
+    public async Task TamamlaAsync_KrediLimitAsimi_PolitikaZorunluysaTamRollbackOlur()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+        await KrediSartiKurAsync(dize, tenantBaglami, fikstur, 100m, vadeGunu: null);
+        // Varsayilan ayar: KrediLimitAsimiYoneticiOnayiZorunlu = true.
+
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            var hata = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await servis.TamamlaAsync(
+                    fikstur.IsletmeId, fikstur.MusteriId,
+                    [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 1, 500m)],
+                    [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Cari, 500m)],
+                    fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                    "satis-tst-kredi1", Simdi));
+            Assert.Contains("KREDI_LIMIT_ASIMI", hata.Message);
+        }
+
+        // Tek-commit sinirinda: satis, kalem, odeme, stok hareketi,
+        // cari kayit ve belge sayaci tamamen temiz.
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        Assert.Equal(0, await oku.Satislar.CountAsync());
+        await using var cariDb = CariBaglamiOlustur(dize, tenantBaglami);
+        Assert.Equal(0, await cariDb.CariHareketler.CountAsync());
+        Assert.Equal("0", await TekDegerSorAsync(
+            dize,
+            "SELECT coalesce(max(son_sira), 0) FROM tup.belge_numara_sayaci WHERE turu = 'SAT'"));
+    }
+
+    [Fact]
+    public async Task TamamlaAsync_KrediLimitAsimi_PolitikaZorunsuzsa_CommitOlur()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+        await KrediSartiKurAsync(dize, tenantBaglami, fikstur, 100m, vadeGunu: null);
+        await KomutCalistirAsync(
+            dize,
+            "UPDATE tup.isletme_operasyon_ayarlari " +
+            "SET kredi_limit_asimi_yonetici_onayi_zorunlu = false " +
+            $"WHERE isletme_id = '{fikstur.IsletmeId}'");
+
+        Satis satis;
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            satis = await servis.TamamlaAsync(
+                fikstur.IsletmeId, fikstur.MusteriId,
+                [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 1, 500m)],
+                [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Cari, 500m)],
+                fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                "satis-tst-kredi2", Simdi);
+        }
+
+        Assert.Equal(SatisDurumu.Tamamlandi, satis.Durum);
+        await using var cariDb = CariBaglamiOlustur(dize, tenantBaglami);
+        Assert.Equal(1, await cariDb.CariHareketler
+            .CountAsync(h => h.Turu == CariHareketTuru.Borc));
+    }
+
+    [Fact]
+    public async Task TamamlaAsync_MusterisizSatis_CariPostingUretmez()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+
+        Satis satis;
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            satis = await servis.TamamlaAsync(
+                fikstur.IsletmeId, null,
+                [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 1, 980m)],
+                [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 980m)],
+                fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                "satis-tst-cari3", Simdi);
+        }
+
+        Assert.Equal(SatisDurumu.Tamamlandi, satis.Durum);
+        Assert.Null(satis.MusteriId);
+        await using var cariDb = CariBaglamiOlustur(dize, tenantBaglami);
+        Assert.Equal(0, await cariDb.CariHareketler.CountAsync());
+    }
+
+    private static async Task KrediSartiKurAsync(
+        string dize, DogrulanmisTenantBaglami tenantBaglami, Fikstur fikstur,
+        decimal? limit, int? vadeGunu)
+    {
+        await using var cariDb = CariBaglamiOlustur(dize, tenantBaglami);
+        cariDb.MusteriKrediSartlari.Add(
+            MusteriKrediSarti.Olustur(
+                fikstur.IsletmeId, fikstur.MusteriId, limit, vadeGunu, Simdi));
+        await cariDb.SaveChangesAsync();
+    }
+
+    private static AccountingTenantVeritabaniBaglami CariBaglamiOlustur(
+        string baglantiDizesi, DogrulanmisTenantBaglami tenantBaglami) =>
+        new(new DbContextOptionsBuilder<AccountingTenantVeritabaniBaglami>()
+            .UseNpgsql(baglantiDizesi)
+            .Options,
+            tenantBaglami);
+
     private static SatisServisi ServisOlustur(
         SalesTenantVeritabaniBaglami baglam, DogrulanmisTenantBaglami tenantBaglami) =>
         new(baglam,
             new StokHareketSozlesmeUyarlayici(tenantBaglami),
-            new BelgeNumaraSozlesmeUyarlayici());
+            new BelgeNumaraSozlesmeUyarlayici(),
+            new CariSatisPostingSozlesmeUyarlayici(tenantBaglami));
 
     private async Task<string> BosTenantVeritabaniAsync()
     {
@@ -544,6 +746,8 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         {
             baglam.Isletmeler.Add(isletme);
             baglam.Depolar.Add(depo);
+            baglam.IsletmeOperasyonAyarlari.Add(
+                IsletmeOperasyonAyarlari.Olustur(isletme.Id, Simdi));
             await baglam.SaveChangesAsync();
         }
 

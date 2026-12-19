@@ -34,6 +34,7 @@
   <Folder Name="/src/Moduller/Accounting/">
     <Project Path="src/Moduller/Accounting/Altyapi/TupBayiProje.Moduller.Accounting.Altyapi.csproj" />
     <Project Path="src/Moduller/Accounting/Domain/TupBayiProje.Moduller.Accounting.Domain.csproj" />
+    <Project Path="src/Moduller/Accounting/Sozlesmeler/TupBayiProje.Moduller.Accounting.Sozlesmeler.csproj" />
   </Folder>
   <Folder Name="/src/Moduller/TenantOperations/">
     <Project Path="src/Moduller/TenantOperations/Altyapi/TupBayiProje.Moduller.TenantOperations.Altyapi.csproj" />
