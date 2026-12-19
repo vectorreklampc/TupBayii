@@ -1492,3 +1492,25 @@ WORK_DONE TBP-135 (2026-12-19, PR #100, squash d4780be)
   temiz. CI 6/6.
 - Siradaki: TBP-136 teslimatta tahsilat (tahsilat:{deliveryId}
   turetilmis anahtar, Accounting command conn+tx).
+
+WORK_DONE TBP-136 (2026-12-19, PR #101, squash bea1e87)
+- GorevTeslimEtAsync icine sozlesme 2.4 adim 4: siparis tahmini_toplam
+  pozitifse teslim tx'inin icinde cari posting — BRUT Borc (genel
+  toplam) + kurye tahsilat satirlari ayri Alacak (INV-FIN-001 brut
+  ayrim); sifir-toplamli sipariste posting yok.
+- Yeni ITeslimatTahsilatSozlesmesi (Accounting): TeslimatTahsilatYazAsync
+  cagiranin conn+tx'ine katilir; anahtar kalibi
+  'tahsilat:{teslimatId}:borc' / ':{sira}' — replay ikinci etki uretmez.
+- Satis ile ayni advisory-lock namespace'i (20261214, hashtext
+  musteriId) — ayni musterinin posting'leri serilestirilir (INV-FIN-003).
+- Kredi limit kontrolu ayni tx'te; kredi_limit_asimi_yonetici_onayi_
+  zorunlu Tenant Operations ayarindan okunur, ayar yoksa fail-closed;
+  asimda KREDI_LIMIT_ASIMI ile tam rollback.
+- GorevTeslimEtAsync imzasi tahsilatlar parametresiyle genisletildi;
+  siparis FOR UPDATE sorgusu belge_no + tahmini_toplam da okur.
+- Testler: 5 yeni entegrasyon (borc+alacak kaniti, tam cari, replay,
+  limit asimi full rollback, tahsilat>toplam ret); odakli 33+13;
+  tam suit 412+69+907/909 (2 Npgsql/tenancy flake, izole yesil).
+- Codex: 1 tur, bulgu yok. CI 6/6.
+- Siradaki: TBP-137 basarisiz teslimat nedenleri + DenemeTekrarla
+  (retry/cancellation).
