@@ -1,5 +1,7 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using TupBayiProje.Moduller.Accounting.Sozlesmeler;
 using TupBayiProje.Moduller.Cylinders.Sozlesmeler;
 using TupBayiProje.Moduller.Delivery.Sozlesmeler;
 using TupBayiProje.Moduller.Fleet.Sozlesmeler;
@@ -39,7 +41,8 @@ public sealed class DispatchServisi(
     IAracUygunlukSozlesmesi aracUygunluk,
     IStokHareketSozlesmesi stokHareket,
     ITeslimatSozlesmesi teslimat,
-    IMusteriEmanetSozlesmesi emanet)
+    IMusteriEmanetSozlesmesi emanet,
+    ITeslimatTahsilatSozlesmesi teslimatTahsilat)
 {
     // Teslim kalemi girdisi: siparis kalem sirasi, musteriden alinan
     // bos adet (0..kalem miktari — beklenen EMPTY kalem miktarina
@@ -603,10 +606,15 @@ public sealed class DispatchServisi(
     // icin AractanMusteriyeTeslim + alinan bos icin MusteridenBosAlim
     // -> emanet sarti -> teslimat+deneme TeslimEdildi + kanit ->
     // siparis TeslimEdildi + gorev Tamamlandi. Kismi commit yok.
+    // Tahsilat satiri girdisi: kurye tarafindan kapida tahsil edilen
+    // tutarlar (Nakit/Kart/Banka ayirmi kasa defer'i — hepsi Alacak
+    // etkisi tasir; sozlesme 5). Siparis toplami her zaman BRUT Borc
+    // yazilir; tahsilatlar yalniz Alacak tarafini verir.
     public async Task<TeslimatOzet> GorevTeslimEtAsync(
         Guid isletmeId,
         Guid gorevId,
         IReadOnlyList<TeslimKalemiGirdisi> kalemler,
+        IReadOnlyList<CariTahsilatSatiri>? tahsilatlar,
         string? teslimNotu,
         DateTimeOffset simdi,
         CancellationToken iptal = default)
@@ -677,8 +685,11 @@ public sealed class DispatchServisi(
             string? siparisDurum = null;
             Guid? musteriId = null;
             Guid? musteriLok = null;
+            string? belgeNo = null;
+            decimal tahminiToplam = 0m;
             await using (var kilitKomut = new NpgsqlCommand(
-                "SELECT durum, musteri_id, musteri_lokasyon_id " +
+                "SELECT durum, musteri_id, musteri_lokasyon_id, " +
+                "belge_no, tahmini_toplam " +
                 "FROM tup.siparis " +
                 "WHERE isletme_id = @i AND id = @s FOR UPDATE",
                 baglanti,
@@ -692,6 +703,8 @@ public sealed class DispatchServisi(
                     siparisDurum = okuyucu.GetString(0);
                     musteriId = okuyucu.GetGuid(1);
                     musteriLok = okuyucu.GetGuid(2);
+                    belgeNo = okuyucu.GetString(3);
+                    tahminiToplam = okuyucu.GetDecimal(4);
                 }
             }
 
@@ -825,6 +838,23 @@ public sealed class DispatchServisi(
                     simdi, iptal);
             }
 
+            // Tahsilat adimi (sozlesme 2.4 adim 4): siparis toplami
+            // pozitifse cari posting zorunludur — teslim edilen mal
+            // musteriye her zaman BRUT Borc yazilir; kurye tahsilatlari
+            // Alacak etkisi verir. Sifir-toplamli sipariste posting
+            // uretilmez. Limit politikasi Tenant Operations ayarindan
+            // ayni tx'te okunur; ayar yoksa kisitli varsayilan
+            // (fail-closed) uygulanir.
+            if (tahminiToplam > 0)
+            {
+                var krediOnayZorunlu = await KrediLimitAyariOkuAsync(
+                    baglanti, islem, isletmeId, iptal);
+                await teslimatTahsilat.TeslimatTahsilatYazAsync(
+                    baglanti, islem, isletmeId, musteriId!.Value,
+                    teslimatOzet.Id, belgeNo!, tahminiToplam,
+                    tahsilatlar ?? [], krediOnayZorunlu, simdi, iptal);
+            }
+
             // Teslimat + deneme kapanisi (sozlesme 2.4 adim 5).
             var ozet = await teslimat.TeslimEtAsync(
                 baglanti, islem, isletmeId, gorevId, alinanToplam,
@@ -851,6 +881,23 @@ public sealed class DispatchServisi(
             await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
             throw;
         }
+    }
+
+    // Teslimat tahsilatinin kredi politikasi — Tenant Operations'in
+    // isletme ayarini cagiranin conn+tx'i icinde tek sorguda okur
+    // (SatisServisi.IsletmeAyarlariOkuAsync kalibi); ayar satiri yoksa
+    // kisitli varsayilan doner — fail-closed.
+    private static async Task<bool> KrediLimitAyariOkuAsync(
+        DbConnection baglanti, DbTransaction islem, Guid isletmeId, CancellationToken iptal)
+    {
+        await using var komut = new NpgsqlCommand(
+            "SELECT kredi_limit_asimi_yonetici_onayi_zorunlu " +
+            "FROM tup.isletme_operasyon_ayarlari WHERE isletme_id = @isletme",
+            (NpgsqlConnection)baglanti,
+            (NpgsqlTransaction)islem);
+        komut.Parameters.AddWithValue("isletme", isletmeId);
+        var deger = await komut.ExecuteScalarAsync(iptal);
+        return deger is not bool flag || flag;
     }
 
     private static class TeslimatDurumuAdi
