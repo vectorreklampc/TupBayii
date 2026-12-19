@@ -120,11 +120,15 @@ Acik -> Yolda -> TeslimEdildi | Basarisiz | IptalEdildi
 - Retry (TBP-137): basarisiz denemeyi yeniden acmak yerine ayni teslimat
   altinda **yeni deneme** acilir (SOT-DEL-002: cift/duplicate courier
   kayitlari tekil teslimat altinda reconcile edilir). `DenemeTekrarla`
-  yalniz teslimat `Yolda`'dayken gecerlidir; yeni deneme `Acik` acilir ve
-  `YolaCik`/`TeslimEt`/`BasarisizBildir` akisini bastan izler. Boylece
-  `Basarisiz` deneme terminal kalirken ayni teslimat basariyla
-  tamamlanabilir. Bir teslimatta ayni anda en fazla bir `Acik|Yolda`
-  denemesi bulunur (unique partial index).
+  **yalniz teslimat `Yolda`'dayken** gecerlidir ve yeni deneme `Acik`
+  acilarak `YolaCik`/`TeslimEt`/`BasarisizBildir` akisini bastan izler —
+  boylece `Basarisiz` deneme terminal kalirken ayni teslimat basariyla
+  tamamlanabilir. `TeslimatiKapat`'tan sonra (teslimat `Basarisiz` veya
+  `TeslimEdildi`) `DenemeTekrarla` ve diger tum deneme adimlari kararli
+  `TESLIMAT_DURUM` ret kodu + `currentState` ile reddedilir; terminal
+  teslimatta retry yoktur, terminal siparis icin tek yol yeni siparistir
+  (§2.1). Bir teslimatta ayni anda en fazla bir `Acik|Yolda` denemesi
+  bulunur (unique partial index).
 - Basarisizlik neden kodu kapali kumedir (or. `MUSTERI_YOK`, `ADRES_HATALI`,
   `ODEME_REDDI`, `DIGER`); serbest metin state degildir. `Basarisiz` duruma
   gecis neden kodu olmadan mumkun degildir.
