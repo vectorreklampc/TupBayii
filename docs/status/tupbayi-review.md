@@ -406,3 +406,14 @@ onlendi (sadece Postgres'in guvenli cozumune birakilmadi). Sinir:
 cagiran tarafindan elle sirasiz FOR UPDATE alinmasi ordering'i
 bozabilir — dogrudan yazim yasagi bu yuzeyi kapatiyor. Codex temiz.
 Tam suit + CI 6/6.
+
+## ACCEPTED — TBP-115 (PR #84)
+
+SOT-INV-003/ADR-005 reconciliation contract'i kuruldu: stok_uyum
+append-only gorunur kayit + deterministik stok_bakiye_rebuild. Dogrudan
+yazim guard'i flag'den deger denetimine yukseltildi — ledger agregatiyla
+birebir tutarli olmayan hicbir derinlik-0 yazimi gecemez (bypass kapisi
+yok). Uyum calismasi SHARE ROW EXCLUSIVE ile dondurulmus ledger'da tek
+tx'de calisir — rapor ve rebuild ayni ledger'i gorur. Bilinen flaky
+(DenetimYaziciTests, yuk-alti BelirsizGuvenliHata) izole 20/20 yesil.
+Codex 2 turda temiz. Tam suit + CI 6/6.

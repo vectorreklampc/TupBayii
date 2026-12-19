@@ -961,3 +961,31 @@ Concurrency ve oversell korumasi (INV-STK-005):
 - Not: disaridan sirasiz satir kilidi alan (SELECT..FOR UPDATE)
   cagiranlar ordering'i bozabilir — dogrudan bakiye yazimi zaten
   trigger'la yasak; sinir review kaydina islendi.
+
+## WORK_DONE — TBP-115 (PR #84, squash 9739727)
+
+- Kapsam: SOT-INV-003/ADR-005 reconciliation sahiplik contract'i —
+  tup.stok_uyum append-only calisma kaydi (drift sessizce
+  duzeltilemez; her calisma gorunur iz birakir) + tup.stok_bakiye_rebuild
+  deterministik rebuild (ayni ledger ayni projection; guncelleme_zamani
+  ledger'daki son katki hareketinden, now() yok).
+- StokBakiyeUyumlastirici (Altyapi): bagimsiz ledger hesabiyla drift
+  tespiti; tespit+onarim+kayit tek tx; tetikleme istek-uzerine.
+- Codex tur-1 gercek bulgulari: (P1) rebuild_izni GUC'i herhangi bir
+  cagiran tarafindan set_config ile acilabilirdi — flag kaldirildi,
+  trg_bakiye_dogrudan artik deger denetimi yapar: derinlik 0'da yalniz
+  ledger agregatiyla birebir ayni (miktar, guncelleme_zamani) yazimi
+  gecer; UPDATE'te anahtar kolonlar kilitli; DELETE yalniz net-0
+  kovada. Bypass imkansiz — drift uretebilecek yazim deger bazinda
+  reddedilir, rebuild satirlari tanim geregi tutarlidir. (P2) okuma ile
+  rebuild arasinda hareket kabulu — tx basinda LOCK TABLE stok_hareket
+  SHARE ROW EXCLUSIVE ile ledger donduruldu (hareket INSERT'i ROW
+  EXCLUSIVE ile cakisir; kilit ilk isken deadlock olusmaz). (P2) detay
+  4000 char tasmasi — sinirda kirpilir, kalan farklar sayiyla isaretlenir.
+- Codex tur-2: P3 doc duzeltmesi (SOT satiri yeni modeli anlatiyor),
+  baska bulgu yok.
+- Kanit: 10 Entegrasyon + 3 Birim odakli; tam suit 325 + 69 + 793
+  (tek dusen DenetimYaziciTests — yuk-alti flaky, izole 20/20 yesil,
+  diff'le iliskisiz); CI 6/6.
+- Drift enjeksiyonu testlerde DISABLE/ENABLE TRIGGER ile yapilir —
+  tutarlilik denetimi drift'li yazima izin vermez (kasten).
