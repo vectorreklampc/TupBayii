@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TupBayiProje.Moduller.Fleet.Domain</RootNamespace>
+  </PropertyGroup>
+</Project>

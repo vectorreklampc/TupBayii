@@ -27,6 +27,8 @@ public sealed class OrdersTenantVeritabaniBaglami : DbContext
 
     public DbSet<SiparisKalemi> SiparisKalemleri => Set<SiparisKalemi>();
 
+    public DbSet<TeslimatGorevi> TeslimatGorevleri => Set<TeslimatGorevi>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Sema);
@@ -124,6 +126,52 @@ public sealed class OrdersTenantVeritabaniBaglami : DbContext
             varlik.Property(kalem => kalem.Tutar)
                 .HasColumnName("tutar")
                 .HasColumnType("numeric(19,4)");
+        });
+
+        modelBuilder.Entity<TeslimatGorevi>(varlik =>
+        {
+            varlik.ToTable("teslimat_gorev", tablo =>
+            {
+                tablo.HasCheckConstraint("ck_gorev_id_v7", "uuid_extract_version(id) = 7");
+                tablo.HasCheckConstraint(
+                    "ck_gorev_durum",
+                    "durum IN ('Bekliyor', 'Atandi', 'Tamamlandi', 'Iptal', 'Basarisiz')");
+                tablo.HasCheckConstraint(
+                    "ck_gorev_atama_alanlari",
+                    "(kurye_id IS NULL AND arac_id IS NULL AND arac_lokasyon_id IS NULL " +
+                    "AND gerekli_kapasite_kg IS NULL) OR " +
+                    "(kurye_id IS NOT NULL AND arac_id IS NOT NULL " +
+                    "AND arac_lokasyon_id IS NOT NULL AND gerekli_kapasite_kg IS NOT NULL)");
+                tablo.HasCheckConstraint(
+                    "ck_gorev_atandi_dolu",
+                    "durum <> 'Atandi' OR kurye_id IS NOT NULL");
+                tablo.HasCheckConstraint(
+                    "ck_gorev_zamanlar",
+                    "guncelleme_zamani >= olusturma_zamani AND " +
+                    "(kapanis_zamani IS NULL OR kapanis_zamani >= olusturma_zamani) AND " +
+                    "((durum IN ('Bekliyor', 'Atandi') AND kapanis_zamani IS NULL) OR " +
+                    "(durum IN ('Tamamlandi', 'Iptal', 'Basarisiz') AND kapanis_zamani IS NOT NULL))");
+            });
+            varlik.HasKey(gorev => gorev.Id).HasName("pk_teslimat_gorev");
+            varlik.Property(gorev => gorev.Id).HasColumnName("id").ValueGeneratedNever();
+            varlik.Property(gorev => gorev.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(gorev => gorev.SiparisId).HasColumnName("siparis_id");
+            varlik.Property(gorev => gorev.Durum)
+                .HasColumnName("durum")
+                .HasMaxLength(12)
+                .HasConversion<string>();
+            varlik.Property(gorev => gorev.KuryeId).HasColumnName("kurye_id");
+            varlik.Property(gorev => gorev.AracId).HasColumnName("arac_id");
+            varlik.Property(gorev => gorev.AracLokasyonId).HasColumnName("arac_lokasyon_id");
+            varlik.Property(gorev => gorev.GerekliKapasiteKg)
+                .HasColumnName("gerekli_kapasite_kg")
+                .HasColumnType("numeric(9,2)");
+            varlik.Property(gorev => gorev.OlusturmaZamani).HasColumnName("olusturma_zamani");
+            varlik.Property(gorev => gorev.GuncellemeZamani).HasColumnName("guncelleme_zamani");
+            varlik.Property(gorev => gorev.KapanisZamani).HasColumnName("kapanis_zamani");
+            // ux_gorev_siparis_aktif / ux_gorev_kurye_aktif /
+            // ux_gorev_arac_aktif partial index'leri ve trg_gorev_kilit
+            // yalniz DDL'de kurulur (partial index EF ile tanimlanmaz).
         });
     }
 }
