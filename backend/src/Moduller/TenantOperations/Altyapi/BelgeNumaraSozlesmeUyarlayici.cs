@@ -33,4 +33,28 @@ public sealed class BelgeNumaraSozlesmeUyarlayici : IBelgeNumaraSozlesmesi
             yil,
             iptal);
     }
+
+    public async Task<string> SonrakiSiparisNumarasiAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        int yil,
+        CancellationToken iptal = default)
+    {
+        ArgumentNullException.ThrowIfNull(baglanti);
+        ArgumentNullException.ThrowIfNull(islem);
+        if (islem.Connection != baglanti)
+        {
+            throw new ArgumentException(
+                "Islem baglantisi verilen baglantiyla ayni olmalidir.", nameof(islem));
+        }
+
+        return await BelgeNumaraUretici.UretAsync(
+            (NpgsqlConnection)baglanti,
+            (NpgsqlTransaction)islem,
+            isletmeId,
+            BelgeTuru.Siparis,
+            yil,
+            iptal);
+    }
 }

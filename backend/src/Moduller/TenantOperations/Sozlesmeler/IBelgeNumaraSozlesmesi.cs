@@ -16,4 +16,13 @@ public interface IBelgeNumaraSozlesmesi
         Guid isletmeId,
         int yil,
         CancellationToken iptal = default);
+
+    // ORD-YYYY-NNNNNN biciminde siradaki siparis belge numarasi
+    // (TBP-131 / Siparis-Teslimat-Filo sozlesmesi 2.1).
+    Task<string> SonrakiSiparisNumarasiAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        int yil,
+        CancellationToken iptal = default);
 }

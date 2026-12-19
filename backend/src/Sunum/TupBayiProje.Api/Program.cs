@@ -8,6 +8,7 @@ using TupBayiProje.Moduller.Cylinders.Altyapi;
 using TupBayiProje.Moduller.Inventory.Altyapi;
 using TupBayiProje.Moduller.Identity.Altyapi;
 using TupBayiProje.Moduller.Pricing.Altyapi;
+using TupBayiProje.Moduller.Orders.Altyapi;
 using TupBayiProje.Moduller.Sales.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
@@ -48,7 +49,8 @@ builder.Services.AddSingleton<ITenantMigrationUygulayici>(
          .. AccountingMigrationAdimlari.Adimlar,
          .. CylindersMigrationAdimlari.Adimlar,
          .. InventoryMigrationAdimlari.Adimlar,
-         .. SalesMigrationAdimlari.Adimlar]));
+         .. SalesMigrationAdimlari.Adimlar,
+         .. OrdersMigrationAdimlari.Adimlar]));
 builder.Services.AddTenantSecretOkumaYolu(builder.Configuration);
 if (builder.Configuration.GetValue<bool>("TenantSecret:DeliveryEnabled"))
     builder.Services.AddHostedService<OperatorWrappedSecretTeslimDinleyicisi>();

@@ -17,9 +17,14 @@
     <Project Path="src/Moduller/Customers/Altyapi/TupBayiProje.Moduller.Customers.Altyapi.csproj" />
     <Project Path="src/Moduller/Customers/Domain/TupBayiProje.Moduller.Customers.Domain.csproj" />
   </Folder>
+  <Folder Name="/src/Moduller/Orders/">
+    <Project Path="src/Moduller/Orders/Domain/TupBayiProje.Moduller.Orders.Domain.csproj" />
+    <Project Path="src/Moduller/Orders/Altyapi/TupBayiProje.Moduller.Orders.Altyapi.csproj" />
+  </Folder>
   <Folder Name="/src/Moduller/Pricing/">
     <Project Path="src/Moduller/Pricing/Altyapi/TupBayiProje.Moduller.Pricing.Altyapi.csproj" />
     <Project Path="src/Moduller/Pricing/Domain/TupBayiProje.Moduller.Pricing.Domain.csproj" />
+    <Project Path="src/Moduller/Pricing/Sozlesmeler/TupBayiProje.Moduller.Pricing.Sozlesmeler.csproj" />
   </Folder>
   <Folder Name="/src/Moduller/Cylinders/">
     <Project Path="src/Moduller/Cylinders/Sozlesmeler/TupBayiProje.Moduller.Cylinders.Sozlesmeler.csproj" />
