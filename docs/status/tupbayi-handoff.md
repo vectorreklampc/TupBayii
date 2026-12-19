@@ -989,3 +989,35 @@ Concurrency ve oversell korumasi (INV-STK-005):
   diff'le iliskisiz); CI 6/6.
 - Drift enjeksiyonu testlerde DISABLE/ENABLE TRIGGER ile yapilir —
   tutarlilik denetimi drift'li yazima izin vermez (kasten).
+
+## QUESTION — P08-GATE insan onayı (TBP-116 / TBP-105 epic)
+
+P08 Tüp Hareket Defteri ve Envanter çekirdeği tamamlandı. Onay istenen kapsam:
+
+- **SOT sahipliği**: `docs/mimari/Cylinder-Inventory-SOT-ve-Sahiplik-Sozlesmesi.md`
+  (TBP-106, PR #75) — SOT-CYL-001..003, SOT-INV-001..004, INV-STK-001..005,
+  ADR-004/005 sınırları + defer tablosu.
+- **Cylinders**: `tup.tup_turu` katalog + `HareketTuru` canonical sozlugu
+  (PR #76); `tup.musteri_tup_emaneti` iliski+depozito sorumlulugu, tek aktif
+  donem, fiziksel adet tutulmaz (PR #80); `tup.tup_degisim_kabul` marka kabul
+  listesi — harf-duyarsiz tekil, degerlendirme semantigi kayitli (PR #81).
+- **Inventory**: kapali lokasyon kumesi Depo/Arac/Musteri (PR #77);
+  `tup.stok_hareket` append-only ledger + `tup.stok_bakiye` projection,
+  taraf-basi kaynak/hedef durum, yon disiplini yazici+DB CHECK'leri (PR #78);
+  `tup.stok_sayim`+`stok_sayim_kalemi` sayim tutanagi, kapali state machine,
+  farklar SayimFarkDuzeltme hareketiyle deftere (PR #79); tek-tarafli
+  tedarik turlerinde fazladan-taraf = gizli transfer yasagi (PR #82).
+- **Concurrency**: deterministik kilit sirasi — kutuplu transfer deadlock'u
+  tamamen onlendi (red kanitli), oversell/duplicate/lost-update/ilk-cekim
+  eszamanlilik kanitlari (PR #83).
+- **Reconciliation**: `tup.stok_uyum` append-only gorunur kayit +
+  deterministik `stok_bakiye_rebuild` (ayni ledger ayni projection);
+  dogrudan-yazim guard'i deger denetimi (ledger agregatiyla birebir
+  tutarli olmayan derinlik-0 yazimi gecemez); uyum SHARE ROW EXCLUSIVE
+  ile dondurulmus ledger'da tek tx (PR #84).
+- **Defer'ler**: sayim/adjustment API ucu, depozito tahsilati ve policy
+  evaluation contract'i Sales fazi; audit hedefi TBP-202.
+- **Kanit**: tam suit 325 Birim + 69 Mimari + 793 Entegrasyon; her PR'da
+  codex diff review (bulgular giderildi) + CI 6/6.
+
+Soru: P08-GATE onaylanıyor mu? Onayla P09 (Satış ve POS) açılır.
