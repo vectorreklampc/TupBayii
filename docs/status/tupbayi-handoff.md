@@ -1602,8 +1602,8 @@ WORK_DONE TBP-139 (2026-12-19, PR #104, squash 302ee00)
   semasi); OperasyonAyarlariTanimlaAsync seed (fail-closed politika
   okumasi); sema-sayisi assert'i 31->35 (yorum guncellendi).
 - Davranis notu: TeslimEt eszamanli kaybedeni GOREV_DURUM degil
-  sahip-ozet replay'i dondurur — sozlesme 4 ile uyumlu, GS-04b'ye
-  islenmedi mi -> islendi.
+  sahip-ozet replay'i dondurur — sozlesme 4 ile uyumlu; GS-04b
+  oracle bu davranisa gore yazildi.
 - Testler: 30/30 eszamanli filtreli; tam suit 432+69+931/939 (8 bilinen
   Npgsql havuz flake'i — izole 8/8 yesil).
 - Codex: bulgu yok (test-only patch).
