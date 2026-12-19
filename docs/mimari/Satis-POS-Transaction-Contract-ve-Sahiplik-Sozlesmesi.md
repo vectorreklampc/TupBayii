@@ -174,24 +174,58 @@ karara bağlanır.
 
 ## 3. Reversal, iptal ve düzeltme (`SOT-SAL-002`)
 
-- İptal: `Tamamlandi → Iptal`; orchestration'ın tersi tek transaction'da
-  yazılır — stok için bağlı ters hareketler (`ters_kayit_id`; stok
-  reversal tekilliği `INV-STK-004` + `ux_hareket_ters_tek`), cari ve
-  ödeme/kasa etkileri için Accounting reversal posting'i
-  (`INV-FIN-002` + `ux_cari_ters_tek`), emanet ilişkisi için Cylinders
-  command'ı.
+- İptal: `Taslak → Iptal` (yalnız durum değişimi) veya
+  `Tamamlandi → Iptal`; Tamamlandi iptalinde orchestration'ın tersi
+  tek transaction'da yazılır — stok için bağlı ters hareketler
+  (`ters_kayit_id`; stok reversal tekilliği `INV-STK-004` +
+  `ux_hareket_ters_tek`), cari ve ödeme/kasa etkileri için Accounting
+  reversal posting'i (`INV-FIN-002` + `ux_cari_ters_tek`).
+- **TBP-125 kararları (reversal modeli):**
+  - Ters stok hareketi `HareketTuru.TersKayit` satırıdır; kaynak ve
+    hedef tarafları orijinal hareketin yer değiştirmiş halidir —
+    bakiye tetikleyicisi kaynak−/hedef+ uyguladığından ters satır
+    orijinal etkiyi geri alır. `IStokHareketSozlesmesi.
+    TersHareketYazAsync` orijinali `(isletme_id, hareket_anahtari)`
+    tekilinden bulur; yoksa `STOK_TERS`, orijinal zaten ters kayıtsa
+    yine reddedilir (ters-in-tersi yasak).
+  - Ters cari posting `ICariSatisPostingSozlesmesi.
+    SatisTersPostingYazAsync` ile yazılır: orijinal
+    `satis-cari:{satisId}:*` kayıtlarının her biri `TersKayitOlustur`
+    ile Bore↔Alacak terslenir; anahtarlar `satis-ters:{satisId}:*`
+    kalıbındadır. Orijinal borç kaydı yoksa `CARI_TERS` (fail-closed).
+  - **Emanet için ayrı Cylinders yazımı gerekmez** (TBP-125 kararı):
+    depozito yükümlülüğü `depozito_birim_tutari × ledger adedi`'nden
+    türetilir — ters hareketler fiziksel sayımı geri aldığından
+    yükümlülük kendiliğinden düzelir. Emanet kaydının depozito şartı
+    "son anlaşma" olarak kalır; reversal'da geri alınmaz (geçmiş şart
+    tutulmaz — kabul edilmiş sınır).
+  - Reversal satışı `durum=Tamamlandi` olarak doğar, `ters_satis_id =
+    orijinal.Id` taşır → `ux_satis_ters_tek` orijinal-id üzerinde tek
+    reversal'ı zorlar. Orijinal satış `durum=Ters` olup reversal'a
+    işaret eder (çift yönlü bağ). Reversal satırı `Taslak` iken
+    `ters_satis_id` taşıyamaz (`ck_satis_zamanlar`) — işaret
+    `Taslak→Tamamlandi` geçişinde yazılır.
+  - Reversal kalemleri orijinalin birebir kopyasıdır (tutarlar,
+    `liste_birim_fiyat`, depozito, `iade_tup_turu_id`, değişim karar
+    snapshot'ı, indirim, onay). Yetki trigger'ı reversal'da da
+    çalışır — orijinal onaysız indirim taşıyorsa ve politika
+    sonradan açılmışsa reversal yalnız yeni `fiyat_onay_kullanici_id`
+    ile tamamlanabilir.
 - Ters (`Ters`): aynı gün sonrası/teslim sonrası düzeltme; yeni
   reversal satışı orijinal `satis` kaydına bağlanır, kendi
   `SAT-YYYY-NNNNNN` belge numarasını `BelgeNumaraUretici`'nden alır.
   Orijinal satışın tek aktif reversal'ı olur — tekillik DB'de
-  orijinal-id üzerinde unique ile zorlanır; reversal idempotency
-  anahtarı `satis-ters:{orijinalId}:{sira}` kalıbıyla orijinal
-  satıştan türetilir (`INV-FIN-004`).
+  `ux_satis_ters_tek` ile zorlanır; reversal idempotency anahtarı
+  `satis-ters:{orijinalId}` olarak orijinal satıştan deterministik
+  türetilir (tekrar çağrı aynı kaydı replay eder), ters stok hareket
+  anahtarları `satis-ters:{orijinalId}:{sira}` (`:iade` suffix'li)
+  kalıbındadır (`INV-FIN-004`).
 - Ters satış da append-only'dir; orijinal satış overwrite edilmez.
 - Correction (satır düzeltmesi) serbest düzenleme değildir: düzeltme
-  ancak reversal + yeni satış ikilisiyle yapılır — kayıtların
-  korunması `INV-STK-004`, finansal reversal `INV-FIN-002`, işlem
-  bütünlüğü `INV-FIN-003`, duplicate/eşzamanlılık koruması
+  ancak reversal + yeni satış ikilisiyle yapılır (`TersSatisOlusturAsync`
+  + normal `TamamlaAsync` kompozisyonu) — kayıtların korunması
+  `INV-STK-004`, finansal reversal `INV-FIN-002`, işlem bütünlüğü
+  `INV-FIN-003`, duplicate/eşzamanlılık koruması
   `INV-STK-005`/`INV-FIN-004`.
 
 ## 4. Erişim ve authorization kuralları
@@ -242,7 +276,7 @@ karara bağlanır.
 | Depozito ve customer-held cylinder entegrasyonu | TBP-122 done (PR #88+) | `IMusteriEmanetSozlesmesi` upsert + kalem depozito snapshot'ı + `genel_toplam` depozito dahil (§2.1 TBP-122 kararları) |
 | Cross-brand policy POS entegrasyonu | TBP-123 done (PR #90) | `IDegisimPolitikasiSozlesmesi` evaluation satış tx'i içinde; karar snapshot'ı satıra (`iade_marka`, `iade_kapasite_kg`, `degisim_sonucu`); `IadeTupTuruId` ile çapraz-tür iade `MusteridenBosAlim`'i iade türünde yazar; ret → `SATIS_DEGISIM` tam rollback. Migration notu: karar zorunluluğu yalnız `Taslak→Tamamlandi` geçişindedir (İptal/Ters etkilenmez); migration-öncesi Taslak satışlar servis üzerinden tamamlanınca evaluation otomatik yeniden yapılır — eski kararsız iade satırının doğrudan tamamlanması fail-closed reddedilir |
 | Fiyat override, indirim, yetkilendirme | TBP-124 done (PR #91) | `indirim_tutari`/`indirim_gerekcesi`/`fiyat_onay_kullanici_id` satış snapshot'ı + kalem `liste_birim_fiyat` override tespiti; `fiyat_degisikligi_yonetici_onayi_zorunlu` in-tx okunur, ihlalde `SATIS_FIYAT_YETKI` (servis + trigger P0001); `FarkliMarkaDegisimiIzinli` ana anahtarı evaluation'a bağlandı (§4 TBP-124 kararları) |
-| Sale reversal/cancellation/correction akışları | TBP-125 | Contract §3'te; akış implementasyonu sonraki |
+| Sale reversal/cancellation/correction akışları | TBP-125 done (PR #92) | `IptalEtAsync` + `TersSatisOlusturAsync` (FOR UPDATE orijinal + mirror reversal + aynı-tx ters etkiler); `IStokHareketSozlesmesi.TersHareketYazAsync` (swap'li `TersKayit`), `ICariSatisPostingSozlesmesi.SatisTersPostingYazAsync` (`satis-ters:{id}:*`); emanet reversal'da yazımsız — yükümlülük ledger'dan türemsel (§3 TBP-125 kararları) |
 | Onaylı Figma'dan Desktop POS | TBP-126 | UI katmanı |
 | POS Golden Scenario + atomicity/concurrency/idempotency | TBP-127 | Kanıt paketi |
 | Araç/depo satış noktası lokasyon çözümleme | TBP-119'da kararlaştı | Çağıran `kaynakLokasyonId`/`hedefLokasyonId`'yi açık parametre verir; lokasyon çözümleme kuralı POS katmanının işi (servis contract'ta parametre olarak kalır) |

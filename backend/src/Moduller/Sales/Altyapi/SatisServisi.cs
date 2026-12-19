@@ -178,6 +178,13 @@ public sealed class SatisServisi(
             await islem.RollbackAsync(CancellationToken.None);
             throw;
         }
+        finally
+        {
+            // Commit/rollback sonrasi context'i islemden ayir — ayni
+            // baglam uzerindeki sonraki cagri olu transaction'a
+            // enlistli kalmaz (TBP-119 recovery dersi, TBP-125).
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+        }
 
         return satis;
     }
@@ -204,14 +211,7 @@ public sealed class SatisServisi(
 
         try
         {
-            var satis = await baglam.Satislar
-                .FromSqlInterpolated(
-                    $"SELECT * FROM tup.satis WHERE id = {satisId} FOR UPDATE")
-                .Include(s => s.Kalemler)
-                .Include(s => s.Odemeler)
-                .SingleOrDefaultAsync(iptal)
-                ?? throw new InvalidOperationException(
-                    "SATIS_YOK: satis kaydi bulunamadi.");
+            var satis = await SatisGetirKilitliAsync(satisId, iptal);
 
             if (indirimTutari is not null)
             {
@@ -233,6 +233,284 @@ public sealed class SatisServisi(
             await islem.RollbackAsync(CancellationToken.None);
             throw;
         }
+        finally
+        {
+            // Commit/rollback sonrasi context'i islemden ayir — ayni
+            // baglam uzerindeki sonraki cagri olu transaction'a
+            // enlistli kalmaz (TBP-119 recovery dersi, TBP-125).
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+        }
+    }
+
+    // SOT-SAL-002 / sozlesme 3 (TBP-125): iptal — Tamamlandi satisin
+    // tum etkileri tek tx'te geri alinir (ters stok hareketleri +
+    // ters cari posting'ler); Taslak satis yalniz durum degistirir.
+    // Satis satiri FOR UPDATE kilitlenir — eszamanli iptal/ters
+    // serilestirilir. Zaten Iptal durumundaki satis replay edilir
+    // (ters anahtarlar deterministiktir, ikinci etki uretilemez).
+    public async Task<Satis> IptalEtAsync(
+        Guid satisId,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default)
+    {
+        var baglanti = (NpgsqlConnection)baglam.Database.GetDbConnection();
+        await AcikTutAsync(baglanti, iptal);
+        await using var islem = await baglanti.BeginTransactionAsync(iptal);
+        await baglam.Database.UseTransactionAsync(islem, iptal);
+
+        try
+        {
+            var satis = await SatisGetirKilitliAsync(satisId, iptal);
+            if (satis.Durum == SatisDurumu.Iptal)
+            {
+                // Idempotent replay — etkiler ilk cagriyla
+                // commitlenmisti; dondurulebilecek tek sonuc budur.
+                await islem.CommitAsync(iptal);
+                return satis;
+            }
+
+            var tamamlandiMi = satis.Durum == SatisDurumu.Tamamlandi;
+
+            // Durum kapisini ters etkilerden once zorla — terminal
+            // satista deftere tek ters kayit dusmez.
+            satis.IptalEt(simdi);
+            if (tamamlandiMi)
+            {
+                await TersEtkileriYazAsync(satis, baglanti, islem, simdi, iptal);
+            }
+
+            await baglam.SaveChangesAsync(iptal);
+            await islem.CommitAsync(iptal);
+            return satis;
+        }
+        catch
+        {
+            await islem.RollbackAsync(CancellationToken.None);
+            throw;
+        }
+        finally
+        {
+            // Commit/rollback sonrasi context'i islemden ayir — ayni
+            // baglam uzerindeki sonraki cagri olu transaction'a
+            // enlistli kalmaz (TBP-119 recovery dersi, TBP-125).
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+        }
+    }
+
+    // SOT-SAL-002 / sozlesme 3 (TBP-125): reversal satis belgesi.
+    // Orijinal satis FOR UPDATE kilitlenir; kalem/odeme/karar/indirim
+    // kopyasiyla yeni bir SAT-YYYY-NNNNNN belgeli satis yaratilir
+    // (durum=Tamamlandi, ters_satis_id=orijinal.Id — ux_satis_ters_tek
+    // orijinal-id uzerinde tekligi zorlar); orijinal Ters'e gecer.
+    // Ters etkiler orijinalin anahtar kalibindan turetilir
+    // ('satis-ters:{orijinalId}:{sira}'; reversal satisin kendi
+    // idempotency anahtari 'satis-ters:{orijinalId}'). Tekrar cagri
+    // ayni reversal kaydini replay eder. fiyatOnayKullaniciId verilirse
+    // orijinalin onayinin yerine yazilir — orijinal indirim tasiyan ve
+    // onayi olmayan satisin reversal'i, politika sonradan acilmissa
+    // ancak yeni onayla tamamlanabilir.
+    public async Task<Satis> TersSatisOlusturAsync(
+        Guid isletmeId,
+        Guid orijinalSatisId,
+        DateTimeOffset simdi,
+        Guid? fiyatOnayKullaniciId = null,
+        CancellationToken iptal = default)
+    {
+        var tersAnahtar = $"satis-ters:{orijinalSatisId}";
+        var tersOzeti = TersIstekOzetiHesapla(orijinalSatisId, fiyatOnayKullaniciId);
+        var mevcut = await IdempotencydenGetirAsync(isletmeId, tersAnahtar, iptal);
+        if (mevcut is not null)
+        {
+            return ReplayVeyaCakis(mevcut, tersOzeti);
+        }
+
+        var baglanti = (NpgsqlConnection)baglam.Database.GetDbConnection();
+        await AcikTutAsync(baglanti, iptal);
+        await using var islem = await baglanti.BeginTransactionAsync(iptal);
+        await baglam.Database.UseTransactionAsync(islem, iptal);
+
+        try
+        {
+            var orijinal = await SatisGetirKilitliAsync(orijinalSatisId, iptal);
+            if (orijinal.IsletmeId != isletmeId)
+            {
+                throw new InvalidOperationException(
+                    "SATIS_YOK: satis kaydi bulunamadi.");
+            }
+
+            // Durum kapisini reversal yaratmadan once zorla — Ters
+            // satisin zaten bir reversal'i vardir (replay), Taslak/
+            // Iptal terslenemez.
+            if (orijinal.Durum == SatisDurumu.Ters)
+            {
+                var bagli = await baglam.Satislar
+                    .SingleAsync(satis => satis.Id == orijinal.TersSatisId, iptal);
+                await islem.CommitAsync(iptal);
+                return bagli;
+            }
+
+            if (orijinal.Durum != SatisDurumu.Tamamlandi)
+            {
+                throw new InvalidOperationException(
+                    $"SATIS_DURUM: islem Tamamlandi durumu gerektirir, {orijinal.Durum} durumunda.");
+            }
+
+            // Reversal belgesi: satirlari birebir kopyalanir (tutarlar,
+            // degisim kararlari, indirim, onay) — kendi SAT belge
+            // numarasiyla Tamamlandi dogar ve orijinali isaretler.
+            var ters = Satis.TaslakOlustur(
+                isletmeId, orijinal.MusteriId, tersAnahtar, tersOzeti, simdi);
+            foreach (var kalem in orijinal.Kalemler.OrderBy(kalem => kalem.Sira))
+            {
+                ters.KalemEkle(
+                    kalem.TupTuruId,
+                    kalem.Miktar,
+                    kalem.BosIadeMiktari,
+                    kalem.BirimFiyat,
+                    kalem.DepozitoBirimTutari,
+                    kalem.IadeTupTuruId,
+                    kalem.ListeBirimFiyati);
+            }
+
+            foreach (var odeme in orijinal.Odemeler.OrderBy(odeme => odeme.Sira))
+            {
+                ters.OdemeEkle(odeme.Turu, odeme.Tutar);
+            }
+
+            ters.IndirimYaz(orijinal.IndirimTutari, orijinal.IndirimGerekcesi);
+            var onay = fiyatOnayKullaniciId ?? orijinal.FiyatOnayKullaniciId;
+            if (onay is not null)
+            {
+                ters.FiyatOnayiYaz(onay.Value);
+            }
+
+            foreach (var kalem in orijinal.Kalemler.Where(kalem => kalem.BosIadeMiktari > 0))
+            {
+                ters.DegisimKarariYaz(
+                    kalem.Sira,
+                    kalem.IadeMarka!,
+                    kalem.IadeKapasiteKg!.Value,
+                    kalem.DegisimSonucu!.Value);
+            }
+
+            baglam.Satislar.Add(ters);
+
+            var belgeNo = await belgeNumara.SonrakiSatisNumarasiAsync(
+                baglanti, islem, isletmeId, simdi.Year, iptal);
+
+            // Kalem/odeme/karar snapshot'i durum gecisinden once
+            // flush edilir — satis_kilit_engelle Tamamlandi
+            // kontrollerinde satirlarin son halini gormeli.
+            await baglam.SaveChangesAsync(iptal);
+            ters.Tamamla(belgeNo, simdi, tersSatisId: orijinal.Id);
+
+            await TersEtkileriYazAsync(orijinal, baglanti, islem, simdi, iptal);
+            orijinal.TersBagla(ters.Id, simdi);
+
+            await baglam.SaveChangesAsync(iptal);
+            await islem.CommitAsync(iptal);
+            return ters;
+        }
+        catch (DbUpdateException hata) when (IdempotencyCakismasiMi(hata))
+        {
+            // Ayni reversal anahtarini baska bir istek claim etti —
+            // kazanan commit'lediginde kayit committed gorunur;
+            // context'i olu transaction'dan ayirip replay et.
+            await islem.RollbackAsync(CancellationToken.None);
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+            var sahiplenen = await IdempotencydenGetirAsync(isletmeId, tersAnahtar, iptal);
+            if (sahiplenen is null)
+            {
+                throw;
+            }
+
+            return ReplayVeyaCakis(sahiplenen, tersOzeti);
+        }
+        catch
+        {
+            await islem.RollbackAsync(CancellationToken.None);
+            throw;
+        }
+        finally
+        {
+            // Commit/rollback sonrasi context'i islemden ayir — ayni
+            // baglam uzerindeki sonraki cagri olu transaction'a
+            // enlistli kalmaz (TBP-119 recovery dersi, TBP-125).
+            await baglam.Database.UseTransactionAsync(null, CancellationToken.None);
+        }
+    }
+
+    // Tamamlandi satisin tum etkilerini verilen conn+tx'e geri alir
+    // (sozlesme 3): her kalemin teslim hareketi ve varsa iade
+    // hareketi ters kayitla, cari posting'ler ters kayitla
+    // duzeltilir. Ters anahtarlar 'satis-ters:{satisId}:*' kalibiyla
+    // deterministiktir — hem Iptal hem Ters akisi ayni kalibi
+    // kullanir; satis iki kez terslenemeyecegi icin anahtarlar
+    // cakismaz. Emanet icin ayri Cylinders yazimi gerekmez:
+    // depozito yukumlulugu birim tutar x ledger adedinden turetilir;
+    // ters hareketler fiziksel sayimi geri aldigindan yukumluluk
+    // kendiliginden duzelir (emanet sarti 'son anlasma' olarak kalir —
+    // reversal'da geri alinmaz, gecmis tutulmaz).
+    private async Task TersEtkileriYazAsync(
+        Satis orijinal,
+        DbConnection baglanti,
+        DbTransaction islem,
+        DateTimeOffset simdi,
+        CancellationToken iptal)
+    {
+        foreach (var kalem in orijinal.Kalemler.OrderBy(kalem => kalem.Sira))
+        {
+            await stok.TersHareketYazAsync(
+                baglanti,
+                islem,
+                orijinal.IsletmeId,
+                $"satis:{orijinal.Id}:{kalem.Sira}",
+                $"satis-ters:{orijinal.Id}:{kalem.Sira}",
+                simdi,
+                iptal);
+
+            if (kalem.BosIadeMiktari > 0)
+            {
+                await stok.TersHareketYazAsync(
+                    baglanti,
+                    islem,
+                    orijinal.IsletmeId,
+                    $"satis:{orijinal.Id}:{kalem.Sira}:iade",
+                    $"satis-ters:{orijinal.Id}:{kalem.Sira}:iade",
+                    simdi,
+                    iptal);
+            }
+        }
+
+        if (orijinal.MusteriId is not null)
+        {
+            await cariPosting.SatisTersPostingYazAsync(
+                baglanti,
+                islem,
+                orijinal.IsletmeId,
+                orijinal.MusteriId.Value,
+                orijinal.Id,
+                simdi,
+                iptal);
+        }
+    }
+
+    private async Task<Satis> SatisGetirKilitliAsync(Guid satisId, CancellationToken iptal) =>
+        await baglam.Satislar
+            .FromSqlInterpolated(
+                $"SELECT * FROM tup.satis WHERE id = {satisId} FOR UPDATE")
+            .Include(satis => satis.Kalemler)
+            .Include(satis => satis.Odemeler)
+            .SingleOrDefaultAsync(iptal)
+            ?? throw new InvalidOperationException(
+                "SATIS_YOK: satis kaydi bulunamadi.");
+
+    private static string TersIstekOzetiHesapla(
+        Guid orijinalSatisId, Guid? fiyatOnayKullaniciId)
+    {
+        var duz = $"TERS|{orijinalSatisId:D}|{fiyatOnayKullaniciId?.ToString("D") ?? "-"}";
+        return Convert.ToHexString(
+            SHA256.HashData(Encoding.UTF8.GetBytes(duz)));
     }
 
     // SOT-SAL-002 / sozlesme 2.3 adimlari: belge no -> stok teslim

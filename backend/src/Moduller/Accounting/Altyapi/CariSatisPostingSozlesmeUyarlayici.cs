@@ -127,4 +127,77 @@ public sealed class CariSatisPostingSozlesmeUyarlayici(DogrulanmisTenantBaglami 
         await baglam.SaveChangesAsync(iptal);
         return borc.Id;
     }
+
+    public async Task<IReadOnlyList<Guid>> SatisTersPostingYazAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid musteriId,
+        Guid satisId,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default)
+    {
+        ArgumentNullException.ThrowIfNull(baglanti);
+        ArgumentNullException.ThrowIfNull(islem);
+        if (islem.Connection != baglanti)
+        {
+            throw new ArgumentException(
+                "Islem baglantisi verilen baglantiyla ayni olmalidir.", nameof(islem));
+        }
+
+        if (isletmeId == Guid.Empty)
+        {
+            throw new ArgumentException("Isletme kimligi bos olamaz.", nameof(isletmeId));
+        }
+
+        if (musteriId == Guid.Empty)
+        {
+            throw new ArgumentException("Musteri kimligi bos olamaz.", nameof(musteriId));
+        }
+
+        if (satisId == Guid.Empty)
+        {
+            throw new ArgumentException("Satis kimligi bos olamaz.", nameof(satisId));
+        }
+
+        var secenekler = new DbContextOptionsBuilder<AccountingTenantVeritabaniBaglami>()
+            .UseNpgsql(baglanti)
+            .Options;
+        await using var baglam = new AccountingTenantVeritabaniBaglami(secenekler, tenantBaglami);
+        await baglam.Database.UseTransactionAsync(islem, iptal);
+
+        // Satis posting'leriyle ayni musteri kilit namespace'i — ters
+        // yazim ile olasi es zamanli posting serilestirilir.
+        await baglam.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(20261214, hashtext({musteriId.ToString()}))",
+            iptal);
+
+        var orijinaller = await baglam.CariHareketler
+            .Where(hareket =>
+                hareket.IsletmeId == isletmeId &&
+                hareket.MusteriId == musteriId &&
+                hareket.IdempotencyAnahtari.StartsWith($"satis-cari:{satisId}:"))
+            .OrderBy(hareket => hareket.IdempotencyAnahtari)
+            .ToListAsync(iptal);
+        if (orijinaller.All(hareket => hareket.Turu != CariHareketTuru.Borc))
+        {
+            throw new InvalidOperationException(
+                $"CARI_TERS: satis {satisId} icin orijinal borc kaydi bulunamadi; " +
+                "posting'siz musterili satis terslenemez.");
+        }
+
+        // 'satis-cari:{id}:borc' -> 'satis-ters:{id}:borc';
+        // ':tahsilat:{sira}' suffix'i aynen tasinir — deterministik
+        // anahtar tekrar cagrinin ikinci etki uretmesini engeller.
+        var tersler = orijinaller
+            .Select(orijinal => CariHareket.TersKayitOlustur(
+                orijinal,
+                $"satis-ters:{satisId}:" +
+                    orijinal.IdempotencyAnahtari[($"satis-cari:{satisId}:".Length)..],
+                simdi))
+            .ToList();
+        baglam.CariHareketler.AddRange(tersler);
+        await baglam.SaveChangesAsync(iptal);
+        return tersler.Select(ters => ters.Id).ToList();
+    }
 }
