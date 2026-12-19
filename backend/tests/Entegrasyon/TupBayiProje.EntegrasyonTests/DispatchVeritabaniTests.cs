@@ -360,7 +360,7 @@ public sealed class DispatchVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
-        await uygulayici.UygulaAsync(dize, OrdersMigrationAdimlari.DispatchSemaSurumu);
+        await uygulayici.UygulaAsync(dize, OrdersMigrationAdimlari.GorevIadeKapanisSurumu);
         return dize;
     }
 
@@ -567,7 +567,8 @@ public sealed class DispatchVeritabaniTests(PostgreSqlKonteyneri postgreSql)
             new StokHareketSozlesmeUyarlayici(baglam.TenantBaglami),
             new TeslimatSozlesmeUyarlayici(baglam.TenantBaglami),
             new MusteriEmanetSozlesmeUyarlayici(baglam.TenantBaglami),
-            new TeslimatTahsilatSozlesmeUyarlayici(baglam.TenantBaglami));
+            new TeslimatTahsilatSozlesmeUyarlayici(baglam.TenantBaglami),
+            new StokSayimSozlesmeUyarlayici(baglam.TenantBaglami));
 
     private static async Task AssertSqlHatasiAsync(string dize, string sqlState, string sql)
     {

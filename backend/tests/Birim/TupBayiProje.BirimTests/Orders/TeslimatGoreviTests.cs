@@ -127,4 +127,64 @@ public sealed class TeslimatGoreviTests
         Assert.Throws<InvalidOperationException>(() =>
             gorev.DurumDegistir(GorevDurumu.Atandi, Simdi.AddMinutes(2)));
     }
+
+    [Fact]
+    public void IadeyiKapat_TerminalGorevde_KapanisZamaniYazar()
+    {
+        var gorev = YeniGorev();
+        gorev.Ata(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(),
+            10m, Simdi.AddMinutes(1));
+        gorev.DurumDegistir(GorevDurumu.Tamamlandi, Simdi.AddMinutes(5));
+
+        gorev.IadeyiKapat(Simdi.AddMinutes(30));
+
+        Assert.Equal(Simdi.AddMinutes(30).ToUniversalTime(), gorev.IadeKapanisZamani);
+    }
+
+    [Theory]
+    [InlineData(GorevDurumu.Iptal)]
+    [InlineData(GorevDurumu.Basarisiz)]
+    public void IadeyiKapat_IptalVeBasarisizGorevde_Yazar(GorevDurumu terminal)
+    {
+        var gorev = YeniGorev();
+        gorev.Ata(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(),
+            10m, Simdi.AddMinutes(1));
+        gorev.DurumDegistir(terminal, Simdi.AddMinutes(5));
+
+        gorev.IadeyiKapat(Simdi.AddMinutes(30));
+
+        Assert.NotNull(gorev.IadeKapanisZamani);
+    }
+
+    [Theory]
+    [InlineData(GorevDurumu.Bekliyor)]
+    [InlineData(GorevDurumu.Atandi)]
+    public void IadeyiKapat_AktifGorevde_Reddedilir(GorevDurumu hedef)
+    {
+        var gorev = YeniGorev();
+        if (hedef == GorevDurumu.Atandi)
+        {
+            gorev.Ata(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(),
+                10m, Simdi.AddMinutes(1));
+        }
+
+        var hata = Assert.Throws<InvalidOperationException>(
+            () => gorev.IadeyiKapat(Simdi.AddMinutes(30)));
+        Assert.Contains("GOREV_DURUM", hata.Message);
+        Assert.Null(gorev.IadeKapanisZamani);
+    }
+
+    [Fact]
+    public void IadeyiKapat_IkinciCagri_ReplayNoOp()
+    {
+        var gorev = YeniGorev();
+        gorev.Ata(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(),
+            10m, Simdi.AddMinutes(1));
+        gorev.DurumDegistir(GorevDurumu.Tamamlandi, Simdi.AddMinutes(5));
+        gorev.IadeyiKapat(Simdi.AddMinutes(30));
+
+        gorev.IadeyiKapat(Simdi.AddMinutes(40));
+
+        Assert.Equal(Simdi.AddMinutes(30).ToUniversalTime(), gorev.IadeKapanisZamani);
+    }
 }

@@ -12,6 +12,8 @@ public static class OrdersMigrationAdimlari
 
     public const string DispatchSemaSurumu = "20261223110000_DispatchSema";
 
+    public const string GorevIadeKapanisSurumu = "20261224100000_GorevIadeKapanis";
+
     public static IReadOnlyList<TenantMigrationAdimi> Adimlar { get; } =
     [
         new TenantMigrationAdimi(
@@ -276,6 +278,72 @@ public static class OrdersMigrationAdimlari
                 "CREATE TRIGGER trg_gorev_kilit BEFORE UPDATE OR DELETE " +
                 "ON tup.teslimat_gorev FOR EACH ROW " +
                 "EXECUTE FUNCTION tup.gorev_kilit_engelle()",
+            ]),
+
+        // TBP-138 / sozlesme 2.5: arac-iade kapanis kaydi — tur
+        // donusunde sayim kapanisinin yapildigini gosteren write-once
+        // alan. ck_gorev_iade: iade kapanisi yalniz terminal gorevde
+        // yazilabilir. Kilit fonksiyonu genisletilir: terminal gorevde
+        // diger tum alanlar ayni kalmak sartiyla yalniz
+        // iade_kapanis_zamani NULL->deger gecisi serbest; yazilmis
+        // kapanis degistirilemez.
+        new TenantMigrationAdimi(
+            GorevIadeKapanisSurumu,
+            [
+                "ALTER TABLE tup.teslimat_gorev " +
+                "ADD COLUMN IF NOT EXISTS iade_kapanis_zamani timestamptz, " +
+                "ADD CONSTRAINT ck_gorev_iade " +
+                "CHECK (iade_kapanis_zamani IS NULL OR " +
+                "durum IN ('Tamamlandi', 'Iptal', 'Basarisiz'))",
+                "CREATE OR REPLACE FUNCTION tup.gorev_kilit_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "RAISE EXCEPTION 'teslimat gorevi silinemez (kayit korunur)'; " +
+                "END IF; " +
+                "IF NEW.iade_kapanis_zamani IS DISTINCT FROM OLD.iade_kapanis_zamani " +
+                "AND OLD.iade_kapanis_zamani IS NOT NULL THEN " +
+                "RAISE EXCEPTION 'iade kapanisi degistirilemez'; " +
+                "END IF; " +
+                "IF OLD.durum IN ('Tamamlandi', 'Iptal', 'Basarisiz') THEN " +
+                "IF NOT (" +
+                "OLD.iade_kapanis_zamani IS NULL AND " +
+                "NEW.iade_kapanis_zamani IS NOT NULL AND " +
+                "NEW.id IS NOT DISTINCT FROM OLD.id AND " +
+                "NEW.isletme_id IS NOT DISTINCT FROM OLD.isletme_id AND " +
+                "NEW.siparis_id IS NOT DISTINCT FROM OLD.siparis_id AND " +
+                "NEW.durum IS NOT DISTINCT FROM OLD.durum AND " +
+                "NEW.kurye_id IS NOT DISTINCT FROM OLD.kurye_id AND " +
+                "NEW.arac_id IS NOT DISTINCT FROM OLD.arac_id AND " +
+                "NEW.arac_lokasyon_id IS NOT DISTINCT FROM OLD.arac_lokasyon_id AND " +
+                "NEW.gerekli_kapasite_kg IS NOT DISTINCT FROM OLD.gerekli_kapasite_kg AND " +
+                "NEW.olusturma_zamani IS NOT DISTINCT FROM OLD.olusturma_zamani AND " +
+                "NEW.kapanis_zamani IS NOT DISTINCT FROM OLD.kapanis_zamani" +
+                ") THEN " +
+                "RAISE EXCEPTION 'terminal durumdaki gorev degistirilemez'; " +
+                "END IF; " +
+                "END IF; " +
+                "IF NEW.id IS DISTINCT FROM OLD.id OR " +
+                "NEW.isletme_id IS DISTINCT FROM OLD.isletme_id OR " +
+                "NEW.siparis_id IS DISTINCT FROM OLD.siparis_id OR " +
+                "NEW.olusturma_zamani IS DISTINCT FROM OLD.olusturma_zamani THEN " +
+                "RAISE EXCEPTION 'gorev kayit alanlari degistirilemez'; " +
+                "END IF; " +
+                "IF OLD.kurye_id IS NOT NULL AND (" +
+                "NEW.kurye_id IS DISTINCT FROM OLD.kurye_id OR " +
+                "NEW.arac_id IS DISTINCT FROM OLD.arac_id OR " +
+                "NEW.arac_lokasyon_id IS DISTINCT FROM OLD.arac_lokasyon_id OR " +
+                "NEW.gerekli_kapasite_kg IS DISTINCT FROM OLD.gerekli_kapasite_kg) THEN " +
+                "RAISE EXCEPTION 'atama snapshoti degistirilemez'; " +
+                "END IF; " +
+                "IF NEW.durum IS DISTINCT FROM OLD.durum AND NOT (" +
+                "(OLD.durum = 'Bekliyor' AND NEW.durum IN ('Atandi', 'Iptal')) OR " +
+                "(OLD.durum = 'Atandi' AND NEW.durum IN " +
+                "('Tamamlandi', 'Iptal', 'Basarisiz'))) THEN " +
+                "RAISE EXCEPTION 'gecersiz gorev durum gecisi'; " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
             ]),
     ];
 }

@@ -55,6 +55,8 @@ public sealed class DeliveryTenantVeritabaniBaglami : DbContext
             varlik.Property(teslimat => teslimat.OlusturmaZamani).HasColumnName("olusturma_zamani");
             varlik.Property(teslimat => teslimat.GuncellemeZamani).HasColumnName("guncelleme_zamani");
             varlik.Property(teslimat => teslimat.KapanisZamani).HasColumnName("kapanis_zamani");
+            varlik.Property(teslimat => teslimat.IadeKapanisZamani)
+                .HasColumnName("iade_kapanis_zamani");
             varlik.HasIndex(teslimat => teslimat.IsletmeId).HasDatabaseName("ix_teslimat_isletme_id");
             varlik.HasMany(teslimat => teslimat.Denemeler)
                 .WithOne()

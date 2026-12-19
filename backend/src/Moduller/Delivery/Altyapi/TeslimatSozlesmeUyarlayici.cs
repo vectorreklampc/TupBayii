@@ -367,6 +367,31 @@ public sealed class TeslimatSozlesmeUyarlayici(DogrulanmisTenantBaglami tenantBa
         await baglam.SaveChangesAsync(iptal);
     }
 
+    public async Task IadeKapatAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid gorevId,
+        DateTimeOffset simdi,
+        CancellationToken iptal = default)
+    {
+        await using var baglam = BaglamKurAsync(baglanti, islem);
+        await baglam.Database.UseTransactionAsync(islem, iptal);
+
+        var teslimat = await baglam.Teslimatlar
+            .SingleOrDefaultAsync(
+                t => t.IsletmeId == isletmeId && t.GorevId == gorevId, iptal);
+        // Yukle oncesi terminal yapilmis gorevde teslimat henuz yok —
+        // iade kapanisi "varsa" semantigi tasir.
+        if (teslimat is null)
+        {
+            return;
+        }
+
+        teslimat.IadeyiKapat(simdi);
+        await baglam.SaveChangesAsync(iptal);
+    }
+
     public async Task<TeslimatOzet> TeslimatGetirByGorevAsync(
         DbConnection baglanti,
         DbTransaction islem,
