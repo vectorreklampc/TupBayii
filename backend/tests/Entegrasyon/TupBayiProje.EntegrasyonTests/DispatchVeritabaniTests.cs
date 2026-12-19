@@ -280,6 +280,38 @@ public sealed class DispatchVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     }
 
     [Fact]
+    public async Task GorevOlusturAsync_EszamanliIkiCagri_TekAktifGorevReplay()
+    {
+        // GS-TBP-139-03d: ayni siparise paralel gorev acma — ikisi de
+        // bos gorup insert dener; ux_gorev_siparis_aktif kaybedeni
+        // yakalar, kazanan gorev replay edilir. Tek satir kalir.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+
+        var bariyer = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task<TeslimatGorevi> DenemeAsync()
+        {
+            await bariyer.Task;
+            await using var baglam = BaglamOlustur(dize, tenantBaglami);
+            return await DispatchOlustur(baglam).GorevOlusturAsync(
+                fikstur.IsletmeId, fikstur.SiparisId, Simdi);
+        }
+
+        var cagri1 = DenemeAsync();
+        var cagri2 = DenemeAsync();
+        bariyer.SetResult();
+        var gorevler = await Task.WhenAll(cagri1, cagri2);
+
+        Assert.Equal(gorevler[0].Id, gorevler[1].Id);
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        Assert.Equal(
+            1,
+            await oku.TeslimatGorevleri.CountAsync(g => g.SiparisId == fikstur.SiparisId));
+    }
+
+    [Fact]
     public async Task GorevAtaAsync_KuryeBaskaGorevde_AtamaCakisma()
     {
         // Ayni kurye ikinci bir aktif goreve atanamaz — ux_gorev_kurye_aktif.
