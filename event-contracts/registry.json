@@ -35,6 +35,24 @@
       "SchemaRevision": 1,
       "schema": "schemas/TenantProvisioningStateChanged.schema.json",
       "example": "examples/TenantProvisioningStateChanged.json"
+    },
+    {
+      "name": "CashMovementPosted",
+      "SchemaRevision": 1,
+      "schema": "schemas/CashMovementPosted.schema.json",
+      "example": "examples/CashMovementPosted.json"
+    },
+    {
+      "name": "AccountMovementPosted",
+      "SchemaRevision": 1,
+      "schema": "schemas/AccountMovementPosted.schema.json",
+      "example": "examples/AccountMovementPosted.json"
+    },
+    {
+      "name": "DayCloseCompleted",
+      "SchemaRevision": 1,
+      "schema": "schemas/DayCloseCompleted.schema.json",
+      "example": "examples/DayCloseCompleted.json"
     }
   ]
 }

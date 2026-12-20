@@ -303,6 +303,51 @@ Tek-tx akisi (`SayimYaz`):
 - `ters_kayit_id` hicbir zincirleme degismez; tersin tersi orijinal kayda
   degil yeni bir islem kaydina tekabul eder.
 
+### 2.8 Denetim izi, rapor projection ve event yuzeyi (TBP-149)
+
+Denetim izi (audit hedefi tenant DB — INV-TEN zorunlu karari,
+`stok_bakiye`/TBP-115 emsali):
+
+- `tup.denetim_iz` append-only'dir: `kasa_hareket`, `cari_hareket`,
+  `tahsilat`, `gider` ve `gun_sonu` tablolarinin her INSERT/UPDATE'i
+  ayni tx'te `denetim_iz_yaz()` trigger'iyla `(kaynak_tablo, kaynak_id,
+  islem, ozet=NEW jsonb, kayit_zamani)` kaydi uretir. UPDATE/DELETE/
+  TRUNCATE trigger ile reddedilir. Denetim izi authoritative business
+  state degildir ve sessizce degistirilemez.
+
+Rapor projection'lari (authoritative degil — ledger'dan turetilir):
+
+- `tup.rapor_kasa_gun`: `(isletme, kasa, is_gunu)` bazinda nakit
+  giris/cikis (beklenen filtresiyle ayni kural: Nakit-etkili ve
+  SayimFarki olmayan satirlar), kart/banka ayri kirilim, isaretli
+  sayim farki, satir sayisi ve `gun_sonu` snapshot'i. `kasa_hareket`
+  ve `gun_sonu` trigger'lariyla ayni tx'te beslenir.
+- `tup.rapor_cari_bakiye`: `(isletme, musteri)` bazinda borc/alacak
+  toplami, satir sayisi ve son kayit zamani. `cari_hareket` INSERT
+  trigger'iyla beslenir.
+- Dogrudan yazim guard'lari deger denetimidir: derinlik 0'da ancak
+  ledger'dan turetilmis satirla birebir ayni yazim gecer; drift
+  uretebilecek her yazim ve anahtar tasiymasi reddedilir. DELETE ancak
+  kaynak satiri kalmayan kovada serbesttir; TRUNCATE her zaman
+  reddedilir.
+- `tup.rapor_kasa_gun_rebuild(isletme)` ve
+  `tup.rapor_cari_bakiye_rebuild(isletme)` deterministiktir: kaynak
+  tablolari SHARE ROW EXCLUSIVE kilitler, ayni ledger'dan ayni
+  projection'i uretir (zaman damgasi kaynak satirlardan turetilir).
+- `KasaCariRaporUyumlastirici` ledger'dan bagimsiz hesap yapip
+  projection'la karsilastirir; her calisma `tup.rapor_uyum`'a
+  (append-only) iz birakir. Drift sessizce duzeltilemez — onarim
+  yalnizca rebuild fonksiyonlariyladir.
+
+Event yuzeyi:
+
+- `CashMovementPosted`, `AccountMovementPosted` ve
+  `DayCloseCompleted` event contract'lari `event-contracts/`
+  registry'sinde sema+ornek payload ile tanimlidir; payload
+  metadata-only'dir (tutar/state degil kimlik+surum+zaman tasir).
+- Runtime emission outbox'a kadar dokümante defer'dir; contract'lar
+  tiket baglaminda tuketici baglanmadan onceki dondurma noktasidir.
+
 ## 3. Reversal / correction ve kapali-donem kilidi (TBP-148)
 
 - Tek reversal mekanizmasi: bagli `TersKayit` satiri (cari `TersKayit`
@@ -366,7 +411,7 @@ Concurrency bariyerleri (TBP-150 GS paketinin oracle kaynagi):
 | Kapali gunun yeniden acilmasi | Duzeltme yolu (§3) yeterli; unclose akisi is karari | — |
 | Offline kasa/zarf komutlari | `SOT-SYN-001`/`INV-OFF` fazina ait | — |
 | Gider belge no'su | Gider kaydina `GID-*` benzeri belge prefixi uretilmez; BelgeTuru'nde karsiligi yok — ihtiyac dogarsa BelgeTuru genisletme ayri karar | — |
-| Rapor/audit projection detayi | `SOT-ACC-002`'nin "rapor projection event'leri" yuzeyi TBP-149'da tanimlanir; bu sozlesme yalniz ledger gerceklerini kapatir | TBP-149 |
+| Rapor/audit projection event emission | Tablolar, guard'lar, rebuild ve uyumlastirici §2.8'de kuruldu; runtime event emission (outbox) tuketici baglanmadan defer | TBP-149 |
 | Musteri borc-alacak mahsup akisi | `odemeTuru = Cari` tahsilat `TAHSILAT_TUR` ile reddedilir (§2.3); mahsup/odenmis-alacak karsilastirma akisi is karari | — |
 | Banka hesap ledger'i | `Banka` odeme kasa kaydina Giris yazilir (P09 kurali); banka hesap ayrimi bu fazda yok | — |
 
@@ -380,7 +425,7 @@ Concurrency bariyerleri (TBP-150 GS paketinin oracle kaynagi):
 | TBP-146 beklenen kasa mutabakat | §2.2, §2.5 | `SatisTahsilat` kopru satirlari + beklenen kasa turetimi (vardiyali+vardiyasiz); satis replay'i ikinci etki uretmez |
 | TBP-147 gun sonu sayim/fark/onay | §2.6 | Sayim→fark→onay zinciri; fark sifir tek-adim kapanis; onay yetkisi; acik vardiyalarin kapanisi |
 | TBP-148 kapali-donem kilidi | §2.6 adim 4, §3 | `GUN_KAPALI` trigger ret'i; acik gune DUZ correction; orijinal kayit degismez |
-| TBP-149 audit/rapor projection | §1, §5 | Kasa/cari/gun-sonu projection event'leri ve audit hedefi karari |
+| TBP-149 audit/rapor projection | §2.8 | denetim_iz append-only kaniti; rapor_kasa_gun/rapor_cari_bakiye trigger beslemesi; deger-denetimli guard ret'leri; rebuild determinizmi; rapor_uyum drift tespit/onarim; 3 event contract'i registry'de |
 | TBP-150 test paketi | §4 | GS belgesi: duplicate tahsilat, concurrent gun-kapat, kasa-acis yarisi, gun kilidi oracle'lari |
 | TBP-151 P11-GATE | butun | §5.2 kriterleri |
 

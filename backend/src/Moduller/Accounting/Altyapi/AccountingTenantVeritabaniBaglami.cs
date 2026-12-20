@@ -38,6 +38,12 @@ public sealed class AccountingTenantVeritabaniBaglami : DbContext
 
     public DbSet<GunSonu> GunSonuler => Set<GunSonu>();
 
+    public DbSet<RaporKasaGun> RaporKasaGunler => Set<RaporKasaGun>();
+
+    public DbSet<RaporCariBakiye> RaporCariBakiyeler => Set<RaporCariBakiye>();
+
+    public DbSet<RaporUyum> RaporUyumlar => Set<RaporUyum>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Sema);
@@ -340,6 +346,71 @@ public sealed class AccountingTenantVeritabaniBaglami : DbContext
             // ux_gunsonu_kasa_gun ve FK'lar yalniz DDL'de; tek yonlu
             // gecis ve write-once kurali gunsonu_kilit_engelle
             // trigger'iyla zorlanir.
+        });
+
+        modelBuilder.Entity<RaporKasaGun>(varlik =>
+        {
+            varlik.ToTable("rapor_kasa_gun");
+            varlik.HasKey(kayit => new
+            {
+                kayit.IsletmeId,
+                kayit.KasaId,
+                kayit.IsGunu,
+            }).HasName("pk_rapor_kasa_gun");
+            varlik.Property(kayit => kayit.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(kayit => kayit.KasaId).HasColumnName("kasa_id");
+            varlik.Property(kayit => kayit.IsGunu).HasColumnName("is_gunu");
+            varlik.Property(kayit => kayit.NakitGiris).HasColumnName("nakit_giris").HasColumnType("numeric(19,4)");
+            varlik.Property(kayit => kayit.NakitCikis).HasColumnName("nakit_cikis").HasColumnType("numeric(19,4)");
+            varlik.Property(kayit => kayit.KartToplam).HasColumnName("kart_toplam").HasColumnType("numeric(19,4)");
+            varlik.Property(kayit => kayit.BankaToplam).HasColumnName("banka_toplam").HasColumnType("numeric(19,4)");
+            varlik.Property(kayit => kayit.SayimFarki).HasColumnName("sayim_farki").HasColumnType("numeric(19,4)");
+            varlik.Property(kayit => kayit.SatirSayisi).HasColumnName("satir_sayisi");
+            varlik.Property(kayit => kayit.GunDurum).HasColumnName("gun_durum").HasMaxLength(24);
+            varlik.Property(kayit => kayit.SayilanTutar).HasColumnName("sayilan_tutar").HasColumnType("numeric(14,2)");
+            varlik.Property(kayit => kayit.BeklenenTutar).HasColumnName("beklenen_tutar").HasColumnType("numeric(14,2)");
+            varlik.Property(kayit => kayit.Fark).HasColumnName("fark").HasColumnType("numeric(14,2)");
+            varlik.Property(kayit => kayit.GuncellemeZamani).HasColumnName("guncelleme_zamani");
+            // Projection salt-okunurdur; trigger'li yazi kanali EF
+            // iliskisiyle modellenmez.
+        });
+
+        modelBuilder.Entity<RaporCariBakiye>(varlik =>
+        {
+            varlik.ToTable("rapor_cari_bakiye");
+            varlik.HasKey(kayit => new
+            {
+                kayit.IsletmeId,
+                kayit.MusteriId,
+            }).HasName("pk_rapor_cari_bakiye");
+            varlik.Property(kayit => kayit.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(kayit => kayit.MusteriId).HasColumnName("musteri_id");
+            varlik.Property(kayit => kayit.BorcToplam).HasColumnName("borc_toplam").HasColumnType("numeric(19,4)");
+            varlik.Property(kayit => kayit.AlacakToplam).HasColumnName("alacak_toplam").HasColumnType("numeric(19,4)");
+            varlik.Property(kayit => kayit.SatirSayisi).HasColumnName("satir_sayisi");
+            varlik.Property(kayit => kayit.SonKayitZamani).HasColumnName("son_kayit_zamani");
+            varlik.Ignore(kayit => kayit.NetBakiye);
+        });
+
+        modelBuilder.Entity<RaporUyum>(varlik =>
+        {
+            varlik.ToTable("rapor_uyum", tablo =>
+            {
+                tablo.HasCheckConstraint("ck_ru_kaynak", "kaynak IN ('kasa_gun', 'cari_bakiye')");
+                tablo.HasCheckConstraint("ck_ru_kalem", "kalem_sayisi >= 0");
+                tablo.HasCheckConstraint("ck_ru_drift_tutarli", "drift_var = (kalem_sayisi > 0)");
+                tablo.HasCheckConstraint("ck_ru_onarim", "onarildi = false OR drift_var");
+            });
+            varlik.HasKey(uyum => uyum.Id).HasName("pk_rapor_uyum");
+            varlik.Property(uyum => uyum.Id).HasColumnName("id").ValueGeneratedNever();
+            varlik.Property(uyum => uyum.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(uyum => uyum.Kaynak).HasColumnName("kaynak").HasMaxLength(16);
+            varlik.Property(uyum => uyum.DriftVar).HasColumnName("drift_var");
+            varlik.Property(uyum => uyum.KalemSayisi).HasColumnName("kalem_sayisi");
+            varlik.Property(uyum => uyum.Onarildi).HasColumnName("onarildi");
+            varlik.Property(uyum => uyum.Detay).HasColumnName("detay").HasMaxLength(4000);
+            varlik.Property(uyum => uyum.CalismaZamani).HasColumnName("calisma_zamani");
+            // Append-only kisitlari ve isletme FK'si yalniz DDL'de kurulur.
         });
     }
 }
