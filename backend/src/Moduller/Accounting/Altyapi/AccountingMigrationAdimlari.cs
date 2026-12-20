@@ -23,6 +23,8 @@ public static class AccountingMigrationAdimlari
 
     public const string KasaOdemeTuruSurumu = "20261226120000_KasaOdemeTuru";
 
+    public const string GunSonuSurumu = "20261227080000_GunSonuSema";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // TBP-100 / SOT-ACC-001: cari ledger cekirdegi — append-only hareket
@@ -484,6 +486,77 @@ public static class AccountingMigrationAdimlari
                 "FROM tup.kasa_hareket o " +
                 "WHERE kh.turu = 'TersKayit' AND kh.odeme_turu IS NULL " +
                 "AND kh.ters_kayit_id = o.id",
+            ]),
+
+        // TBP-147 / SOT-ACC-002 (sozlesme §2.6/§2.7): (kasa, is_gunu)
+        // basina tek gun sonu mutabakat kaydi. Sayim + beklenen snapshot
+        // + fark + onay alanlari write-once'tur; durum tek yonlu gecis
+        // tasir (Acik -> Kapali | Acik -> FarkOnayiBekliyor -> Kapali).
+        new TenantMigrationAdimi(
+            GunSonuSurumu,
+            [
+                "CREATE TABLE IF NOT EXISTS tup.gun_sonu (" +
+                "id uuid PRIMARY KEY, " +
+                "isletme_id uuid NOT NULL, " +
+                "kasa_id uuid NOT NULL, " +
+                "is_gunu date NOT NULL, " +
+                "sayilan_tutar numeric(14,2) NOT NULL, " +
+                "beklenen_tutar numeric(14,2) NOT NULL, " +
+                "fark numeric(14,2) NOT NULL, " +
+                "durum varchar(24) NOT NULL, " +
+                "sayim_yapan_kullanici_id uuid NOT NULL, " +
+                "fark_onay_kullanici_id uuid NULL, " +
+                "fark_onay_zamani timestamptz NULL, " +
+                "olusturma_zamani timestamptz NOT NULL, " +
+                "CONSTRAINT fk_gunsonu_kasa FOREIGN KEY (isletme_id, kasa_id) " +
+                "REFERENCES tup.kasa (isletme_id, id))",
+
+                "ALTER TABLE tup.gun_sonu " +
+                "DROP CONSTRAINT IF EXISTS ck_gunsonu_durum",
+                "ALTER TABLE tup.gun_sonu " +
+                "ADD CONSTRAINT ck_gunsonu_durum CHECK (" +
+                "durum IN ('Acik', 'FarkOnayiBekliyor', 'Kapali'))",
+                "ALTER TABLE tup.gun_sonu " +
+                "DROP CONSTRAINT IF EXISTS ck_gunsonu_sayilan",
+                "ALTER TABLE tup.gun_sonu " +
+                "ADD CONSTRAINT ck_gunsonu_sayilan CHECK (sayilan_tutar >= 0)",
+
+                // §2.6: (kasa, is_gunu) basina tek kapanis kaydi — idempotency
+                // anahtari 'gun-sonu:{kasaId}:{isGunu}'nin fiziksel karsiligi.
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_gunsonu_kasa_gun " +
+                "ON tup.gun_sonu (isletme_id, kasa_id, is_gunu)",
+
+                // §2.7 terminal kural: yalniz durum tek yonlu gecisleri ve
+                // onay alanlari degisir; sayim/snapshot alanlari
+                // write-once'tur, silme/truncate yasaktir.
+                "CREATE OR REPLACE FUNCTION tup.gunsonu_kilit_engelle() RETURNS trigger " +
+                "LANGUAGE plpgsql AS $$ " +
+                "BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "RAISE EXCEPTION 'GUN_SONU_KILIT: gun sonu kaydi silinemez.'; " +
+                "END IF; " +
+                "IF OLD.durum = 'Kapali' THEN " +
+                "RAISE EXCEPTION 'GUN_SONU_KILIT: kapali gun sonu kaydi degistirilemez.'; " +
+                "END IF; " +
+                "IF NOT (OLD.durum = 'Acik' AND NEW.durum IN ('FarkOnayiBekliyor', 'Kapali') " +
+                "OR OLD.durum = 'FarkOnayiBekliyor' AND NEW.durum = 'Kapali') THEN " +
+                "RAISE EXCEPTION 'GUN_SONU_KILIT: durum yalniz Acik->FarkOnayiBekliyor->Kapali yonunde ilerler.'; " +
+                "END IF; " +
+                "IF NEW.id <> OLD.id OR NEW.isletme_id <> OLD.isletme_id OR NEW.kasa_id <> OLD.kasa_id " +
+                "OR NEW.is_gunu <> OLD.is_gunu OR NEW.sayilan_tutar <> OLD.sayilan_tutar " +
+                "OR NEW.beklenen_tutar <> OLD.beklenen_tutar OR NEW.fark <> OLD.fark " +
+                "OR NEW.sayim_yapan_kullanici_id <> OLD.sayim_yapan_kullanici_id " +
+                "OR NEW.olusturma_zamani <> OLD.olusturma_zamani THEN " +
+                "RAISE EXCEPTION 'GUN_SONU_KILIT: sayim ve beklenen alanlari write-once alanlardir.'; " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_gunsonu_kilit ON tup.gun_sonu",
+                "CREATE TRIGGER trg_gunsonu_kilit BEFORE UPDATE OR DELETE " +
+                "ON tup.gun_sonu FOR EACH ROW EXECUTE FUNCTION tup.gunsonu_kilit_engelle()",
+                "DROP TRIGGER IF EXISTS trg_gunsonu_truncate ON tup.gun_sonu",
+                "CREATE TRIGGER trg_gunsonu_truncate BEFORE TRUNCATE " +
+                "ON tup.gun_sonu FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
             ]),
     ];
 }
