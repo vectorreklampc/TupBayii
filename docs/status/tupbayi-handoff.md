@@ -2026,3 +2026,15 @@ WORK_DONE TBP-154 (2026-12-20)
 - Codex 3 tur: singleton SyncDurum -> CHECK -> (tenant,cihaz) pk revizyonu.
 - Kanit: PR #117 (squash 78ea704), CI 6/6, dart test 6/6, analyze temiz.
 - Siradaki: TBP-155 durable outbox / pending command (tup_sync).
+
+WORK_DONE TBP-155 (2026-12-20)
+- Durable offline outbox (ADR-008 + sozlesme §2): tup_sync'te ZarfDurumu
+  kapali kume, OutboxZarf record, OutboxDeposu port, ZarfDurumGecisi
+  (terminal immutable); tup_database'te OutboxZarflari tablosu (durum CHECK,
+  UNIQUE(tenantBeyani,cihazId,cihazSirasi)), schemaVersion 2, DriftOutboxDeposu
+  — terminal+BAGIMLI_REDDEDILDI transitif cascade tek tx, optimistic guard.
+- Kayipsizlik: dosya-DB kapat-ac kaniti; staleGonderimleriSifirla(esik)
+  ucusta gonderimi geri almaz. Discard: Rejected/Conflicted'de kayit korunur.
+- Codex 2 tur: P1 stale-recovery esik+guard, P2 tenant-scope unique.
+- Kanit: PR #118 (squash c9adba5), CI 6/6, dart test 22/22 + 7/7.
+- Siradaki: TBP-156 envelope modeli (kapali alan kumesi + revizyon + tip kumesi).

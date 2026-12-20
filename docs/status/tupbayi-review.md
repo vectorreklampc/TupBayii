@@ -563,3 +563,8 @@ acildi.
   semada composite pk olarak tasiyor.
 - Test kapsami: schema, yaz-oku, refresh revizyon, sira izolasyonu, tx
   rollback. Codex 3 tur sonrasi temiz; CI 6/6.
+
+### REVIEW | TBP-155 | 2026-12-20 | ACCEPTED
+- Outbox port/adaptoru sozlesme §2 durum kumesi ve §6 discard/durability
+  kurallariyla uyumlu; §4 cascade tek tx'te transitif.
+- Kanit: 22/22 + 7/7 test, CI 6/6, codex 2 tur sonrasi temiz.
