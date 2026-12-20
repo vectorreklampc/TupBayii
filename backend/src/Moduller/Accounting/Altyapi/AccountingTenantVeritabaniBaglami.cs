@@ -34,6 +34,8 @@ public sealed class AccountingTenantVeritabaniBaglami : DbContext
 
     public DbSet<Tahsilat> Tahsilatlar => Set<Tahsilat>();
 
+    public DbSet<Gider> Giderler => Set<Gider>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Sema);
@@ -249,6 +251,55 @@ public sealed class AccountingTenantVeritabaniBaglami : DbContext
                 .HasDatabaseName("ux_tahsilat_isletme_id");
             // ux_tahsilat_idempotency, ix_* ve FK'lar yalniz DDL'de; kilit
             // kurali tahsilat_kilit_engelle trigger'iyla zorlanir.
+        });
+
+        modelBuilder.Entity<Gider>(varlik =>
+        {
+            varlik.ToTable("gider", tablo =>
+            {
+                tablo.HasCheckConstraint("ck_gider_id_v7", "uuid_extract_version(id) = 7");
+                tablo.HasCheckConstraint("ck_gider_tutar", "tutar > 0");
+                tablo.HasCheckConstraint(
+                    "ck_gider_tur",
+                    "turu IN ('Personel', 'Yakit', 'Bakim', 'Kira', 'VergiResmi', 'Nakliye', 'Diger')");
+                tablo.HasCheckConstraint(
+                    "ck_gider_aciklama", "turu <> 'Diger' OR aciklama IS NOT NULL");
+                tablo.HasCheckConstraint(
+                    "ck_gider_durum", "durum IN ('Kaydedildi', 'IptalEdildi')");
+            });
+            varlik.HasKey(kayit => kayit.Id).HasName("pk_gider");
+
+            varlik.Property(kayit => kayit.Id).HasColumnName("id");
+            varlik.Property(kayit => kayit.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(kayit => kayit.KasaId).HasColumnName("kasa_id");
+            varlik.Property(kayit => kayit.VardiyaId).HasColumnName("vardiya_id");
+            varlik.Property(kayit => kayit.Turu)
+                .HasColumnName("turu")
+                .HasConversion<string>()
+                .HasMaxLength(12);
+            varlik.Property(kayit => kayit.Tutar).HasColumnName("tutar").HasColumnType("numeric(19,4)");
+            varlik.Property(kayit => kayit.Aciklama)
+                .HasColumnName("aciklama")
+                .HasMaxLength(200);
+            varlik.Property(kayit => kayit.Durum)
+                .HasColumnName("durum")
+                .HasConversion<string>()
+                .HasMaxLength(12);
+            varlik.Property(kayit => kayit.IdempotencyAnahtari)
+                .HasColumnName("idempotency_key")
+                .HasMaxLength(64)
+                .IsRequired();
+            varlik.Property(kayit => kayit.KaydedenKullaniciId).HasColumnName("kaydeden_kullanici_id");
+            varlik.Property(kayit => kayit.KayitZamani).HasColumnName("kayit_zamani");
+            varlik.Property(kayit => kayit.IsGunu).HasColumnName("is_gunu");
+            varlik.Property(kayit => kayit.IptalZamani).HasColumnName("iptal_zamani");
+            varlik.Property(kayit => kayit.IptalEdenKullaniciId).HasColumnName("iptal_eden_kullanici_id");
+
+            varlik.HasIndex(kayit => new { kayit.IsletmeId, kayit.Id })
+                .IsUnique()
+                .HasDatabaseName("ux_gider_isletme_id");
+            // ux_gider_idempotency, ix_* ve FK'lar yalniz DDL'de; kilit
+            // kurali gider_kilit_engelle trigger'iyla zorlanir.
         });
     }
 }
