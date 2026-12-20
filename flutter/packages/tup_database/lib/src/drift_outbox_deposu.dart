@@ -83,6 +83,23 @@ class DriftOutboxDeposu implements OutboxDeposu {
   }
 
   @override
+  Future<OutboxZarf?> siraIleZarfBul({
+    required String tenantId,
+    required String cihazId,
+    required BigInt cihazSirasi,
+  }) async {
+    final satir =
+        await (_db.select(_tablo)..where(
+              (t) =>
+                  t.tenantBeyani.equals(tenantId) &
+                  t.cihazId.equals(cihazId) &
+                  t.cihazSirasi.equals(cihazSirasi),
+            ))
+            .getSingleOrNull();
+    return satir == null ? null : _modele(satir);
+  }
+
+  @override
   Future<BigInt> sonrakiCihazSirasi({
     required String tenantId,
     required String cihazId,

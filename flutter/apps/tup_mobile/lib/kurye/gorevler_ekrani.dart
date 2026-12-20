@@ -13,16 +13,15 @@ enum _GorevFiltre { tumu, bekleyen, yolda }
 /// Figma `32:37` Kurye/Görevler: hero + hizli tiles + gunun ozeti +
 /// filtre chip'leri + gorev kartlari + alt bar.
 class KuryeGorevlerEkrani extends StatefulWidget {
-  const KuryeGorevlerEkrani({
-    super.key,
-    required this.akis,
-    this.onCikis,
-    this.senkron,
-  });
+  const KuryeGorevlerEkrani({super.key, required this.akis, this.onCikis});
 
   final KuryeAkisModeli akis;
   final VoidCallback? onCikis;
-  final SenkronBaglami? senkron;
+
+  /// Tek kaynak: senkron baglami modelde yasar — ekran bandi/tile'ini
+  /// `akis.senkron`'a gore kurar; iki kaynak tutmak baglamin bir
+  /// yerde verilip digerinde unutulmasi yarisi dogurur (TBP-163).
+  SenkronBaglami? get senkron => akis.senkron;
 
   @override
   State<KuryeGorevlerEkrani> createState() => _KuryeGorevlerEkraniState();
@@ -56,6 +55,11 @@ class _KuryeGorevlerEkraniState extends State<KuryeGorevlerEkrani> {
       body: Column(
         children: [
           _Hero(akis: widget.akis),
+          if (widget.akis.kayipKomutVar)
+            _KayipKomutBandi(
+              adet: widget.akis.kayipSiralar.length,
+              onTap: widget.senkron == null ? null : _conflictReviewAc,
+            ),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(16),
@@ -118,6 +122,8 @@ class _KuryeGorevlerEkraniState extends State<KuryeGorevlerEkrani> {
 
   Future<void> _conflictReviewAc() async {
     final senkron = widget.senkron!;
+    // KAYIP_KOMUT bildirimi review'a tasindi — kullanici gordu, band kapanir.
+    widget.akis.kayipBildirimiTuketildi();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ConflictReviewEkrani(
@@ -604,6 +610,54 @@ class _Fab extends StatelessWidget {
           ],
         ),
         child: const Icon(Icons.add, color: KuryeRenkler.yuzey, size: 26),
+      ),
+    );
+  }
+}
+
+/// §5 KAYIP_KOMUT uyarisi: sync raporu kalici sira boslugu bildirdiginde
+/// hero altinda gosterilen band — komut kaybi sessiz kalmaz; dokunma
+/// Conflict Review'a acar.
+class _KayipKomutBandi extends StatelessWidget {
+  const _KayipKomutBandi({required this.adet, this.onTap});
+
+  final int adet;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        color: KuryeRenkler.tehlike,
+        child: Row(
+          children: [
+            const Icon(
+              Icons.warning_amber_rounded,
+              color: KuryeRenkler.yuzey,
+              size: 18,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'KAYIP_KOMUT — $adet komut sunucuda karşılık bulamadı',
+                style: const TextStyle(
+                  color: KuryeRenkler.yuzey,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            if (onTap != null)
+              const Icon(
+                Icons.chevron_right,
+                color: KuryeRenkler.yuzey,
+                size: 18,
+              ),
+          ],
+        ),
       ),
     );
   }

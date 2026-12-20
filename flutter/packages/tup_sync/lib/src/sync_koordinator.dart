@@ -33,6 +33,7 @@ class SyncRapor {
     this.backoffBekliyor = 0,
     this.bagimliBekliyor = 0,
     this.staleSifirlandi = 0,
+    this.kayipSiralar = const [],
   });
 
   final SyncDurumu durum;
@@ -53,6 +54,11 @@ class SyncRapor {
 
   /// Kapanis kalintisi `Gonderiliyor` -> `Pending` sifirlanan zarf.
   final int staleSifirlandi;
+
+  /// §5 kalici sira bosluklari: server `eksikSiralar` bildirdi, yerel
+  /// karsiligi terminal/discard edilmis veya hic yok — komut kaybi
+  /// sessiz kalmaz, `KAYIP_KOMUT` uyarisi bu listeyle yuzeye tasinir.
+  final List<BigInt> kayipSiralar;
 }
 
 /// Offline outbox'un dis dunyayla tek temas noktasi (sozlesme §2, §5;
@@ -162,6 +168,7 @@ class SyncKoordinator {
       backoffBekliyor: rapor.backoffBekliyor,
       bagimliBekliyor: rapor.bagimliBekliyor,
       staleSifirlandi: rapor.staleSifirlandi,
+      kayipSiralar: rapor.kayipSiralar,
     );
   }
 
@@ -187,6 +194,32 @@ class SyncKoordinator {
     return null;
   }
 
+  /// §5 bosluk-recovery karari: server'in bildirdigi her eksik sira
+  /// icin yerel karsilik cozumlenir. Pending/Gonderiliyor zarf kuyruk
+  /// sirasiyla yeniden gonderilir (yeniden-gonderim aksi yok — ayni
+  /// veya sonraki turda akar); terminal, discard edilmis veya hic
+  /// olmayan sira kalici bosluktur ve kayip listesine girer.
+  Future<List<BigInt>> _eksikleriDegerlendir(
+    OutboxZarf kaynak,
+    List<BigInt> eksikSiralar,
+  ) async {
+    final kayip = <BigInt>[];
+    for (final sira in eksikSiralar) {
+      final zarf = await _depo.siraIleZarfBul(
+        tenantId: kaynak.tenantBeyani,
+        cihazId: kaynak.cihazId,
+        cihazSirasi: sira,
+      );
+      final bekliyor =
+          zarf != null &&
+          zarf.discardZamani == null &&
+          (zarf.durum == ZarfDurumu.pending ||
+              zarf.durum == ZarfDurumu.gonderiliyor);
+      if (!bekliyor) kayip.add(sira);
+    }
+    return kayip;
+  }
+
   bool _denemeVaktiGeldi(OutboxZarf zarf) {
     final son = zarf.sonDenemeZamani;
     if (son == null || zarf.denemeSayisi == 0) return true;
@@ -202,9 +235,10 @@ class SyncKoordinator {
       sonuc = const SyncGeciciHata();
     }
     switch (sonuc) {
-      case SyncKabul():
+      case SyncKabul(:final eksikSiralar):
         await _depo.kabulEdildiIsaretle(zarf.komutId);
-        return _ar(rapor, kabulEdildi: 1);
+        final kayip = await _eksikleriDegerlendir(zarf, eksikSiralar);
+        return _ar(rapor, kabulEdildi: 1, kayipSiralar: kayip);
       case SyncRet(:final kod, :final mesaj):
         await _depo.reddet(zarf.komutId, kod: kod, mesaj: mesaj);
         return _ar(rapor, reddedildi: 1);
@@ -226,6 +260,7 @@ class SyncKoordinator {
     int denemeSiniri = 0,
     int backoffBekliyor = 0,
     int bagimliBekliyor = 0,
+    List<BigInt> kayipSiralar = const [],
   }) => SyncRapor(
     durum: r.durum,
     kabulEdildi: r.kabulEdildi + kabulEdildi,
@@ -236,5 +271,6 @@ class SyncKoordinator {
     backoffBekliyor: r.backoffBekliyor + backoffBekliyor,
     bagimliBekliyor: r.bagimliBekliyor + bagimliBekliyor,
     staleSifirlandi: r.staleSifirlandi,
+    kayipSiralar: {...r.kayipSiralar, ...kayipSiralar}.toList()..sort(),
   );
 }

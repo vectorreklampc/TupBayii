@@ -6,8 +6,21 @@ sealed class SyncSonuc {
 }
 
 /// Server komutu isledi (replay dahil) — zarf `KabulEdildi`.
+///
+/// §5 bosluk-recovery kanali: server her kabul cevabinda
+/// `(tenant, cihaz)` icin `sonIslenenSira` ve beklenen araliktaki
+/// `eksikSiralar`'i doner. Koordinator eksik sirayi outbox'ta
+/// cozumler: Pending/Gonderiliyor zarf kuyruk sirasiyla yeniden
+/// gider; terminal/discard/yok zarf kalici bosluktur — raporda
+/// `kayipSiralar` olarak gorunur (KAYIP_KOMUT sessiz kalmaz).
 final class SyncKabul extends SyncSonuc {
-  const SyncKabul();
+  const SyncKabul({this.sonIslenenSira, this.eksikSiralar = const []});
+
+  /// Server'in bu (tenant, cihaz) icin son isledigi cihaz sirasi.
+  final BigInt? sonIslenenSira;
+
+  /// Kabul aninda server'in bekleyip bulamadigi siralar.
+  final List<BigInt> eksikSiralar;
 }
 
 /// Kararli ret — `kod` terminal hata kodu (or. YETKI, TENANT_UYUMSUZ,

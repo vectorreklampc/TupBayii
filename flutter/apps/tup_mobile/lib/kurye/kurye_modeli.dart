@@ -219,12 +219,29 @@ class KuryeAkisModeli extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// §5 kalici sira bosluklari — son sync raporunun `kayipSiralar`'i.
+  /// Komut kaybi sessiz kalmaz: ekran `KAYIP_KOMUT` uyarisi basar.
+  List<BigInt> kayipSiralar = const [];
+
+  bool get kayipKomutVar => kayipSiralar.isNotEmpty;
+
   /// Uretilen zarflarin durumunu depodan tazeleyip rozetleri gunceller.
   /// `KabulEdildi` -> rozet kalkar; `Rejected`/`Conflicted` -> hata
-  /// rozeti (kayit Conflict Review'da aksiyon bekler).
+  /// rozeti (kayit Conflict Review'da aksiyon bekler). Koordinator
+  /// varsa once bir sync turu calistirir — rapor `kayipSiralar`'i
+  /// besler (§5 bosluk-recovery).
   Future<void> senkronDurumunuYenile() async {
-    final depo = senkron?.depo;
+    final baglam = senkron;
+    final depo = baglam?.depo;
     if (depo == null) return;
+    final rapor = await baglam?.koordinator?.senkronize(
+      tenantId: baglam.tenantId,
+      cihazId: baglam.cihazId,
+    );
+    // zatenCalisiyor no-op rapor: gercek turun kayip bulgusunu ezmesin.
+    if (rapor != null && rapor.durum != SyncDurumu.zatenCalisiyor) {
+      _kayipGuncelle(rapor.kayipSiralar);
+    }
     var degisti = false;
     for (final gorev in gorevler) {
       final komutId = gorev.sonKomutId;
@@ -266,14 +283,37 @@ class KuryeAkisModeli extends ChangeNotifier {
     if (sonuc is KomutKuyrugaAlindi) {
       gorev.sonKomutId = sonuc.zarf.komutId;
       unawaited(
-        baglam.koordinator?.senkronize(
-          tenantId: baglam.tenantId,
-          cihazId: baglam.cihazId,
-        ),
+        baglam.koordinator
+            ?.senkronize(tenantId: baglam.tenantId, cihazId: baglam.cihazId)
+            .then(_kayipGuncelleRapor),
       );
       return true;
     }
     return false;
+  }
+
+  void _kayipGuncelleRapor(SyncRapor rapor) {
+    if (rapor.durum == SyncDurumu.zatenCalisiyor) return;
+    _kayipGuncelle(rapor.kayipSiralar);
+  }
+
+  void _kayipGuncelle(List<BigInt> siralar) {
+    // §5 sessiz kalmaz: bildirim kullanici aksiyonuna kadar korunur.
+    // Sonraki raporlar listeyi birlestirir; bos rapor (server'in eksik
+    // listesini tekrar donmemesi) kaybi kullanicidan gizlemez.
+    if (siralar.isEmpty) return;
+    final birlesik = {...kayipSiralar, ...siralar}.toList()..sort();
+    if (birlesik.length == kayipSiralar.length) return;
+    kayipSiralar = List.unmodifiable(birlesik);
+    notifyListeners();
+  }
+
+  /// KAYIP_KOMUT bildirimi Conflict Review'a tasinip goruldu — band
+  /// kapanir; ileride olusan yeni kalici bosluklar bandi tekrar acar.
+  void kayipBildirimiTuketildi() {
+    if (kayipSiralar.isEmpty) return;
+    kayipSiralar = const [];
+    notifyListeners();
   }
 
   void _beklenen(KuryeGorev gorev, GorevAkisDurumu beklenen, String adim) {

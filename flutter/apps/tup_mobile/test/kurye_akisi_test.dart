@@ -22,10 +22,69 @@ class _SahteDepo implements OutboxDeposu {
   Future<OutboxZarf?> zarfBul(String komutId) async => zarflar[komutId];
 
   @override
+  Future<OutboxZarf?> siraIleZarfBul({
+    required String tenantId,
+    required String cihazId,
+    required BigInt cihazSirasi,
+  }) async {
+    for (final z in zarflar.values) {
+      if (z.cihazSirasi == cihazSirasi) return z;
+    }
+    return null;
+  }
+
+  @override
   Future<BigInt> sonrakiCihazSirasi({
     required String tenantId,
     required String cihazId,
   }) async => sira += BigInt.one;
+
+  @override
+  Future<List<OutboxZarf>> gonderimKuyrugu({
+    required String tenantId,
+    required String cihazId,
+  }) async =>
+      zarflar.values
+          .where(
+            (z) => z.durum == ZarfDurumu.pending && z.discardZamani == null,
+          )
+          .toList()
+        ..sort((a, b) => a.cihazSirasi.compareTo(b.cihazSirasi));
+
+  @override
+  Future<int> staleGonderimleriSifirla({
+    required String tenantId,
+    required String cihazId,
+    required Duration esik,
+  }) async => 0;
+
+  @override
+  Future<List<OutboxZarf>> aksiyonBekleyenler({
+    required String tenantId,
+    required String cihazId,
+  }) async => zarflar.values
+      .where(
+        (z) =>
+            (z.durum == ZarfDurumu.rejected ||
+                z.durum == ZarfDurumu.conflicted) &&
+            z.discardZamani == null,
+      )
+      .toList();
+
+  @override
+  Future<int> bekleyenSayisi({
+    required String tenantId,
+    required String cihazId,
+  }) async => zarflar.values
+      .where(
+        (z) =>
+            z.durum == ZarfDurumu.pending || z.durum == ZarfDurumu.gonderiliyor,
+      )
+      .length;
+
+  @override
+  Future<void> gonderiliyorIsaretle(String komutId) async => zarflar[komutId] =
+      zarflar[komutId]!.kopya(durum: ZarfDurumu.gonderiliyor);
 
   @override
   Future<void> kabulEdildiIsaretle(String komutId) async =>
@@ -47,17 +106,30 @@ class _SahteDepo implements OutboxDeposu {
       throw UnimplementedError('${invocation.memberName}');
 }
 
-SenkronBaglami _baglam(_SahteDepo depo) => (
+SenkronBaglami _baglam(_SahteDepo depo, {SyncKoordinator? koordinator}) => (
   depo: depo,
   uretici: OfflineKomutUretici(
     depo: depo,
     tenantBeyani: _tenant,
     cihazId: _cihaz,
   ),
-  koordinator: null,
+  koordinator: koordinator,
   tenantId: _tenant,
   cihazId: _cihaz,
 );
+
+/// Sirali sonuc donen sahte gonderici.
+class _SiraGonderici implements SyncGonderici {
+  _SiraGonderici(this.sonuclar);
+  final List<SyncSonuc> sonuclar;
+  @override
+  Future<SyncSonuc> gonder(OutboxZarf zarf) async => sonuclar.removeAt(0);
+}
+
+class _Acik implements BaglantiKontrolu {
+  @override
+  Future<bool> cevrimiciMi() async => true;
+}
 
 /// TBP-134 kurye akisi widget katmani: Figma 32:37 / 32:92 / 70:526
 /// ekranlarinin durum gecisleri, sozlesme §2.2-2.3 guard'lari ve
@@ -390,5 +462,68 @@ void main() {
 
     expect(find.text('TAMAMLANDI'), findsOneWidget);
     expect(find.text('SENKRON'), findsOneWidget);
+  });
+
+  // ---------- TBP-163: KAYIP_KOMUT yuzeyi ----------
+
+  OutboxZarf seedZarf(int n, ZarfDurumu durum) => OutboxZarf(
+    komutId: '00000000-0000-7000-8000-${n.toString().padLeft(12, '0')}',
+    idempotencyKey: 'seed-$n',
+    tenantBeyani: _tenant,
+    actorKullaniciId: _kullanici,
+    cihazId: _cihaz,
+    cihazSirasi: BigInt.from(n),
+    komutTipi: 'teslim-et',
+    payloadJson: '{}',
+    olusturmaZamaniClient: DateTime.utc(2026, 12, 20),
+    zarfRevizyonu: 1,
+    durum: durum,
+  );
+
+  testWidgets('kalici sira boslugu KAYIP_KOMUT bandini basar', (tester) async {
+    final depo = _SahteDepo();
+    // Sira 1 terminal (server hic islemedi — kalici bosluk), sira 2
+    // pending; server kabulunde eksikSiralar=[1] doner.
+    for (final z in [
+      seedZarf(1, ZarfDurumu.rejected),
+      seedZarf(2, ZarfDurumu.pending),
+    ]) {
+      depo.zarflar[z.komutId] = z;
+    }
+    final koordinator = SyncKoordinator(
+      depo: depo,
+      gonderici: _SiraGonderici([
+        SyncKabul(sonIslenenSira: BigInt.two, eksikSiralar: [BigInt.one]),
+        SyncKabul(sonIslenenSira: BigInt.from(3)),
+      ]),
+      baglanti: _Acik(),
+    );
+    final akis = KuryeAkisModeli(
+      gorevler: const [],
+      senkron: _baglam(depo, koordinator: koordinator),
+      actorKullaniciId: _kullanici,
+    );
+
+    await akis.senkronDurumunuYenile();
+
+    expect(akis.kayipKomutVar, isTrue);
+    expect(akis.kayipSiralar, [BigInt.one]);
+
+    // §5 sessiz kalmaz: server sonraki kabulde eksik listesini tekrar
+    // donmezse bile bildirim kullanici aksiyonuna kadar korunur.
+    final z3 = seedZarf(3, ZarfDurumu.pending);
+    depo.zarflar[z3.komutId] = z3;
+    await akis.senkronDurumunuYenile();
+    expect(akis.kayipKomutVar, isTrue);
+    expect(akis.kayipSiralar, [BigInt.one]);
+
+    await _ac(tester, akis);
+    expect(find.textContaining('KAYIP_KOMUT'), findsOneWidget);
+
+    // Band dokunmasi Conflict Review'i acar ve bildirimi tuketir.
+    await tester.tap(find.textContaining('KAYIP_KOMUT'));
+    await tester.pumpAndSettle();
+    expect(find.text('Conflict Review'), findsOneWidget);
+    expect(akis.kayipKomutVar, isFalse);
   });
 }

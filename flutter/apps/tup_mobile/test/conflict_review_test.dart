@@ -44,6 +44,22 @@ class _FakeOutboxDeposu implements OutboxDeposu {
   }
 
   @override
+  Future<OutboxZarf?> siraIleZarfBul({
+    required String tenantId,
+    required String cihazId,
+    required BigInt cihazSirasi,
+  }) async {
+    for (final z in zarflar) {
+      if (z.tenantBeyani == tenantId &&
+          z.cihazId == cihazId &&
+          z.cihazSirasi == cihazSirasi) {
+        return z;
+      }
+    }
+    return null;
+  }
+
+  @override
   Future<BigInt> sonrakiCihazSirasi({
     required String tenantId,
     required String cihazId,
@@ -310,17 +326,21 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: KuryeGorevlerEkrani(
-          akis: KuryeAkisModeli(kuryeAdi: 'Mehmet Kaya', gorevler: const []),
-          senkron: (
-            depo: depo,
-            uretici: OfflineKomutUretici(
+          akis: KuryeAkisModeli(
+            kuryeAdi: 'Mehmet Kaya',
+            gorevler: const [],
+            actorKullaniciId: _actor,
+            senkron: (
               depo: depo,
-              tenantBeyani: _tenant,
+              uretici: OfflineKomutUretici(
+                depo: depo,
+                tenantBeyani: _tenant,
+                cihazId: _cihaz,
+              ),
+              koordinator: null,
+              tenantId: _tenant,
               cihazId: _cihaz,
             ),
-            koordinator: null,
-            tenantId: _tenant,
-            cihazId: _cihaz,
           ),
         ),
       ),
