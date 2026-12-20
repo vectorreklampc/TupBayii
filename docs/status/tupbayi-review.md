@@ -573,3 +573,8 @@ acildi.
 - Envelope modeli §2 kapali alan/tip/revizyon kumesiyle uyumlu; dogrulama
   kalici sinirda zorlaniyor.
 - Kanit: 21/21 + 24/24 test, CI 6/6, codex 3 tur sonrasi temiz.
+
+### REVIEW | TBP-157 | 2026-12-20 | ACCEPTED
+- Koordinator bounded retry/backoff, connectivity state ve bagimlilik siralamasi
+  sozlesme §5/§7 ile uyumlu; rapor kalan isi acikca sayar.
+- Kanit: 36/36 + 25/25 test, CI 6/6, codex 3 tur sonrasi temiz.

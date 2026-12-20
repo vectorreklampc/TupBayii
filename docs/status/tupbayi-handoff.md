@@ -2050,3 +2050,15 @@ WORK_DONE TBP-156 (2026-12-20)
 - Codex 3 tur: oncekiKomutId uuidv7 zorunlugu, sira-scope regresyon testi.
 - Kanit: PR #119 (squash 8720215), CI 6/6, test 21/21 + 24/24.
 - Siradaki: TBP-157 sync coordinator (bounded retry/backoff + connectivity).
+
+WORK_DONE TBP-157 (2026-12-20)
+- SyncKoordinator (tup_sync): cihazSirasi sirali kuyruk, staleGonderimleriSifirla
+  (esik) kapanis-kalintisi kurtarma, bounded retry (maksDeneme=5) + UstelBackoff
+  (baz 2s, ust 5dk), BaglantiKontrolu portu. SyncGonderici portu + SyncSonuc
+  sealed (Kabul/Ret/Conflict/GeciciHata).
+- SyncRapor saydam — is kalirsa kismi/cevrimdisi, basarisiz sync basarili
+  gosterilemez (sozlesme §7). oncekiKomutId bekci: oncul KabulEdildi degilse
+  bagimli gonderilmez (codex P1). zatenCalisiyor reentrancy bekci (codex P1).
+- Codex 3 tur: bagimli-oncul bekci + eszamanli-run bekci eklendi; tur-3 temiz.
+- Kanit: PR #120 (squash 2a1f9fa), CI 6/6, dart test 36/36 + 25/25.
+- Siradaki: TBP-158 server-side sync endpoint/idempotency (sozlesme §5).
