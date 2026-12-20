@@ -21,6 +21,8 @@ public static class AccountingMigrationAdimlari
 
     public const string GiderSurumu = "20261226080000_GiderSema";
 
+    public const string KasaOdemeTuruSurumu = "20261226120000_KasaOdemeTuru";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // TBP-100 / SOT-ACC-001: cari ledger cekirdegi — append-only hareket
@@ -436,6 +438,52 @@ public static class AccountingMigrationAdimlari
                 "DROP TRIGGER IF EXISTS trg_gider_truncate ON tup.gider",
                 "CREATE TRIGGER trg_gider_truncate BEFORE TRUNCATE " +
                 "ON tup.gider FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
+            ]),
+
+        // Kasa kurali duzeltmesi (insan bulgusu, 2026-12-20): beklenen
+        // FIZIKSEL kasa kart/banka odemeleri icermemeli — odeme turu
+        // satira yazilir ki beklenen ve yontem kirilimi ayrissin.
+        // SatisTahsilat/MusteriTahsilat satirlari Nakit/Kart/Banka tasir;
+        // diger turlerde NULL'dir.
+        new TenantMigrationAdimi(
+            KasaOdemeTuruSurumu,
+            [
+                "ALTER TABLE tup.kasa_hareket " +
+                "ADD COLUMN IF NOT EXISTS odeme_turu varchar(8)",
+
+                "ALTER TABLE tup.kasa_hareket " +
+                "DROP CONSTRAINT IF EXISTS ck_kasahareket_odeme",
+                "ALTER TABLE tup.kasa_hareket " +
+                "ADD CONSTRAINT ck_kasahareket_odeme CHECK (" +
+                "odeme_turu IS NULL OR odeme_turu IN ('Nakit', 'Kart', 'Banka'))",
+
+                // Geriye donuk doldurma: mevcut MusteriTahsilat satirlarinin
+                // odeme turu makbuz kaydindan (tahsilat:{id}:kasa anahtar
+                // kalibi); SatisTahsilat satirlari satis_odeme kaydindan
+                // (kasa-satis:{satisId}:{sira} kalibi — bugun yazici
+                // olmadigi icin no-op, ileri koruma); ters satirlar
+                // orijinalin turunu kopyalar.
+                "UPDATE tup.kasa_hareket kh SET odeme_turu = t.odeme_turu " +
+                "FROM tup.tahsilat t " +
+                "WHERE kh.turu = 'MusteriTahsilat' AND kh.odeme_turu IS NULL " +
+                "AND kh.idempotency_key = 'tahsilat:' || t.id || ':kasa'",
+
+                // satis_odeme baska modulun tablosu — adim sirasina
+                // bagimsiz kalmasi icin varsa calisir (yoksa no-op).
+                "DO $$ BEGIN " +
+                "IF to_regclass('tup.satis_odeme') IS NOT NULL THEN " +
+                "UPDATE tup.kasa_hareket kh SET odeme_turu = so.odeme_turu " +
+                "FROM tup.satis_odeme so " +
+                "WHERE kh.turu = 'SatisTahsilat' AND kh.odeme_turu IS NULL " +
+                "AND kh.isletme_id = so.isletme_id " +
+                "AND kh.idempotency_key = 'kasa-satis:' || so.satis_id || ':' || so.sira " +
+                "AND so.odeme_turu IN ('Nakit', 'Kart', 'Banka'); " +
+                "END IF; END $$",
+
+                "UPDATE tup.kasa_hareket kh SET odeme_turu = o.odeme_turu " +
+                "FROM tup.kasa_hareket o " +
+                "WHERE kh.turu = 'TersKayit' AND kh.odeme_turu IS NULL " +
+                "AND kh.ters_kayit_id = o.id",
             ]),
     ];
 }

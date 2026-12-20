@@ -20,19 +20,23 @@ public sealed class KasaHareketSozlesmeUyarlayici(DogrulanmisTenantBaglami tenan
 
     public Task<Guid> SatisTahsilatYazAsync(
         DbConnection baglanti, DbTransaction islem, Guid isletmeId, Guid kasaId,
-        Guid? vardiyaId, decimal tutar, string? belgeNo, string idempotencyAnahtari,
+        Guid? vardiyaId, decimal tutar, string odemeTuru, string? belgeNo,
+        string idempotencyAnahtari,
         DateTimeOffset kayitZamani, CancellationToken iptal = default) =>
         HareketYazIciAsync(
             baglanti, islem, isletmeId, kasaId, vardiyaId, KasaHareketYonu.Giris, tutar,
-            KasaHareketTuru.SatisTahsilat, belgeNo, null, idempotencyAnahtari, kayitZamani, iptal);
+            KasaHareketTuru.SatisTahsilat, odemeTuru, belgeNo, null, idempotencyAnahtari,
+            kayitZamani, iptal);
 
     public Task<Guid> MusteriTahsilatYazAsync(
         DbConnection baglanti, DbTransaction islem, Guid isletmeId, Guid kasaId,
-        Guid vardiyaId, decimal tutar, string? belgeNo, string idempotencyAnahtari,
+        Guid vardiyaId, decimal tutar, string odemeTuru, string? belgeNo,
+        string idempotencyAnahtari,
         DateTimeOffset kayitZamani, CancellationToken iptal = default) =>
         HareketYazIciAsync(
             baglanti, islem, isletmeId, kasaId, vardiyaId, KasaHareketYonu.Giris, tutar,
-            KasaHareketTuru.MusteriTahsilat, belgeNo, null, idempotencyAnahtari, kayitZamani, iptal);
+            KasaHareketTuru.MusteriTahsilat, odemeTuru, belgeNo, null, idempotencyAnahtari,
+            kayitZamani, iptal);
 
     public Task<Guid> GiderOdemeYazAsync(
         DbConnection baglanti, DbTransaction islem, Guid isletmeId, Guid kasaId,
@@ -40,7 +44,8 @@ public sealed class KasaHareketSozlesmeUyarlayici(DogrulanmisTenantBaglami tenan
         string idempotencyAnahtari, DateTimeOffset kayitZamani, CancellationToken iptal = default) =>
         HareketYazIciAsync(
             baglanti, islem, isletmeId, kasaId, vardiyaId, KasaHareketYonu.Cikis, tutar,
-            KasaHareketTuru.GiderOdemesi, belgeNo, aciklama, idempotencyAnahtari, kayitZamani, iptal);
+            KasaHareketTuru.GiderOdemesi, null, belgeNo, aciklama, idempotencyAnahtari,
+            kayitZamani, iptal);
 
     public Task<Guid> ManuelHareketYazAsync(
         DbConnection baglanti, DbTransaction islem, Guid isletmeId, Guid kasaId,
@@ -50,7 +55,7 @@ public sealed class KasaHareketSozlesmeUyarlayici(DogrulanmisTenantBaglami tenan
             baglanti, islem, isletmeId, kasaId, vardiyaId,
             girisMi ? KasaHareketYonu.Giris : KasaHareketYonu.Cikis, tutar,
             girisMi ? KasaHareketTuru.KasayaGiris : KasaHareketTuru.KasadanCikis,
-            null, aciklama, idempotencyAnahtari, kayitZamani, iptal);
+            null, null, aciklama, idempotencyAnahtari, kayitZamani, iptal);
 
     public Task<Guid> SayimFarkiYazAsync(
         DbConnection baglanti, DbTransaction islem, Guid isletmeId, Guid kasaId,
@@ -59,7 +64,7 @@ public sealed class KasaHareketSozlesmeUyarlayici(DogrulanmisTenantBaglami tenan
         HareketYazIciAsync(
             baglanti, islem, isletmeId, kasaId, vardiyaId,
             girisMi ? KasaHareketYonu.Giris : KasaHareketYonu.Cikis, tutar,
-            KasaHareketTuru.SayimFarki, null, null, idempotencyAnahtari, kayitZamani, iptal);
+            KasaHareketTuru.SayimFarki, null, null, null, idempotencyAnahtari, kayitZamani, iptal);
 
     public async Task<Guid> TersKayitYazAsync(
         DbConnection baglanti,
@@ -187,8 +192,8 @@ public sealed class KasaHareketSozlesmeUyarlayici(DogrulanmisTenantBaglami tenan
             .ThenBy(h => h.Id)
             .Select(h => new KasaHareketSatiri(
                 h.Id, h.KasaId, h.VardiyaId, h.Yon.ToString(), h.Tutar, h.Turu.ToString(),
-                h.BelgeNo, h.Aciklama, h.IdempotencyAnahtari, h.TersKayitId, h.IsGunu,
-                h.KayitZamani))
+                h.OdemeTuru, h.BelgeNo, h.Aciklama, h.IdempotencyAnahtari, h.TersKayitId,
+                h.IsGunu, h.KayitZamani))
             .ToListAsync(iptal);
     }
 
@@ -201,6 +206,7 @@ public sealed class KasaHareketSozlesmeUyarlayici(DogrulanmisTenantBaglami tenan
         KasaHareketYonu yon,
         decimal tutar,
         KasaHareketTuru turu,
+        string? odemeTuru,
         string? belgeNo,
         string? aciklama,
         string idempotencyAnahtari,
@@ -218,7 +224,8 @@ public sealed class KasaHareketSozlesmeUyarlayici(DogrulanmisTenantBaglami tenan
         if (mevcut is not null)
         {
             if (HareketIcerikFarkliMi(
-                mevcut, kasaId, vardiyaId, yon, tutar, turu, belgeNo, aciklama, kayitZamani))
+                mevcut, kasaId, vardiyaId, yon, tutar, turu, odemeTuru, belgeNo, aciklama,
+                kayitZamani))
             {
                 throw new InvalidOperationException(
                     "IDEMPOTENCY_CONFLICT: ayni anahtar farkli kasa hareketiyle tekrar geldi.");
@@ -246,7 +253,7 @@ public sealed class KasaHareketSozlesmeUyarlayici(DogrulanmisTenantBaglami tenan
                 isletmeId, kasaId, vardiyaId, yon, tutar, idempotencyAnahtari,
                 KasaHareket.IsGunuTuret(kayitZamani), kayitZamani)
             : KasaHareket.Olustur(
-                isletmeId, kasaId, vardiyaId, yon, tutar, turu, belgeNo, aciklama,
+                isletmeId, kasaId, vardiyaId, yon, tutar, turu, odemeTuru, belgeNo, aciklama,
                 idempotencyAnahtari, KasaHareket.IsGunuTuret(kayitZamani), kayitZamani);
         baglam.KasaHareketler.Add(hareket);
 
@@ -272,7 +279,8 @@ public sealed class KasaHareketSozlesmeUyarlayici(DogrulanmisTenantBaglami tenan
             }
 
             if (HareketIcerikFarkliMi(
-                sahiplenen, kasaId, vardiyaId, yon, tutar, turu, belgeNo, aciklama, kayitZamani))
+                sahiplenen, kasaId, vardiyaId, yon, tutar, turu, odemeTuru, belgeNo, aciklama,
+                kayitZamani))
             {
                 throw new InvalidOperationException(
                     "IDEMPOTENCY_CONFLICT: ayni anahtar farkli kasa hareketiyle tekrar geldi.");
@@ -289,10 +297,12 @@ public sealed class KasaHareketSozlesmeUyarlayici(DogrulanmisTenantBaglami tenan
     // uretemez (§4).
     private static bool HareketIcerikFarkliMi(
         KasaHareket kayit, Guid kasaId, Guid? vardiyaId, KasaHareketYonu yon,
-        decimal tutar, KasaHareketTuru turu, string? belgeNo, string? aciklama,
+        decimal tutar, KasaHareketTuru turu, string? odemeTuru, string? belgeNo,
+        string? aciklama,
         DateTimeOffset kayitZamani) =>
         kayit.KasaId != kasaId || kayit.VardiyaId != vardiyaId ||
         kayit.Yon != yon || kayit.Tutar != tutar || kayit.Turu != turu ||
+        kayit.OdemeTuru != odemeTuru ||
         kayit.BelgeNo != belgeNo || kayit.Aciklama != aciklama ||
         kayit.IsGunu != KasaHareket.IsGunuTuret(kayitZamani);
 

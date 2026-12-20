@@ -13,7 +13,7 @@ public sealed class KasaHareket
 
     private KasaHareket(
         Guid id, Guid isletmeId, Guid kasaId, Guid? vardiyaId, KasaHareketYonu yon,
-        decimal tutar, KasaHareketTuru turu, string? belgeNo, string? aciklama,
+        decimal tutar, KasaHareketTuru turu, string? odemeTuru, string? belgeNo, string? aciklama,
         string idempotencyAnahtari, Guid? tersKayitId, DateOnly isGunu,
         DateTimeOffset kayitZamani)
     {
@@ -24,6 +24,7 @@ public sealed class KasaHareket
         Yon = yon;
         Tutar = tutar;
         Turu = turu;
+        OdemeTuru = odemeTuru;
         BelgeNo = belgeNo;
         Aciklama = aciklama;
         IdempotencyAnahtari = idempotencyAnahtari;
@@ -46,6 +47,15 @@ public sealed class KasaHareket
     public decimal Tutar { get; private set; }
 
     public KasaHareketTuru Turu { get; private set; }
+
+    // Sozlesme §2.2: odeme-tasiyan turlerde Nakit/Kart/Banka, diger
+    // turlerde NULL. Kart/Banka satirlari beklenen fiziksel kasanin
+    // disinda kalir — yalniz mutabakat ve yontem kirilimi tasir.
+    public string? OdemeTuru { get; private set; }
+
+    // Beklenen fiziksel kasa filtresi: odeme turu tasinmayan (NULL)
+    // satirlar fiziksel akistir; yalniz Nakit odeme cekmeceye girer.
+    public bool NakitEtkili => OdemeTuru is null || OdemeTuru == "Nakit";
 
     public string? BelgeNo { get; private set; }
 
@@ -89,6 +99,7 @@ public sealed class KasaHareket
         KasaHareketYonu yon,
         decimal tutar,
         KasaHareketTuru turu,
+        string? odemeTuru,
         string? belgeNo,
         string? aciklama,
         string idempotencyAnahtari,
@@ -111,7 +122,14 @@ public sealed class KasaHareket
                 nameof(vardiyaId));
         }
 
-        return Yazim(isletmeId, kasaId, vardiyaId, yon, tutar, turu, belgeNo, aciklama,
+        if (odemeTuru is not ("Nakit" or "Kart" or "Banka" or null))
+        {
+            throw new ArgumentException(
+                $"KASA_ODEME: odeme turu Nakit/Kart/Banka veya null olmalidir " +
+                $"(gelen={odemeTuru}).", nameof(odemeTuru));
+        }
+
+        return Yazim(isletmeId, kasaId, vardiyaId, yon, tutar, turu, odemeTuru, belgeNo, aciklama,
             idempotencyAnahtari, null, isGunu, kayitZamani);
     }
 
@@ -125,7 +143,7 @@ public sealed class KasaHareket
         DateTimeOffset kayitZamani)
     {
         return Yazim(isletmeId, kasaId, vardiyaId, KasaHareketYonu.Giris, devirTutari,
-            KasaHareketTuru.AcilisDevir, null, null, idempotencyAnahtari, null, isGunu,
+            KasaHareketTuru.AcilisDevir, null, null, null, idempotencyAnahtari, null, isGunu,
             kayitZamani);
     }
 
@@ -144,7 +162,7 @@ public sealed class KasaHareket
             : KasaHareketYonu.Giris;
 
         return Yazim(orijinal.IsletmeId, orijinal.KasaId, orijinal.VardiyaId, yon,
-            orijinal.Tutar, KasaHareketTuru.TersKayit, orijinal.BelgeNo,
+            orijinal.Tutar, KasaHareketTuru.TersKayit, orijinal.OdemeTuru, orijinal.BelgeNo,
             orijinal.Aciklama, idempotencyAnahtari, orijinal.Id, isGunu, kayitZamani);
     }
 
@@ -161,12 +179,13 @@ public sealed class KasaHareket
         DateTimeOffset kayitZamani)
     {
         return Yazim(isletmeId, kasaId, vardiyaId, yon, tutar, KasaHareketTuru.SayimFarki,
-            null, null, idempotencyAnahtari, null, isGunu, kayitZamani);
+            null, null, null, idempotencyAnahtari, null, isGunu, kayitZamani);
     }
 
     private static KasaHareket Yazim(
         Guid isletmeId, Guid kasaId, Guid? vardiyaId, KasaHareketYonu yon, decimal tutar,
-        KasaHareketTuru turu, string? belgeNo, string? aciklama, string idempotencyAnahtari,
+        KasaHareketTuru turu, string? odemeTuru, string? belgeNo, string? aciklama,
+        string idempotencyAnahtari,
         Guid? tersKayitId, DateOnly isGunu, DateTimeOffset kayitZamani)
     {
         if (tutar <= 0)
@@ -199,6 +218,6 @@ public sealed class KasaHareket
 
         return new KasaHareket(
             Guid.CreateVersion7(), isletmeId, kasaId, vardiyaId, yon, tutar, turu,
-            belgeNo, aciklama, idempotencyAnahtari, tersKayitId, isGunu, kayitZamani);
+            odemeTuru, belgeNo, aciklama, idempotencyAnahtari, tersKayitId, isGunu, kayitZamani);
     }
 }

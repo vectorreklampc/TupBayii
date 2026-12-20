@@ -223,15 +223,18 @@ public sealed class KasaServisi(AccountingTenantVeritabaniBaglami baglam)
                 return vardiya;
             }
 
-            // Kapanis beklenen tutari: bu vardiyaya ait defter satirlarinin
-            // Giris - Cikis toplami (SatisTahsilat dahil, vardiya bazli —
-            // sozlesme §2.1). SayimFarki satirlari beklenen turetimine
-            // girmez (§2.2).
+            // Kapanis beklenen tutari: bu vardiyaya ait FIZIKSEL nakit
+            // satirlarinin Giris - Cikis toplami (sozlesme §2.1/§2.2).
+            // SayimFarki beklenene girmez (cift sayim engeli); Kart/Banka
+            // odeme_turu'lu satirlar cekmeceye girmedigi icin disarida —
+            // AcilisDevir zaten bir Giris satiridir, ayri terim yok.
             decimal beklenen = 0m;
             await using (var komut = new NpgsqlCommand(
                 "SELECT coalesce(sum(CASE WHEN yon = 'Giris' THEN tutar ELSE -tutar END), 0) " +
                 "FROM tup.kasa_hareket " +
-                "WHERE isletme_id = @i AND kasa_id = @k AND vardiya_id = @v AND turu <> 'SayimFarki'",
+                "WHERE isletme_id = @i AND kasa_id = @k AND vardiya_id = @v " +
+                "AND turu <> 'SayimFarki' " +
+                "AND (odeme_turu IS NULL OR odeme_turu = 'Nakit')",
                 baglanti,
                 islem))
             {

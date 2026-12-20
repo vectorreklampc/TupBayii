@@ -16,7 +16,9 @@ namespace TupBayiProje.Moduller.Accounting.Sozlesmeler;
 public interface IKasaHareketSozlesmesi
 {
     // Satis odemesinin kasa etkisi — sozlesme §2.5. Tek vardiyasiz
-    // yazim istisnasidir: vardiyaId null gecilebilir.
+    // yazim istisnasidir: vardiyaId null gecilebilir. odemeTuru kapali
+    // kumedir (Nakit/Kart/Banka — §2.2): Kart/Banka satirlari beklenen
+    // fiziksel kasanin disinda kalir, yalniz yontem kirilimi tasir.
     Task<Guid> SatisTahsilatYazAsync(
         DbConnection baglanti,
         DbTransaction islem,
@@ -24,12 +26,14 @@ public interface IKasaHareketSozlesmesi
         Guid kasaId,
         Guid? vardiyaId,
         decimal tutar,
+        string odemeTuru,
         string? belgeNo,
         string idempotencyAnahtari,
         DateTimeOffset kayitZamani,
         CancellationToken iptal = default);
 
     // Musteri makbuzunun nakit etkisi — sozlesme §2.3 (vardiya zorunlu).
+    // odemeTuru kapali kumedir (Nakit/Kart/Banka — §2.2).
     Task<Guid> MusteriTahsilatYazAsync(
         DbConnection baglanti,
         DbTransaction islem,
@@ -37,6 +41,7 @@ public interface IKasaHareketSozlesmesi
         Guid kasaId,
         Guid vardiyaId,
         decimal tutar,
+        string odemeTuru,
         string? belgeNo,
         string idempotencyAnahtari,
         DateTimeOffset kayitZamani,
@@ -117,6 +122,7 @@ public sealed record KasaHareketSatiri(
     string Yon,
     decimal Tutar,
     string Turu,
+    string? OdemeTuru,
     string? BelgeNo,
     string? Aciklama,
     string IdempotencyAnahtari,
