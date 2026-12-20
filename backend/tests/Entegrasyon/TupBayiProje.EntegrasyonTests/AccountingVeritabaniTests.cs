@@ -1272,7 +1272,7 @@ public sealed class AccountingVeritabaniTests(PostgreSqlKonteyneri postgreSql)
             Assert.Equal(PostgresErrorCodes.CheckViolation, hata.SqlState);
         }
 
-        Assert.Equal(23, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
+        Assert.Equal(24, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
     }
 
     [Fact]
@@ -2834,7 +2834,7 @@ public sealed class AccountingVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         await new SqlTenantMigrationUygulayici(TumAdimlar)
-            .UygulaAsync(dize, AccountingMigrationAdimlari.KapaliDonemKilidiSurumu);
+            .UygulaAsync(dize, AccountingMigrationAdimlari.RaporProjectionSurumu);
         return dize;
     }
 

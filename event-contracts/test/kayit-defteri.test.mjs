@@ -22,6 +22,9 @@ const baslangicOlaylari = [
   "CylinderTransferred",
   "CollectionPosted",
   "TenantProvisioningStateChanged",
+  "CashMovementPosted",
+  "AccountMovementPosted",
+  "DayCloseCompleted",
 ];
 
 async function geciciKayitDefteriOlustur(testBaglami, onEk) {

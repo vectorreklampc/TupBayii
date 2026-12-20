@@ -1,0 +1,8 @@
+{
+  "messageId": "msg-account-movement-001",
+  "correlationId": "corr-001",
+  "causationId": "cmd-account-movement-001",
+  "kaynakId": "cari-hareket-001",
+  "kaynakVersion": 1,
+  "olustuguZamanUtc": "2026-12-20T12:00:00Z"
+}

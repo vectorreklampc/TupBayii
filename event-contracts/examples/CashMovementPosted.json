@@ -1,0 +1,8 @@
+{
+  "messageId": "msg-cash-movement-001",
+  "correlationId": "corr-001",
+  "causationId": "cmd-cash-movement-001",
+  "kaynakId": "kasa-hareket-001",
+  "kaynakVersion": 1,
+  "olustuguZamanUtc": "2026-12-20T12:00:00Z"
+}

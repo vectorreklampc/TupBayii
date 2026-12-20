@@ -30,6 +30,11 @@ public static class AccountingMigrationAdimlari
     // Kapali gun_sonu kaydi varsa GUN_KAPALI ile reddedilir.
     public const string KapaliDonemKilidiSurumu = "20261228080000_KapaliDonemKilidi";
 
+    // TBP-149 / SOT-ACC-002: kasa/cari/gun-sonu rapor projection'i ve
+    // denetim izi. Audit hedefi tenant DB'dir — Master DB tenant
+    // business verisi tasiyamaz (INV-TEN); iz islem tx'iyle atomiktir.
+    public const string RaporProjectionSurumu = "20261229080000_RaporProjection";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // TBP-100 / SOT-ACC-001: cari ledger cekirdegi — append-only hareket
@@ -607,6 +612,412 @@ public static class AccountingMigrationAdimlari
                 "DROP TRIGGER IF EXISTS trg_vardiya_gun_kilit ON tup.vardiya",
                 "CREATE TRIGGER trg_vardiya_gun_kilit BEFORE INSERT " +
                 "ON tup.vardiya FOR EACH ROW EXECUTE FUNCTION tup.vardiya_gun_kilit_engelle()",
+            ]),
+
+        // TBP-149 / SOT-ACC-002: denetim izi + rapor projection.
+        // denetim_iz bes kaynak tablonun her satir yazimini/guncellemesini
+        // ayni tx'te gorunur kilar; rapor_* tablolari ledger'dan
+        // turetilir, authoritative degildir ve dogrudan yazimi deger
+        // denetimiyle reddedilir (stok_bakiye/TBP-115 kalibi).
+        new TenantMigrationAdimi(
+            RaporProjectionSurumu,
+            [
+                // Audit hedefi: tenant-DB-local append-only iz.
+                "CREATE TABLE IF NOT EXISTS tup.denetim_iz (" +
+                "id uuid CONSTRAINT pk_denetim_iz PRIMARY KEY, " +
+                "isletme_id uuid NOT NULL, " +
+                "kaynak_tablo varchar(24) NOT NULL, " +
+                "kaynak_id uuid NOT NULL, " +
+                "islem varchar(16) NOT NULL, " +
+                "ozet jsonb NOT NULL, " +
+                "kayit_zamani timestamptz NOT NULL, " +
+                "CONSTRAINT ck_deniz_id_v7 CHECK (uuid_extract_version(id) = 7), " +
+                "CONSTRAINT ck_deniz_islem CHECK (islem IN ('Eklendi', 'Guncellendi')), " +
+                "CONSTRAINT fk_deniz_isletme FOREIGN KEY (isletme_id) " +
+                "REFERENCES tup.isletme (id))",
+                "CREATE INDEX IF NOT EXISTS ix_deniz_kaynak " +
+                "ON tup.denetim_iz (isletme_id, kaynak_tablo, kaynak_id)",
+                "CREATE INDEX IF NOT EXISTS ix_deniz_zaman " +
+                "ON tup.denetim_iz (isletme_id, kayit_zamani)",
+                "DROP TRIGGER IF EXISTS trg_deniz_append_only ON tup.denetim_iz",
+                "CREATE TRIGGER trg_deniz_append_only BEFORE UPDATE OR DELETE " +
+                "ON tup.denetim_iz FOR EACH ROW EXECUTE FUNCTION tup.append_only_engelle()",
+                "DROP TRIGGER IF EXISTS trg_deniz_truncate ON tup.denetim_iz",
+                "CREATE TRIGGER trg_deniz_truncate BEFORE TRUNCATE " +
+                "ON tup.denetim_iz FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
+
+                "CREATE OR REPLACE FUNCTION tup.denetim_iz_yaz() RETURNS trigger " +
+                "LANGUAGE plpgsql AS $$ " +
+                "BEGIN " +
+                "INSERT INTO tup.denetim_iz " +
+                "(id, isletme_id, kaynak_tablo, kaynak_id, islem, ozet, kayit_zamani) " +
+                "VALUES (uuidv7(), NEW.isletme_id, TG_TABLE_NAME, NEW.id, " +
+                "CASE TG_OP WHEN 'INSERT' THEN 'Eklendi' ELSE 'Guncellendi' END, " +
+                "to_jsonb(NEW), now()); " +
+                "RETURN NEW; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_deniz_kasahareket ON tup.kasa_hareket",
+                "CREATE TRIGGER trg_deniz_kasahareket AFTER INSERT OR UPDATE " +
+                "ON tup.kasa_hareket FOR EACH ROW EXECUTE FUNCTION tup.denetim_iz_yaz()",
+                "DROP TRIGGER IF EXISTS trg_deniz_cari ON tup.cari_hareket",
+                "CREATE TRIGGER trg_deniz_cari AFTER INSERT OR UPDATE " +
+                "ON tup.cari_hareket FOR EACH ROW EXECUTE FUNCTION tup.denetim_iz_yaz()",
+                "DROP TRIGGER IF EXISTS trg_deniz_tahsilat ON tup.tahsilat",
+                "CREATE TRIGGER trg_deniz_tahsilat AFTER INSERT OR UPDATE " +
+                "ON tup.tahsilat FOR EACH ROW EXECUTE FUNCTION tup.denetim_iz_yaz()",
+                "DROP TRIGGER IF EXISTS trg_deniz_gider ON tup.gider",
+                "CREATE TRIGGER trg_deniz_gider AFTER INSERT OR UPDATE " +
+                "ON tup.gider FOR EACH ROW EXECUTE FUNCTION tup.denetim_iz_yaz()",
+                "DROP TRIGGER IF EXISTS trg_deniz_gunsonu ON tup.gun_sonu",
+                "CREATE TRIGGER trg_deniz_gunsonu AFTER INSERT OR UPDATE " +
+                "ON tup.gun_sonu FOR EACH ROW EXECUTE FUNCTION tup.denetim_iz_yaz()",
+
+                // Gun-kasa rapor projection'i: nakit fiziksel akis,
+                // kart/banka ayri kirilim, sayim farki isaretli toplam
+                // (beklenen filtresiyle ayni kural; §2.6) + gun_sonu
+                // snapshot'i.
+                "CREATE TABLE IF NOT EXISTS tup.rapor_kasa_gun (" +
+                "isletme_id uuid NOT NULL, " +
+                "kasa_id uuid NOT NULL, " +
+                "is_gunu date NOT NULL, " +
+                "nakit_giris numeric(19,4) NOT NULL, " +
+                "nakit_cikis numeric(19,4) NOT NULL, " +
+                "kart_toplam numeric(19,4) NOT NULL, " +
+                "banka_toplam numeric(19,4) NOT NULL, " +
+                "sayim_farki numeric(19,4) NOT NULL, " +
+                "satir_sayisi integer NOT NULL, " +
+                "gun_durum varchar(24) NULL, " +
+                "sayilan_tutar numeric(14,2) NULL, " +
+                "beklenen_tutar numeric(14,2) NULL, " +
+                "fark numeric(14,2) NULL, " +
+                "guncelleme_zamani timestamptz NOT NULL, " +
+                "CONSTRAINT pk_rapor_kasa_gun " +
+                "PRIMARY KEY (isletme_id, kasa_id, is_gunu), " +
+                "CONSTRAINT ck_rkg_sayis CHECK (satir_sayisi >= 0), " +
+                "CONSTRAINT fk_rkg_kasa FOREIGN KEY (isletme_id, kasa_id) " +
+                "REFERENCES tup.kasa (isletme_id, id))",
+
+                "CREATE OR REPLACE FUNCTION tup.rapor_kasa_gun_hareket_uygula() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "BEGIN " +
+                "INSERT INTO tup.rapor_kasa_gun " +
+                "(isletme_id, kasa_id, is_gunu, nakit_giris, nakit_cikis, " +
+                "kart_toplam, banka_toplam, sayim_farki, satir_sayisi, guncelleme_zamani) " +
+                "VALUES (NEW.isletme_id, NEW.kasa_id, NEW.is_gunu, " +
+                "CASE WHEN NEW.yon = 'Giris' AND NEW.turu <> 'SayimFarki' " +
+                "AND (NEW.odeme_turu IS NULL OR NEW.odeme_turu = 'Nakit') " +
+                "THEN NEW.tutar ELSE 0 END, " +
+                "CASE WHEN NEW.yon = 'Cikis' AND NEW.turu <> 'SayimFarki' " +
+                "AND (NEW.odeme_turu IS NULL OR NEW.odeme_turu = 'Nakit') " +
+                "THEN NEW.tutar ELSE 0 END, " +
+                "CASE WHEN NEW.odeme_turu = 'Kart' THEN NEW.tutar ELSE 0 END, " +
+                "CASE WHEN NEW.odeme_turu = 'Banka' THEN NEW.tutar ELSE 0 END, " +
+                "CASE WHEN NEW.turu = 'SayimFarki' THEN " +
+                "CASE WHEN NEW.yon = 'Giris' THEN NEW.tutar ELSE -NEW.tutar END " +
+                "ELSE 0 END, " +
+                "1, NEW.kayit_zamani) " +
+                "ON CONFLICT (isletme_id, kasa_id, is_gunu) DO UPDATE SET " +
+                "nakit_giris = tup.rapor_kasa_gun.nakit_giris + EXCLUDED.nakit_giris, " +
+                "nakit_cikis = tup.rapor_kasa_gun.nakit_cikis + EXCLUDED.nakit_cikis, " +
+                "kart_toplam = tup.rapor_kasa_gun.kart_toplam + EXCLUDED.kart_toplam, " +
+                "banka_toplam = tup.rapor_kasa_gun.banka_toplam + EXCLUDED.banka_toplam, " +
+                "sayim_farki = tup.rapor_kasa_gun.sayim_farki + EXCLUDED.sayim_farki, " +
+                "satir_sayisi = tup.rapor_kasa_gun.satir_sayisi + 1, " +
+                "guncelleme_zamani = GREATEST(tup.rapor_kasa_gun.guncelleme_zamani, " +
+                "EXCLUDED.guncelleme_zamani); " +
+                "RETURN NEW; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_rkg_hareket ON tup.kasa_hareket",
+                "CREATE TRIGGER trg_rkg_hareket AFTER INSERT " +
+                "ON tup.kasa_hareket FOR EACH ROW " +
+                "EXECUTE FUNCTION tup.rapor_kasa_gun_hareket_uygula()",
+
+                "CREATE OR REPLACE FUNCTION tup.rapor_kasa_gun_sonuc_uygula() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "BEGIN " +
+                "INSERT INTO tup.rapor_kasa_gun " +
+                "(isletme_id, kasa_id, is_gunu, nakit_giris, nakit_cikis, " +
+                "kart_toplam, banka_toplam, sayim_farki, satir_sayisi, " +
+                "gun_durum, sayilan_tutar, beklenen_tutar, fark, guncelleme_zamani) " +
+                "VALUES (NEW.isletme_id, NEW.kasa_id, NEW.is_gunu, 0, 0, 0, 0, 0, 0, " +
+                "NEW.durum, NEW.sayilan_tutar, NEW.beklenen_tutar, NEW.fark, " +
+                "GREATEST(NEW.olusturma_zamani, COALESCE(NEW.fark_onay_zamani, NEW.olusturma_zamani))) " +
+                "ON CONFLICT (isletme_id, kasa_id, is_gunu) DO UPDATE SET " +
+                "gun_durum = EXCLUDED.gun_durum, " +
+                "sayilan_tutar = EXCLUDED.sayilan_tutar, " +
+                "beklenen_tutar = EXCLUDED.beklenen_tutar, " +
+                "fark = EXCLUDED.fark, " +
+                "guncelleme_zamani = GREATEST(tup.rapor_kasa_gun.guncelleme_zamani, " +
+                "EXCLUDED.guncelleme_zamani); " +
+                "RETURN NEW; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_rkg_gunsonu ON tup.gun_sonu",
+                "CREATE TRIGGER trg_rkg_gunsonu AFTER INSERT OR UPDATE " +
+                "ON tup.gun_sonu FOR EACH ROW " +
+                "EXECUTE FUNCTION tup.rapor_kasa_gun_sonuc_uygula()",
+
+                // Cari bakiye projection'i: (isletme, musteri) bazinda
+                // borc/alacak toplami.
+                "CREATE TABLE IF NOT EXISTS tup.rapor_cari_bakiye (" +
+                "isletme_id uuid NOT NULL, " +
+                "musteri_id uuid NOT NULL, " +
+                "borc_toplam numeric(19,4) NOT NULL, " +
+                "alacak_toplam numeric(19,4) NOT NULL, " +
+                "satir_sayisi integer NOT NULL, " +
+                "son_kayit_zamani timestamptz NOT NULL, " +
+                "CONSTRAINT pk_rapor_cari_bakiye " +
+                "PRIMARY KEY (isletme_id, musteri_id), " +
+                "CONSTRAINT ck_rcb_sayis CHECK (satir_sayisi >= 0), " +
+                "CONSTRAINT fk_rcb_musteri FOREIGN KEY (isletme_id, musteri_id) " +
+                "REFERENCES tup.musteri (isletme_id, id))",
+
+                "CREATE OR REPLACE FUNCTION tup.rapor_cari_bakiye_uygula() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "BEGIN " +
+                "INSERT INTO tup.rapor_cari_bakiye " +
+                "(isletme_id, musteri_id, borc_toplam, alacak_toplam, satir_sayisi, son_kayit_zamani) " +
+                "VALUES (NEW.isletme_id, NEW.musteri_id, " +
+                "CASE WHEN NEW.turu = 'Borc' THEN NEW.tutar ELSE 0 END, " +
+                "CASE WHEN NEW.turu = 'Alacak' THEN NEW.tutar ELSE 0 END, " +
+                "1, NEW.kayit_zamani) " +
+                "ON CONFLICT (isletme_id, musteri_id) DO UPDATE SET " +
+                "borc_toplam = tup.rapor_cari_bakiye.borc_toplam + EXCLUDED.borc_toplam, " +
+                "alacak_toplam = tup.rapor_cari_bakiye.alacak_toplam + EXCLUDED.alacak_toplam, " +
+                "satir_sayisi = tup.rapor_cari_bakiye.satir_sayisi + 1, " +
+                "son_kayit_zamani = GREATEST(tup.rapor_cari_bakiye.son_kayit_zamani, " +
+                "EXCLUDED.son_kayit_zamani); " +
+                "RETURN NEW; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_rcb_hareket ON tup.cari_hareket",
+                "CREATE TRIGGER trg_rcb_hareket AFTER INSERT " +
+                "ON tup.cari_hareket FOR EACH ROW " +
+                "EXECUTE FUNCTION tup.rapor_cari_bakiye_uygula()",
+
+                // Dogrudan-yazim guard'lari deger denetimidir: derinlik 0'da
+                // ancak ledger turetilmis satirla birebir ayni yazim gecer
+                // (rebuild'in urettigi satirlar); drift uretebilecek her
+                // yazim ve anahtar tasiymasi reddedilir. DELETE ancak
+                // kaynak satiri kalmayan kovada serbesttir.
+                "CREATE OR REPLACE FUNCTION tup.rapor_cari_bakiye_dogrudan_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "DECLARE v_borc numeric; v_alacak numeric; v_sayis integer; " +
+                "v_zaman timestamptz; " +
+                "BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "SELECT count(*) INTO v_sayis FROM tup.cari_hareket h " +
+                "WHERE h.isletme_id = OLD.isletme_id AND h.musteri_id = OLD.musteri_id; " +
+                "IF v_sayis = 0 THEN RETURN OLD; END IF; " +
+                "ELSE " +
+                "IF TG_OP = 'INSERT' OR ( " +
+                "NEW.isletme_id IS NOT DISTINCT FROM OLD.isletme_id AND " +
+                "NEW.musteri_id IS NOT DISTINCT FROM OLD.musteri_id) THEN " +
+                "SELECT COALESCE(sum(h.tutar) FILTER (WHERE h.turu = 'Borc'), 0), " +
+                "COALESCE(sum(h.tutar) FILTER (WHERE h.turu = 'Alacak'), 0), " +
+                "count(*), max(h.kayit_zamani) " +
+                "INTO v_borc, v_alacak, v_sayis, v_zaman FROM tup.cari_hareket h " +
+                "WHERE h.isletme_id = NEW.isletme_id AND h.musteri_id = NEW.musteri_id; " +
+                "IF v_borc IS NOT DISTINCT FROM NEW.borc_toplam AND " +
+                "v_alacak IS NOT DISTINCT FROM NEW.alacak_toplam AND " +
+                "v_sayis = NEW.satir_sayisi AND " +
+                "v_zaman IS NOT DISTINCT FROM NEW.son_kayit_zamani THEN " +
+                "RETURN NEW; END IF; " +
+                "END IF; " +
+                "END IF; " +
+                "RAISE EXCEPTION 'rapor_cari_bakiye yalniz cari_hareket uzerinden yazilir'; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_rcb_dogrudan ON tup.rapor_cari_bakiye",
+                "CREATE TRIGGER trg_rcb_dogrudan BEFORE INSERT OR UPDATE OR DELETE " +
+                "ON tup.rapor_cari_bakiye FOR EACH ROW WHEN (pg_trigger_depth() = 0) " +
+                "EXECUTE FUNCTION tup.rapor_cari_bakiye_dogrudan_engelle()",
+                "DROP TRIGGER IF EXISTS trg_rcb_truncate ON tup.rapor_cari_bakiye",
+                "CREATE TRIGGER trg_rcb_truncate BEFORE TRUNCATE " +
+                "ON tup.rapor_cari_bakiye FOR EACH STATEMENT " +
+                "EXECUTE FUNCTION tup.append_only_engelle()",
+
+                "CREATE OR REPLACE FUNCTION tup.rapor_kasa_gun_dogrudan_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "DECLARE v_ng numeric; v_nc numeric; v_kart numeric; v_banka numeric; " +
+                "v_fark numeric; v_sayis integer; v_zaman timestamptz; " +
+                "v_durum varchar; v_sayilan numeric; v_beklenen numeric; v_gsfark numeric; " +
+                "BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "SELECT count(*) INTO v_sayis FROM tup.kasa_hareket h " +
+                "WHERE h.isletme_id = OLD.isletme_id AND h.kasa_id = OLD.kasa_id " +
+                "AND h.is_gunu = OLD.is_gunu; " +
+                "IF v_sayis = 0 AND NOT EXISTS ( " +
+                "SELECT 1 FROM tup.gun_sonu g WHERE g.isletme_id = OLD.isletme_id " +
+                "AND g.kasa_id = OLD.kasa_id AND g.is_gunu = OLD.is_gunu) " +
+                "THEN RETURN OLD; END IF; " +
+                "ELSE " +
+                "IF TG_OP = 'INSERT' OR ( " +
+                "NEW.isletme_id IS NOT DISTINCT FROM OLD.isletme_id AND " +
+                "NEW.kasa_id IS NOT DISTINCT FROM OLD.kasa_id AND " +
+                "NEW.is_gunu IS NOT DISTINCT FROM OLD.is_gunu) THEN " +
+                "SELECT COALESCE(sum(h.tutar) FILTER (WHERE h.yon = 'Giris' " +
+                "AND h.turu <> 'SayimFarki' AND (h.odeme_turu IS NULL OR h.odeme_turu = 'Nakit')), 0), " +
+                "COALESCE(sum(h.tutar) FILTER (WHERE h.yon = 'Cikis' " +
+                "AND h.turu <> 'SayimFarki' AND (h.odeme_turu IS NULL OR h.odeme_turu = 'Nakit')), 0), " +
+                "COALESCE(sum(h.tutar) FILTER (WHERE h.odeme_turu = 'Kart'), 0), " +
+                "COALESCE(sum(h.tutar) FILTER (WHERE h.odeme_turu = 'Banka'), 0), " +
+                "COALESCE(sum(CASE WHEN h.yon = 'Giris' THEN h.tutar ELSE -h.tutar END) " +
+                "FILTER (WHERE h.turu = 'SayimFarki'), 0), " +
+                "count(*), max(h.kayit_zamani) " +
+                "INTO v_ng, v_nc, v_kart, v_banka, v_fark, v_sayis, v_zaman " +
+                "FROM tup.kasa_hareket h " +
+                "WHERE h.isletme_id = NEW.isletme_id AND h.kasa_id = NEW.kasa_id " +
+                "AND h.is_gunu = NEW.is_gunu; " +
+                "SELECT g.durum, g.sayilan_tutar, g.beklenen_tutar, g.fark " +
+                "INTO v_durum, v_sayilan, v_beklenen, v_gsfark FROM tup.gun_sonu g " +
+                "WHERE g.isletme_id = NEW.isletme_id AND g.kasa_id = NEW.kasa_id " +
+                "AND g.is_gunu = NEW.is_gunu; " +
+                "v_zaman := GREATEST(v_zaman, ( " +
+                "SELECT GREATEST(g.olusturma_zamani, COALESCE(g.fark_onay_zamani, g.olusturma_zamani)) " +
+                "FROM tup.gun_sonu g WHERE g.isletme_id = NEW.isletme_id " +
+                "AND g.kasa_id = NEW.kasa_id AND g.is_gunu = NEW.is_gunu)); " +
+                "IF v_ng IS NOT DISTINCT FROM NEW.nakit_giris AND " +
+                "v_nc IS NOT DISTINCT FROM NEW.nakit_cikis AND " +
+                "v_kart IS NOT DISTINCT FROM NEW.kart_toplam AND " +
+                "v_banka IS NOT DISTINCT FROM NEW.banka_toplam AND " +
+                "v_fark IS NOT DISTINCT FROM NEW.sayim_farki AND " +
+                "v_sayis = NEW.satir_sayisi AND " +
+                "v_durum IS NOT DISTINCT FROM NEW.gun_durum AND " +
+                "v_sayilan IS NOT DISTINCT FROM NEW.sayilan_tutar AND " +
+                "v_beklenen IS NOT DISTINCT FROM NEW.beklenen_tutar AND " +
+                "v_gsfark IS NOT DISTINCT FROM NEW.fark AND " +
+                "v_zaman IS NOT DISTINCT FROM NEW.guncelleme_zamani THEN " +
+                "RETURN NEW; END IF; " +
+                "END IF; " +
+                "END IF; " +
+                "RAISE EXCEPTION 'rapor_kasa_gun yalniz kasa_hareket ve gun_sonu uzerinden yazilir'; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_rkg_dogrudan ON tup.rapor_kasa_gun",
+                "CREATE TRIGGER trg_rkg_dogrudan BEFORE INSERT OR UPDATE OR DELETE " +
+                "ON tup.rapor_kasa_gun FOR EACH ROW WHEN (pg_trigger_depth() = 0) " +
+                "EXECUTE FUNCTION tup.rapor_kasa_gun_dogrudan_engelle()",
+                "DROP TRIGGER IF EXISTS trg_rkg_truncate ON tup.rapor_kasa_gun",
+                "CREATE TRIGGER trg_rkg_truncate BEFORE TRUNCATE " +
+                "ON tup.rapor_kasa_gun FOR EACH STATEMENT " +
+                "EXECUTE FUNCTION tup.append_only_engelle()",
+
+                // Rebuild fonksiyonlari deterministiktir: SHARE ROW
+                // EXCLUSIVE kilit kaynak tablolari dondurur, ayni
+                // ledger'dan ayni projection uretilir (zaman damgasi
+                // kaynak satirlardan turetilir, now() kullanilmaz).
+                "CREATE OR REPLACE FUNCTION tup.rapor_cari_bakiye_rebuild(p_isletme_id uuid) " +
+                "RETURNS void LANGUAGE plpgsql AS $$ " +
+                "BEGIN " +
+                "LOCK TABLE tup.cari_hareket IN SHARE ROW EXCLUSIVE MODE; " +
+                "DELETE FROM tup.rapor_cari_bakiye b " +
+                "WHERE b.isletme_id = p_isletme_id AND NOT EXISTS ( " +
+                "SELECT 1 FROM tup.cari_hareket h WHERE h.isletme_id = b.isletme_id " +
+                "AND h.musteri_id = b.musteri_id); " +
+                "INSERT INTO tup.rapor_cari_bakiye " +
+                "(isletme_id, musteri_id, borc_toplam, alacak_toplam, satir_sayisi, son_kayit_zamani) " +
+                "SELECT h.isletme_id, h.musteri_id, " +
+                "COALESCE(sum(h.tutar) FILTER (WHERE h.turu = 'Borc'), 0), " +
+                "COALESCE(sum(h.tutar) FILTER (WHERE h.turu = 'Alacak'), 0), " +
+                "count(*), max(h.kayit_zamani) " +
+                "FROM tup.cari_hareket h WHERE h.isletme_id = p_isletme_id " +
+                "GROUP BY h.isletme_id, h.musteri_id " +
+                "ON CONFLICT (isletme_id, musteri_id) DO UPDATE SET " +
+                "borc_toplam = EXCLUDED.borc_toplam, " +
+                "alacak_toplam = EXCLUDED.alacak_toplam, " +
+                "satir_sayisi = EXCLUDED.satir_sayisi, " +
+                "son_kayit_zamani = EXCLUDED.son_kayit_zamani; " +
+                "END $$",
+
+                "CREATE OR REPLACE FUNCTION tup.rapor_kasa_gun_rebuild(p_isletme_id uuid) " +
+                "RETURNS void LANGUAGE plpgsql AS $$ " +
+                "BEGIN " +
+                "LOCK TABLE tup.kasa_hareket IN SHARE ROW EXCLUSIVE MODE; " +
+                "LOCK TABLE tup.gun_sonu IN SHARE ROW EXCLUSIVE MODE; " +
+                "DELETE FROM tup.rapor_kasa_gun b " +
+                "WHERE b.isletme_id = p_isletme_id AND NOT EXISTS ( " +
+                "SELECT 1 FROM tup.kasa_hareket h WHERE h.isletme_id = b.isletme_id " +
+                "AND h.kasa_id = b.kasa_id AND h.is_gunu = b.is_gunu " +
+                "UNION ALL " +
+                "SELECT 1 FROM tup.gun_sonu g WHERE g.isletme_id = b.isletme_id " +
+                "AND g.kasa_id = b.kasa_id AND g.is_gunu = b.is_gunu); " +
+                // Tek INSERT: hareket ve gun-sonu anahtarlarinin
+                // union'indan — iki kollu yazim anahtar kesisimlerini
+                // dusurmez/sifirlamaz.
+                "INSERT INTO tup.rapor_kasa_gun " +
+                "(isletme_id, kasa_id, is_gunu, nakit_giris, nakit_cikis, " +
+                "kart_toplam, banka_toplam, sayim_farki, satir_sayisi, " +
+                "gun_durum, sayilan_tutar, beklenen_tutar, fark, guncelleme_zamani) " +
+                "SELECT COALESCE(k.isletme_id, g.isletme_id), " +
+                "COALESCE(k.kasa_id, g.kasa_id), COALESCE(k.is_gunu, g.is_gunu), " +
+                "COALESCE(k.nakit_giris, 0), COALESCE(k.nakit_cikis, 0), " +
+                "COALESCE(k.kart_toplam, 0), COALESCE(k.banka_toplam, 0), " +
+                "COALESCE(k.sayim_farki, 0), COALESCE(k.satir_sayisi, 0), " +
+                "g.durum, g.sayilan_tutar, g.beklenen_tutar, g.fark, " +
+                "GREATEST(k.son_zaman, " +
+                "GREATEST(g.olusturma_zamani, COALESCE(g.fark_onay_zamani, g.olusturma_zamani))) " +
+                "FROM ( " +
+                "SELECT h.isletme_id, h.kasa_id, h.is_gunu, " +
+                "COALESCE(sum(h.tutar) FILTER (WHERE h.yon = 'Giris' " +
+                "AND h.turu <> 'SayimFarki' AND (h.odeme_turu IS NULL OR h.odeme_turu = 'Nakit')), 0) AS nakit_giris, " +
+                "COALESCE(sum(h.tutar) FILTER (WHERE h.yon = 'Cikis' " +
+                "AND h.turu <> 'SayimFarki' AND (h.odeme_turu IS NULL OR h.odeme_turu = 'Nakit')), 0) AS nakit_cikis, " +
+                "COALESCE(sum(h.tutar) FILTER (WHERE h.odeme_turu = 'Kart'), 0) AS kart_toplam, " +
+                "COALESCE(sum(h.tutar) FILTER (WHERE h.odeme_turu = 'Banka'), 0) AS banka_toplam, " +
+                "COALESCE(sum(CASE WHEN h.yon = 'Giris' THEN h.tutar ELSE -h.tutar END) " +
+                "FILTER (WHERE h.turu = 'SayimFarki'), 0) AS sayim_farki, " +
+                "count(*) AS satir_sayisi, max(h.kayit_zamani) AS son_zaman " +
+                "FROM tup.kasa_hareket h WHERE h.isletme_id = p_isletme_id " +
+                "GROUP BY h.isletme_id, h.kasa_id, h.is_gunu) k " +
+                "FULL OUTER JOIN tup.gun_sonu g ON g.isletme_id = k.isletme_id " +
+                "AND g.kasa_id = k.kasa_id AND g.is_gunu = k.is_gunu " +
+                "WHERE COALESCE(k.isletme_id, g.isletme_id) = p_isletme_id " +
+                "ON CONFLICT (isletme_id, kasa_id, is_gunu) DO UPDATE SET " +
+                "nakit_giris = EXCLUDED.nakit_giris, " +
+                "nakit_cikis = EXCLUDED.nakit_cikis, " +
+                "kart_toplam = EXCLUDED.kart_toplam, " +
+                "banka_toplam = EXCLUDED.banka_toplam, " +
+                "sayim_farki = EXCLUDED.sayim_farki, " +
+                "satir_sayisi = EXCLUDED.satir_sayisi, " +
+                "gun_durum = EXCLUDED.gun_durum, " +
+                "sayilan_tutar = EXCLUDED.sayilan_tutar, " +
+                "beklenen_tutar = EXCLUDED.beklenen_tutar, " +
+                "fark = EXCLUDED.fark, " +
+                "guncelleme_zamani = EXCLUDED.guncelleme_zamani; " +
+                "END $$",
+
+                // Reconciliation calisma kaydi — stok_uyum kalibi.
+                "CREATE TABLE IF NOT EXISTS tup.rapor_uyum (" +
+                "id uuid NOT NULL, " +
+                "isletme_id uuid NOT NULL, " +
+                "kaynak varchar(16) NOT NULL, " +
+                "drift_var boolean NOT NULL, " +
+                "kalem_sayisi integer NOT NULL, " +
+                "onarildi boolean NOT NULL, " +
+                "detay varchar(4000) NOT NULL, " +
+                "calisma_zamani timestamptz NOT NULL, " +
+                "CONSTRAINT pk_rapor_uyum PRIMARY KEY (id), " +
+                "CONSTRAINT ck_ru_kaynak CHECK (kaynak IN ('kasa_gun', 'cari_bakiye')), " +
+                "CONSTRAINT ck_ru_kalem CHECK (kalem_sayisi >= 0), " +
+                "CONSTRAINT ck_ru_drift_tutarli CHECK (drift_var = (kalem_sayisi > 0)), " +
+                "CONSTRAINT ck_ru_onarim CHECK (onarildi = false OR drift_var), " +
+                "CONSTRAINT fk_ru_isletme FOREIGN KEY (isletme_id) " +
+                "REFERENCES tup.isletme (id))",
+                "CREATE INDEX IF NOT EXISTS ix_rapor_uyum_isletme " +
+                "ON tup.rapor_uyum (isletme_id, calisma_zamani)",
+                "DROP TRIGGER IF EXISTS trg_rapor_uyum_append_only ON tup.rapor_uyum",
+                "CREATE TRIGGER trg_rapor_uyum_append_only BEFORE UPDATE OR DELETE " +
+                "ON tup.rapor_uyum FOR EACH ROW EXECUTE FUNCTION tup.append_only_engelle()",
+                "DROP TRIGGER IF EXISTS trg_rapor_uyum_truncate ON tup.rapor_uyum",
+                "CREATE TRIGGER trg_rapor_uyum_truncate BEFORE TRUNCATE " +
+                "ON tup.rapor_uyum FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
+
+                // Backfill: kaynak tablolar onceki surumlerden geldigi icin
+                // mevcut tenant'larda tarihsel satirlar vardir; trigger'lar
+                // yalniz sonraki yazimlari besler. Migration, deterministik
+                // rebuild fonksiyonlarini her isletme icin bir kez
+                // calistirarak projection'i aninda dogru hale getirir.
+                // Rebuild'in urettigi satirlar ledger-turetilmis oldugundan
+                // deger-denetimli direct-write guard'indan gecer.
+                "SELECT tup.rapor_kasa_gun_rebuild(i.id) FROM tup.isletme i",
+                "SELECT tup.rapor_cari_bakiye_rebuild(i.id) FROM tup.isletme i",
             ]),
     ];
 }
