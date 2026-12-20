@@ -220,6 +220,10 @@ jobs:
       - run: flutter analyze
       - run: flutter test packages/tup_api
       - run: flutter test packages/tup_auth
+      # tup_database saf Dart + sqlite3 native assets kullanir; flutter test
+      # paket duzeyinde build hook'u calistirmadigi icin dart test zorunlu.
+      - run: dart test
+        working-directory: flutter/packages/tup_database
       - run: flutter test apps/tup_mobile
       - run: flutter test apps/tup_desktop
       - name: Android debug build
