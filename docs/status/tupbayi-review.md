@@ -596,3 +596,13 @@ acildi.
   tek tx'te atomik (check-then-act yok).
 - Kanit: 35/35 + 46/46 test, CI 6/6, codex 2 tur sonrasi temiz;
   v2->v3 additive migration ve dosya-DB dayanikliligi dogrulandi.
+
+### REVIEW | TBP-160 | 2026-12-20 | ACCEPTED
+- Conflict resolver framework sozlesme §4 ile uyumlu: kapali
+  KomutCozumSonuc (merge varyanti yok) sessiz-merge yasagini yapisal
+  olarak zorlar; Conflicted → Conflict Review kaynagi (terminalKod +
+  senkron_komut) korunur.
+- Kutugu yalniz §3 Acik tiplerini kabul eder; slot tuketimi KabulEdildi +
+  Conflicted'i kapsar (uq_senkom_cihaz_sira predicate'i guncellendi).
+- Kanit: 25/25 entegrasyon testi (Conflict/Ret/replay/kayitsiz-tip
+  senaryolari), CI 6/6, codex tek tur temiz.

@@ -2098,3 +2098,20 @@ WORK_DONE TBP-159 (2026-12-20)
   testleri; tur-2 temiz.
 - Kanit: PR #122 (squash da87333), CI 6/6, db 35/35 + sync 46/46.
 - Siradaki: TBP-160 domain conflict resolver framework (sozlesme §4).
+
+WORK_DONE TBP-160 (2026-12-20)
+- KomutCozumSonuc kapali hiyerarsi (Sozlesmeler): Islendi / Ret(kod) /
+  Conflict(kod) — merge varyanti bilerek yok; finans/stok sessiz merge
+  sozlesme §4 yasagi yapisal olarak engellenir.
+- ISenkronKomutCozumleyici + ISenkronKomutCozumleyiciKutugu portlari;
+  SenkronKomutCozumKutugu yalniz §3 Acik tipleri kaydeder (matris disi /
+  cift kayit kurulum hatasi).
+- SenkronKomutAlimi seam'i: sira slot'u tuketilmis zarfta kayitli
+  cozumleyici cagrilir; Conflict → Conflicted + terminalKod (Conflict
+  Review kaynagi), Ret → Rejected(kod). Kayitsiz tip KabulEdildi
+  kalici kuyrukta kalir (dispatch sonraki akis ticket'i).
+- Tek-tuketim genisletildi: uq_senkom_cihaz_sira → IN
+  ('KabulEdildi','Conflicted') — yeni adim 20261230090000_SenkronCozumSlot.
+- Codex tek tur temiz. Kanit: PR #123 (squash 6e10e9c), CI 6/6,
+  SenkronVeritabaniTests 25/25.
+- P12 kapsamindaki son is. GATE adimi todo.md'ye gore P12-GATE'e gider.
