@@ -578,3 +578,12 @@ acildi.
 - Koordinator bounded retry/backoff, connectivity state ve bagimlilik siralamasi
   sozlesme §5/§7 ile uyumlu; rapor kalan isi acikca sayar.
 - Kanit: 36/36 + 25/25 test, CI 6/6, codex 3 tur sonrasi temiz.
+
+### REVIEW | TBP-158 | 2026-12-20 | ACCEPTED
+- Server-side intake pipeline sozlesme §2/§4/§5 ile uyumlu: dedupe binding
+  (komutId + idempotencyKey stored-envelope karsilastirmasi), SIRA_DEDUPE,
+  FOR UPDATE sira kilidi, gap audit, ret'lerin sayac etkisizligi.
+- payload_hash kanonik JSON: jsonb normalizasyonu ve sayisal esdegerlik
+  (1 vs 1.0, 1e1000 vs 10e999) karsisinda deterministik replay.
+- Kanit: 20/20 entegrasyon testi, CI 6/6, codex 10 tur sonrasi temiz;
+  §4 matrisi belgede guncel.

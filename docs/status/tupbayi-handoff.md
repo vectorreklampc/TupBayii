@@ -2062,3 +2062,22 @@ WORK_DONE TBP-157 (2026-12-20)
 - Codex 3 tur: bagimli-oncul bekci + eszamanli-run bekci eklendi; tur-3 temiz.
 - Kanit: PR #120 (squash 2a1f9fa), CI 6/6, dart test 36/36 + 25/25.
 - Siradaki: TBP-158 server-side sync endpoint/idempotency (sozlesme §5).
+
+WORK_DONE TBP-158 (2026-12-20)
+- Yeni Moduller/Sync (SOT-SYN-001): Domain + Sozlesmeler + Altyapi; Sunum yok
+  (HTTP sozlesmesi akis ticket'larina ait; tenant DbContext DI'da degil,
+  endpoint helper'i request basina kurar — SatisBaglami emsali).
+- SenkronKomutAlimi pipeline: actor-ownership pre-check -> komutId dedupe
+  (replay/ZARF_UYUMSUZ) -> idempotencyKey dedupe (replay/IDEMPOTENCY_CONFLICT)
+  -> kapali alan dogrulamasi -> SIRA_DEDUPE -> persist -> FOR UPDATE sira
+  kilidi + senkron_sira_boslugu gap audit + son_islenen_sira ilerlemesi.
+- IkinciGecisAsync: eszamanli unique-violation kaybedenleri deterministik
+  replay/conflict. payload_hash = kanonik JSON (sirali anahtar, normalize
+  sayi — keyfi mantissa/ussu) SHA256; jsonb yeniden yazimina bagisik.
+- Rejected zarflar sayaci ilerletmez/gap yazmaz (§5). Sozlesme §4 matrisi
+  dedupe-binding + sira-dedupe satirlariyla guncellendi.
+- Codex 10 tur: tum mesru P1/P2 duzeltildi (replay binding, eszamanli claim,
+  sira dedupe, ret-sayac, actor pre-check, kanonik hash vb.); tur-10 temiz.
+- Kanit: PR #121 (squash 78fee66), CI 6/6, SenkronVeritabaniTests 20/20;
+  tam suit 1017/1046 (29 Npgsql connect-timeout flake'i — izolede 29/29).
+- Siradaki: TBP-159 stale data ve refresh/invalidation kurallari.
