@@ -1794,3 +1794,37 @@ WORK_DONE TBP-144 (2026-12-20, PR #107, squash bd16499)
   Npgsql flake — izole 5/5 yesil). CI 6/6.
 - Siradaki: TBP-146 beklenen kasa mutabakati (duzeltilmis beklenen
   kurali uzerine gun sonu akisi).
+
+## WORK_DONE — TBP-146 beklenen kasa mutabakati (PR #110, squash fec6244)
+
+- Sozlesme §2.5 + §6: satis->kasa koprusu + BeklenenKasa read-model.
+- IKasaHareketSozlesmesi +KasaBaglamCozAsync(isletmeId, kasaId, subeId):
+  kasa FOR UPDATE, KASA_YOK / KASA_UYGUNSUZ (pasif|sube-uyumsuz); acik
+  vardiya id'si doner, vardiya yoksa null — §2.5 vardiya-opsiyonel
+  istisnasi, satis bloklanmaz. +TersKayitAnahtarlaYazAsync: orijinal
+  idempotency anahtariyla ters (Sales kasa_hareket id bilmez); orijinal
+  yoksa null.
+- SatisServisi: ctor += IKasaHareketSozlesmesi; Tamamla/TaslagiTamamla
+  kasaId+subeId alir. Orkestrasyonda Cari-disi her satis_odeme icin
+  SatisTahsilat kopru satiri ayni tx'te 'kasa-satis:{satisId}:{sira}'
+  anahtariyla; iptal/ters yolunda 'kasa-satis-ters:{id}:{sira}' ile
+  terslenir — replay ikinci etki uretmez. Cari-disi odeme varsa kasa
+  context'i zorunlu (SATIS_KASA), tamamen Cari satista opsiyonel.
+- IGunSonuSozlesmesi (yeni) + GunSonuSozlesmeUyarlayici:
+  BeklenenKasaAsync(isletmeId, kasaId, isGunu) -> BeklenenNakit +
+  KartToplami + BankaToplami; defterden turetilir (odeme_turu IS NULL
+  OR 'Nakit', SayimFarki haric — PR #109'un duzeltilmis filtresi).
+- API: SatisTamamlamaIstegi/SatisTaslakTamamlamaIstegi'ne kasaId+subeId;
+  Cari-disi odeme + eksik context 400 VALIDATION_FAILED, servis katmani
+  SATIS_KASA 422; uretilen admin-web + flutter istemcileri yeniden
+  uretilip commitlendi (deterministik kapi).
+- Codex 2 tur: P1 kasaId/subeId istek ozeti kimligine eklendi (farkli
+  kasa baglamiyla retry sessiz replay degil SATIS_IDEMPOTENCY_CONFLICT
+  + regresyon testi); P2 400-vs-422 katman ayrimi korundu (request
+  validation vs domain ret konvansiyonu). ChangeTracker.Clear()
+  orkestrasyon catch'lerinde (TBP-143 tur-4 dersi).
+- Test: Satis+Accounting 117/117, API+Teslimat 76/76, son haliyle
+  odakli 194/194. Tam suit 477 birim + 69 mimari + 978/996 (18 bilinen
+  Npgsql timeout flake — izole 18/18 yesil). CI 6/6.
+- Siradaki: TBP-147 gun sonu akisi (sayim farki + vardiya kapanis
+  mutabakati, BeklenenKasa uzerine).
