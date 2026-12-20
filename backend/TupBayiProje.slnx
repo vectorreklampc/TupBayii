@@ -68,6 +68,14 @@
     <Project Path="src/Moduller/Sync/Sozlesmeler/TupBayiProje.Moduller.Sync.Sozlesmeler.csproj" />
     <Project Path="src/Moduller/Sync/Altyapi/TupBayiProje.Moduller.Sync.Altyapi.csproj" />
   </Folder>
+  <Folder Name="/src/Moduller/Licensing/">
+    <Project Path="src/Moduller/Licensing/Domain/TupBayiProje.Moduller.Licensing.Domain.csproj" />
+    <Project Path="src/Moduller/Licensing/Altyapi/TupBayiProje.Moduller.Licensing.Altyapi.csproj" />
+  </Folder>
+  <Folder Name="/src/Moduller/Billing/">
+    <Project Path="src/Moduller/Billing/Domain/TupBayiProje.Moduller.Billing.Domain.csproj" />
+    <Project Path="src/Moduller/Billing/Altyapi/TupBayiProje.Moduller.Billing.Altyapi.csproj" />
+  </Folder>
   <Folder Name="/tests/Birim/">
     <Project Path="tests/Birim/TupBayiProje.BirimTests/TupBayiProje.BirimTests.csproj" />
   </Folder>

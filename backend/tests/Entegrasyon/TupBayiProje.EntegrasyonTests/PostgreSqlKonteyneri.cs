@@ -4,7 +4,9 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 using Testcontainers.PostgreSql;
 using TupBayiProje.Moduller.Audit.Altyapi;
+using TupBayiProje.Moduller.Billing.Altyapi;
 using TupBayiProje.Moduller.Identity.Altyapi;
+using TupBayiProje.Moduller.Licensing.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Altyapi;
 using Xunit;
 
@@ -66,6 +68,16 @@ public sealed class PostgreSqlKonteyneri : IAsyncLifetime
 
     public static IdentityMasterVeritabaniBaglami IdentityBaglamiOlustur(string baglantiDizesi) =>
         new(new DbContextOptionsBuilder<IdentityMasterVeritabaniBaglami>()
+            .UseNpgsql(baglantiDizesi)
+            .Options);
+
+    public static LicensingMasterVeritabaniBaglami LicensingBaglamiOlustur(string baglantiDizesi) =>
+        new(new DbContextOptionsBuilder<LicensingMasterVeritabaniBaglami>()
+            .UseNpgsql(baglantiDizesi)
+            .Options);
+
+    public static BillingMasterVeritabaniBaglami BillingBaglamiOlustur(string baglantiDizesi) =>
+        new(new DbContextOptionsBuilder<BillingMasterVeritabaniBaglami>()
             .UseNpgsql(baglantiDizesi)
             .Options);
 

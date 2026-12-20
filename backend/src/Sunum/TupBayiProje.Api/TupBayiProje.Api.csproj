@@ -5,6 +5,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Moduller\Accounting\Altyapi\TupBayiProje.Moduller.Accounting.Altyapi.csproj" />
+    <ProjectReference Include="..\..\Moduller\Billing\Altyapi\TupBayiProje.Moduller.Billing.Altyapi.csproj" />
+    <ProjectReference Include="..\..\Moduller\Licensing\Altyapi\TupBayiProje.Moduller.Licensing.Altyapi.csproj" />
     <ProjectReference Include="..\..\Moduller\Cylinders\Altyapi\TupBayiProje.Moduller.Cylinders.Altyapi.csproj" />
     <ProjectReference Include="..\..\Moduller\Inventory\Altyapi\TupBayiProje.Moduller.Inventory.Altyapi.csproj" />
     <ProjectReference Include="..\..\Moduller\Audit\Altyapi\TupBayiProje.Moduller.Audit.Altyapi.csproj" />

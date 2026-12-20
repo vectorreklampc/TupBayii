@@ -35,5 +35,7 @@
     <ProjectReference Include="..\..\..\src\Moduller\Fleet\Altyapi\TupBayiProje.Moduller.Fleet.Altyapi.csproj" />
     <ProjectReference Include="..\..\..\src\Moduller\Orders\Altyapi\TupBayiProje.Moduller.Orders.Altyapi.csproj" />
     <ProjectReference Include="..\..\..\src\Moduller\Sync\Altyapi\TupBayiProje.Moduller.Sync.Altyapi.csproj" />
+    <ProjectReference Include="..\..\..\src\Moduller\Licensing\Altyapi\TupBayiProje.Moduller.Licensing.Altyapi.csproj" />
+    <ProjectReference Include="..\..\..\src\Moduller\Billing\Altyapi\TupBayiProje.Moduller.Billing.Altyapi.csproj" />
   </ItemGroup>
 </Project>
