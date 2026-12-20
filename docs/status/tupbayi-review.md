@@ -635,3 +635,18 @@ acildi.
 - Kanit: PR #125 (squash dfe0003), CI 6/6, sync 55/55 + db 38/38 +
   mobile 20/20 + desktop 7/7 (uretici/rozet/offline-dal regresyonlari),
   codex 4 tur sonrasi temiz.
+### REVIEW | TBP-163 | 2026-12-21 | ACCEPTED
+- SyncKabul{sonIslenenSira, eksikSiralar} §5 gap-recovery kanalini
+  istemciye tasidi; _eksikleriDegerlendir eksik sirayi terminal/discard/
+  yok durumunda kalici bosluk sayip SyncRapor.kayipSiralar'a isler —
+  Pending/Gonderiliyor kuyruga birakilir ve yeniden gonderilir. §5'in
+  "sessiz kalmaz" kurali hem rapor hem UI bandi ile karsilanir.
+- kayipSiralar sticky: bos sonraki rapor bildirimi silmez, kullanici
+  Conflict Review'u acinca tuketilir; yeni bosluklar bandi tekrar acar.
+  akis.senkron tek kaynak — ekran parametresi/model cift-kaynak yarisi
+  kapatildi.
+- Negatif senaryolar (terminal-gap, kayip-zarf, pending-gap, backoff)
+  koordinator testlerinde; siraIleZarfBul Drift + bellek fake'lerde
+  tutarli.
+- Kanit: PR #126 (squash 6051ef1), CI 6/6, sync 59/59 + db 39/39 +
+  mobile 21/21 + desktop 7/7, codex 4 tur sonrasi temiz.

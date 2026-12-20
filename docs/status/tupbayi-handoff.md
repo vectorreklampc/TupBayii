@@ -2162,3 +2162,28 @@ WORK_DONE TBP-162 (2026-12-20)
   mobile 20/20 + desktop 7/7, analyze/format temiz.
 - Siradaki: TBP-163 reconnect reconciliation + negatif offline
   testleri; sonra TBP-164 P12-GATE.
+
+WORK_DONE TBP-163 (2026-12-21)
+- SyncKabul{sonIslenenSira, eksikSiralar}: §5 gap-recovery cevap kanali
+  istemci tarafina baglandi; OutboxDeposu.siraIleZarfBul portu + Drift
+  implementasyonu (tenant+cihaz+sira where).
+- SyncKoordinator._eksikleriDegerlendir: her SyncKabul sonrasi eksik
+  sira reconciliation — zarf Pending/Gonderiliyor ise kuyruk yeniden
+  gonderir (ek is yok); terminal/discard/yok ise kalici bosluk ->
+  SyncRapor.kayipSiralar (sirali, dedup). KAYIP_KOMUT sessiz kalmaz.
+- tup_mobile: KuryeAkisModeli kayipSiralar/kayipKomutVar — bildirim
+  sticky (sonraki bos rapor silmez, Conflict Review acilinca
+  kayipBildirimiTuketildi tuketir); gorevler_ekrani _KayipKomutBandi
+  hero altinda uyari + tap -> Conflict Review; akis.senkron tek
+  kaynak (widget.senkron getter delegasyonu); senkronDurumunuYenile
+  once bir sync turu calistirir.
+- tup_desktop POS: _offlineKuyrugaAl rapor kayipSiralar tasirsa
+  TupUyariTuru.hata 'KAYIP_KOMUT' uyari.
+- Negatif testler: terminal-gap -> kayip, kayip-zarf(yok) -> kayip,
+  pending-gap kayip sayilmaz + sonraki turda yeniden gonderilir,
+  backoff penceresi icin test saati mutable.
+- Codex 4 tur: rapor tuketim yolu (P2), band senkron kaynagi (P2),
+  kayipSiralar sticky (P2); tur-4 temiz.
+- Kanit: PR #126 (squash 6051ef1), CI 6/6, sync 59/59 + db 39/39 +
+  mobile 21/21 + desktop 7/7, analyze/format temiz.
+- Siradaki: TBP-164 P12-GATE (insan onayi).
