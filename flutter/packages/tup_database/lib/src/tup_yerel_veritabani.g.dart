@@ -739,12 +739,1141 @@ class SyncDurumCompanion extends UpdateCompanion<SyncDurumData> {
   }
 }
 
+class $OutboxZarflariTable extends OutboxZarflari
+    with TableInfo<$OutboxZarflariTable, OutboxZarfiSatir> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $OutboxZarflariTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _komutIdMeta = const VerificationMeta(
+    'komutId',
+  );
+  @override
+  late final GeneratedColumn<String> komutId = GeneratedColumn<String>(
+    'komut_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _idempotencyKeyMeta = const VerificationMeta(
+    'idempotencyKey',
+  );
+  @override
+  late final GeneratedColumn<String> idempotencyKey = GeneratedColumn<String>(
+    'idempotency_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _tenantBeyaniMeta = const VerificationMeta(
+    'tenantBeyani',
+  );
+  @override
+  late final GeneratedColumn<String> tenantBeyani = GeneratedColumn<String>(
+    'tenant_beyani',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _actorKullaniciIdMeta = const VerificationMeta(
+    'actorKullaniciId',
+  );
+  @override
+  late final GeneratedColumn<String> actorKullaniciId = GeneratedColumn<String>(
+    'actor_kullanici_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _cihazIdMeta = const VerificationMeta(
+    'cihazId',
+  );
+  @override
+  late final GeneratedColumn<String> cihazId = GeneratedColumn<String>(
+    'cihaz_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _cihazSirasiMeta = const VerificationMeta(
+    'cihazSirasi',
+  );
+  @override
+  late final GeneratedColumn<BigInt> cihazSirasi = GeneratedColumn<BigInt>(
+    'cihaz_sirasi',
+    aliasedName,
+    false,
+    type: DriftSqlType.bigInt,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _komutTipiMeta = const VerificationMeta(
+    'komutTipi',
+  );
+  @override
+  late final GeneratedColumn<String> komutTipi = GeneratedColumn<String>(
+    'komut_tipi',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _payloadJsonMeta = const VerificationMeta(
+    'payloadJson',
+  );
+  @override
+  late final GeneratedColumn<String> payloadJson = GeneratedColumn<String>(
+    'payload_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _olusturmaZamaniClientMeta =
+      const VerificationMeta('olusturmaZamaniClient');
+  @override
+  late final GeneratedColumn<DateTime> olusturmaZamaniClient =
+      GeneratedColumn<DateTime>(
+        'olusturma_zamani_client',
+        aliasedName,
+        false,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _oncekiKomutIdMeta = const VerificationMeta(
+    'oncekiKomutId',
+  );
+  @override
+  late final GeneratedColumn<String> oncekiKomutId = GeneratedColumn<String>(
+    'onceki_komut_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _zarfRevizyonuMeta = const VerificationMeta(
+    'zarfRevizyonu',
+  );
+  @override
+  late final GeneratedColumn<int> zarfRevizyonu = GeneratedColumn<int>(
+    'zarf_revizyonu',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _durumMeta = const VerificationMeta('durum');
+  @override
+  late final GeneratedColumn<String> durum = GeneratedColumn<String>(
+    'durum',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _denemeSayisiMeta = const VerificationMeta(
+    'denemeSayisi',
+  );
+  @override
+  late final GeneratedColumn<int> denemeSayisi = GeneratedColumn<int>(
+    'deneme_sayisi',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _sonDenemeZamaniMeta = const VerificationMeta(
+    'sonDenemeZamani',
+  );
+  @override
+  late final GeneratedColumn<DateTime> sonDenemeZamani =
+      GeneratedColumn<DateTime>(
+        'son_deneme_zamani',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _terminalKodMeta = const VerificationMeta(
+    'terminalKod',
+  );
+  @override
+  late final GeneratedColumn<String> terminalKod = GeneratedColumn<String>(
+    'terminal_kod',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _terminalMesajMeta = const VerificationMeta(
+    'terminalMesaj',
+  );
+  @override
+  late final GeneratedColumn<String> terminalMesaj = GeneratedColumn<String>(
+    'terminal_mesaj',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _discardZamaniMeta = const VerificationMeta(
+    'discardZamani',
+  );
+  @override
+  late final GeneratedColumn<DateTime> discardZamani =
+      GeneratedColumn<DateTime>(
+        'discard_zamani',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _kayitZamaniMeta = const VerificationMeta(
+    'kayitZamani',
+  );
+  @override
+  late final GeneratedColumn<DateTime> kayitZamani = GeneratedColumn<DateTime>(
+    'kayit_zamani',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    komutId,
+    idempotencyKey,
+    tenantBeyani,
+    actorKullaniciId,
+    cihazId,
+    cihazSirasi,
+    komutTipi,
+    payloadJson,
+    olusturmaZamaniClient,
+    oncekiKomutId,
+    zarfRevizyonu,
+    durum,
+    denemeSayisi,
+    sonDenemeZamani,
+    terminalKod,
+    terminalMesaj,
+    discardZamani,
+    kayitZamani,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'outbox_zarflari';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<OutboxZarfiSatir> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('komut_id')) {
+      context.handle(
+        _komutIdMeta,
+        komutId.isAcceptableOrUnknown(data['komut_id']!, _komutIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_komutIdMeta);
+    }
+    if (data.containsKey('idempotency_key')) {
+      context.handle(
+        _idempotencyKeyMeta,
+        idempotencyKey.isAcceptableOrUnknown(
+          data['idempotency_key']!,
+          _idempotencyKeyMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_idempotencyKeyMeta);
+    }
+    if (data.containsKey('tenant_beyani')) {
+      context.handle(
+        _tenantBeyaniMeta,
+        tenantBeyani.isAcceptableOrUnknown(
+          data['tenant_beyani']!,
+          _tenantBeyaniMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_tenantBeyaniMeta);
+    }
+    if (data.containsKey('actor_kullanici_id')) {
+      context.handle(
+        _actorKullaniciIdMeta,
+        actorKullaniciId.isAcceptableOrUnknown(
+          data['actor_kullanici_id']!,
+          _actorKullaniciIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_actorKullaniciIdMeta);
+    }
+    if (data.containsKey('cihaz_id')) {
+      context.handle(
+        _cihazIdMeta,
+        cihazId.isAcceptableOrUnknown(data['cihaz_id']!, _cihazIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_cihazIdMeta);
+    }
+    if (data.containsKey('cihaz_sirasi')) {
+      context.handle(
+        _cihazSirasiMeta,
+        cihazSirasi.isAcceptableOrUnknown(
+          data['cihaz_sirasi']!,
+          _cihazSirasiMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_cihazSirasiMeta);
+    }
+    if (data.containsKey('komut_tipi')) {
+      context.handle(
+        _komutTipiMeta,
+        komutTipi.isAcceptableOrUnknown(data['komut_tipi']!, _komutTipiMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_komutTipiMeta);
+    }
+    if (data.containsKey('payload_json')) {
+      context.handle(
+        _payloadJsonMeta,
+        payloadJson.isAcceptableOrUnknown(
+          data['payload_json']!,
+          _payloadJsonMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_payloadJsonMeta);
+    }
+    if (data.containsKey('olusturma_zamani_client')) {
+      context.handle(
+        _olusturmaZamaniClientMeta,
+        olusturmaZamaniClient.isAcceptableOrUnknown(
+          data['olusturma_zamani_client']!,
+          _olusturmaZamaniClientMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_olusturmaZamaniClientMeta);
+    }
+    if (data.containsKey('onceki_komut_id')) {
+      context.handle(
+        _oncekiKomutIdMeta,
+        oncekiKomutId.isAcceptableOrUnknown(
+          data['onceki_komut_id']!,
+          _oncekiKomutIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('zarf_revizyonu')) {
+      context.handle(
+        _zarfRevizyonuMeta,
+        zarfRevizyonu.isAcceptableOrUnknown(
+          data['zarf_revizyonu']!,
+          _zarfRevizyonuMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_zarfRevizyonuMeta);
+    }
+    if (data.containsKey('durum')) {
+      context.handle(
+        _durumMeta,
+        durum.isAcceptableOrUnknown(data['durum']!, _durumMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_durumMeta);
+    }
+    if (data.containsKey('deneme_sayisi')) {
+      context.handle(
+        _denemeSayisiMeta,
+        denemeSayisi.isAcceptableOrUnknown(
+          data['deneme_sayisi']!,
+          _denemeSayisiMeta,
+        ),
+      );
+    }
+    if (data.containsKey('son_deneme_zamani')) {
+      context.handle(
+        _sonDenemeZamaniMeta,
+        sonDenemeZamani.isAcceptableOrUnknown(
+          data['son_deneme_zamani']!,
+          _sonDenemeZamaniMeta,
+        ),
+      );
+    }
+    if (data.containsKey('terminal_kod')) {
+      context.handle(
+        _terminalKodMeta,
+        terminalKod.isAcceptableOrUnknown(
+          data['terminal_kod']!,
+          _terminalKodMeta,
+        ),
+      );
+    }
+    if (data.containsKey('terminal_mesaj')) {
+      context.handle(
+        _terminalMesajMeta,
+        terminalMesaj.isAcceptableOrUnknown(
+          data['terminal_mesaj']!,
+          _terminalMesajMeta,
+        ),
+      );
+    }
+    if (data.containsKey('discard_zamani')) {
+      context.handle(
+        _discardZamaniMeta,
+        discardZamani.isAcceptableOrUnknown(
+          data['discard_zamani']!,
+          _discardZamaniMeta,
+        ),
+      );
+    }
+    if (data.containsKey('kayit_zamani')) {
+      context.handle(
+        _kayitZamaniMeta,
+        kayitZamani.isAcceptableOrUnknown(
+          data['kayit_zamani']!,
+          _kayitZamaniMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_kayitZamaniMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {komutId};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {tenantBeyani, cihazId, cihazSirasi},
+  ];
+  @override
+  OutboxZarfiSatir map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return OutboxZarfiSatir(
+      komutId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}komut_id'],
+      )!,
+      idempotencyKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}idempotency_key'],
+      )!,
+      tenantBeyani: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}tenant_beyani'],
+      )!,
+      actorKullaniciId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}actor_kullanici_id'],
+      )!,
+      cihazId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cihaz_id'],
+      )!,
+      cihazSirasi: attachedDatabase.typeMapping.read(
+        DriftSqlType.bigInt,
+        data['${effectivePrefix}cihaz_sirasi'],
+      )!,
+      komutTipi: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}komut_tipi'],
+      )!,
+      payloadJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload_json'],
+      )!,
+      olusturmaZamaniClient: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}olusturma_zamani_client'],
+      )!,
+      oncekiKomutId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}onceki_komut_id'],
+      ),
+      zarfRevizyonu: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}zarf_revizyonu'],
+      )!,
+      durum: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}durum'],
+      )!,
+      denemeSayisi: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}deneme_sayisi'],
+      )!,
+      sonDenemeZamani: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}son_deneme_zamani'],
+      ),
+      terminalKod: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}terminal_kod'],
+      ),
+      terminalMesaj: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}terminal_mesaj'],
+      ),
+      discardZamani: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}discard_zamani'],
+      ),
+      kayitZamani: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}kayit_zamani'],
+      )!,
+    );
+  }
+
+  @override
+  $OutboxZarflariTable createAlias(String alias) {
+    return $OutboxZarflariTable(attachedDatabase, alias);
+  }
+}
+
+class OutboxZarfiSatir extends DataClass
+    implements Insertable<OutboxZarfiSatir> {
+  /// Zarf kimligi (uuidv7) — dedupe dogal anahtari.
+  final String komutId;
+
+  /// Domain komutunun intent anahtari.
+  final String idempotencyKey;
+
+  /// Client tenant beyani — authority degildir.
+  final String tenantBeyani;
+
+  /// Komutu ureten kullanici.
+  final String actorKullaniciId;
+
+  /// Kayitli cihaz beyani.
+  final String cihazId;
+
+  /// Cihaz basina monoton sira; (tenantBeyani, cihazId, cihazSirasi)
+  /// unique — sira kapsami sozlesme §5'teki (tenant, cihaz) ile ayni.
+  final BigInt cihazSirasi;
+
+  /// §3 matrisindeki komut tip adi.
+  final String komutTipi;
+
+  /// Domain komut govdesi (JSON).
+  final String payloadJson;
+
+  /// Bilgilendirme; siralama authority'si degildir.
+  final DateTime olusturmaZamaniClient;
+
+  /// §4 BAGIMLI_REDDEDILDI cascade baglantisi; null = bagimsiz.
+  final String? oncekiKomutId;
+
+  /// Envelope sema revizyonu.
+  final int zarfRevizyonu;
+
+  /// Kapali durum kumesi: Pending/Gonderiliyor/KabulEdildi/Rejected/Conflicted
+  /// (table-level CHECK, asagida).
+  final String durum;
+
+  /// Basarisiz gonderim denemesi sayisi.
+  final int denemeSayisi;
+  final DateTime? sonDenemeZamani;
+
+  /// Terminal sonucun kararli hata kodu (Rejected/Conflicted icin).
+  final String? terminalKod;
+  final String? terminalMesaj;
+
+  /// §6 discard zamani; kayit gecmiste korunur.
+  final DateTime? discardZamani;
+
+  /// Local outbox'a yazim zamani.
+  final DateTime kayitZamani;
+  const OutboxZarfiSatir({
+    required this.komutId,
+    required this.idempotencyKey,
+    required this.tenantBeyani,
+    required this.actorKullaniciId,
+    required this.cihazId,
+    required this.cihazSirasi,
+    required this.komutTipi,
+    required this.payloadJson,
+    required this.olusturmaZamaniClient,
+    this.oncekiKomutId,
+    required this.zarfRevizyonu,
+    required this.durum,
+    required this.denemeSayisi,
+    this.sonDenemeZamani,
+    this.terminalKod,
+    this.terminalMesaj,
+    this.discardZamani,
+    required this.kayitZamani,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['komut_id'] = Variable<String>(komutId);
+    map['idempotency_key'] = Variable<String>(idempotencyKey);
+    map['tenant_beyani'] = Variable<String>(tenantBeyani);
+    map['actor_kullanici_id'] = Variable<String>(actorKullaniciId);
+    map['cihaz_id'] = Variable<String>(cihazId);
+    map['cihaz_sirasi'] = Variable<BigInt>(cihazSirasi);
+    map['komut_tipi'] = Variable<String>(komutTipi);
+    map['payload_json'] = Variable<String>(payloadJson);
+    map['olusturma_zamani_client'] = Variable<DateTime>(olusturmaZamaniClient);
+    if (!nullToAbsent || oncekiKomutId != null) {
+      map['onceki_komut_id'] = Variable<String>(oncekiKomutId);
+    }
+    map['zarf_revizyonu'] = Variable<int>(zarfRevizyonu);
+    map['durum'] = Variable<String>(durum);
+    map['deneme_sayisi'] = Variable<int>(denemeSayisi);
+    if (!nullToAbsent || sonDenemeZamani != null) {
+      map['son_deneme_zamani'] = Variable<DateTime>(sonDenemeZamani);
+    }
+    if (!nullToAbsent || terminalKod != null) {
+      map['terminal_kod'] = Variable<String>(terminalKod);
+    }
+    if (!nullToAbsent || terminalMesaj != null) {
+      map['terminal_mesaj'] = Variable<String>(terminalMesaj);
+    }
+    if (!nullToAbsent || discardZamani != null) {
+      map['discard_zamani'] = Variable<DateTime>(discardZamani);
+    }
+    map['kayit_zamani'] = Variable<DateTime>(kayitZamani);
+    return map;
+  }
+
+  OutboxZarflariCompanion toCompanion(bool nullToAbsent) {
+    return OutboxZarflariCompanion(
+      komutId: Value(komutId),
+      idempotencyKey: Value(idempotencyKey),
+      tenantBeyani: Value(tenantBeyani),
+      actorKullaniciId: Value(actorKullaniciId),
+      cihazId: Value(cihazId),
+      cihazSirasi: Value(cihazSirasi),
+      komutTipi: Value(komutTipi),
+      payloadJson: Value(payloadJson),
+      olusturmaZamaniClient: Value(olusturmaZamaniClient),
+      oncekiKomutId: oncekiKomutId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(oncekiKomutId),
+      zarfRevizyonu: Value(zarfRevizyonu),
+      durum: Value(durum),
+      denemeSayisi: Value(denemeSayisi),
+      sonDenemeZamani: sonDenemeZamani == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sonDenemeZamani),
+      terminalKod: terminalKod == null && nullToAbsent
+          ? const Value.absent()
+          : Value(terminalKod),
+      terminalMesaj: terminalMesaj == null && nullToAbsent
+          ? const Value.absent()
+          : Value(terminalMesaj),
+      discardZamani: discardZamani == null && nullToAbsent
+          ? const Value.absent()
+          : Value(discardZamani),
+      kayitZamani: Value(kayitZamani),
+    );
+  }
+
+  factory OutboxZarfiSatir.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return OutboxZarfiSatir(
+      komutId: serializer.fromJson<String>(json['komutId']),
+      idempotencyKey: serializer.fromJson<String>(json['idempotencyKey']),
+      tenantBeyani: serializer.fromJson<String>(json['tenantBeyani']),
+      actorKullaniciId: serializer.fromJson<String>(json['actorKullaniciId']),
+      cihazId: serializer.fromJson<String>(json['cihazId']),
+      cihazSirasi: serializer.fromJson<BigInt>(json['cihazSirasi']),
+      komutTipi: serializer.fromJson<String>(json['komutTipi']),
+      payloadJson: serializer.fromJson<String>(json['payloadJson']),
+      olusturmaZamaniClient: serializer.fromJson<DateTime>(
+        json['olusturmaZamaniClient'],
+      ),
+      oncekiKomutId: serializer.fromJson<String?>(json['oncekiKomutId']),
+      zarfRevizyonu: serializer.fromJson<int>(json['zarfRevizyonu']),
+      durum: serializer.fromJson<String>(json['durum']),
+      denemeSayisi: serializer.fromJson<int>(json['denemeSayisi']),
+      sonDenemeZamani: serializer.fromJson<DateTime?>(json['sonDenemeZamani']),
+      terminalKod: serializer.fromJson<String?>(json['terminalKod']),
+      terminalMesaj: serializer.fromJson<String?>(json['terminalMesaj']),
+      discardZamani: serializer.fromJson<DateTime?>(json['discardZamani']),
+      kayitZamani: serializer.fromJson<DateTime>(json['kayitZamani']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'komutId': serializer.toJson<String>(komutId),
+      'idempotencyKey': serializer.toJson<String>(idempotencyKey),
+      'tenantBeyani': serializer.toJson<String>(tenantBeyani),
+      'actorKullaniciId': serializer.toJson<String>(actorKullaniciId),
+      'cihazId': serializer.toJson<String>(cihazId),
+      'cihazSirasi': serializer.toJson<BigInt>(cihazSirasi),
+      'komutTipi': serializer.toJson<String>(komutTipi),
+      'payloadJson': serializer.toJson<String>(payloadJson),
+      'olusturmaZamaniClient': serializer.toJson<DateTime>(
+        olusturmaZamaniClient,
+      ),
+      'oncekiKomutId': serializer.toJson<String?>(oncekiKomutId),
+      'zarfRevizyonu': serializer.toJson<int>(zarfRevizyonu),
+      'durum': serializer.toJson<String>(durum),
+      'denemeSayisi': serializer.toJson<int>(denemeSayisi),
+      'sonDenemeZamani': serializer.toJson<DateTime?>(sonDenemeZamani),
+      'terminalKod': serializer.toJson<String?>(terminalKod),
+      'terminalMesaj': serializer.toJson<String?>(terminalMesaj),
+      'discardZamani': serializer.toJson<DateTime?>(discardZamani),
+      'kayitZamani': serializer.toJson<DateTime>(kayitZamani),
+    };
+  }
+
+  OutboxZarfiSatir copyWith({
+    String? komutId,
+    String? idempotencyKey,
+    String? tenantBeyani,
+    String? actorKullaniciId,
+    String? cihazId,
+    BigInt? cihazSirasi,
+    String? komutTipi,
+    String? payloadJson,
+    DateTime? olusturmaZamaniClient,
+    Value<String?> oncekiKomutId = const Value.absent(),
+    int? zarfRevizyonu,
+    String? durum,
+    int? denemeSayisi,
+    Value<DateTime?> sonDenemeZamani = const Value.absent(),
+    Value<String?> terminalKod = const Value.absent(),
+    Value<String?> terminalMesaj = const Value.absent(),
+    Value<DateTime?> discardZamani = const Value.absent(),
+    DateTime? kayitZamani,
+  }) => OutboxZarfiSatir(
+    komutId: komutId ?? this.komutId,
+    idempotencyKey: idempotencyKey ?? this.idempotencyKey,
+    tenantBeyani: tenantBeyani ?? this.tenantBeyani,
+    actorKullaniciId: actorKullaniciId ?? this.actorKullaniciId,
+    cihazId: cihazId ?? this.cihazId,
+    cihazSirasi: cihazSirasi ?? this.cihazSirasi,
+    komutTipi: komutTipi ?? this.komutTipi,
+    payloadJson: payloadJson ?? this.payloadJson,
+    olusturmaZamaniClient: olusturmaZamaniClient ?? this.olusturmaZamaniClient,
+    oncekiKomutId: oncekiKomutId.present
+        ? oncekiKomutId.value
+        : this.oncekiKomutId,
+    zarfRevizyonu: zarfRevizyonu ?? this.zarfRevizyonu,
+    durum: durum ?? this.durum,
+    denemeSayisi: denemeSayisi ?? this.denemeSayisi,
+    sonDenemeZamani: sonDenemeZamani.present
+        ? sonDenemeZamani.value
+        : this.sonDenemeZamani,
+    terminalKod: terminalKod.present ? terminalKod.value : this.terminalKod,
+    terminalMesaj: terminalMesaj.present
+        ? terminalMesaj.value
+        : this.terminalMesaj,
+    discardZamani: discardZamani.present
+        ? discardZamani.value
+        : this.discardZamani,
+    kayitZamani: kayitZamani ?? this.kayitZamani,
+  );
+  OutboxZarfiSatir copyWithCompanion(OutboxZarflariCompanion data) {
+    return OutboxZarfiSatir(
+      komutId: data.komutId.present ? data.komutId.value : this.komutId,
+      idempotencyKey: data.idempotencyKey.present
+          ? data.idempotencyKey.value
+          : this.idempotencyKey,
+      tenantBeyani: data.tenantBeyani.present
+          ? data.tenantBeyani.value
+          : this.tenantBeyani,
+      actorKullaniciId: data.actorKullaniciId.present
+          ? data.actorKullaniciId.value
+          : this.actorKullaniciId,
+      cihazId: data.cihazId.present ? data.cihazId.value : this.cihazId,
+      cihazSirasi: data.cihazSirasi.present
+          ? data.cihazSirasi.value
+          : this.cihazSirasi,
+      komutTipi: data.komutTipi.present ? data.komutTipi.value : this.komutTipi,
+      payloadJson: data.payloadJson.present
+          ? data.payloadJson.value
+          : this.payloadJson,
+      olusturmaZamaniClient: data.olusturmaZamaniClient.present
+          ? data.olusturmaZamaniClient.value
+          : this.olusturmaZamaniClient,
+      oncekiKomutId: data.oncekiKomutId.present
+          ? data.oncekiKomutId.value
+          : this.oncekiKomutId,
+      zarfRevizyonu: data.zarfRevizyonu.present
+          ? data.zarfRevizyonu.value
+          : this.zarfRevizyonu,
+      durum: data.durum.present ? data.durum.value : this.durum,
+      denemeSayisi: data.denemeSayisi.present
+          ? data.denemeSayisi.value
+          : this.denemeSayisi,
+      sonDenemeZamani: data.sonDenemeZamani.present
+          ? data.sonDenemeZamani.value
+          : this.sonDenemeZamani,
+      terminalKod: data.terminalKod.present
+          ? data.terminalKod.value
+          : this.terminalKod,
+      terminalMesaj: data.terminalMesaj.present
+          ? data.terminalMesaj.value
+          : this.terminalMesaj,
+      discardZamani: data.discardZamani.present
+          ? data.discardZamani.value
+          : this.discardZamani,
+      kayitZamani: data.kayitZamani.present
+          ? data.kayitZamani.value
+          : this.kayitZamani,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OutboxZarfiSatir(')
+          ..write('komutId: $komutId, ')
+          ..write('idempotencyKey: $idempotencyKey, ')
+          ..write('tenantBeyani: $tenantBeyani, ')
+          ..write('actorKullaniciId: $actorKullaniciId, ')
+          ..write('cihazId: $cihazId, ')
+          ..write('cihazSirasi: $cihazSirasi, ')
+          ..write('komutTipi: $komutTipi, ')
+          ..write('payloadJson: $payloadJson, ')
+          ..write('olusturmaZamaniClient: $olusturmaZamaniClient, ')
+          ..write('oncekiKomutId: $oncekiKomutId, ')
+          ..write('zarfRevizyonu: $zarfRevizyonu, ')
+          ..write('durum: $durum, ')
+          ..write('denemeSayisi: $denemeSayisi, ')
+          ..write('sonDenemeZamani: $sonDenemeZamani, ')
+          ..write('terminalKod: $terminalKod, ')
+          ..write('terminalMesaj: $terminalMesaj, ')
+          ..write('discardZamani: $discardZamani, ')
+          ..write('kayitZamani: $kayitZamani')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    komutId,
+    idempotencyKey,
+    tenantBeyani,
+    actorKullaniciId,
+    cihazId,
+    cihazSirasi,
+    komutTipi,
+    payloadJson,
+    olusturmaZamaniClient,
+    oncekiKomutId,
+    zarfRevizyonu,
+    durum,
+    denemeSayisi,
+    sonDenemeZamani,
+    terminalKod,
+    terminalMesaj,
+    discardZamani,
+    kayitZamani,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is OutboxZarfiSatir &&
+          other.komutId == this.komutId &&
+          other.idempotencyKey == this.idempotencyKey &&
+          other.tenantBeyani == this.tenantBeyani &&
+          other.actorKullaniciId == this.actorKullaniciId &&
+          other.cihazId == this.cihazId &&
+          other.cihazSirasi == this.cihazSirasi &&
+          other.komutTipi == this.komutTipi &&
+          other.payloadJson == this.payloadJson &&
+          other.olusturmaZamaniClient == this.olusturmaZamaniClient &&
+          other.oncekiKomutId == this.oncekiKomutId &&
+          other.zarfRevizyonu == this.zarfRevizyonu &&
+          other.durum == this.durum &&
+          other.denemeSayisi == this.denemeSayisi &&
+          other.sonDenemeZamani == this.sonDenemeZamani &&
+          other.terminalKod == this.terminalKod &&
+          other.terminalMesaj == this.terminalMesaj &&
+          other.discardZamani == this.discardZamani &&
+          other.kayitZamani == this.kayitZamani);
+}
+
+class OutboxZarflariCompanion extends UpdateCompanion<OutboxZarfiSatir> {
+  final Value<String> komutId;
+  final Value<String> idempotencyKey;
+  final Value<String> tenantBeyani;
+  final Value<String> actorKullaniciId;
+  final Value<String> cihazId;
+  final Value<BigInt> cihazSirasi;
+  final Value<String> komutTipi;
+  final Value<String> payloadJson;
+  final Value<DateTime> olusturmaZamaniClient;
+  final Value<String?> oncekiKomutId;
+  final Value<int> zarfRevizyonu;
+  final Value<String> durum;
+  final Value<int> denemeSayisi;
+  final Value<DateTime?> sonDenemeZamani;
+  final Value<String?> terminalKod;
+  final Value<String?> terminalMesaj;
+  final Value<DateTime?> discardZamani;
+  final Value<DateTime> kayitZamani;
+  final Value<int> rowid;
+  const OutboxZarflariCompanion({
+    this.komutId = const Value.absent(),
+    this.idempotencyKey = const Value.absent(),
+    this.tenantBeyani = const Value.absent(),
+    this.actorKullaniciId = const Value.absent(),
+    this.cihazId = const Value.absent(),
+    this.cihazSirasi = const Value.absent(),
+    this.komutTipi = const Value.absent(),
+    this.payloadJson = const Value.absent(),
+    this.olusturmaZamaniClient = const Value.absent(),
+    this.oncekiKomutId = const Value.absent(),
+    this.zarfRevizyonu = const Value.absent(),
+    this.durum = const Value.absent(),
+    this.denemeSayisi = const Value.absent(),
+    this.sonDenemeZamani = const Value.absent(),
+    this.terminalKod = const Value.absent(),
+    this.terminalMesaj = const Value.absent(),
+    this.discardZamani = const Value.absent(),
+    this.kayitZamani = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  OutboxZarflariCompanion.insert({
+    required String komutId,
+    required String idempotencyKey,
+    required String tenantBeyani,
+    required String actorKullaniciId,
+    required String cihazId,
+    required BigInt cihazSirasi,
+    required String komutTipi,
+    required String payloadJson,
+    required DateTime olusturmaZamaniClient,
+    this.oncekiKomutId = const Value.absent(),
+    required int zarfRevizyonu,
+    required String durum,
+    this.denemeSayisi = const Value.absent(),
+    this.sonDenemeZamani = const Value.absent(),
+    this.terminalKod = const Value.absent(),
+    this.terminalMesaj = const Value.absent(),
+    this.discardZamani = const Value.absent(),
+    required DateTime kayitZamani,
+    this.rowid = const Value.absent(),
+  }) : komutId = Value(komutId),
+       idempotencyKey = Value(idempotencyKey),
+       tenantBeyani = Value(tenantBeyani),
+       actorKullaniciId = Value(actorKullaniciId),
+       cihazId = Value(cihazId),
+       cihazSirasi = Value(cihazSirasi),
+       komutTipi = Value(komutTipi),
+       payloadJson = Value(payloadJson),
+       olusturmaZamaniClient = Value(olusturmaZamaniClient),
+       zarfRevizyonu = Value(zarfRevizyonu),
+       durum = Value(durum),
+       kayitZamani = Value(kayitZamani);
+  static Insertable<OutboxZarfiSatir> custom({
+    Expression<String>? komutId,
+    Expression<String>? idempotencyKey,
+    Expression<String>? tenantBeyani,
+    Expression<String>? actorKullaniciId,
+    Expression<String>? cihazId,
+    Expression<BigInt>? cihazSirasi,
+    Expression<String>? komutTipi,
+    Expression<String>? payloadJson,
+    Expression<DateTime>? olusturmaZamaniClient,
+    Expression<String>? oncekiKomutId,
+    Expression<int>? zarfRevizyonu,
+    Expression<String>? durum,
+    Expression<int>? denemeSayisi,
+    Expression<DateTime>? sonDenemeZamani,
+    Expression<String>? terminalKod,
+    Expression<String>? terminalMesaj,
+    Expression<DateTime>? discardZamani,
+    Expression<DateTime>? kayitZamani,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (komutId != null) 'komut_id': komutId,
+      if (idempotencyKey != null) 'idempotency_key': idempotencyKey,
+      if (tenantBeyani != null) 'tenant_beyani': tenantBeyani,
+      if (actorKullaniciId != null) 'actor_kullanici_id': actorKullaniciId,
+      if (cihazId != null) 'cihaz_id': cihazId,
+      if (cihazSirasi != null) 'cihaz_sirasi': cihazSirasi,
+      if (komutTipi != null) 'komut_tipi': komutTipi,
+      if (payloadJson != null) 'payload_json': payloadJson,
+      if (olusturmaZamaniClient != null)
+        'olusturma_zamani_client': olusturmaZamaniClient,
+      if (oncekiKomutId != null) 'onceki_komut_id': oncekiKomutId,
+      if (zarfRevizyonu != null) 'zarf_revizyonu': zarfRevizyonu,
+      if (durum != null) 'durum': durum,
+      if (denemeSayisi != null) 'deneme_sayisi': denemeSayisi,
+      if (sonDenemeZamani != null) 'son_deneme_zamani': sonDenemeZamani,
+      if (terminalKod != null) 'terminal_kod': terminalKod,
+      if (terminalMesaj != null) 'terminal_mesaj': terminalMesaj,
+      if (discardZamani != null) 'discard_zamani': discardZamani,
+      if (kayitZamani != null) 'kayit_zamani': kayitZamani,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  OutboxZarflariCompanion copyWith({
+    Value<String>? komutId,
+    Value<String>? idempotencyKey,
+    Value<String>? tenantBeyani,
+    Value<String>? actorKullaniciId,
+    Value<String>? cihazId,
+    Value<BigInt>? cihazSirasi,
+    Value<String>? komutTipi,
+    Value<String>? payloadJson,
+    Value<DateTime>? olusturmaZamaniClient,
+    Value<String?>? oncekiKomutId,
+    Value<int>? zarfRevizyonu,
+    Value<String>? durum,
+    Value<int>? denemeSayisi,
+    Value<DateTime?>? sonDenemeZamani,
+    Value<String?>? terminalKod,
+    Value<String?>? terminalMesaj,
+    Value<DateTime?>? discardZamani,
+    Value<DateTime>? kayitZamani,
+    Value<int>? rowid,
+  }) {
+    return OutboxZarflariCompanion(
+      komutId: komutId ?? this.komutId,
+      idempotencyKey: idempotencyKey ?? this.idempotencyKey,
+      tenantBeyani: tenantBeyani ?? this.tenantBeyani,
+      actorKullaniciId: actorKullaniciId ?? this.actorKullaniciId,
+      cihazId: cihazId ?? this.cihazId,
+      cihazSirasi: cihazSirasi ?? this.cihazSirasi,
+      komutTipi: komutTipi ?? this.komutTipi,
+      payloadJson: payloadJson ?? this.payloadJson,
+      olusturmaZamaniClient:
+          olusturmaZamaniClient ?? this.olusturmaZamaniClient,
+      oncekiKomutId: oncekiKomutId ?? this.oncekiKomutId,
+      zarfRevizyonu: zarfRevizyonu ?? this.zarfRevizyonu,
+      durum: durum ?? this.durum,
+      denemeSayisi: denemeSayisi ?? this.denemeSayisi,
+      sonDenemeZamani: sonDenemeZamani ?? this.sonDenemeZamani,
+      terminalKod: terminalKod ?? this.terminalKod,
+      terminalMesaj: terminalMesaj ?? this.terminalMesaj,
+      discardZamani: discardZamani ?? this.discardZamani,
+      kayitZamani: kayitZamani ?? this.kayitZamani,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (komutId.present) {
+      map['komut_id'] = Variable<String>(komutId.value);
+    }
+    if (idempotencyKey.present) {
+      map['idempotency_key'] = Variable<String>(idempotencyKey.value);
+    }
+    if (tenantBeyani.present) {
+      map['tenant_beyani'] = Variable<String>(tenantBeyani.value);
+    }
+    if (actorKullaniciId.present) {
+      map['actor_kullanici_id'] = Variable<String>(actorKullaniciId.value);
+    }
+    if (cihazId.present) {
+      map['cihaz_id'] = Variable<String>(cihazId.value);
+    }
+    if (cihazSirasi.present) {
+      map['cihaz_sirasi'] = Variable<BigInt>(cihazSirasi.value);
+    }
+    if (komutTipi.present) {
+      map['komut_tipi'] = Variable<String>(komutTipi.value);
+    }
+    if (payloadJson.present) {
+      map['payload_json'] = Variable<String>(payloadJson.value);
+    }
+    if (olusturmaZamaniClient.present) {
+      map['olusturma_zamani_client'] = Variable<DateTime>(
+        olusturmaZamaniClient.value,
+      );
+    }
+    if (oncekiKomutId.present) {
+      map['onceki_komut_id'] = Variable<String>(oncekiKomutId.value);
+    }
+    if (zarfRevizyonu.present) {
+      map['zarf_revizyonu'] = Variable<int>(zarfRevizyonu.value);
+    }
+    if (durum.present) {
+      map['durum'] = Variable<String>(durum.value);
+    }
+    if (denemeSayisi.present) {
+      map['deneme_sayisi'] = Variable<int>(denemeSayisi.value);
+    }
+    if (sonDenemeZamani.present) {
+      map['son_deneme_zamani'] = Variable<DateTime>(sonDenemeZamani.value);
+    }
+    if (terminalKod.present) {
+      map['terminal_kod'] = Variable<String>(terminalKod.value);
+    }
+    if (terminalMesaj.present) {
+      map['terminal_mesaj'] = Variable<String>(terminalMesaj.value);
+    }
+    if (discardZamani.present) {
+      map['discard_zamani'] = Variable<DateTime>(discardZamani.value);
+    }
+    if (kayitZamani.present) {
+      map['kayit_zamani'] = Variable<DateTime>(kayitZamani.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OutboxZarflariCompanion(')
+          ..write('komutId: $komutId, ')
+          ..write('idempotencyKey: $idempotencyKey, ')
+          ..write('tenantBeyani: $tenantBeyani, ')
+          ..write('actorKullaniciId: $actorKullaniciId, ')
+          ..write('cihazId: $cihazId, ')
+          ..write('cihazSirasi: $cihazSirasi, ')
+          ..write('komutTipi: $komutTipi, ')
+          ..write('payloadJson: $payloadJson, ')
+          ..write('olusturmaZamaniClient: $olusturmaZamaniClient, ')
+          ..write('oncekiKomutId: $oncekiKomutId, ')
+          ..write('zarfRevizyonu: $zarfRevizyonu, ')
+          ..write('durum: $durum, ')
+          ..write('denemeSayisi: $denemeSayisi, ')
+          ..write('sonDenemeZamani: $sonDenemeZamani, ')
+          ..write('terminalKod: $terminalKod, ')
+          ..write('terminalMesaj: $terminalMesaj, ')
+          ..write('discardZamani: $discardZamani, ')
+          ..write('kayitZamani: $kayitZamani, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$TupYerelVeritabani extends GeneratedDatabase {
   _$TupYerelVeritabani(QueryExecutor e) : super(e);
   $TupYerelVeritabaniManager get managers => $TupYerelVeritabaniManager(this);
   late final $YerelProjeksiyonlarTable yerelProjeksiyonlar =
       $YerelProjeksiyonlarTable(this);
   late final $SyncDurumTable syncDurum = $SyncDurumTable(this);
+  late final $OutboxZarflariTable outboxZarflari = $OutboxZarflariTable(this);
+  late final Index outboxGonderimKuyrugu = Index(
+    'outbox_gonderim_kuyrugu',
+    'CREATE INDEX outbox_gonderim_kuyrugu ON outbox_zarflari (tenant_beyani, cihaz_id)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -752,6 +1881,8 @@ abstract class _$TupYerelVeritabani extends GeneratedDatabase {
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     yerelProjeksiyonlar,
     syncDurum,
+    outboxZarflari,
+    outboxGonderimKuyrugu,
   ];
 }
 
@@ -1185,6 +2316,500 @@ typedef $$SyncDurumTableProcessedTableManager =
       SyncDurumData,
       PrefetchHooks Function()
     >;
+typedef $$OutboxZarflariTableCreateCompanionBuilder =
+    OutboxZarflariCompanion Function({
+      required String komutId,
+      required String idempotencyKey,
+      required String tenantBeyani,
+      required String actorKullaniciId,
+      required String cihazId,
+      required BigInt cihazSirasi,
+      required String komutTipi,
+      required String payloadJson,
+      required DateTime olusturmaZamaniClient,
+      Value<String?> oncekiKomutId,
+      required int zarfRevizyonu,
+      required String durum,
+      Value<int> denemeSayisi,
+      Value<DateTime?> sonDenemeZamani,
+      Value<String?> terminalKod,
+      Value<String?> terminalMesaj,
+      Value<DateTime?> discardZamani,
+      required DateTime kayitZamani,
+      Value<int> rowid,
+    });
+typedef $$OutboxZarflariTableUpdateCompanionBuilder =
+    OutboxZarflariCompanion Function({
+      Value<String> komutId,
+      Value<String> idempotencyKey,
+      Value<String> tenantBeyani,
+      Value<String> actorKullaniciId,
+      Value<String> cihazId,
+      Value<BigInt> cihazSirasi,
+      Value<String> komutTipi,
+      Value<String> payloadJson,
+      Value<DateTime> olusturmaZamaniClient,
+      Value<String?> oncekiKomutId,
+      Value<int> zarfRevizyonu,
+      Value<String> durum,
+      Value<int> denemeSayisi,
+      Value<DateTime?> sonDenemeZamani,
+      Value<String?> terminalKod,
+      Value<String?> terminalMesaj,
+      Value<DateTime?> discardZamani,
+      Value<DateTime> kayitZamani,
+      Value<int> rowid,
+    });
+
+class $$OutboxZarflariTableFilterComposer
+    extends Composer<_$TupYerelVeritabani, $OutboxZarflariTable> {
+  $$OutboxZarflariTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get komutId => $composableBuilder(
+    column: $table.komutId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get idempotencyKey => $composableBuilder(
+    column: $table.idempotencyKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get tenantBeyani => $composableBuilder(
+    column: $table.tenantBeyani,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get actorKullaniciId => $composableBuilder(
+    column: $table.actorKullaniciId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cihazId => $composableBuilder(
+    column: $table.cihazId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<BigInt> get cihazSirasi => $composableBuilder(
+    column: $table.cihazSirasi,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get komutTipi => $composableBuilder(
+    column: $table.komutTipi,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get olusturmaZamaniClient => $composableBuilder(
+    column: $table.olusturmaZamaniClient,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get oncekiKomutId => $composableBuilder(
+    column: $table.oncekiKomutId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get zarfRevizyonu => $composableBuilder(
+    column: $table.zarfRevizyonu,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get durum => $composableBuilder(
+    column: $table.durum,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get denemeSayisi => $composableBuilder(
+    column: $table.denemeSayisi,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get sonDenemeZamani => $composableBuilder(
+    column: $table.sonDenemeZamani,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get terminalKod => $composableBuilder(
+    column: $table.terminalKod,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get terminalMesaj => $composableBuilder(
+    column: $table.terminalMesaj,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get discardZamani => $composableBuilder(
+    column: $table.discardZamani,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get kayitZamani => $composableBuilder(
+    column: $table.kayitZamani,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$OutboxZarflariTableOrderingComposer
+    extends Composer<_$TupYerelVeritabani, $OutboxZarflariTable> {
+  $$OutboxZarflariTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get komutId => $composableBuilder(
+    column: $table.komutId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get idempotencyKey => $composableBuilder(
+    column: $table.idempotencyKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get tenantBeyani => $composableBuilder(
+    column: $table.tenantBeyani,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get actorKullaniciId => $composableBuilder(
+    column: $table.actorKullaniciId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cihazId => $composableBuilder(
+    column: $table.cihazId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<BigInt> get cihazSirasi => $composableBuilder(
+    column: $table.cihazSirasi,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get komutTipi => $composableBuilder(
+    column: $table.komutTipi,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get olusturmaZamaniClient => $composableBuilder(
+    column: $table.olusturmaZamaniClient,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get oncekiKomutId => $composableBuilder(
+    column: $table.oncekiKomutId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get zarfRevizyonu => $composableBuilder(
+    column: $table.zarfRevizyonu,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get durum => $composableBuilder(
+    column: $table.durum,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get denemeSayisi => $composableBuilder(
+    column: $table.denemeSayisi,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get sonDenemeZamani => $composableBuilder(
+    column: $table.sonDenemeZamani,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get terminalKod => $composableBuilder(
+    column: $table.terminalKod,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get terminalMesaj => $composableBuilder(
+    column: $table.terminalMesaj,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get discardZamani => $composableBuilder(
+    column: $table.discardZamani,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get kayitZamani => $composableBuilder(
+    column: $table.kayitZamani,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$OutboxZarflariTableAnnotationComposer
+    extends Composer<_$TupYerelVeritabani, $OutboxZarflariTable> {
+  $$OutboxZarflariTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get komutId =>
+      $composableBuilder(column: $table.komutId, builder: (column) => column);
+
+  GeneratedColumn<String> get idempotencyKey => $composableBuilder(
+    column: $table.idempotencyKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get tenantBeyani => $composableBuilder(
+    column: $table.tenantBeyani,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get actorKullaniciId => $composableBuilder(
+    column: $table.actorKullaniciId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get cihazId =>
+      $composableBuilder(column: $table.cihazId, builder: (column) => column);
+
+  GeneratedColumn<BigInt> get cihazSirasi => $composableBuilder(
+    column: $table.cihazSirasi,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get komutTipi =>
+      $composableBuilder(column: $table.komutTipi, builder: (column) => column);
+
+  GeneratedColumn<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get olusturmaZamaniClient => $composableBuilder(
+    column: $table.olusturmaZamaniClient,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get oncekiKomutId => $composableBuilder(
+    column: $table.oncekiKomutId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get zarfRevizyonu => $composableBuilder(
+    column: $table.zarfRevizyonu,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get durum =>
+      $composableBuilder(column: $table.durum, builder: (column) => column);
+
+  GeneratedColumn<int> get denemeSayisi => $composableBuilder(
+    column: $table.denemeSayisi,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get sonDenemeZamani => $composableBuilder(
+    column: $table.sonDenemeZamani,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get terminalKod => $composableBuilder(
+    column: $table.terminalKod,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get terminalMesaj => $composableBuilder(
+    column: $table.terminalMesaj,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get discardZamani => $composableBuilder(
+    column: $table.discardZamani,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get kayitZamani => $composableBuilder(
+    column: $table.kayitZamani,
+    builder: (column) => column,
+  );
+}
+
+class $$OutboxZarflariTableTableManager
+    extends
+        RootTableManager<
+          _$TupYerelVeritabani,
+          $OutboxZarflariTable,
+          OutboxZarfiSatir,
+          $$OutboxZarflariTableFilterComposer,
+          $$OutboxZarflariTableOrderingComposer,
+          $$OutboxZarflariTableAnnotationComposer,
+          $$OutboxZarflariTableCreateCompanionBuilder,
+          $$OutboxZarflariTableUpdateCompanionBuilder,
+          (
+            OutboxZarfiSatir,
+            BaseReferences<
+              _$TupYerelVeritabani,
+              $OutboxZarflariTable,
+              OutboxZarfiSatir
+            >,
+          ),
+          OutboxZarfiSatir,
+          PrefetchHooks Function()
+        > {
+  $$OutboxZarflariTableTableManager(
+    _$TupYerelVeritabani db,
+    $OutboxZarflariTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$OutboxZarflariTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$OutboxZarflariTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$OutboxZarflariTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> komutId = const Value.absent(),
+                Value<String> idempotencyKey = const Value.absent(),
+                Value<String> tenantBeyani = const Value.absent(),
+                Value<String> actorKullaniciId = const Value.absent(),
+                Value<String> cihazId = const Value.absent(),
+                Value<BigInt> cihazSirasi = const Value.absent(),
+                Value<String> komutTipi = const Value.absent(),
+                Value<String> payloadJson = const Value.absent(),
+                Value<DateTime> olusturmaZamaniClient = const Value.absent(),
+                Value<String?> oncekiKomutId = const Value.absent(),
+                Value<int> zarfRevizyonu = const Value.absent(),
+                Value<String> durum = const Value.absent(),
+                Value<int> denemeSayisi = const Value.absent(),
+                Value<DateTime?> sonDenemeZamani = const Value.absent(),
+                Value<String?> terminalKod = const Value.absent(),
+                Value<String?> terminalMesaj = const Value.absent(),
+                Value<DateTime?> discardZamani = const Value.absent(),
+                Value<DateTime> kayitZamani = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => OutboxZarflariCompanion(
+                komutId: komutId,
+                idempotencyKey: idempotencyKey,
+                tenantBeyani: tenantBeyani,
+                actorKullaniciId: actorKullaniciId,
+                cihazId: cihazId,
+                cihazSirasi: cihazSirasi,
+                komutTipi: komutTipi,
+                payloadJson: payloadJson,
+                olusturmaZamaniClient: olusturmaZamaniClient,
+                oncekiKomutId: oncekiKomutId,
+                zarfRevizyonu: zarfRevizyonu,
+                durum: durum,
+                denemeSayisi: denemeSayisi,
+                sonDenemeZamani: sonDenemeZamani,
+                terminalKod: terminalKod,
+                terminalMesaj: terminalMesaj,
+                discardZamani: discardZamani,
+                kayitZamani: kayitZamani,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String komutId,
+                required String idempotencyKey,
+                required String tenantBeyani,
+                required String actorKullaniciId,
+                required String cihazId,
+                required BigInt cihazSirasi,
+                required String komutTipi,
+                required String payloadJson,
+                required DateTime olusturmaZamaniClient,
+                Value<String?> oncekiKomutId = const Value.absent(),
+                required int zarfRevizyonu,
+                required String durum,
+                Value<int> denemeSayisi = const Value.absent(),
+                Value<DateTime?> sonDenemeZamani = const Value.absent(),
+                Value<String?> terminalKod = const Value.absent(),
+                Value<String?> terminalMesaj = const Value.absent(),
+                Value<DateTime?> discardZamani = const Value.absent(),
+                required DateTime kayitZamani,
+                Value<int> rowid = const Value.absent(),
+              }) => OutboxZarflariCompanion.insert(
+                komutId: komutId,
+                idempotencyKey: idempotencyKey,
+                tenantBeyani: tenantBeyani,
+                actorKullaniciId: actorKullaniciId,
+                cihazId: cihazId,
+                cihazSirasi: cihazSirasi,
+                komutTipi: komutTipi,
+                payloadJson: payloadJson,
+                olusturmaZamaniClient: olusturmaZamaniClient,
+                oncekiKomutId: oncekiKomutId,
+                zarfRevizyonu: zarfRevizyonu,
+                durum: durum,
+                denemeSayisi: denemeSayisi,
+                sonDenemeZamani: sonDenemeZamani,
+                terminalKod: terminalKod,
+                terminalMesaj: terminalMesaj,
+                discardZamani: discardZamani,
+                kayitZamani: kayitZamani,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$OutboxZarflariTable, OutboxZarfiSatir>(table),
+                  BaseReferences<
+                    _$TupYerelVeritabani,
+                    $OutboxZarflariTable,
+                    OutboxZarfiSatir
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$OutboxZarflariTableProcessedTableManager =
+    ProcessedTableManager<
+      _$TupYerelVeritabani,
+      $OutboxZarflariTable,
+      OutboxZarfiSatir,
+      $$OutboxZarflariTableFilterComposer,
+      $$OutboxZarflariTableOrderingComposer,
+      $$OutboxZarflariTableAnnotationComposer,
+      $$OutboxZarflariTableCreateCompanionBuilder,
+      $$OutboxZarflariTableUpdateCompanionBuilder,
+      (
+        OutboxZarfiSatir,
+        BaseReferences<
+          _$TupYerelVeritabani,
+          $OutboxZarflariTable,
+          OutboxZarfiSatir
+        >,
+      ),
+      OutboxZarfiSatir,
+      PrefetchHooks Function()
+    >;
 
 class $TupYerelVeritabaniManager {
   final _$TupYerelVeritabani _db;
@@ -1193,4 +2818,6 @@ class $TupYerelVeritabaniManager {
       $$YerelProjeksiyonlarTableTableManager(_db, _db.yerelProjeksiyonlar);
   $$SyncDurumTableTableManager get syncDurum =>
       $$SyncDurumTableTableManager(_db, _db.syncDurum);
+  $$OutboxZarflariTableTableManager get outboxZarflari =>
+      $$OutboxZarflariTableTableManager(_db, _db.outboxZarflari);
 }

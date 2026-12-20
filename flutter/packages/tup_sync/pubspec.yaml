@@ -10,3 +10,5 @@ resolution: workspace
 
 dev_dependencies:
   lints: ^6.0.0
+  # flutter_test pinned test_api 0.7.14 ile uyumlu son surum.
+  test: 1.32.0

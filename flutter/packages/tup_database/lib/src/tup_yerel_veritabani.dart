@@ -1,21 +1,30 @@
 import 'package:drift/drift.dart';
+import 'outbox_tablosu.dart';
 import 'yerel_tablolar.dart';
 
 part 'tup_yerel_veritabani.g.dart';
 
-/// Cihazdaki durabil local store (sozlesme §1): read projection cache'i ve
-/// sync metadata'sinin sema sahibi. Authoritative degildir; server revizyonlu
-/// refresh ile beslenir (§6). Senkronizasyon kararlari `tup_sync`'tedir.
-@DriftDatabase(tables: [YerelProjeksiyonlar, SyncDurum])
+/// Cihazdaki durabil local store (sozlesme §1): read projection cache'i,
+/// sync metadata'si ve durable offline outbox'un sema sahibi. Authoritative
+/// degildir; server revizyonlu refresh ile beslenir (§6). Senkronizasyon
+/// kararlari `tup_sync`'tedir.
+///
+/// v2: `outbox_zarflari` eklendi (TBP-155 durable outbox, ADR-008).
+@DriftDatabase(tables: [YerelProjeksiyonlar, SyncDurum, OutboxZarflari])
 class TupYerelVeritabani extends _$TupYerelVeritabani {
   TupYerelVeritabani(super.executor);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.createTable(outboxZarflari);
+      }
+    },
     // Sema evrimi bu dosyada surum bazli adimlarla buyur; yikici
     // migration (drop/recreate) local outbox kaybi uretir — yasak.
     beforeOpen: (details) async {
