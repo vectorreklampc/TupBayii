@@ -66,7 +66,7 @@ public sealed class TeslimatVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         // 27 (TBP-132'ye kadar) + 3 cari/kredi adimi (TBP-136 listeye
         // eklendi) + 4 satis adimi (TBP-139 listeye eklendi) — surum
         // damgalari teslimattan once siralanir + 1 teslimat adimi.
-        Assert.Equal(35, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
+        Assert.Equal(36, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
     }
 
     [Fact]

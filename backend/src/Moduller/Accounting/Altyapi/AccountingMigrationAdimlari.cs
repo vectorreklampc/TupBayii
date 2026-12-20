@@ -15,6 +15,8 @@ public static class AccountingMigrationAdimlari
 
     public const string KrediVadeSinirSurumu = "20261215060000_KrediVadeSinir";
 
+    public const string KasaSurumu = "20261219160000_KasaSema";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // TBP-100 / SOT-ACC-001: cari ledger cekirdegi — append-only hareket
@@ -121,6 +123,152 @@ public static class AccountingMigrationAdimlari
                 "ALTER TABLE tup.musteri_kredi_sarti DROP CONSTRAINT IF EXISTS ck_kredi_vade",
                 "ALTER TABLE tup.musteri_kredi_sarti ADD CONSTRAINT ck_kredi_vade " +
                 "CHECK (vade_gunu IS NULL OR (vade_gunu >= 1 AND vade_gunu <= 3650))",
+            ]),
+
+        // TBP-143 / SOT-ACC-002 (sozlesme §2.1-2.2): kasa + vardiya + kasa
+        // hareket ledger'i. Tek acik vardiya unique claim'dir; kasa_hareket
+        // append-only (ters kayit disinda degismez); vardiya yalniz
+        // Acik -> Kapali tek yonlu gecis yapar.
+        new TenantMigrationAdimi(
+            KasaSurumu,
+            [
+                "CREATE TABLE IF NOT EXISTS tup.kasa (" +
+                "id uuid CONSTRAINT pk_kasa PRIMARY KEY, " +
+                "isletme_id uuid NOT NULL, " +
+                "sube_id uuid NOT NULL, " +
+                "ad varchar(100) NOT NULL, " +
+                "durum varchar(8) NOT NULL, " +
+                "olusturma_zamani timestamptz NOT NULL, " +
+                "guncelleme_zamani timestamptz NOT NULL, " +
+                "CONSTRAINT ck_kasa_id_v7 CHECK (uuid_extract_version(id) = 7), " +
+                "CONSTRAINT ck_kasa_durum CHECK (durum IN ('Aktif', 'Pasif')), " +
+                "CONSTRAINT fk_kasa_isletme FOREIGN KEY (isletme_id) " +
+                "REFERENCES tup.isletme(id), " +
+                "CONSTRAINT fk_kasa_sube FOREIGN KEY (isletme_id, sube_id) " +
+                "REFERENCES tup.sube (isletme_id, id))",
+
+                // Bilesik anahtar: hareket/vardiya FK'lari buna dayanir.
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_kasa_isletme_id " +
+                "ON tup.kasa (isletme_id, id)",
+
+                // Sube icinde aktif kasa adi tekildir.
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_kasa_sube_ad " +
+                "ON tup.kasa (isletme_id, sube_id, ad) WHERE durum = 'Aktif'",
+
+                "CREATE TABLE IF NOT EXISTS tup.vardiya (" +
+                "id uuid CONSTRAINT pk_vardiya PRIMARY KEY, " +
+                "isletme_id uuid NOT NULL, " +
+                "kasa_id uuid NOT NULL, " +
+                "acilis_zamani timestamptz NOT NULL, " +
+                "acilis_devir_tutari numeric(19,4) NOT NULL, " +
+                "acan_kullanici_id uuid NOT NULL, " +
+                "kapanis_zamani timestamptz, " +
+                "kapatan_kullanici_id uuid, " +
+                "kapanis_beklenen_tutari numeric(19,4), " +
+                "durum varchar(8) NOT NULL, " +
+                "idempotency_key varchar(64) NOT NULL, " +
+                "CONSTRAINT ck_vardiya_id_v7 CHECK (uuid_extract_version(id) = 7), " +
+                "CONSTRAINT ck_vardiya_durum CHECK (durum IN ('Acik', 'Kapali')), " +
+                "CONSTRAINT ck_vardiya_devir CHECK (acilis_devir_tutari >= 0), " +
+                "CONSTRAINT ck_vardiya_kapanis CHECK (" +
+                "(durum = 'Acik' AND kapanis_zamani IS NULL AND kapatan_kullanici_id IS NULL AND kapanis_beklenen_tutari IS NULL) OR " +
+                "(durum = 'Kapali' AND kapanis_zamani IS NOT NULL AND kapatan_kullanici_id IS NOT NULL AND kapanis_beklenen_tutari IS NOT NULL)), " +
+                "CONSTRAINT fk_vardiya_kasa FOREIGN KEY (isletme_id, kasa_id) " +
+                "REFERENCES tup.kasa (isletme_id, id))",
+
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_vardiya_isletme_id " +
+                "ON tup.vardiya (isletme_id, id)",
+
+                // Sozlesme §2.1: bir kasada ayni anda en fazla bir acik vardiya.
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_vardiya_kasa_acik " +
+                "ON tup.vardiya (isletme_id, kasa_id) WHERE durum = 'Acik'",
+
+                // INV-FIN-004: kasa-acis intent anahtari tekil.
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_vardiya_idempotency " +
+                "ON tup.vardiya (isletme_id, idempotency_key)",
+
+                "CREATE TABLE IF NOT EXISTS tup.kasa_hareket (" +
+                "id uuid CONSTRAINT pk_kasa_hareket PRIMARY KEY, " +
+                "isletme_id uuid NOT NULL, " +
+                "kasa_id uuid NOT NULL, " +
+                "vardiya_id uuid, " +
+                "yon varchar(8) NOT NULL, " +
+                "tutar numeric(19,4) NOT NULL, " +
+                "turu varchar(20) NOT NULL, " +
+                "belge_no varchar(32), " +
+                "aciklama varchar(300), " +
+                "idempotency_key varchar(64) NOT NULL, " +
+                "ters_kayit_id uuid, " +
+                "is_gunu date NOT NULL, " +
+                "kayit_zamani timestamptz NOT NULL, " +
+                "CONSTRAINT ck_kasahareket_id_v7 CHECK (uuid_extract_version(id) = 7), " +
+                "CONSTRAINT ck_kasahareket_yon CHECK (yon IN ('Giris', 'Cikis')), " +
+                "CONSTRAINT ck_kasahareket_tutar CHECK (tutar > 0), " +
+                "CONSTRAINT ck_kasahareket_turu CHECK (turu IN (" +
+                "'AcilisDevir', 'SatisTahsilat', 'MusteriTahsilat', 'GiderOdemesi', " +
+                "'KasadanCikis', 'KasayaGiris', 'SayimFarki', 'TersKayit')), " +
+                "CONSTRAINT fk_kasahareket_kasa FOREIGN KEY (isletme_id, kasa_id) " +
+                "REFERENCES tup.kasa (isletme_id, id), " +
+                "CONSTRAINT fk_kasahareket_vardiya FOREIGN KEY (isletme_id, vardiya_id) " +
+                "REFERENCES tup.vardiya (isletme_id, id))",
+
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_kasahareket_isletme_id " +
+                "ON tup.kasa_hareket (isletme_id, id)",
+
+                // Ters kayit linki bilesik anahtar ister (cari_hareket emsali).
+                "ALTER TABLE tup.kasa_hareket DROP CONSTRAINT IF EXISTS fk_kasahareket_ters",
+                "ALTER TABLE tup.kasa_hareket ADD CONSTRAINT fk_kasahareket_ters " +
+                "FOREIGN KEY (isletme_id, ters_kayit_id) " +
+                "REFERENCES tup.kasa_hareket (isletme_id, id)",
+
+                // INV-FIN-004: ayni anahtarli tekrar yazim ikinci etki uretmez.
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_kasahareket_idempotency " +
+                "ON tup.kasa_hareket (isletme_id, idempotency_key)",
+
+                // INV-FIN-002: bir kayit en fazla bir kez terslenir.
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_kasahareket_ters_tek " +
+                "ON tup.kasa_hareket (isletme_id, ters_kayit_id) " +
+                "WHERE ters_kayit_id IS NOT NULL",
+
+                // Gun sonu ve beklenen-kasa sorgulari gun+bazli sirali okur.
+                "CREATE INDEX IF NOT EXISTS ix_kasahareket_gun " +
+                "ON tup.kasa_hareket (isletme_id, kasa_id, is_gunu)",
+                "CREATE INDEX IF NOT EXISTS ix_kasahareket_vardiya " +
+                "ON tup.kasa_hareket (isletme_id, vardiya_id)",
+
+                // Vardiya tek yonlu gecis: yalniz Acik -> Kapali; kapanis
+                // alanlari write-once; Kapali kayit degismez (sozlesme §2.1/§2.7).
+                "CREATE OR REPLACE FUNCTION tup.vardiya_kilit_engelle() RETURNS trigger " +
+                "LANGUAGE plpgsql AS $$ " +
+                "BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "RAISE EXCEPTION 'VARDIYA_KILIT: vardiya kaydi silinemez.'; " +
+                "END IF; " +
+                "IF OLD.durum = 'Kapali' THEN " +
+                "RAISE EXCEPTION 'VARDIYA_KILIT: kapali vardiya degistirilemez.'; " +
+                "END IF; " +
+                "IF NEW.durum <> 'Kapali' " +
+                "OR NEW.id <> OLD.id OR NEW.isletme_id <> OLD.isletme_id OR NEW.kasa_id <> OLD.kasa_id " +
+                "OR NEW.acilis_zamani <> OLD.acilis_zamani OR NEW.acilis_devir_tutari <> OLD.acilis_devir_tutari " +
+                "OR NEW.acan_kullanici_id <> OLD.acan_kullanici_id OR NEW.idempotency_key <> OLD.idempotency_key THEN " +
+                "RAISE EXCEPTION 'VARDIYA_KILIT: vardiya yalniz Acik->Kapali gecisiyle kapanir; kayit alanlari degismez.'; " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_vardiya_kilit ON tup.vardiya",
+                "CREATE TRIGGER trg_vardiya_kilit BEFORE UPDATE OR DELETE " +
+                "ON tup.vardiya FOR EACH ROW EXECUTE FUNCTION tup.vardiya_kilit_engelle()",
+                "DROP TRIGGER IF EXISTS trg_vardiya_truncate ON tup.vardiya",
+                "CREATE TRIGGER trg_vardiya_truncate BEFORE TRUNCATE " +
+                "ON tup.vardiya FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
+
+                // Append-only kasa ledger'i (INV-FIN-002).
+                "DROP TRIGGER IF EXISTS trg_kasahareket_append_only ON tup.kasa_hareket",
+                "CREATE TRIGGER trg_kasahareket_append_only BEFORE UPDATE OR DELETE " +
+                "ON tup.kasa_hareket FOR EACH ROW EXECUTE FUNCTION tup.append_only_engelle()",
+                "DROP TRIGGER IF EXISTS trg_kasahareket_truncate ON tup.kasa_hareket",
+                "CREATE TRIGGER trg_kasahareket_truncate BEFORE TRUNCATE " +
+                "ON tup.kasa_hareket FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
             ]),
     ];
 }

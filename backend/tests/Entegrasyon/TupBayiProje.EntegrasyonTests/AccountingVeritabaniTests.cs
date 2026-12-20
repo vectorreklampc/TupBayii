@@ -389,12 +389,755 @@ public sealed class AccountingVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         }
     }
 
+    // ---- TBP-143 / SOT-ACC-002 §2.1-2.2: kasa, vardiya, kasa_hareket ----
+
+    [Fact]
+    public async Task UygulaAsync_KasaSurumu_TablolariVeGecmisKaydiniKurar()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
+
+        await uygulayici.UygulaAsync(dize, AccountingMigrationAdimlari.KasaSurumu);
+
+        Assert.True(await TabloVarMiAsync(dize, "kasa"));
+        Assert.True(await TabloVarMiAsync(dize, "vardiya"));
+        Assert.True(await TabloVarMiAsync(dize, "kasa_hareket"));
+        Assert.Equal(17, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
+    }
+
+    [Fact]
+    public async Task KasaTanimlaAsync_SubeVeAdlaKaliciOlur_AyniAdReddeder()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, sube) = await IsletmeVeSubeKurAsync(dize, tenantBaglami);
+        var servis = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+
+        var kasa = await servis.KasaTanimlaAsync(isletme.Id, sube.Id, "Ana Kasa", Simdi);
+        Assert.Equal(KasaDurumu.Aktif, kasa.Durum);
+
+        // ux_kasa_sube_ad: subede ayni adli ikinci aktif kasa kararli ret.
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => servis.KasaTanimlaAsync(isletme.Id, sube.Id, "Ana Kasa", Simdi));
+        Assert.Contains("KASA_AD_TEKRAR", hata.Message);
+    }
+
+    [Fact]
+    public async Task KasaAcisAsync_VardiyaVeAcilisDevirHareketi_AyniCommitteYazilir()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, sube) = await IsletmeVeSubeKurAsync(dize, tenantBaglami);
+        var servis = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+        var kasa = await servis.KasaTanimlaAsync(isletme.Id, sube.Id, "Ana Kasa", Simdi);
+        var kullaniciId = Guid.CreateVersion7();
+
+        var vardiya = await servis.KasaAcisAsync(
+            isletme.Id, kasa.Id, 250m, kullaniciId, "acis-1", Simdi);
+
+        Assert.Equal(VardiyaDurumu.Acik, vardiya.Durum);
+        Assert.Equal(250m, vardiya.AcilisDevirTutari);
+
+        // Sozlesme §2.1: AcilisDevir ilk defter satiri — ayni commit'te.
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        var hareket = await oku.KasaHareketler.AsNoTracking()
+            .SingleAsync(h => h.VardiyaId == vardiya.Id);
+        Assert.Equal(KasaHareketTuru.AcilisDevir, hareket.Turu);
+        Assert.Equal(KasaHareketYonu.Giris, hareket.Yon);
+        Assert.Equal(250m, hareket.Tutar);
+        Assert.Equal($"kasa-acis:{vardiya.Id}", hareket.IdempotencyAnahtari);
+        Assert.Equal(KasaHareket.IsGunuTuret(Simdi), hareket.IsGunu);
+    }
+
+    [Fact]
+    public async Task KasaAcisAsync_SifirDevir_HareketSatiriUretmez()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, sube) = await IsletmeVeSubeKurAsync(dize, tenantBaglami);
+        var servis = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+        var kasa = await servis.KasaTanimlaAsync(isletme.Id, sube.Id, "Ana Kasa", Simdi);
+
+        var vardiya = await servis.KasaAcisAsync(
+            isletme.Id, kasa.Id, 0m, Guid.CreateVersion7(), "acis-1", Simdi);
+
+        Assert.Equal(0m, vardiya.AcilisDevirTutari);
+        Assert.Equal(0, await KayitSayisiAsync(dize, "tup.kasa_hareket"));
+    }
+
+    [Fact]
+    public async Task KasaAcisAsync_IntentKeyReplayVeConflict()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, sube) = await IsletmeVeSubeKurAsync(dize, tenantBaglami);
+        var servis = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+        var kasa = await servis.KasaTanimlaAsync(isletme.Id, sube.Id, "Ana Kasa", Simdi);
+        var kullaniciId = Guid.CreateVersion7();
+
+        var ilk = await servis.KasaAcisAsync(
+            isletme.Id, kasa.Id, 100m, kullaniciId, "acis-1", Simdi);
+        var replay = await servis.KasaAcisAsync(
+            isletme.Id, kasa.Id, 100m, kullaniciId, "acis-1", Simdi.AddMinutes(1));
+
+        Assert.Equal(ilk.Id, replay.Id);
+        Assert.Equal(1, await KayitSayisiAsync(dize, "tup.vardiya"));
+        Assert.Equal(1, await KayitSayisiAsync(dize, "tup.kasa_hareket"));
+
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => servis.KasaAcisAsync(
+                isletme.Id, kasa.Id, 999m, kullaniciId, "acis-1", Simdi));
+        Assert.Contains("IDEMPOTENCY_CONFLICT", hata.Message);
+
+        // Acan kullanici da icerigin parcasi — farkli kullaniciyla ayni
+        // anahtar replay degil conflict'tir.
+        var kullaniciHata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => servis.KasaAcisAsync(
+                isletme.Id, kasa.Id, 100m, Guid.CreateVersion7(), "acis-1", Simdi));
+        Assert.Contains("IDEMPOTENCY_CONFLICT", kullaniciHata.Message);
+    }
+
+    [Fact]
+    public async Task KasaAcisAsync_IkinciAcikVardiya_VardiyaAcikReddi()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, sube) = await IsletmeVeSubeKurAsync(dize, tenantBaglami);
+        var servis = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+        var kasa = await servis.KasaTanimlaAsync(isletme.Id, sube.Id, "Ana Kasa", Simdi);
+
+        await servis.KasaAcisAsync(isletme.Id, kasa.Id, 0m, Guid.CreateVersion7(), "acis-1", Simdi);
+
+        // ux_vardiya_kasa_acik partial unique — farkli intent-key'li ikinci
+        // acilis claim yarisi kaybeder.
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => servis.KasaAcisAsync(
+                isletme.Id, kasa.Id, 0m, Guid.CreateVersion7(), "acis-2", Simdi));
+        Assert.Contains("VARDIYA_ACIK", hata.Message);
+    }
+
+    [Fact]
+    public async Task KasaAcisAsync_EszamanliAyniAnahtar_KazananinVardiyasiReplayEdilir()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, sube) = await IsletmeVeSubeKurAsync(dize, tenantBaglami);
+        var kurucu = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+        var kasa = await kurucu.KasaTanimlaAsync(isletme.Id, sube.Id, "Ana Kasa", Simdi);
+        var kullaniciId = Guid.CreateVersion7();
+
+        // §4 yarisi: iki baglam ayni intent-key ile acar; ux_vardiya_idempotency
+        // kaybedeni kazananin commitli kaydini replay eder.
+        var servis1 = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+        var servis2 = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+        var sonuclar = await Task.WhenAll(
+            servis1.KasaAcisAsync(isletme.Id, kasa.Id, 100m, kullaniciId, "acis-1", Simdi),
+            servis2.KasaAcisAsync(isletme.Id, kasa.Id, 100m, kullaniciId, "acis-1", Simdi));
+
+        Assert.Equal(sonuclar[0].Id, sonuclar[1].Id);
+        Assert.Equal(1, await KayitSayisiAsync(dize, "tup.vardiya"));
+    }
+
+    [Fact]
+    public async Task KasaAcisAsync_EszamanliFarkliIcerik_TekKazananDigeriConflict()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, sube) = await IsletmeVeSubeKurAsync(dize, tenantBaglami);
+        var kurucu = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+        var kasa = await kurucu.KasaTanimlaAsync(isletme.Id, sube.Id, "Ana Kasa", Simdi);
+        var kullaniciId = Guid.CreateVersion7();
+        var servis1 = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+        var servis2 = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+
+        var sonuclar = await Task.WhenAll(
+            servis1.KasaAcisAsync(isletme.Id, kasa.Id, 100m, kullaniciId, "acis-1", Simdi)
+                .ContinueWith(t => (Ok: t.Status == TaskStatus.RanToCompletion, Hata: t.Exception?.InnerException)),
+            servis2.KasaAcisAsync(isletme.Id, kasa.Id, 500m, kullaniciId, "acis-1", Simdi)
+                .ContinueWith(t => (Ok: t.Status == TaskStatus.RanToCompletion, Hata: t.Exception?.InnerException)));
+
+        Assert.Equal(1, sonuclar.Count(s => s.Ok));
+        var kaybeden = sonuclar.Single(s => !s.Ok);
+        Assert.IsType<InvalidOperationException>(kaybeden.Hata);
+        Assert.Contains("IDEMPOTENCY_CONFLICT", kaybeden.Hata!.Message);
+        Assert.Equal(1, await KayitSayisiAsync(dize, "tup.vardiya"));
+    }
+
+    [Fact]
+    public async Task KasaAcisAsync_PasifVeyaYokKasa_Reddeder()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, sube) = await IsletmeVeSubeKurAsync(dize, tenantBaglami);
+        var servis = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+        var kasa = await servis.KasaTanimlaAsync(isletme.Id, sube.Id, "Ana Kasa", Simdi);
+
+        var yokHata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => servis.KasaAcisAsync(
+                isletme.Id, Guid.CreateVersion7(), 0m, Guid.CreateVersion7(), "a-1", Simdi));
+        Assert.Contains("KASA_YOK", yokHata.Message);
+
+        var pasif = await servis.KasaTanimlaAsync(isletme.Id, sube.Id, "Yedek Kasa", Simdi);
+        await KomutCalistirAsync(dize, $"UPDATE tup.kasa SET durum = 'Pasif' WHERE id = '{pasif.Id}'");
+
+        var pasifHata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => servis.KasaAcisAsync(
+                isletme.Id, pasif.Id, 0m, Guid.CreateVersion7(), "a-2", Simdi));
+        Assert.Contains("KASA_DURUM", pasifHata.Message);
+    }
+
+    [Fact]
+    public async Task VardiyaKapatAsync_LedgerdenBeklenenTutarSnapshotlar()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, sube) = await IsletmeVeSubeKurAsync(dize, tenantBaglami);
+        var servis = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+        var kasa = await servis.KasaTanimlaAsync(isletme.Id, sube.Id, "Ana Kasa", Simdi);
+        var vardiya = await servis.KasaAcisAsync(
+            isletme.Id, kasa.Id, 500m, Guid.CreateVersion7(), "acis-1", Simdi);
+        var sozlesme = new KasaHareketSozlesmeUyarlayici(tenantBaglami);
+
+        // +500 devir, +300 musteri tahsilat, -50 gider, +999 sayim farki
+        // (beklenen turetimine girmez — §2.2).
+        await using (var baglanti = new NpgsqlConnection(dize))
+        {
+            await baglanti.OpenAsync();
+            await using var islem = await baglanti.BeginTransactionAsync();
+            await sozlesme.MusteriTahsilatYazAsync(
+                baglanti, islem, isletme.Id, kasa.Id, vardiya.Id, 300m, "TAH-1", "t-1", Simdi);
+            await sozlesme.GiderOdemeYazAsync(
+                baglanti, islem, isletme.Id, kasa.Id, vardiya.Id, 50m, null, "kira", "g-1", Simdi);
+            await sozlesme.SayimFarkiYazAsync(
+                baglanti, islem, isletme.Id, kasa.Id, vardiya.Id, true, 999m, "sf-1", Simdi);
+            await islem.CommitAsync();
+        }
+
+        var kapanis = Simdi.AddHours(8);
+        var kapanan = await servis.VardiyaKapatAsync(
+            isletme.Id, vardiya.Id, Guid.CreateVersion7(), kapanis);
+
+        Assert.Equal(VardiyaDurumu.Kapali, kapanan.Durum);
+        Assert.Equal(750m, kapanan.KapanisBeklenenTutari);
+        Assert.Equal(kapanis, kapanan.KapanisZamani);
+
+        // Replay: Kapali kayit durum bariyeri olarak dondurulur.
+        var replay = await servis.VardiyaKapatAsync(
+            isletme.Id, vardiya.Id, Guid.CreateVersion7(), Simdi.AddHours(9));
+        Assert.Equal(vardiya.Id, replay.Id);
+        Assert.Equal(750m, replay.KapanisBeklenenTutari);
+        Assert.Equal(kapanis, replay.KapanisZamani);
+    }
+
+    [Fact]
+    public async Task VardiyaKapatAsync_OlmayanVardiya_Reddeder()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, sube) = await IsletmeVeSubeKurAsync(dize, tenantBaglami);
+        var servis = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => servis.VardiyaKapatAsync(
+                isletme.Id, Guid.CreateVersion7(), Guid.CreateVersion7(), Simdi));
+        Assert.Contains("VARDIYA_YOK", hata.Message);
+    }
+
+    [Fact]
+    public async Task HareketYazAsync_KapaliVardiyaVeYanlisVardiya_Reddeder()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, sube) = await IsletmeVeSubeKurAsync(dize, tenantBaglami);
+        var servis = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+        var kasa = await servis.KasaTanimlaAsync(isletme.Id, sube.Id, "Ana Kasa", Simdi);
+        var vardiya = await servis.KasaAcisAsync(
+            isletme.Id, kasa.Id, 0m, Guid.CreateVersion7(), "acis-1", Simdi);
+        var sozlesme = new KasaHareketSozlesmeUyarlayici(tenantBaglami);
+
+        await servis.VardiyaKapatAsync(isletme.Id, vardiya.Id, Guid.CreateVersion7(), Simdi);
+
+        await using var baglanti = new NpgsqlConnection(dize);
+        await baglanti.OpenAsync();
+
+        await using (var islem1 = await baglanti.BeginTransactionAsync())
+        {
+            var hata = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => sozlesme.MusteriTahsilatYazAsync(
+                    baglanti, islem1, isletme.Id, kasa.Id, vardiya.Id, 10m, null, "t-1", Simdi));
+            Assert.Contains("VARDIYA_DURUM", hata.Message);
+            await islem1.RollbackAsync();
+        }
+
+        await using (var islem2 = await baglanti.BeginTransactionAsync())
+        {
+            var hata = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => sozlesme.MusteriTahsilatYazAsync(
+                    baglanti, islem2, isletme.Id, kasa.Id, Guid.CreateVersion7(), 10m, null,
+                    "t-2", Simdi));
+            Assert.Contains("VARDIYA_YOK", hata.Message);
+            await islem2.RollbackAsync();
+        }
+    }
+
+    [Fact]
+    public async Task HareketYazAsync_NullVardiyaIstisnasi_YalnizSatisTahsilat()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, sube) = await IsletmeVeSubeKurAsync(dize, tenantBaglami);
+        var servis = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+        var kasa = await servis.KasaTanimlaAsync(isletme.Id, sube.Id, "Ana Kasa", Simdi);
+        var sozlesme = new KasaHareketSozlesmeUyarlayici(tenantBaglami);
+
+        await using var baglanti = new NpgsqlConnection(dize);
+        await baglanti.OpenAsync();
+        await using var islem = await baglanti.BeginTransactionAsync();
+
+        // §2.1: vardiyasiz yazim istisnasi yalniz SatisTahsilat — vardiya
+        // acilmamis kasada bile yazilabilir (satis bloklanmaz).
+        var satisId = await sozlesme.SatisTahsilatYazAsync(
+            baglanti, islem, isletme.Id, kasa.Id, null, 120m, null, "s-1", Simdi);
+        Assert.NotEqual(Guid.Empty, satisId);
+
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => sozlesme.SayimFarkiYazAsync(
+                baglanti, islem, isletme.Id, kasa.Id, null, true, 10m, "sf-1", Simdi));
+        Assert.Contains("VARDIYA_YOK", hata.Message);
+        await islem.RollbackAsync();
+    }
+
+    [Fact]
+    public async Task TersKayitYazAsync_TersYonTekTersVeReplay()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, sube) = await IsletmeVeSubeKurAsync(dize, tenantBaglami);
+        var servis = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+        var kasa = await servis.KasaTanimlaAsync(isletme.Id, sube.Id, "Ana Kasa", Simdi);
+        var vardiya = await servis.KasaAcisAsync(
+            isletme.Id, kasa.Id, 0m, Guid.CreateVersion7(), "acis-1", Simdi);
+        var sozlesme = new KasaHareketSozlesmeUyarlayici(tenantBaglami);
+
+        await using var baglanti = new NpgsqlConnection(dize);
+        await baglanti.OpenAsync();
+        await using var islem = await baglanti.BeginTransactionAsync();
+
+        var orijinalId = await sozlesme.MusteriTahsilatYazAsync(
+            baglanti, islem, isletme.Id, kasa.Id, vardiya.Id, 200m, "TAH-1", "t-1", Simdi);
+
+        var tersId = await sozlesme.TersKayitYazAsync(
+            baglanti, islem, isletme.Id, orijinalId, "ters-1", Simdi.AddMinutes(10));
+
+        // Ayni intent anahtariyla replay — sahiplenen ters doner.
+        var replayId = await sozlesme.TersKayitYazAsync(
+            baglanti, islem, isletme.Id, orijinalId, "ters-1", Simdi.AddMinutes(11));
+        Assert.Equal(tersId, replayId);
+
+        // ux_kasahareket_ters_tek: farkli anahtarli ikinci ters kaybeder ve
+        // mevcut tersi replay eder (yarismaci davranis).
+        var ikinciId = await sozlesme.TersKayitYazAsync(
+            baglanti, islem, isletme.Id, orijinalId, "ters-2", Simdi.AddMinutes(12));
+        Assert.Equal(tersId, ikinciId);
+
+        // Tersin tersi reddedilir — yeni islem kaydi tekabulu (§2.7).
+        var tersinTersi = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => sozlesme.TersKayitYazAsync(
+                baglanti, islem, isletme.Id, tersId, "ters-3", Simdi.AddMinutes(13)));
+        Assert.Contains("TERS_KAYIT", tersinTersi.Message);
+
+        await islem.CommitAsync();
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        var ters = await oku.KasaHareketler.AsNoTracking().SingleAsync(h => h.Id == tersId);
+        Assert.Equal(KasaHareketTuru.TersKayit, ters.Turu);
+        Assert.Equal(KasaHareketYonu.Cikis, ters.Yon);
+        Assert.Equal(orijinalId, ters.TersKayitId);
+        Assert.Equal(2, await KayitSayisiAsync(dize, "tup.kasa_hareket"));
+    }
+
+    [Fact]
+    public async Task TersKayitYazAsync_EszamanliIkiTers_KazananinTersiReplayEdilir()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, sube) = await IsletmeVeSubeKurAsync(dize, tenantBaglami);
+        var servis = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+        var kasa = await servis.KasaTanimlaAsync(isletme.Id, sube.Id, "Ana Kasa", Simdi);
+        var vardiya = await servis.KasaAcisAsync(
+            isletme.Id, kasa.Id, 0m, Guid.CreateVersion7(), "acis-1", Simdi);
+        var sozlesme = new KasaHareketSozlesmeUyarlayici(tenantBaglami);
+
+        Guid orijinalId;
+        await using (var baglanti = new NpgsqlConnection(dize))
+        {
+            await baglanti.OpenAsync();
+            await using var islem = await baglanti.BeginTransactionAsync();
+            orijinalId = await sozlesme.MusteriTahsilatYazAsync(
+                baglanti, islem, isletme.Id, kasa.Id, vardiya.Id, 200m, null, "t-1", Simdi);
+            await islem.CommitAsync();
+        }
+
+        // §4 yarisi: iki farkli anahtarli ters ayni anda; FOR UPDATE
+        // kaybedeni bekletir, kazanin tersi replay edilir.
+        using var kilitAlindi = new SemaphoreSlim(0);
+        await using var k1 = new NpgsqlConnection(dize);
+        await using var k2 = new NpgsqlConnection(dize);
+        await k1.OpenAsync();
+        await k2.OpenAsync();
+
+        var gorev1 = Task.Run(async () =>
+        {
+            await using var islem = await k1.BeginTransactionAsync();
+            var id = await sozlesme.TersKayitYazAsync(
+                k1, islem, isletme.Id, orijinalId, "ters-a", Simdi);
+            kilitAlindi.Release();
+            await Task.Delay(1500);
+            await islem.CommitAsync();
+            return id;
+        });
+
+        await kilitAlindi.WaitAsync();
+        var gorev2 = Task.Run(async () =>
+        {
+            await using var islem = await k2.BeginTransactionAsync();
+            var id = await sozlesme.TersKayitYazAsync(
+                k2, islem, isletme.Id, orijinalId, "ters-b", Simdi);
+            await islem.CommitAsync();
+            return id;
+        });
+
+        var sonuclar = await Task.WhenAll(gorev1, gorev2);
+        Assert.Equal(sonuclar[0], sonuclar[1]);
+        Assert.Equal(2, await KayitSayisiAsync(dize, "tup.kasa_hareket"));
+    }
+
+    [Fact]
+    public async Task TersKayitYazAsync_KapaliVardiyayaTers_VardiyaDurumReddi()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, sube) = await IsletmeVeSubeKurAsync(dize, tenantBaglami);
+        var servis = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+        var kasa = await servis.KasaTanimlaAsync(isletme.Id, sube.Id, "Ana Kasa", Simdi);
+        var vardiya = await servis.KasaAcisAsync(
+            isletme.Id, kasa.Id, 0m, Guid.CreateVersion7(), "acis-1", Simdi);
+        var sozlesme = new KasaHareketSozlesmeUyarlayici(tenantBaglami);
+
+        Guid orijinalId;
+        await using (var baglanti = new NpgsqlConnection(dize))
+        {
+            await baglanti.OpenAsync();
+            await using var islem = await baglanti.BeginTransactionAsync();
+            orijinalId = await sozlesme.MusteriTahsilatYazAsync(
+                baglanti, islem, isletme.Id, kasa.Id, vardiya.Id, 200m, null, "t-1", Simdi);
+            await islem.CommitAsync();
+        }
+
+        await servis.VardiyaKapatAsync(isletme.Id, vardiya.Id, Guid.CreateVersion7(), Simdi);
+
+        // Kapanis sonrasi ters: kapali vardiyaya hareket yazilmaz — duzeltme
+        // gun sonu duzeltme akisina aittir (sozlesme §3 kopruleri).
+        await using var baglanti2 = new NpgsqlConnection(dize);
+        await baglanti2.OpenAsync();
+        await using var islem2 = await baglanti2.BeginTransactionAsync();
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => sozlesme.TersKayitYazAsync(
+                baglanti2, islem2, isletme.Id, orijinalId, "ters-1", Simdi));
+        Assert.Contains("VARDIYA_DURUM", hata.Message);
+        await islem2.RollbackAsync();
+    }
+
+    [Fact]
+    public async Task TersKayitYazAsync_TuretilmisTurler_Terslenemez()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, sube) = await IsletmeVeSubeKurAsync(dize, tenantBaglami);
+        var servis = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+        var kasa = await servis.KasaTanimlaAsync(isletme.Id, sube.Id, "Ana Kasa", Simdi);
+        var vardiya = await servis.KasaAcisAsync(
+            isletme.Id, kasa.Id, 500m, Guid.CreateVersion7(), "acis-1", Simdi);
+        var sozlesme = new KasaHareketSozlesmeUyarlayici(tenantBaglami);
+
+        Guid devirId;
+        await using (var oku = BaglamOlustur(dize, tenantBaglami))
+        {
+            devirId = (await oku.KasaHareketler.AsNoTracking()
+                .SingleAsync(h => h.Turu == KasaHareketTuru.AcilisDevir)).Id;
+        }
+
+        Guid sayimFarkiId;
+        await using (var baglanti = new NpgsqlConnection(dize))
+        {
+            await baglanti.OpenAsync();
+            await using var islem = await baglanti.BeginTransactionAsync();
+            sayimFarkiId = await sozlesme.SayimFarkiYazAsync(
+                baglanti, islem, isletme.Id, kasa.Id, vardiya.Id, true, 10m, "sf-1", Simdi);
+
+            // AcilisDevir vardiya acilis kaydinin parcasi — tersi acilis
+            // devir tutariyla tutarsiz kalir.
+            var devirHata = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => sozlesme.TersKayitYazAsync(
+                    baglanti, islem, isletme.Id, devirId, "ters-1", Simdi));
+            Assert.Contains("TERS_KAYIT", devirHata.Message);
+
+            // SayimFarki'nin tersi TersKayit olur — beklenen tutara girer ve
+            // cift sayim uretir.
+            var sayimHata = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => sozlesme.TersKayitYazAsync(
+                    baglanti, islem, isletme.Id, sayimFarkiId, "ters-2", Simdi));
+            Assert.Contains("TERS_KAYIT", sayimHata.Message);
+            await islem.CommitAsync();
+        }
+    }
+
+    [Fact]
+    public async Task VardiyaKapatAsync_NegatifBeklenen_SnapshotVeKapanisOlur()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, sube) = await IsletmeVeSubeKurAsync(dize, tenantBaglami);
+        var servis = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+        var kasa = await servis.KasaTanimlaAsync(isletme.Id, sube.Id, "Ana Kasa", Simdi);
+        var vardiya = await servis.KasaAcisAsync(
+            isletme.Id, kasa.Id, 0m, Guid.CreateVersion7(), "acis-1", Simdi);
+        var sozlesme = new KasaHareketSozlesmeUyarlayici(tenantBaglami);
+
+        // Cikislar girisi asar — beklenen negatif snapshot legaldir.
+        await using (var baglanti = new NpgsqlConnection(dize))
+        {
+            await baglanti.OpenAsync();
+            await using var islem = await baglanti.BeginTransactionAsync();
+            await sozlesme.GiderOdemeYazAsync(
+                baglanti, islem, isletme.Id, kasa.Id, vardiya.Id, 75m, null, "kira", "g-1", Simdi);
+            await islem.CommitAsync();
+        }
+
+        var kapanan = await servis.VardiyaKapatAsync(
+            isletme.Id, vardiya.Id, Guid.CreateVersion7(), Simdi.AddHours(8));
+        Assert.Equal(VardiyaDurumu.Kapali, kapanan.Durum);
+        Assert.Equal(-75m, kapanan.KapanisBeklenenTutari);
+    }
+
+    [Fact]
+    public async Task HareketYazAsync_IdempotencyReplayVeConflict()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, sube) = await IsletmeVeSubeKurAsync(dize, tenantBaglami);
+        var servis = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+        var kasa = await servis.KasaTanimlaAsync(isletme.Id, sube.Id, "Ana Kasa", Simdi);
+        var vardiya = await servis.KasaAcisAsync(
+            isletme.Id, kasa.Id, 0m, Guid.CreateVersion7(), "acis-1", Simdi);
+        var sozlesme = new KasaHareketSozlesmeUyarlayici(tenantBaglami);
+
+        await using var baglanti = new NpgsqlConnection(dize);
+        await baglanti.OpenAsync();
+        await using var islem = await baglanti.BeginTransactionAsync();
+
+        var id = await sozlesme.GiderOdemeYazAsync(
+            baglanti, islem, isletme.Id, kasa.Id, vardiya.Id, 75m, null, "kira", "g-1", Simdi);
+        var replay = await sozlesme.GiderOdemeYazAsync(
+            baglanti, islem, isletme.Id, kasa.Id, vardiya.Id, 75m, null, "kira", "g-1", Simdi);
+        Assert.Equal(id, replay);
+
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => sozlesme.GiderOdemeYazAsync(
+                baglanti, islem, isletme.Id, kasa.Id, vardiya.Id, 999m, null, "kira", "g-1", Simdi));
+        Assert.Contains("IDEMPOTENCY_CONFLICT", hata.Message);
+
+        // Ayni anahtar farkli opsiyonel icerikle de conflict (codex P2):
+        // sessiz replay degil kararli ret.
+        var opsiyonelHata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => sozlesme.GiderOdemeYazAsync(
+                baglanti, islem, isletme.Id, kasa.Id, vardiya.Id, 75m, null, "vergi", "g-1", Simdi));
+        Assert.Contains("IDEMPOTENCY_CONFLICT", opsiyonelHata.Message);
+
+        // Turetilmis is_gunu da payload'in parcasi — ayni anahtar farkli is
+        // gununde sessiz replay uretemez.
+        var gunHata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => sozlesme.GiderOdemeYazAsync(
+                baglanti, islem, isletme.Id, kasa.Id, vardiya.Id, 75m, null, "kira", "g-1",
+                Simdi.AddDays(1)));
+        Assert.Contains("IDEMPOTENCY_CONFLICT", gunHata.Message);
+
+        await islem.CommitAsync();
+        Assert.Equal(1, await KayitSayisiAsync(dize, "tup.kasa_hareket"));
+    }
+
+    [Fact]
+    public async Task HareketListeleAsync_IsGununeVeSirayaGoreDoner()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, sube) = await IsletmeVeSubeKurAsync(dize, tenantBaglami);
+        var servis = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+        var kasa = await servis.KasaTanimlaAsync(isletme.Id, sube.Id, "Ana Kasa", Simdi);
+        var vardiya = await servis.KasaAcisAsync(
+            isletme.Id, kasa.Id, 0m, Guid.CreateVersion7(), "acis-1", Simdi);
+        var sozlesme = new KasaHareketSozlesmeUyarlayici(tenantBaglami);
+
+        var bugun = KasaHareket.IsGunuTuret(Simdi);
+        // 23:30 UTC -> Istanbul'da ertesi gun; defter gun filtrelemesini sinar.
+        var gece = new DateTimeOffset(2026, 12, 13, 23, 30, 0, TimeSpan.Zero);
+        var yarin = KasaHareket.IsGunuTuret(gece);
+
+        await using var baglanti = new NpgsqlConnection(dize);
+        await baglanti.OpenAsync();
+        await using var islem = await baglanti.BeginTransactionAsync();
+        await sozlesme.MusteriTahsilatYazAsync(
+            baglanti, islem, isletme.Id, kasa.Id, vardiya.Id, 10m, null, "t-bugun", Simdi);
+        await sozlesme.MusteriTahsilatYazAsync(
+            baglanti, islem, isletme.Id, kasa.Id, vardiya.Id, 20m, null, "t-yarin", gece);
+        await islem.CommitAsync();
+
+        await using var oku = new NpgsqlConnection(dize);
+        await oku.OpenAsync();
+        var bugunListe = await sozlesme.HareketListeleAsync(oku, null, isletme.Id, kasa.Id, bugun);
+        var yarinListe = await sozlesme.HareketListeleAsync(oku, null, isletme.Id, kasa.Id, yarin);
+
+        Assert.Single(bugunListe);
+        Assert.Equal("t-bugun", bugunListe[0].IdempotencyAnahtari);
+        Assert.Equal("MusteriTahsilat", bugunListe[0].Turu);
+        Assert.Single(yarinListe);
+        Assert.Equal("t-yarin", yarinListe[0].IdempotencyAnahtari);
+        Assert.NotEqual(bugun, yarin);
+    }
+
+    [Fact]
+    public async Task KasaHareket_AppendOnlyVeVardiyaKilit_TriggerlariReddeder()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, sube) = await IsletmeVeSubeKurAsync(dize, tenantBaglami);
+        var servis = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+        var kasa = await servis.KasaTanimlaAsync(isletme.Id, sube.Id, "Ana Kasa", Simdi);
+        var vardiya = await servis.KasaAcisAsync(
+            isletme.Id, kasa.Id, 100m, Guid.CreateVersion7(), "acis-1", Simdi);
+
+        // kasa_hareket append-only: tamamlanmis satir degismez/silinemez.
+        // TRUNCATE ya trigger'dan P0001 ya da self-FK'dan 0A000 doner.
+        foreach (var sql in new[]
+        {
+            $"UPDATE tup.kasa_hareket SET tutar = 1 WHERE vardiya_id = '{vardiya.Id}'",
+            $"DELETE FROM tup.kasa_hareket WHERE vardiya_id = '{vardiya.Id}'",
+            "TRUNCATE tup.kasa_hareket",
+        })
+        {
+            var hata = await Assert.ThrowsAsync<PostgresException>(() => KomutCalistirAsync(dize, sql));
+            Assert.True(hata.SqlState is "P0001" or "0A000");
+        }
+
+        // Acik vardiyada kayit alani degismez; Kapali'da hicbir update olmaz.
+        var acikUpdate = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize, $"UPDATE tup.vardiya SET acilis_devir_tutari = 999 WHERE id = '{vardiya.Id}'"));
+        Assert.Equal("P0001", acikUpdate.SqlState);
+
+        await servis.VardiyaKapatAsync(isletme.Id, vardiya.Id, Guid.CreateVersion7(), Simdi);
+        // TRUNCATE ya trigger'dan P0001 ya da fk_kasahareket_vardiya'dan
+        // 0A000 doner.
+        foreach (var sql in new[]
+        {
+            $"UPDATE tup.vardiya SET kapanis_zamani = now() WHERE id = '{vardiya.Id}'",
+            $"DELETE FROM tup.vardiya WHERE id = '{vardiya.Id}'",
+            "TRUNCATE tup.vardiya",
+        })
+        {
+            var hata = await Assert.ThrowsAsync<PostgresException>(() => KomutCalistirAsync(dize, sql));
+            Assert.True(hata.SqlState is "P0001" or "0A000");
+        }
+    }
+
+    [Fact]
+    public async Task KasaTablolari_BilesikFkVeCheckKisitlari_Zorlanir()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, sube) = await IsletmeVeSubeKurAsync(dize, tenantBaglami);
+        var servis = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+        var kasa = await servis.KasaTanimlaAsync(isletme.Id, sube.Id, "Ana Kasa", Simdi);
+        var vardiya = await servis.KasaAcisAsync(
+            isletme.Id, kasa.Id, 0m, Guid.CreateVersion7(), "acis-1", Simdi);
+
+        // fk_kasa_sube: (rastgele isletme_id, gercek sube_id) eslesmez.
+        var fkKasa = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                "INSERT INTO tup.kasa (id, isletme_id, sube_id, ad, durum, olusturma_zamani, guncelleme_zamani) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{Guid.CreateVersion7()}', '{sube.Id}', 'X', 'Aktif', now(), now())"));
+        Assert.Equal("23503", fkKasa.SqlState);
+
+        // fk_vardiya_kasa / fk_kasahareket_vardiya bilesik eslesme zorlanir.
+        var fkVardiya = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                "INSERT INTO tup.vardiya (id, isletme_id, kasa_id, acilis_zamani, acilis_devir_tutari, acan_kullanici_id, durum, idempotency_key) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', '{Guid.CreateVersion7()}', now(), 0, '{Guid.CreateVersion7()}', 'Acik', 'v-fk')"));
+        Assert.Equal("23503", fkVardiya.SqlState);
+
+        var fkHareket = await Assert.ThrowsAsync<PostgresException>(
+            () => KomutCalistirAsync(
+                dize,
+                "INSERT INTO tup.kasa_hareket (id, isletme_id, kasa_id, vardiya_id, yon, tutar, turu, idempotency_key, is_gunu, kayit_zamani) " +
+                $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', '{kasa.Id}', '{Guid.CreateVersion7()}', 'Giris', 10, 'MusteriTahsilat', 'h-fk', CURRENT_DATE, now())"));
+        Assert.Equal("23503", fkHareket.SqlState);
+
+        // ck_kasahareket_*: kapali kume disi tur, sifir tutar, v7 disi id.
+        foreach (var sql in new[]
+        {
+            "INSERT INTO tup.kasa_hareket (id, isletme_id, kasa_id, vardiya_id, yon, tutar, turu, idempotency_key, is_gunu, kayit_zamani) " +
+            $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', '{kasa.Id}', '{vardiya.Id}', 'Giris', 10, 'Hediye', 'c-1', CURRENT_DATE, now())",
+            "INSERT INTO tup.kasa_hareket (id, isletme_id, kasa_id, vardiya_id, yon, tutar, turu, idempotency_key, is_gunu, kayit_zamani) " +
+            $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', '{kasa.Id}', '{vardiya.Id}', 'Giris', 0, 'MusteriTahsilat', 'c-2', CURRENT_DATE, now())",
+            "INSERT INTO tup.kasa_hareket (id, isletme_id, kasa_id, vardiya_id, yon, tutar, turu, idempotency_key, is_gunu, kayit_zamani) " +
+            $"VALUES ('{Guid.NewGuid()}', '{isletme.Id}', '{kasa.Id}', '{vardiya.Id}', 'Giris', 10, 'MusteriTahsilat', 'c-3', CURRENT_DATE, now())",
+        })
+        {
+            var hata = await Assert.ThrowsAsync<PostgresException>(() => KomutCalistirAsync(dize, sql));
+            Assert.Equal("23514", hata.SqlState);
+        }
+
+        // ck_vardiya_devir / ck_vardiya_durum kapali kume ve sinirlari zorlar.
+        foreach (var sql in new[]
+        {
+            "INSERT INTO tup.vardiya (id, isletme_id, kasa_id, acilis_zamani, acilis_devir_tutari, acan_kullanici_id, durum, idempotency_key) " +
+            $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', '{kasa.Id}', now(), -1, '{Guid.CreateVersion7()}', 'Acik', 'v-1')",
+            "INSERT INTO tup.vardiya (id, isletme_id, kasa_id, acilis_zamani, acilis_devir_tutari, acan_kullanici_id, durum, idempotency_key) " +
+            $"VALUES ('{Guid.CreateVersion7()}', '{isletme.Id}', '{kasa.Id}', now(), 0, '{Guid.CreateVersion7()}', 'Yarim', 'v-2')",
+        })
+        {
+            var hata = await Assert.ThrowsAsync<PostgresException>(() => KomutCalistirAsync(dize, sql));
+            Assert.Equal("23514", hata.SqlState);
+        }
+    }
+
     private async Task<string> BosTenantVeritabaniAsync()
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         await new SqlTenantMigrationUygulayici(TumAdimlar)
-            .UygulaAsync(dize, AccountingMigrationAdimlari.KrediVadeSinirSurumu);
+            .UygulaAsync(dize, AccountingMigrationAdimlari.KasaSurumu);
         return dize;
+    }
+
+    private static async Task<(Isletme Isletme, Sube Sube)> IsletmeVeSubeKurAsync(
+        string dize, TupBayiProje.Moduller.Tenancy.Sozlesmeler.DogrulanmisTenantBaglami tenantBaglami)
+    {
+        var isletme = Isletme.Olustur("Bayii", Simdi);
+        var sube = Sube.Olustur(isletme.Id, "Merkez Sube", Simdi);
+        await using (var baglam = new TenantOperationsTenantVeritabaniBaglami(
+            new DbContextOptionsBuilder<TenantOperationsTenantVeritabaniBaglami>()
+                .UseNpgsql(dize)
+                .Options,
+            tenantBaglami))
+        {
+            baglam.Isletmeler.Add(isletme);
+            baglam.Subeler.Add(sube);
+            await baglam.SaveChangesAsync();
+        }
+
+        return (isletme, sube);
     }
 
     private static async Task<Musteri> IsletmeVeMusteriKurAsync(

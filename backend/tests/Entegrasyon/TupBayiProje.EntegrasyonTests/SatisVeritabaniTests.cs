@@ -63,7 +63,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         Assert.True(await TabloVarMiAsync(dize, "satis_odeme"));
         // TenantOps 8 + Customers 4 + Pricing 1 + Cylinders 4 +
         // Inventory 6 + Accounting 3 + Sales 4.
-        Assert.Equal(30, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
+        Assert.Equal(31, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
     }
 
     [Fact]

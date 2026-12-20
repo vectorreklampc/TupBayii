@@ -26,6 +26,12 @@ public sealed class AccountingTenantVeritabaniBaglami : DbContext
 
     public DbSet<MusteriKrediSarti> MusteriKrediSartlari => Set<MusteriKrediSarti>();
 
+    public DbSet<Kasa> Kasalar => Set<Kasa>();
+
+    public DbSet<Vardiya> Vardiyalar => Set<Vardiya>();
+
+    public DbSet<KasaHareket> KasaHareketler => Set<KasaHareket>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Sema);
@@ -89,6 +95,111 @@ public sealed class AccountingTenantVeritabaniBaglami : DbContext
 
             // fk_kredi_musteri bilesik FK'si yalniz DDL'de (modul sinirini
             // asmamak icin EF iliskisi kurulmaz).
+        });
+
+        modelBuilder.Entity<Kasa>(varlik =>
+        {
+            varlik.ToTable("kasa", tablo =>
+            {
+                tablo.HasCheckConstraint("ck_kasa_id_v7", "uuid_extract_version(id) = 7");
+                tablo.HasCheckConstraint("ck_kasa_durum", "durum IN ('Aktif', 'Pasif')");
+            });
+            varlik.HasKey(kayit => kayit.Id).HasName("pk_kasa");
+
+            varlik.Property(kayit => kayit.Id).HasColumnName("id");
+            varlik.Property(kayit => kayit.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(kayit => kayit.SubeId).HasColumnName("sube_id");
+            varlik.Property(kayit => kayit.Ad).HasColumnName("ad").HasMaxLength(Kasa.AdAzamiUzunlugu);
+            varlik.Property(kayit => kayit.Durum)
+                .HasColumnName("durum")
+                .HasConversion<string>()
+                .HasMaxLength(8);
+            varlik.Property(kayit => kayit.OlusturmaZamani).HasColumnName("olusturma_zamani");
+            varlik.Property(kayit => kayit.GuncellemeZamani).HasColumnName("guncelleme_zamani");
+
+            varlik.HasIndex(kayit => new { kayit.IsletmeId, kayit.Id })
+                .IsUnique()
+                .HasDatabaseName("ux_kasa_isletme_id");
+            // ux_kasa_sube_ad ve FK'lar yalniz DDL'de.
+        });
+
+        modelBuilder.Entity<Vardiya>(varlik =>
+        {
+            varlik.ToTable("vardiya", tablo =>
+            {
+                tablo.HasCheckConstraint("ck_vardiya_id_v7", "uuid_extract_version(id) = 7");
+                tablo.HasCheckConstraint("ck_vardiya_durum", "durum IN ('Acik', 'Kapali')");
+                tablo.HasCheckConstraint("ck_vardiya_devir", "acilis_devir_tutari >= 0");
+            });
+            varlik.HasKey(kayit => kayit.Id).HasName("pk_vardiya");
+
+            varlik.Property(kayit => kayit.Id).HasColumnName("id");
+            varlik.Property(kayit => kayit.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(kayit => kayit.KasaId).HasColumnName("kasa_id");
+            varlik.Property(kayit => kayit.AcilisZamani).HasColumnName("acilis_zamani");
+            varlik.Property(kayit => kayit.AcilisDevirTutari).HasColumnName("acilis_devir_tutari").HasColumnType("numeric(19,4)");
+            varlik.Property(kayit => kayit.AcanKullaniciId).HasColumnName("acan_kullanici_id");
+            varlik.Property(kayit => kayit.KapanisZamani).HasColumnName("kapanis_zamani");
+            varlik.Property(kayit => kayit.KapatanKullaniciId).HasColumnName("kapatan_kullanici_id");
+            varlik.Property(kayit => kayit.KapanisBeklenenTutari).HasColumnName("kapanis_beklenen_tutari").HasColumnType("numeric(19,4)");
+            varlik.Property(kayit => kayit.Durum)
+                .HasColumnName("durum")
+                .HasConversion<string>()
+                .HasMaxLength(8);
+            varlik.Property(kayit => kayit.IdempotencyAnahtari)
+                .HasColumnName("idempotency_key")
+                .HasMaxLength(Vardiya.IdempotencyAnahtariAzamiUzunlugu)
+                .IsRequired();
+
+            varlik.HasIndex(kayit => new { kayit.IsletmeId, kayit.Id })
+                .IsUnique()
+                .HasDatabaseName("ux_vardiya_isletme_id");
+            // ux_vardiya_kasa_acik ve ux_vardiya_idempotency yalniz DDL'de.
+        });
+
+        modelBuilder.Entity<KasaHareket>(varlik =>
+        {
+            varlik.ToTable("kasa_hareket", tablo =>
+            {
+                tablo.HasCheckConstraint("ck_kasahareket_id_v7", "uuid_extract_version(id) = 7");
+                tablo.HasCheckConstraint("ck_kasahareket_yon", "yon IN ('Giris', 'Cikis')");
+                tablo.HasCheckConstraint("ck_kasahareket_tutar", "tutar > 0");
+            });
+            varlik.HasKey(kayit => kayit.Id).HasName("pk_kasa_hareket");
+
+            varlik.Property(kayit => kayit.Id).HasColumnName("id");
+            varlik.Property(kayit => kayit.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(kayit => kayit.KasaId).HasColumnName("kasa_id");
+            varlik.Property(kayit => kayit.VardiyaId).HasColumnName("vardiya_id");
+            varlik.Property(kayit => kayit.Yon)
+                .HasColumnName("yon")
+                .HasConversion<string>()
+                .HasMaxLength(8);
+            varlik.Property(kayit => kayit.Tutar).HasColumnName("tutar").HasColumnType("numeric(19,4)");
+            varlik.Property(kayit => kayit.Turu)
+                .HasColumnName("turu")
+                .HasConversion<string>()
+                .HasMaxLength(20);
+            varlik.Property(kayit => kayit.BelgeNo)
+                .HasColumnName("belge_no")
+                .HasMaxLength(KasaHareket.BelgeNoAzamiUzunlugu);
+            varlik.Property(kayit => kayit.Aciklama)
+                .HasColumnName("aciklama")
+                .HasMaxLength(KasaHareket.AciklamaAzamiUzunlugu);
+            varlik.Property(kayit => kayit.IdempotencyAnahtari)
+                .HasColumnName("idempotency_key")
+                .HasMaxLength(KasaHareket.IdempotencyAnahtariAzamiUzunlugu)
+                .IsRequired();
+            varlik.Property(kayit => kayit.TersKayitId).HasColumnName("ters_kayit_id");
+            varlik.Property(kayit => kayit.IsGunu).HasColumnName("is_gunu");
+            varlik.Property(kayit => kayit.KayitZamani).HasColumnName("kayit_zamani");
+
+            varlik.Ignore(kayit => kayit.TersKayitMi);
+            varlik.HasIndex(kayit => new { kayit.IsletmeId, kayit.Id })
+                .IsUnique()
+                .HasDatabaseName("ux_kasahareket_isletme_id");
+            // ux_kasahareket_idempotency, ux_kasahareket_ters_tek ve FK'lar
+            // yalniz DDL'de; append-only kurali trigger'larla zorlanir.
         });
     }
 }
