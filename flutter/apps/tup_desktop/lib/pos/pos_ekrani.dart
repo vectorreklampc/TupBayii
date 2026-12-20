@@ -1,8 +1,12 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tup_api/tup_api.dart';
 import 'package:tup_auth/tup_auth.dart';
 import 'package:tup_design_system/tup_design_system.dart';
+import 'package:tup_sync/tup_sync.dart';
 
 import 'pos_model.dart';
 
@@ -29,11 +33,16 @@ class PosEkrani extends StatefulWidget {
     required this.api,
     required this.oturum,
     required this.onCikis,
+    this.senkron,
   });
 
   final DefaultApi api;
   final AktifOturum oturum;
   final Future<void> Function() onCikis;
+
+  /// Kontrollu offline baglami (TBP-162): verilirse ag hatasinda satis
+  /// dogrulanmis outbox zarfina donusur; verilmezse onceki davranis.
+  final SenkronBaglami? senkron;
 
   @override
   State<PosEkrani> createState() => _PosEkraniState();
@@ -73,6 +82,7 @@ class _PosEkraniState extends State<PosEkrani> {
   var _gonderiliyor = false;
   var _satisAnahtari = idempotencyAnahtariUret();
   String? _sonBelgeNo;
+  String? _actorId;
   ({String? baslik, String mesaj, TupUyariTuru tur})? _uyari;
 
   Map<String, String> get _yetki => widget.oturum.yetkiBasligi;
@@ -110,6 +120,17 @@ class _PosEkraniState extends State<PosEkrani> {
         pageSize: 100,
         headers: _yetki,
       );
+      // Offline zarf uretimi icin actor id: oturum modeli tasimadigindan
+      // cevrimici an sayisini onbellekler; yoksa kuyruk uretilemez.
+      if (widget.senkron != null) {
+        try {
+          _actorId = (await widget.api.getCurrentSession(
+            headers: _yetki,
+          )).data?.kullaniciId;
+        } on DioException {
+          _actorId = null;
+        }
+      }
       final turler = turlerYanit.data?.data ?? const <TupTuru>[];
       final lokasyonlar = lokasyonYanit.data?.data ?? const <StokLokasyon>[];
       final araclar = lokasyonlar
@@ -384,15 +405,87 @@ class _PosEkraniState extends State<PosEkrani> {
       });
     } on DioException catch (hata) {
       if (!mounted) return;
+      // Yanitsiz istek (ag hatasi / timeout): commit sonucu bilinmiyor —
+      // kor tekrar yerine ayni idempotency anahtariyla durable zarf
+      // kuyruga alinir; server dedupe ilk karari replay eder (§9).
+      if (hata.response == null && widget.senkron != null) {
+        await _offlineKuyrugaAl(taslak: taslak);
+      } else {
+        setState(
+          () => _uyari = (
+            baslik: taslak ? 'Taslak kaydedilemedi' : 'Satış tamamlanamadı',
+            mesaj: _hataMesaji(hata),
+            tur: TupUyariTuru.hata,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _gonderiliyor = false);
+    }
+  }
+
+  /// Ag hatasinda satis intent'ini outbox zarfi olarak kalici kuyruga
+  /// yazar (§3 `satis-tamamla`/`satis-taslak-olustur` Acik). Pending
+  /// etkili: belge olusmus gosterilmez; sonuc Senkron/Conflict Review
+  /// akisinda izlenir.
+  Future<void> _offlineKuyrugaAl({required bool taslak}) async {
+    final baglam = widget.senkron!;
+    final actorId = _actorId;
+    if (actorId == null) {
       setState(
         () => _uyari = (
-          baslik: taslak ? 'Taslak kaydedilemedi' : 'Satış tamamlanamadı',
-          mesaj: _hataMesaji(hata),
+          baslik: null,
+          mesaj: 'Oturum sahibi doğrulanamadı; satış kuyruğa alınamadı.',
           tur: TupUyariTuru.hata,
         ),
       );
-    } finally {
-      if (mounted) setState(() => _gonderiliyor = false);
+      return;
+    }
+    final sonuc = await baglam.uretici.urete(
+      komutTipi: taslak ? 'satis-taslak-olustur' : 'satis-tamamla',
+      actorKullaniciId: actorId,
+      idempotencyKey: _satisAnahtari,
+      payloadJson: jsonEncode(_istekDerle(taslak: taslak).toJson()),
+    );
+    if (!mounted) return;
+    switch (sonuc) {
+      case KomutKuyrugaAlindi():
+        unawaited(
+          baglam.koordinator?.senkronize(
+            tenantId: baglam.tenantId,
+            cihazId: baglam.cihazId,
+          ),
+        );
+        setState(() {
+          _uyari = (
+            baslik: 'Çevrimdışı kuyruğa alındı',
+            mesaj: taslak
+                ? 'Taslak senkron kuyruğuna yazıldı; sunucu kararı bekleniyor.'
+                : 'Satış senkron kuyruğuna yazıldı; belge henüz '
+                      'oluşmadı — durum Senkron ekranından izlenir.',
+            tur: TupUyariTuru.bilgi,
+          );
+          // Intent kuyrukta; yeni satis yeni anahtar ister (§2).
+          _satisAnahtari = idempotencyAnahtariUret();
+          _kalemler.clear();
+          _musteri = null;
+          _cariOzet = null;
+          _musteriAdaylari = const [];
+          _musteriArama.clear();
+          _indirim.clear();
+          _indirimGerekcesi.clear();
+          for (final d in _parcaliDenetleyicileri.values) {
+            d.clear();
+          }
+        });
+      case KomutKapali():
+        setState(
+          () => _uyari = (
+            baslik: null,
+            mesaj: 'Bu komut çevrimdışı üretilemez; bağlanınca deneyin.',
+            tur: TupUyariTuru.hata,
+          ),
+        );
     }
   }
 

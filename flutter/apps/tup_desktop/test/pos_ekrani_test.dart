@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tup_api/tup_api.dart';
 import 'package:tup_auth/tup_auth.dart';
 import 'package:tup_desktop/pos/pos_ekrani.dart';
+import 'package:tup_sync/tup_sync.dart';
 
 /// TBP-126 POS ekraninin generated client uzerinden sahte sunucuya giden
 /// akisi: katalog/lokasyon yukleme, kalem + tutar hesabi ve completeSale
@@ -15,6 +17,7 @@ class _SahtePosSunucu implements HttpClientAdapter {
   final istekler = <String>[];
   final govder = <Map<String, dynamic>>[];
   var satisHataKodu = '';
+  var agHatasi = false;
 
   static const _sayfalama = {
     'page': 1,
@@ -60,7 +63,24 @@ class _SahtePosSunucu implements HttpClientAdapter {
         'pagination': _sayfalama,
       });
     }
+    if (yol == 'GET /api/v1/oturumlar/mevcut') {
+      return _json(200, {
+        'oturumId': 'o1',
+        'kullaniciId': '12345678-9abc-4ef0-9234-56789abcdef0',
+        'sonaErmeZamaniUtc': DateTime.now()
+            .toUtc()
+            .add(const Duration(hours: 8))
+            .toIso8601String(),
+      });
+    }
     if (yol == 'POST /api/v1/satislar') {
+      if (agHatasi) {
+        throw DioException(
+          requestOptions: options,
+          type: DioExceptionType.connectionError,
+          error: const SocketException('baglanti yok'),
+        );
+      }
       if (satisHataKodu.isNotEmpty) {
         return _json(409, {
           'code': satisHataKodu,
@@ -110,7 +130,45 @@ class _SahtePosSunucu implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
-Future<void> _posYukle(WidgetTester tester, _SahtePosSunucu sunucu) async {
+/// In-memory OutboxDeposu — offline-kuyruk dogrulamasi icin minimal fake.
+class _SahteDepo implements OutboxDeposu {
+  final Map<String, OutboxZarf> zarflar = {};
+  BigInt sira = BigInt.zero;
+
+  @override
+  Future<void> ekle(OutboxZarf zarf) async => zarflar[zarf.komutId] = zarf;
+
+  @override
+  Future<BigInt> sonrakiCihazSirasi({
+    required String tenantId,
+    required String cihazId,
+  }) async => sira += BigInt.one;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('${invocation.memberName}');
+}
+
+const _tenant = '11111111-2222-3333-4444-555555555555';
+const _cihaz = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+
+SenkronBaglami _baglam(_SahteDepo depo) => (
+  depo: depo,
+  uretici: OfflineKomutUretici(
+    depo: depo,
+    tenantBeyani: _tenant,
+    cihazId: _cihaz,
+  ),
+  koordinator: null,
+  tenantId: _tenant,
+  cihazId: _cihaz,
+);
+
+Future<void> _posYukle(
+  WidgetTester tester,
+  _SahtePosSunucu sunucu, {
+  SenkronBaglami? senkron,
+}) async {
   // POS duzeni Figma 7:609'un masaustu kanvasi icin ~1340px genislik
   // ister; test yuzeyini ona gore buyut.
   tester.view.physicalSize = const Size(1600, 900);
@@ -130,6 +188,7 @@ Future<void> _posYukle(WidgetTester tester, _SahtePosSunucu sunucu) async {
           ),
         ),
         onCikis: () async {},
+        senkron: senkron,
       ),
     ),
   );
@@ -200,5 +259,51 @@ void main() {
     final gonderilen = sunucu.govder.last;
     expect(gonderilen['taslak'], true);
     expect(find.text('Taslak kaydedildi'), findsOneWidget);
+  });
+
+  // ---------- TBP-162: kontrollu offline uretim ----------
+
+  testWidgets('ag hatasinda satis senkron kuyruguna zarf olarak yazilir', (
+    tester,
+  ) async {
+    final depo = _SahteDepo();
+    final sunucu = _SahtePosSunucu()..agHatasi = true;
+    await _posYukle(tester, sunucu, senkron: _baglam(depo));
+    await _kalemEkleFiyatla(tester);
+
+    await tester.tap(find.text('Satışı Tamamla'));
+    await tester.pumpAndSettle();
+
+    // §3: satis-tamamla Acik — dogrulanmis Pending zarf durable depoda.
+    expect(depo.zarflar, hasLength(1));
+    final zarf = depo.zarflar.values.single;
+    expect(zarf.komutTipi, 'satis-tamamla');
+    expect(zarf.durum, ZarfDurumu.pending);
+    expect(zarf.actorKullaniciId, '12345678-9abc-4ef0-9234-56789abcdef0');
+    expect(zarf.tenantBeyani, _tenant);
+    final payload = jsonDecode(zarf.payloadJson) as Map<String, dynamic>;
+    expect(payload['taslak'], false);
+    expect(payload['aracLokasyonId'], 'lok-arac');
+    // Intent anahtari zarf idempotencyKey'i oldu (§2).
+    expect(zarf.idempotencyKey, isNotEmpty);
+
+    // Pending etkili: belge olusmus gosterilmez; bilgi bandi durur.
+    expect(find.text('Çevrimdışı kuyruğa alındı'), findsOneWidget);
+    expect(find.textContaining('belge henüz oluşmadı'), findsOneWidget);
+    expect(find.text('Satış tamamlandı'), findsNothing);
+  });
+
+  testWidgets('senkron baglami yoksa ag hatasi klasik uyarida kalir', (
+    tester,
+  ) async {
+    final sunucu = _SahtePosSunucu()..agHatasi = true;
+    await _posYukle(tester, sunucu);
+    await _kalemEkleFiyatla(tester);
+
+    await tester.tap(find.text('Satışı Tamamla'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Satış tamamlanamadı'), findsOneWidget);
+    expect(find.textContaining('bağlanılamadı'), findsOneWidget);
   });
 }

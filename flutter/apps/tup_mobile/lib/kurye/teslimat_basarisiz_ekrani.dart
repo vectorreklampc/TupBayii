@@ -83,13 +83,25 @@ class _TeslimatBasarisizEkraniState extends State<TeslimatBasarisizEkrani> {
           ),
           _KaydetBar(
             aktif: _neden != null,
-            kaydet: () {
-              widget.akis.basarisizBildir(
-                gorev,
-                neden: _neden!,
-                kuyrugaAl: _kuyrugaAl,
-              );
-              Navigator.of(context).pop();
+            kaydet: () async {
+              try {
+                await widget.akis.basarisizBildir(
+                  gorev,
+                  neden: _neden!,
+                  kuyrugaAl: _kuyrugaAl,
+                );
+              } on Object {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Kayıt senkron kuyruğuna yazılamadı; tekrar deneyin.',
+                    ),
+                  ),
+                );
+                return;
+              }
+              if (context.mounted) Navigator.of(context).pop();
             },
           ),
         ],

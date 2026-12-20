@@ -43,6 +43,17 @@ abstract interface class BaglantiKontrolu {
   Future<bool> cevrimiciMi();
 }
 
+/// Senkron HTTP yuzeyi henuz sozlesmede yok; endpoint acilana kadar
+/// gonderimi durust `SyncGeciciHata` ile sonuclandiran gecici
+/// implementasyon — zarf `Pending` kalir, basarili gosterilmez.
+final class EndpointYokSyncGonderici implements SyncGonderici {
+  const EndpointYokSyncGonderici();
+
+  @override
+  Future<SyncSonuc> gonder(OutboxZarf zarf) async =>
+      const SyncGeciciHata('senkron endpointi henuz tanimli degil');
+}
+
 /// Deterministic backoff politikasi — `denemeSayisi` bazinda bekleme
 /// suresi. Jitter gerekiyorsa implementasyon enjekte edilir.
 abstract interface class BackoffPolitikasi {
