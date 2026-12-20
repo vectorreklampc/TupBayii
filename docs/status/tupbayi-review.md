@@ -543,3 +543,12 @@ sozlesme 5'te kayitli (kurye HTTP yuzeyi, kismi teslimat adedi, rota
 optimizasyonu, GPS, offline komut zarfi, e-Fatura, TES-* belge no,
 kurye komisyonu, Basarisiz reaktivasyon, depozito iade/mahsup). P11
 acildi.
+## ACCEPTED — TBP-151 P11-GATE (insan onayi, 2026-12-20)
+
+- Kapsam: kasa/vardiya acilis, musteri tahsilati, gider, beklenen kasa
+  mutabakati, gun sonu sayim/fark/onay, kapali donem kilidi +
+  correction, audit/rapor projection, GS-TBP-150-01..05.
+- Kanit: 11 PR (#105-115 + #109), her biri CI 6/6 + codex review;
+  SOT sozlesmesi + GS belgesi + per-ticket entegrasyon testleri.
+- Politika 5.2'nin 6 kriteri saglandi; defer'ler sozlesme §5'te kayitli.
+- Sonuc: P11 DONE, P12 acik.

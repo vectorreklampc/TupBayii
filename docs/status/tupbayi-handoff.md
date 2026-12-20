@@ -1943,3 +1943,60 @@ Karar: geriye pinli SDK kurmak yerine repo one yukseltildi.
 - Kapilar: GS kanit kosusu 23/23; odakli 93/93; tam suit 997/1026 (29
   Npgsql connect-timeout flake — izole 37/37 yesil); format temiz; CI 6/6.
 - Siradaki: TBP-151 P11-GATE kasa/tahsilat/gun-sonu cekirdek dogrulamasi.
+## QUESTION — P11-GATE insan onayi (TBP-151 / TBP-141 epic)
+
+P11 Kasa, Tahsilat ve Gun Sonu dikey dilimi tamamlandi. Onay istenen
+kapsam:
+
+- **SOT sozlesmesi**: `docs/mimari/Kasa-Tahsilat-Gider-GunSonu-Sahiplik-
+  ve-Durum-Sozlesmesi.md` (TBP-142, PR #105) — SOT-ACC-002: kasa+vardiya
+  (tek acik vardiya claim), kasa_hareket append-only ledger, musteri
+  tahsilati (cari Alacak + kasa Giris + TAH-* ayni tx), gider (kapali
+  GiderTuru + yetki), gun sonu (unique kasa+gun claim, sayim write-once,
+  fark onayi ayri yetki, FOR UPDATE gun kilidi), correction (DUZ-*),
+  denetim_iz + rapor projection'lari, §4 concurrency bariyerleri.
+- **Kasa/vardiya**: KasaTanimla, KasaAcis (tek acik vardiya partial
+  unique + intent-key replay/conflict), AcilisDevir satiri, VardiyaKapat
+  beklenen snapshot'i (PR #106).
+- **Tahsilat**: musteri tahsilati tek-tx cari+kasa, TAH-* belge no,
+  reversal (ters:{id} + ux tek-ters), intent-key replay/conflict (PR
+  #107).
+- **Gider**: kapali GiderTuru + IsletmeOperasyonAyarlari fail-closed
+  yetki, gider+kasa cikisi tek-tx (PR #108).
+- **Beklenen kasa**: SatisTahsilat kopru satirlari (kasa-satis:{id}:{s})
+  + vardiyali/vardiyasiz beklenen turetimi; satis replay'i ikinci etki
+  uretmez (PR #110 + beklenen-kasaya-kart/banka-kirilmamis duzeltme PR
+  #109).
+- **Gun sonu**: SayimYaz (unique kasa+gun claim, write-once,
+  replay/conflict), fark=sayilan-beklenen, fark-onay politikasi
+  fail-closed, FARK_ONAY_YETKI (onaylayan != sayimci), Acik->
+  FarkOnayiBekliyor->Kapali tek yonlu + kilit trigger'i (PR #112).
+- **Kapali donem**: GUN_KAPALI INSERT trigger'lari (kasa_hareket +
+  vardiya, FOR UPDATE bekleme); correction ters acik gune DUZ-* belgeli
+  (PR #113).
+- **Audit/rapor**: denetim_iz append-only (tenant DB), rapor_kasa_gun +
+  rapor_cari_bakiye trigger-beslemeli + deger-denetimli guard +
+  deterministik rebuild + backfill, KasaCariRaporUyumlastirici drift
+  tespit/onarim + rapor_uyum iz; 3 event contract'i (metadata-only,
+  emission defer) (PR #114).
+- **Oracle paketi**: GS-TBP-150-01..05 normatif senaryolari
+  (docs/mimari/Kasa-GunSonu-Golden-Senaryolari.md) + concurrent close
+  testi (PR #115).
+- **Defer'ler** (sozlesme §5'te kayitli): kurye nakit zimmet, kart
+  provizyon, coklu saat dilimi, kapali gun re-open, offline komutlar,
+  gider belge no, event emission, cari mahsup, banka hesap ledger'i.
+- **Kanit**: 11 PR (#105-115 + #109), her birinde CI 6/6 + codex
+  review; son tam suit 483 Birim + 69 Mimari + ~1000 Entegrasyon
+  (bilinen Npgsql havuz flake'leri izole yesil).
+
+Soru: P11-GATE onaylaniyor mu? Onayla P12 (Offline, Senkronizasyon ve
+Conflict Review) acilir.
+WORK_DONE TBP-151 (2026-12-20, insan onayi)
+- P11-GATE politika 5.2'nin 6 kriteri saglandi: 9/9 is Done (TBP-142..150,
+  PR #105-115 + ara isler #109/#111), cikis kaniti SOT sozlesmesi +
+  GS-TBP-150-01..05 + per-ticket acceptance testleri, acik karar yok,
+  risk kapilari gecmis (her PR CI 6/6 + codex), kanit kayitli,
+  cycle/bypass yok.
+- Defer kayitlari sozlesme §5'te belgeli olarak ileri tasindi.
+- Kayit: review.md ACCEPTED(insan onayi); todo.md P11 DONE / P12 acik.
+- Siradaki: TBP-153 domain bazli offline yetenek ve conflict matrisi.
