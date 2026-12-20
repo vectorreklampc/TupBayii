@@ -1925,3 +1925,21 @@ Karar: geriye pinli SDK kurmak yerine repo one yukseltildi.
   20/20; format temiz; CI 6/6.
 - Siradaki: TBP-150 duplicate collection, concurrent close ve
   reconciliation testleri.
+## WORK_DONE — TBP-150 GS test paketi (2026-12-20)
+
+- PR: #115 (squash `625db50`), branch `feature/tbp-150-golden-senaryolar`,
+  worktree `.worktrees/tbp-150` temizlendi.
+- Kapsam: `docs/mimari/Kasa-GunSonu-Golden-Senaryolari.md` — §10 sablonuyla
+  GS-TBP-150-01..05 (duplicate collection, concurrent close, kapanis
+  yarisi + gun kilidi, sayim-onay durum bariyeri, reconciliation
+  drift/onarim/backfill); spec §6 TBP-150 satiri belgeye baglandi.
+  Yeni test `GunKapatAsync_EszamanliIkiKapanis_TekKazananDigeriReplay` —
+  §4 bariyer 2 oracle'i: kaybeden tx kasa/gun_sonu kilidinde bekler,
+  commit sonrasi Kapali kaydi replay eder.
+- Oracle eslemesi: mevcut testler §4'un dort bariyerini zaten kapsiyordu;
+  tek eksik eszamanli iki GunKapat'ti — eklendi. Reconciliation testleri
+  KasaRaporUyumTests'te (TBP-149) mevcut.
+- Codex: tek tur temiz (no actionable defect).
+- Kapilar: GS kanit kosusu 23/23; odakli 93/93; tam suit 997/1026 (29
+  Npgsql connect-timeout flake — izole 37/37 yesil); format temiz; CI 6/6.
+- Siradaki: TBP-151 P11-GATE kasa/tahsilat/gun-sonu cekirdek dogrulamasi.
