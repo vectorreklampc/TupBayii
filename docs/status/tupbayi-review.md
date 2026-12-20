@@ -557,3 +557,9 @@ acildi.
 - Kapsam: P12 normatif sozlesmesi (offline yetenek + conflict matrisi).
 - Kanit: PR #116, CI 6/6, codex 4 tur (P1x3+P2x2 duzeltildi, son tur temiz);
   ADR-008/009/010 ve INV-OFF-001..004 ile uyum dogrulandi.
+
+### REVIEW | TBP-154 | 2026-12-20 | ACCEPTED
+- Drift semasi sozlesme §5/§6 ile uyumlu; (tenant,cihaz) sequence scope'u
+  semada composite pk olarak tasiyor.
+- Test kapsami: schema, yaz-oku, refresh revizyon, sira izolasyonu, tx
+  rollback. Codex 3 tur sonrasi temiz; CI 6/6.

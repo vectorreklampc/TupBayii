@@ -2015,3 +2015,14 @@ WORK_DONE TBP-153 (2026-12-20)
   gate'i TBP-172'ye defer, sonIslenenSira/eksikSira gap-recovery + KAYIP_KOMUT.
 - Kanit: PR #116 (squash 86e109b), CI 6/6, codex temiz; doc-only, test yok.
 - Siradaki: TBP-154 Drift/SQLite local projection + metadata.
+
+WORK_DONE TBP-154 (2026-12-20)
+- flutter/packages/tup_database Drift/SQLite temeli: YerelProjeksiyonlar
+  (anahtar pk, kaynak, veriJson, sonGuncelleme, kaynakRevizyon) +
+  SyncDurum (pk {tenantId, cihazId}, sonIslenenSira, sonSyncZamani) —
+  sozlesme §5/§6 metadata temeli; TupYerelVeritabani schemaVersion=1.
+- CI'a paket-dizinli `dart test` adimi eklendi — `flutter test` sqlite3
+  native-assets hook'unu calistirmiyor.
+- Codex 3 tur: singleton SyncDurum -> CHECK -> (tenant,cihaz) pk revizyonu.
+- Kanit: PR #117 (squash 78ea704), CI 6/6, dart test 6/6, analyze temiz.
+- Siradaki: TBP-155 durable outbox / pending command (tup_sync).
