@@ -1763,3 +1763,34 @@ WORK_DONE TBP-144 (2026-12-20, PR #107, squash bd16499)
 - Siradaki: insan bulgusuyla kasa kurali duzeltmesi (beklenen fiziksel
   nakit ayrimi + acilis devri cift-sayim) ardindan TBP-146 beklenen kasa
   mutabakati.
+
+## WORK_DONE — kasa beklenen-tutar kurali duzeltmesi (PR #109, squash b6a3f06; TBP-146/147 on-hazirlik)
+
+- Insan bulgusu (spec+kod inceleme, canli degil): VardiyaKapat beklenen'i
+  tum Giris-Cikis uzerinden hesaplayip kart/banka tahsilati fiziksel
+  kasaya katiyor; spec §2.6 formulu acilis devrini ayri terimle cift
+  sayiyordu.
+- `kasa_hareket.odeme_turu` (nullable, KasaOdemeTuruSurumu
+  20261226120000): SatisTahsilat/MusteriTahsilat ve tersleri
+  Nakit/Kart/Banka tasir; diger turler NULL (fiziksel akis).
+  ck_kasahareket_odeme kapali kume; geriye donuk doldurma tahsilat
+  makbuzu + satis_odeme (to_regclass guard — modul sirasindan bagimsiz)
+  + ters satirlar orijinalden kopya. Tum statement'lar idempotent.
+- Beklenen fiziksel kasa: `turu <> 'SayimFarki' AND (odeme_turu IS NULL
+  OR odeme_turu = 'Nakit')` — KasaServisi.VardiyaKapat + spec §2.6.
+  AcilisDevir zaten Giris satiri; ayri terim kaldirildi.
+- IKasaHareketSozlesmesi: Satis/Musteri yazimi odemeTuru alir;
+  TersKayitOlustur odeme_turu kopyalar; replay karsilastirmasi
+  odeme_turu'yu da icerir (IDEMPOTENCY_CONFLICT). NakitEtkili domain
+  bayragi.
+- Kabul senaryosu (spec §2.6 + entegrasyon testi): 100 acilis + 30
+  nakit - 20 gider = 110 beklenen; 70 kart + 50 banka ayri kirilim;
+  sayim 110 -> fark 0.
+- Codex 2 tur: P1 SatisTahsilat backfill eklendi (to_regclass guard);
+  tur-2 bulgusu yanlis pozitif (tahsilat.odeme_turu mevcut — migration
+  testi gercek Postgres'te kanitli).
+- Test: 4 birim + 3 entegrasyon yeni; odakli 28/28 birim + 60/60
+  entegrasyon. Tam suit 477 birim + 69 mimari + 977/982 (5 bilinen
+  Npgsql flake — izole 5/5 yesil). CI 6/6.
+- Siradaki: TBP-146 beklenen kasa mutabakati (duzeltilmis beklenen
+  kurali uzerine gun sonu akisi).
