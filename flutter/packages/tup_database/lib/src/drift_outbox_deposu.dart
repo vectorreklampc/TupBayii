@@ -16,9 +16,9 @@ class DriftOutboxDeposu implements OutboxDeposu {
 
   @override
   Future<void> ekle(OutboxZarf zarf) async {
-    if (zarf.durum != ZarfDurumu.pending) {
-      throw GecersizZarfGecisiHatasi('yeni-zarf', zarf.durum.dbDegeri);
-    }
+    // Sozlesme §2: kapali alan/revizyon/komut-tipi kumesi kalici sinirda
+    // da garanti edilir (TBP-156).
+    ZarfDogrulayici.dogrula(zarf);
     try {
       await _db
           .into(_tablo)
@@ -64,6 +64,23 @@ class DriftOutboxDeposu implements OutboxDeposu {
       _tablo,
     )..where((t) => t.komutId.equals(komutId))).getSingleOrNull();
     return satir == null ? null : _modele(satir);
+  }
+
+  @override
+  Future<BigInt> sonrakiCihazSirasi({
+    required String tenantId,
+    required String cihazId,
+  }) async {
+    final son = _tablo.cihazSirasi.max();
+    final satir =
+        await (_db.selectOnly(_tablo)
+              ..addColumns([son])
+              ..where(
+                _tablo.tenantBeyani.equals(tenantId) &
+                    _tablo.cihazId.equals(cihazId),
+              ))
+            .getSingle();
+    return (satir.read(son) ?? BigInt.zero) + BigInt.one;
   }
 
   @override

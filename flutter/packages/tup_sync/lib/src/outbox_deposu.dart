@@ -69,6 +69,14 @@ abstract interface class OutboxDeposu {
 
   Future<OutboxZarf?> zarfBul(String komutId);
 
+  /// `(tenant, cihaz)` kapsaminda sonraki cihaz sirasi (max + 1; yoksa 1).
+  /// Danisma degeridir — teknik tekillik `(tenantBeyani, cihazId,
+  /// cihazSirasi)` unique kisitiyla garanti edilir.
+  Future<BigInt> sonrakiCihazSirasi({
+    required String tenantId,
+    required String cihazId,
+  });
+
   /// Gonderime hazir zarf listesi: `Pending` ve discard edilmemis,
   /// `cihazSirasi` sirali.
   Future<List<OutboxZarf>> gonderimKuyrugu({

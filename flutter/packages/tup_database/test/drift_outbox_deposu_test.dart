@@ -7,8 +7,12 @@ import 'package:test/test.dart';
 import 'package:tup_database/tup_database.dart';
 import 'package:tup_sync/tup_sync.dart';
 
-const _tenant = 't1';
-const _cihaz = 'c1';
+const _tenant = '11111111-2222-3333-4444-555555555555';
+const _tenant2 = '66666666-7777-4888-8999-000000000000';
+const _cihaz = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+const _kullanici = '12345678-9abc-4ef0-9234-56789abcdef0';
+
+String _id(int n) => '00000000-0000-7000-8000-${n.toString().padLeft(12, '0')}';
 
 OutboxZarf _zarf(
   String komutId,
@@ -20,7 +24,7 @@ OutboxZarf _zarf(
   komutId: komutId,
   idempotencyKey: 'idem-$komutId',
   tenantBeyani: tenantId,
-  actorKullaniciId: 'u1',
+  actorKullaniciId: _kullanici,
   cihazId: cihazId,
   cihazSirasi: sira,
   komutTipi: 'satis-tamamla',
@@ -65,27 +69,27 @@ void main() {
   test(
     'ekle -> gonderimKuyrugu cihazSirasi sirali, bekleyenSayisi 1',
     () async {
-      await depo.ekle(_zarf('k2', BigInt.from(2)));
-      await depo.ekle(_zarf('k1', BigInt.from(1)));
+      await depo.ekle(_zarf(_id(2), BigInt.from(2)));
+      await depo.ekle(_zarf(_id(1), BigInt.from(1)));
 
       final kuyruk = await depo.gonderimKuyrugu(
         tenantId: _tenant,
         cihazId: _cihaz,
       );
-      expect(kuyruk.map((z) => z.komutId), ['k1', 'k2']);
+      expect(kuyruk.map((z) => z.komutId), [_id(1), _id(2)]);
       expect(await depo.bekleyenSayisi(tenantId: _tenant, cihazId: _cihaz), 2);
       // Kuyruk tenant/cihaz kapsamli.
       expect(
-        await depo.gonderimKuyrugu(tenantId: 't2', cihazId: _cihaz),
+        await depo.gonderimKuyrugu(tenantId: _tenant2, cihazId: _cihaz),
         isEmpty,
       );
     },
   );
 
   test('ayni komutId ikinci yazim dedupe hatasi uretir', () async {
-    await depo.ekle(_zarf('k1', BigInt.from(1)));
+    await depo.ekle(_zarf(_id(1), BigInt.from(1)));
     expect(
-      () => depo.ekle(_zarf('k1', BigInt.from(9))),
+      () => depo.ekle(_zarf(_id(1), BigInt.from(9))),
       throwsA(
         isA<OutboxZarfCakismasi>().having((e) => e.kod, 'kod', 'ZARF_DEDUPE'),
       ),
@@ -93,9 +97,9 @@ void main() {
   });
 
   test('ayni cihaz+sira ikinci zarf icin sira dedupe hatasi', () async {
-    await depo.ekle(_zarf('k1', BigInt.from(1)));
+    await depo.ekle(_zarf(_id(1), BigInt.from(1)));
     expect(
-      () => depo.ekle(_zarf('k2', BigInt.from(1))),
+      () => depo.ekle(_zarf(_id(2), BigInt.from(1))),
       throwsA(
         isA<OutboxSiraCakismasi>().having((e) => e.kod, 'kod', 'SIRA_DEDUPE'),
       ),
@@ -108,7 +112,7 @@ void main() {
           .into(db.outboxZarflari)
           .insert(
             OutboxZarflariCompanion(
-              komutId: const Value('k1'),
+              komutId: Value(_id(1)),
               idempotencyKey: const Value('i'),
               tenantBeyani: const Value(_tenant),
               actorKullaniciId: const Value('u1'),
@@ -127,15 +131,15 @@ void main() {
   });
 
   test('gonderiliyor -> kabulEdildi akisi; terminal zarf immutable', () async {
-    await depo.ekle(_zarf('k1', BigInt.from(1)));
-    await depo.gonderiliyorIsaretle('k1');
-    await depo.kabulEdildiIsaretle('k1');
+    await depo.ekle(_zarf(_id(1), BigInt.from(1)));
+    await depo.gonderiliyorIsaretle(_id(1));
+    await depo.kabulEdildiIsaretle(_id(1));
 
-    final zarf = await depo.zarfBul('k1');
+    final zarf = await depo.zarfBul(_id(1));
     expect(zarf!.durum, ZarfDurumu.kabulEdildi);
     // Terminalden hicbir gecis yok.
     expect(
-      () => depo.gonderiliyorIsaretle('k1'),
+      () => depo.gonderiliyorIsaretle(_id(1)),
       throwsA(isA<GecersizZarfGecisiHatasi>()),
     );
     // Kabul edilmis zarf kuyruk ve rozet disinda.
@@ -149,11 +153,11 @@ void main() {
   test(
     'denemeBasarisiz: Gonderiliyor -> Pending + denemeSayisi artar',
     () async {
-      await depo.ekle(_zarf('k1', BigInt.from(1)));
-      await depo.gonderiliyorIsaretle('k1');
-      await depo.denemeBasarisiz('k1');
+      await depo.ekle(_zarf(_id(1), BigInt.from(1)));
+      await depo.gonderiliyorIsaretle(_id(1));
+      await depo.denemeBasarisiz(_id(1));
 
-      final zarf = await depo.zarfBul('k1');
+      final zarf = await depo.zarfBul(_id(1));
       expect(zarf!.durum, ZarfDurumu.pending);
       expect(zarf.denemeSayisi, 1);
       expect(zarf.sonDenemeZamani, isNotNull);
@@ -163,18 +167,18 @@ void main() {
   test(
     'reddet terminal + bagimli zarf BAGIMLI_REDDEDILDI cascade (transitif)',
     () async {
-      await depo.ekle(_zarf('a', BigInt.from(1)));
-      await depo.ekle(_zarf('b', BigInt.from(2), oncekiKomutId: 'a'));
-      await depo.ekle(_zarf('c', BigInt.from(3), oncekiKomutId: 'b'));
-      await depo.ekle(_zarf('d', BigInt.from(4))); // bagimsiz
+      await depo.ekle(_zarf(_id(10), BigInt.from(1)));
+      await depo.ekle(_zarf(_id(11), BigInt.from(2), oncekiKomutId: _id(10)));
+      await depo.ekle(_zarf(_id(12), BigInt.from(3), oncekiKomutId: _id(11)));
+      await depo.ekle(_zarf(_id(13), BigInt.from(4))); // bagimsiz
 
-      await depo.gonderiliyorIsaretle('a');
-      await depo.reddet('a', kod: 'YETKI', mesaj: 'revoke');
+      await depo.gonderiliyorIsaretle(_id(10));
+      await depo.reddet(_id(10), kod: 'YETKI', mesaj: 'revoke');
 
-      final a = await depo.zarfBul('a');
-      final b = await depo.zarfBul('b');
-      final c = await depo.zarfBul('c');
-      final d = await depo.zarfBul('d');
+      final a = await depo.zarfBul(_id(10));
+      final b = await depo.zarfBul(_id(11));
+      final c = await depo.zarfBul(_id(12));
+      final d = await depo.zarfBul(_id(13));
       expect(a!.durum, ZarfDurumu.rejected);
       expect(a.terminalKod, 'YETKI');
       expect(b!.durum, ZarfDurumu.rejected);
@@ -188,31 +192,31 @@ void main() {
           tenantId: _tenant,
           cihazId: _cihaz,
         )).map((z) => z.komutId),
-        ['d'],
+        [_id(13)],
       );
     },
   );
 
   test('conflictIsaretle terminal + aksiyonBekleyenler gorunur', () async {
-    await depo.ekle(_zarf('k1', BigInt.from(1)));
-    await depo.gonderiliyorIsaretle('k1');
-    await depo.conflictIsaretle('k1', kod: 'FIYAT_UYUMSUZ');
+    await depo.ekle(_zarf(_id(1), BigInt.from(1)));
+    await depo.gonderiliyorIsaretle(_id(1));
+    await depo.conflictIsaretle(_id(1), kod: 'FIYAT_UYUMSUZ');
 
     final bekleyen = await depo.aksiyonBekleyenler(
       tenantId: _tenant,
       cihazId: _cihaz,
     );
-    expect(bekleyen.single.komutId, 'k1');
+    expect(bekleyen.single.komutId, _id(1));
     expect(bekleyen.single.terminalKod, 'FIYAT_UYUMSUZ');
   });
 
   test('discard: kayit korunur, aksiyon listesinden cikar', () async {
-    await depo.ekle(_zarf('k1', BigInt.from(1)));
-    await depo.gonderiliyorIsaretle('k1');
-    await depo.reddet('k1', kod: 'X');
+    await depo.ekle(_zarf(_id(1), BigInt.from(1)));
+    await depo.gonderiliyorIsaretle(_id(1));
+    await depo.reddet(_id(1), kod: 'X');
 
-    await depo.discard('k1');
-    final zarf = await depo.zarfBul('k1');
+    await depo.discard(_id(1));
+    final zarf = await depo.zarfBul(_id(1));
     expect(zarf, isNotNull); // terminal kayit silinmeden korunur
     expect(zarf!.durum, ZarfDurumu.rejected);
     expect(zarf.discardZamani, isNotNull);
@@ -223,9 +227,9 @@ void main() {
   });
 
   test('discard yalniz Rejected/Conflicted icin gecerli', () async {
-    await depo.ekle(_zarf('k1', BigInt.from(1)));
+    await depo.ekle(_zarf(_id(1), BigInt.from(1)));
     expect(
-      () => depo.discard('k1'),
+      () => depo.discard(_id(1)),
       throwsA(
         isA<DiscardGecersizHatasi>().having(
           (e) => e.kod,
@@ -234,14 +238,14 @@ void main() {
         ),
       ),
     );
-    await depo.gonderiliyorIsaretle('k1');
-    await depo.kabulEdildiIsaretle('k1');
-    expect(() => depo.discard('k1'), throwsA(isA<DiscardGecersizHatasi>()));
+    await depo.gonderiliyorIsaretle(_id(1));
+    await depo.kabulEdildiIsaretle(_id(1));
+    expect(() => depo.discard(_id(1)), throwsA(isA<DiscardGecersizHatasi>()));
   });
 
   test('bilinmeyen komutId icin kararli hata', () async {
     expect(
-      () => depo.gonderiliyorIsaretle('yok'),
+      () => depo.gonderiliyorIsaretle(_id(99)),
       throwsA(
         isA<ZarfBulunamadiHatasi>().having(
           (e) => e.kod,
@@ -254,14 +258,14 @@ void main() {
 
   test('staleGonderimleriSifirla esik: taze gonderim geri alinmaz, '
       'eski deneme sifirlanir', () async {
-    await depo.ekle(_zarf('k1', BigInt.from(1)));
-    await depo.ekle(_zarf('k2', BigInt.from(2)));
-    await depo.gonderiliyorIsaretle('k1');
-    await depo.gonderiliyorIsaretle('k2');
+    await depo.ekle(_zarf(_id(1), BigInt.from(1)));
+    await depo.ekle(_zarf(_id(2), BigInt.from(2)));
+    await depo.gonderiliyorIsaretle(_id(1));
+    await depo.gonderiliyorIsaretle(_id(2));
     // k2'nin denemesini 2 saat onceye tarihle.
     await (db.update(
       db.outboxZarflari,
-    )..where((t) => t.komutId.equals('k2'))).write(
+    )..where((t) => t.komutId.equals(_id(2)))).write(
       OutboxZarflariCompanion(
         sonDenemeZamani: Value(
           DateTime.now().subtract(const Duration(hours: 2)),
@@ -278,19 +282,19 @@ void main() {
       1,
     );
     // Ucusta kabul edilebilecek taze deneme Gonderiliyor'da kalir.
-    expect((await depo.zarfBul('k1'))!.durum, ZarfDurumu.gonderiliyor);
-    expect((await depo.zarfBul('k2'))!.durum, ZarfDurumu.pending);
+    expect((await depo.zarfBul(_id(1)))!.durum, ZarfDurumu.gonderiliyor);
+    expect((await depo.zarfBul(_id(2)))!.durum, ZarfDurumu.pending);
   });
 
   test('ayni cihaz+sira farkli tenant icin bagimsiz kullanilabilir', () async {
-    await depo.ekle(_zarf('k1', BigInt.from(1)));
-    await depo.ekle(_zarf('k2', BigInt.from(1), tenantId: 't2'));
+    await depo.ekle(_zarf(_id(1), BigInt.from(1)));
+    await depo.ekle(_zarf(_id(2), BigInt.from(1), tenantId: _tenant2));
     expect(
       (await depo.gonderimKuyrugu(
-        tenantId: 't2',
+        tenantId: _tenant2,
         cihazId: _cihaz,
       )).single.komutId,
-      'k2',
+      _id(2),
     );
   });
 
@@ -300,15 +304,15 @@ void main() {
     try {
       final db1 = TupYerelVeritabani(NativeDatabase(dosya));
       final depo1 = DriftOutboxDeposu(db1);
-      await depo1.ekle(_zarf('k1', BigInt.from(1)));
-      await depo1.ekle(_zarf('k2', BigInt.from(2)));
-      await depo1.gonderiliyorIsaretle('k1');
+      await depo1.ekle(_zarf(_id(1), BigInt.from(1)));
+      await depo1.ekle(_zarf(_id(2), BigInt.from(2)));
+      await depo1.gonderiliyorIsaretle(_id(1));
       await db1.close();
 
       // Yeniden acilis — ayni dosya.
       final db2 = TupYerelVeritabani(NativeDatabase(dosya));
       final depo2 = DriftOutboxDeposu(db2);
-      expect((await depo2.zarfBul('k1'))!.durum, ZarfDurumu.gonderiliyor);
+      expect((await depo2.zarfBul(_id(1)))!.durum, ZarfDurumu.gonderiliyor);
       // Acilis recovery'si: coordinator baslamadan once esik=0 ile.
       // Kapanista Gonderiliyor'da kalan zarf kaybolmaz — Pending'e
       // sifirlanip tekrar gonderilir (ADR-008).
@@ -325,7 +329,7 @@ void main() {
           tenantId: _tenant,
           cihazId: _cihaz,
         )).map((z) => z.komutId),
-        ['k1', 'k2'],
+        [_id(1), _id(2)],
       );
       await db2.close();
     } finally {
@@ -375,12 +379,77 @@ void main() {
         expect(sync.sonIslenenSira, BigInt.from(42));
 
         // Yeni tablo kullanilabilir.
-        await DriftOutboxDeposu(db2).ekle(_zarf('k1', BigInt.from(1)));
-        expect((await DriftOutboxDeposu(db2).zarfBul('k1'))!.komutId, 'k1');
+        await DriftOutboxDeposu(db2).ekle(_zarf(_id(1), BigInt.from(1)));
+        expect((await DriftOutboxDeposu(db2).zarfBul(_id(1)))!.komutId, _id(1));
         await db2.close();
       } finally {
         await dizin.delete(recursive: true);
       }
+    },
+  );
+
+  test('sonrakiCihazSirasi (tenant, cihaz) kapsamli monoton sayac', () async {
+    expect(
+      await depo.sonrakiCihazSirasi(tenantId: _tenant, cihazId: _cihaz),
+      BigInt.one,
+    );
+    await depo.ekle(_zarf(_id(1), BigInt.from(1)));
+    await depo.ekle(_zarf(_id(2), BigInt.from(7), tenantId: _tenant2));
+    expect(
+      await depo.sonrakiCihazSirasi(tenantId: _tenant, cihazId: _cihaz),
+      BigInt.from(2),
+    );
+    // Baska tenant'in sirasi karismaz.
+    expect(
+      await depo.sonrakiCihazSirasi(tenantId: _tenant2, cihazId: _cihaz),
+      BigInt.from(8),
+    );
+    // Baska cihazin yuksek sirasi kapsam disi: (tenant, cihaz) bazinda
+    // MAX — global aggregate degil.
+    const cihaz2 = 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff';
+    await depo.ekle(_zarf(_id(3), BigInt.from(99), cihazId: cihaz2));
+    expect(
+      await depo.sonrakiCihazSirasi(tenantId: _tenant, cihazId: _cihaz),
+      BigInt.from(2),
+    );
+    expect(
+      await depo.sonrakiCihazSirasi(tenantId: _tenant, cihazId: cihaz2),
+      BigInt.from(100),
+    );
+  });
+
+  test(
+    'ekle kapali alan/revizyon/tip kumesini kalici sinirda dogrular',
+    () async {
+      // Gecerli zarf normal yoluna devam eder.
+      await depo.ekle(_zarf(_id(1), BigInt.from(1)));
+      // Tip kumesi disi zarf kalici sinirda da reddedilir.
+      final zarf2 = _zarf(_id(2), BigInt.from(2));
+      expect(
+        depo.ekle(
+          OutboxZarf(
+            komutId: zarf2.komutId,
+            idempotencyKey: zarf2.idempotencyKey,
+            tenantBeyani: zarf2.tenantBeyani,
+            actorKullaniciId: zarf2.actorKullaniciId,
+            cihazId: zarf2.cihazId,
+            cihazSirasi: zarf2.cihazSirasi,
+            komutTipi: 'ters-satis',
+            payloadJson: zarf2.payloadJson,
+            olusturmaZamaniClient: zarf2.olusturmaZamaniClient,
+            zarfRevizyonu: 1,
+            durum: ZarfDurumu.pending,
+          ),
+        ),
+        throwsA(
+          isA<ZarfDogrulamaHatasi>().having(
+            (e) => e.kod,
+            'kod',
+            'KOMUT_TIPI_BILINMIYOR',
+          ),
+        ),
+      );
+      expect(await depo.zarfBul(_id(2)), isNull);
     },
   );
 }
