@@ -11,8 +11,11 @@ public sealed class OdemeNiyetiTests
 
     private static OdemeSaglayiciOlayi BekleyenOlay(
         Guid niyetId,
-        OdemeOlaySonucu sonuc = OdemeOlaySonucu.Basari) => OdemeSaglayiciOlayi.Kaydet(
-        niyetId, "evt_" + Guid.NewGuid().ToString("N")[..8], "payment.succeeded", Simdi, sonuc, Simdi);
+        OdemeOlaySonucu sonuc = OdemeOlaySonucu.Basari) => OdemeSaglayiciOlayi.DogrulanmisSonuctanUret(
+        new SaglayiciOlayDogrulamaSonucu.Dogrulanmis(
+            new DogrulanmisSaglayiciOlayVerisi(
+                niyetId, "evt_" + Guid.NewGuid().ToString("N")[..8], "payment.succeeded", Simdi, sonuc)),
+        Simdi)!;
 
     private static OdemeNiyeti YeniNiyet() => OdemeNiyeti.Baslat(
         Guid.CreateVersion7(), tutar: 499.90m, paraBirimi: "TRY", idempotencyKey: "abonelik-1", Simdi);
@@ -171,8 +174,11 @@ public sealed class OdemeNiyetiTests
         var niyetId = Guid.CreateVersion7();
         var olayZamani = Simdi.AddMinutes(3);
 
-        var olay = OdemeSaglayiciOlayi.Kaydet(
-            niyetId, "evt_123", "payment.succeeded", olayZamani, OdemeOlaySonucu.Basari, Simdi);
+        var olay = OdemeSaglayiciOlayi.DogrulanmisSonuctanUret(
+            new SaglayiciOlayDogrulamaSonucu.Dogrulanmis(
+                new DogrulanmisSaglayiciOlayVerisi(
+                    niyetId, "evt_123", "payment.succeeded", olayZamani, OdemeOlaySonucu.Basari)),
+            Simdi)!;
 
         Assert.Equal(7, olay.Id.Version);
         Assert.Equal(niyetId, olay.OdemeNiyetiId);
@@ -185,8 +191,12 @@ public sealed class OdemeNiyetiTests
     [Fact]
     public void SaglayiciOlayi_SirasiBelirsizKarantina_Kaydedilebilir()
     {
-        var olay = OdemeSaglayiciOlayi.KarantinayaAl(
-            null, "evt_orphan", "payment.unknown", Simdi, OdemeOlaySonucu.Bilinmiyor, Simdi);
+        var olay = OdemeSaglayiciOlayi.DogrulanmisSonuctanUret(
+            new SaglayiciOlayDogrulamaSonucu.Karantina(
+                new DogrulanmisSaglayiciOlayVerisi(
+                    null, "evt_orphan", "payment.unknown", Simdi, OdemeOlaySonucu.Bilinmiyor),
+                "niyet-eslenemedi"),
+            Simdi)!;
 
         Assert.Null(olay.OdemeNiyetiId);
         Assert.Equal(OdemeOlayIslemeDurumu.SirasiBelirsiz, olay.IslemeDurumu);
