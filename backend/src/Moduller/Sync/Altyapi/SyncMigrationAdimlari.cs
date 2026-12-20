@@ -11,6 +11,8 @@ public static class SyncMigrationAdimlari
 {
     public const string SenkronSurumu = "20261230080000_SenkronSema";
 
+    public const string CozumSurumu = "20261230090000_SenkronCozumSlot";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // Sozlesme §2/§4/§5: islenen-komut defteri (komutId + idempotencyKey
@@ -80,6 +82,19 @@ public static class SyncMigrationAdimlari
                 "DROP TRIGGER IF EXISTS trg_sensb_truncate ON tup.senkron_sira_boslugu",
                 "CREATE TRIGGER trg_sensb_truncate BEFORE TRUNCATE " +
                 "ON tup.senkron_sira_boslugu FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
+            ]),
+
+        // TBP-160 / §4-§5: Conflicted komut da sira slot'unu tuketir —
+        // tek-tuketim kisiti KabulEdildi + Conflicted'i kapsar (ret
+        // kayitlari hala ayni sirayi tasiyabilir). Index varsa dusurulup
+        // yeni predicate ile yeniden kurulur.
+        new TenantMigrationAdimi(
+            CozumSurumu,
+            [
+                "DROP INDEX IF EXISTS tup.uq_senkom_cihaz_sira",
+                "CREATE UNIQUE INDEX uq_senkom_cihaz_sira " +
+                "ON tup.senkron_komut (cihaz_id, cihaz_sirasi) " +
+                "WHERE durum IN ('KabulEdildi', 'Conflicted')",
             ]),
     ];
 }
