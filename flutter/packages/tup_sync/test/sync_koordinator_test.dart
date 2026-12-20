@@ -67,6 +67,22 @@ class _BellekDepo implements OutboxDeposu {
   }
 
   @override
+  Future<OutboxZarf?> siraIleZarfBul({
+    required String tenantId,
+    required String cihazId,
+    required BigInt cihazSirasi,
+  }) async {
+    for (final z in _zarflar.values) {
+      if (z.tenantBeyani == tenantId &&
+          z.cihazId == cihazId &&
+          z.cihazSirasi == cihazSirasi) {
+        return z;
+      }
+    }
+    return null;
+  }
+
+  @override
   Future<BigInt> sonrakiCihazSirasi({
     required String tenantId,
     required String cihazId,
@@ -220,7 +236,7 @@ void main() {
   late _Baglanti baglanti;
   late SyncKoordinator koor;
 
-  final saat = DateTime(2026, 12, 20, 12);
+  var saat = DateTime(2026, 12, 20, 12);
 
   SyncKoordinator kur() => SyncKoordinator(
     depo: depo,
@@ -465,6 +481,86 @@ void main() {
       expect(rapor.staleSifirlandi, 1);
       expect(gonderici.gonderilen, [_id(1), _id(2)]);
       expect(rapor.durum, SyncDurumu.tamamlandi);
+    },
+  );
+
+  // ---------- TBP-163: reconnect reconciliation (§5) ----------
+
+  test(
+    'reconnect: terminal zarfin eksik sirasi kalici bosluk — kayipSiralar',
+    () async {
+      // Cihaz offline'da 1 ve 2 uretmis; 1 reddedilmis (terminal),
+      // 2 sonradan kabul — server eksikSiralar=[1] bildiriyor.
+      await depo.ekle(_zarf(1).kopya(durum: ZarfDurumu.rejected));
+      await depo.ekle(_zarf(2));
+      gonderici.sonuclar.add(
+        SyncKabul(sonIslenenSira: BigInt.two, eksikSiralar: [BigInt.one]),
+      );
+      final rapor = await koor.senkronize(tenantId: _tenant, cihazId: _cihaz);
+      expect(rapor.durum, SyncDurumu.tamamlandi);
+      expect(rapor.kayipSiralar, [BigInt.one]);
+    },
+  );
+
+  test(
+    'reconnect: yerelde hic olmayan eksik sira kalici bosluk — kayip',
+    () async {
+      // Baska bir kurulumda uretilmis sira; bu cihaz kaydinda yok.
+      await depo.ekle(_zarf(3));
+      gonderici.sonuclar.add(
+        SyncKabul(
+          sonIslenenSira: BigInt.from(3),
+          eksikSiralar: [BigInt.one, BigInt.two],
+        ),
+      );
+      final rapor = await koor.senkronize(tenantId: _tenant, cihazId: _cihaz);
+      expect(rapor.kayipSiralar, [BigInt.one, BigInt.two]);
+    },
+  );
+
+  test(
+    'reconnect: discard edilmis terminal zarf de kalici bosluk sayilir',
+    () async {
+      await depo.ekle(
+        _zarf(1).kopya(durum: ZarfDurumu.conflicted, discardZamani: saat),
+      );
+      await depo.ekle(_zarf(2));
+      gonderici.sonuclar.add(
+        SyncKabul(sonIslenenSira: BigInt.two, eksikSiralar: [BigInt.one]),
+      );
+      final rapor = await koor.senkronize(tenantId: _tenant, cihazId: _cihaz);
+      expect(rapor.kayipSiralar, [BigInt.one]);
+    },
+  );
+
+  test(
+    'reconnect: pending eksik sira kayip degil — kuyruk yeniden gonderir',
+    () async {
+      // 1 bu turda gecici hata aldi (server hic gormedi), 2 kabul —
+      // server eksikSiralar=[1] bildirir ama zarf Pending: kayip degil,
+      // sonraki turda tekrar gonderilir.
+      await depo.ekle(_zarf(1));
+      await depo.ekle(_zarf(2));
+      gonderici.sonuclar.addAll([
+        const SyncGeciciHata('timeout'),
+        SyncKabul(sonIslenenSira: BigInt.two, eksikSiralar: [BigInt.one]),
+      ]);
+      final rapor = await koor.senkronize(tenantId: _tenant, cihazId: _cihaz);
+      expect(rapor.kayipSiralar, isEmpty);
+      expect(rapor.durum, SyncDurumu.kismi);
+      expect((await depo.zarfBul(_id(1)))!.durum, ZarfDurumu.pending);
+
+      // Reconnect sonrasi ikinci tur: backoff penceresi dolmus,
+      // 1 yeniden gonderilir, bosluk kapanir.
+      saat = saat.add(const Duration(minutes: 1));
+      gonderici.sonuclar.add(
+        SyncKabul(sonIslenenSira: BigInt.two, eksikSiralar: const []),
+      );
+      final ikinci = await koor.senkronize(tenantId: _tenant, cihazId: _cihaz);
+      expect(gonderici.gonderilen, [_id(1), _id(2), _id(1)]);
+      expect(ikinci.durum, SyncDurumu.tamamlandi);
+      expect(ikinci.kayipSiralar, isEmpty);
+      expect((await depo.zarfBul(_id(1)))!.durum, ZarfDurumu.kabulEdildi);
     },
   );
 

@@ -451,10 +451,26 @@ class _PosEkraniState extends State<PosEkrani> {
     switch (sonuc) {
       case KomutKuyrugaAlindi():
         unawaited(
-          baglam.koordinator?.senkronize(
-            tenantId: baglam.tenantId,
-            cihazId: baglam.cihazId,
-          ),
+          baglam.koordinator
+              ?.senkronize(tenantId: baglam.tenantId, cihazId: baglam.cihazId)
+              .then((rapor) {
+                // §5: kalici sira boslugu sessiz kalmaz — KAYIP_KOMUT.
+                if (!mounted ||
+                    rapor.kayipSiralar.isEmpty ||
+                    rapor.durum == SyncDurumu.zatenCalisiyor) {
+                  return;
+                }
+                setState(
+                  () => _uyari = (
+                    baslik: 'KAYIP_KOMUT',
+                    mesaj:
+                        '${rapor.kayipSiralar.length} komut sunucuda '
+                        'karşılık bulamadı; Senkron/Conflict Review '
+                        'ekranından kontrol edin.',
+                    tur: TupUyariTuru.hata,
+                  ),
+                );
+              }),
         );
         setState(() {
           _uyari = (

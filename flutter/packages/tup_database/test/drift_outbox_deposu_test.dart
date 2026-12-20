@@ -314,6 +314,40 @@ void main() {
     );
   });
 
+  test(
+    'siraIleZarfBul (tenant,cihaz,sira) tekil cozumler — §5 reconciliation',
+    () async {
+      await depo.ekle(_zarf(_id(1), BigInt.from(1)));
+      await depo.ekle(_zarf(_id(2), BigInt.from(2)));
+      await depo.ekle(_zarf(_id(3), BigInt.from(2), tenantId: _tenant2));
+
+      final bulunan = await depo.siraIleZarfBul(
+        tenantId: _tenant,
+        cihazId: _cihaz,
+        cihazSirasi: BigInt.from(2),
+      );
+      expect(bulunan!.komutId, _id(2));
+
+      // Tenant scope'i dogru — ayni siradaki diger tenant zarfina karismaz.
+      final diger = await depo.siraIleZarfBul(
+        tenantId: _tenant2,
+        cihazId: _cihaz,
+        cihazSirasi: BigInt.from(2),
+      );
+      expect(diger!.komutId, _id(3));
+
+      // Olmayan sira null doner (kalici bosluk adayi).
+      expect(
+        await depo.siraIleZarfBul(
+          tenantId: _tenant,
+          cihazId: _cihaz,
+          cihazSirasi: BigInt.from(99),
+        ),
+        isNull,
+      );
+    },
+  );
+
   test('uygulama kapanisi kayipsiz: dosya DB kapat-ac, zarf korunur', () async {
     final dizin = await Directory.systemTemp.createTemp('tbp155_');
     final dosya = File('${dizin.path}/outbox.db');

@@ -81,6 +81,16 @@ abstract interface class OutboxDeposu {
   /// buyuk `cihazSirasi`'li (en son) zarf doner.
   Future<OutboxZarf?> tekrarBul(String komutId);
 
+  /// §5 bosluk-recovery: `(tenant, cihaz, cihazSirasi)` tekil
+  /// kombinasyonundaki zarf — server'in `eksikSiralar` bildirdigi
+  /// siranin yerel karsiligini cozumler. `(tenant,cihaz,sira)`
+  /// unique oldugundan en fazla tek satir doner.
+  Future<OutboxZarf?> siraIleZarfBul({
+    required String tenantId,
+    required String cihazId,
+    required BigInt cihazSirasi,
+  });
+
   /// `(tenant, cihaz)` kapsaminda sonraki cihaz sirasi (max + 1; yoksa 1).
   /// Danisma degeridir — teknik tekillik `(tenantBeyani, cihazId,
   /// cihazSirasi)` unique kisitiyla garanti edilir.
