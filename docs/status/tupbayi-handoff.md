@@ -1852,3 +1852,21 @@ Karar: geriye pinli SDK kurmak yerine repo one yukseltildi.
   basarili; CI 6/6 (Flutter job 5m34s ilk 3.50.1 kosusunda gecti).
 - Not: yerel makinede PATH SDK'si artik repo pin'iyle ayni (3.50.1);
   C:\Flutter\flutter-3.41.6 pin'li kopya artik gerekli degil.
+
+## WORK_DONE — TBP-147 gun sonu akisi (2026-12-20)
+
+- PR: #112 (squash `b18b7fb`), branch `feature/tbp-147-gun-sonu-sayim-fark-onay`, worktree `.worktrees/tbp-147` temizlendi.
+- Kapsam (sozlesme §2.6/§2.7): `GunSonu` aggregate (Acik→FarkOnayiBekliyor→Kapali),
+  `IGunSonuSozlesmesi` SayimYaz/GunKapat/FarkOnayla + GunSonuSonucu
+  (kart/banka ayri kirilim), `GunSonuSozlesmeUyarlayici` (unique claim +
+  FOR UPDATE kilit sirasi + fail-closed `gun_sonu_fark_onayi_zorunlu`),
+  `GunSonuSurumu` migration (`tup.gun_sonu` + isletme-scoped
+  `ux_gunsonu_kasa_gun` + `gunsonu_kilit_engelle` trigger).
+- Codex turleri: tur-1 P2 (kapanan gunle ilgisiz acik vardiya kapanabilir
+  → `acilis_zamani` Istanbul-tarihi gun kisiti eklendi + regresyon testi);
+  tur-2 P1 (unique index isletme_id kapsamli yapildi); tur-3 P1
+  (write metodlarinda islem zorunlulugu — ThrowIfNull); tur-4 temiz.
+- Kapilar: 6 birim + 75/75 Accounting entegrasyon; tam suit 483+69+990/1007
+  (17 bilinen Npgsql timeout flake — izole yesil); format temiz; CI 6/6.
+- Siradaki: TBP-148 kapali donem kilidi (§2.6 adim 4 GUN_KAPALI
+  DB trigger'i) ve §3 correction policy.
