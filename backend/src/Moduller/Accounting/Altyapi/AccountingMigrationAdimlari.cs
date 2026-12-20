@@ -19,6 +19,8 @@ public static class AccountingMigrationAdimlari
 
     public const string TahsilatSurumu = "20261225100000_TahsilatSema";
 
+    public const string GiderSurumu = "20261226080000_GiderSema";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // TBP-100 / SOT-ACC-001: cari ledger cekirdegi — append-only hareket
@@ -354,6 +356,86 @@ public static class AccountingMigrationAdimlari
                 "DROP TRIGGER IF EXISTS trg_tahsilat_truncate ON tup.tahsilat",
                 "CREATE TRIGGER trg_tahsilat_truncate BEFORE TRUNCATE " +
                 "ON tup.tahsilat FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
+            ]),
+
+        // TBP-145 / SOT-ACC-002 (sozlesme §2.4): operasyonel gider kaydi.
+        // Tur kapali kumedir; kayit yalniz Kaydedildi -> IptalEdildi tek
+        // yonlu gecis yapar — ters kasa hareketi ayni tx'tedir
+        // (INV-FIN-002), kayit silinmez. Belge numarasi uretilmez
+        // (§5 defer); 'Diger' turu aciklama zorunludur.
+        new TenantMigrationAdimi(
+            GiderSurumu,
+            [
+                "CREATE TABLE IF NOT EXISTS tup.gider (" +
+                "id uuid CONSTRAINT pk_gider PRIMARY KEY, " +
+                "isletme_id uuid NOT NULL, " +
+                "kasa_id uuid NOT NULL, " +
+                "vardiya_id uuid NOT NULL, " +
+                "turu varchar(12) NOT NULL, " +
+                "tutar numeric(19,4) NOT NULL, " +
+                "aciklama varchar(200), " +
+                "durum varchar(12) NOT NULL, " +
+                "idempotency_key varchar(64) NOT NULL, " +
+                "kaydeden_kullanici_id uuid NOT NULL, " +
+                "kayit_zamani timestamptz NOT NULL, " +
+                "is_gunu date NOT NULL, " +
+                "iptal_zamani timestamptz, " +
+                "iptal_eden_kullanici_id uuid, " +
+                "CONSTRAINT ck_gider_id_v7 CHECK (uuid_extract_version(id) = 7), " +
+                "CONSTRAINT ck_gider_tutar CHECK (tutar > 0), " +
+                "CONSTRAINT ck_gider_tur CHECK (" +
+                "turu IN ('Personel', 'Yakit', 'Bakim', 'Kira', 'VergiResmi', 'Nakliye', 'Diger')), " +
+                "CONSTRAINT ck_gider_aciklama CHECK (turu <> 'Diger' OR aciklama IS NOT NULL), " +
+                "CONSTRAINT ck_gider_durum CHECK (durum IN ('Kaydedildi', 'IptalEdildi')), " +
+                "CONSTRAINT ck_gider_iptal CHECK (" +
+                "(durum = 'Kaydedildi' AND iptal_zamani IS NULL AND iptal_eden_kullanici_id IS NULL) OR " +
+                "(durum = 'IptalEdildi' AND iptal_zamani IS NOT NULL AND iptal_eden_kullanici_id IS NOT NULL)), " +
+                "CONSTRAINT fk_gider_kasa FOREIGN KEY (isletme_id, kasa_id) " +
+                "REFERENCES tup.kasa (isletme_id, id), " +
+                "CONSTRAINT fk_gider_vardiya FOREIGN KEY (isletme_id, vardiya_id) " +
+                "REFERENCES tup.vardiya (isletme_id, id))",
+
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_gider_isletme_id " +
+                "ON tup.gider (isletme_id, id)",
+
+                // INV-FIN-004: gider intent anahtari tenant icinde tekildir.
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_gider_idempotency " +
+                "ON tup.gider (isletme_id, idempotency_key)",
+
+                // Gun sonu ve rapor okumalari kasa+gun bazli sirali okur.
+                "CREATE INDEX IF NOT EXISTS ix_gider_kasa_gun " +
+                "ON tup.gider (isletme_id, kasa_id, is_gunu)",
+
+                // Tek yonlu gecis: yalniz Kaydedildi -> IptalEdildi; iptal
+                // alanlari disinda kayit alani degismez; iptal edilmis
+                // kayit immutable'dir (tahsilat_kilit_engelle emsali).
+                "CREATE OR REPLACE FUNCTION tup.gider_kilit_engelle() RETURNS trigger " +
+                "LANGUAGE plpgsql AS $$ " +
+                "BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "RAISE EXCEPTION 'GIDER_KILIT: gider kaydi silinemez.'; " +
+                "END IF; " +
+                "IF OLD.durum = 'IptalEdildi' THEN " +
+                "RAISE EXCEPTION 'GIDER_KILIT: iptal edilmis gider degistirilemez.'; " +
+                "END IF; " +
+                "IF NEW.durum <> 'IptalEdildi' " +
+                "OR NEW.id <> OLD.id OR NEW.isletme_id <> OLD.isletme_id " +
+                "OR NEW.kasa_id <> OLD.kasa_id OR NEW.vardiya_id <> OLD.vardiya_id " +
+                "OR NEW.turu <> OLD.turu OR NEW.tutar <> OLD.tutar " +
+                "OR NEW.aciklama IS DISTINCT FROM OLD.aciklama " +
+                "OR NEW.idempotency_key <> OLD.idempotency_key " +
+                "OR NEW.kaydeden_kullanici_id <> OLD.kaydeden_kullanici_id " +
+                "OR NEW.kayit_zamani <> OLD.kayit_zamani OR NEW.is_gunu <> OLD.is_gunu THEN " +
+                "RAISE EXCEPTION 'GIDER_KILIT: gider yalniz iptal gecisiyle kapanir; kayit alanlari degismez.'; " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_gider_kilit ON tup.gider",
+                "CREATE TRIGGER trg_gider_kilit BEFORE UPDATE OR DELETE " +
+                "ON tup.gider FOR EACH ROW EXECUTE FUNCTION tup.gider_kilit_engelle()",
+                "DROP TRIGGER IF EXISTS trg_gider_truncate ON tup.gider",
+                "CREATE TRIGGER trg_gider_truncate BEFORE TRUNCATE " +
+                "ON tup.gider FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
             ]),
     ];
 }
