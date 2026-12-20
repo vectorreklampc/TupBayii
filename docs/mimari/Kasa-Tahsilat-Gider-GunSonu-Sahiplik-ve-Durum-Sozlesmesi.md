@@ -103,8 +103,19 @@ Acik -> Kapali
 `kasa_hareket` — append-only defter (cari_hareket kalibi). Kolonlar:
 `isletme_id`, `kasa_id`, `vardiya_id`, `yon` (`Giris`/`Cikis` kapali
 kumesi), `tutar` (>0, numeric(19,4)), `kasa_hareket_turu` (kapali kume,
-varchar), `belge_no`, `aciklama`, `idempotency_anahtari` (tenant icinde
-tekil, partial unique), `ters_kayit_id`, `kayit_zamani`.
+varchar), `odeme_turu` (varchar, nullable — asagida), `belge_no`,
+`aciklama`, `idempotency_anahtari` (tenant icinde tekil, partial
+unique), `ters_kayit_id`, `kayit_zamani`.
+
+`odeme_turu` — odeme-tasiyan turlerde (`SatisTahsilat`,
+`MusteriTahsilat` ve bunlarin `TersKayit` satirlari) kapali kume
+`Nakit`/`Kart`/`Banka`; diger turlerde NULL'dir. Beklenen **fiziksel
+kasa** yalniz nakit-etkili satirlari sayar: `odeme_turu IS NULL OR
+odeme_turu = 'Nakit'`. `Kart`/`Banka` satirlari defterde mutabakat ve
+odeme-yontemi kirilimi icin durur ama cekmece beklenenine katilmaz —
+POS'ta kartla tahsil edilen tutar kasaya fiziksel girmez (banka
+uzlasmasina gider). Ters satir orijinalin `odeme_turu`'sunu kopyalar;
+boylece kart tahsilatin iptali kart kirilimini de dogru geri alir.
 
 `KasaHareketTuru` kapali kumesi bu sozlesmede kapanir:
 
@@ -121,12 +132,17 @@ TersKayit          — duzeltme ters satiri (yon terslenen kaydin karsitidir)
 
 - `yon` + `tutar>0`: isaret semantigi `CariHareket` kalibinin aynisidir;
   negatif/sifir tutar `TUTAR_GECERSIZ` ret.
-- `SayimFarki` satirlarini yalniz `IGunSonuSozlesmesi` yazar; manuel cagri
-  bu turu kabul etmez. `SayimFarki` satirlari beklenen-kasa turetimine
-  **dahil degildir** (§2.6 adim 1): fark kaydi mutabakat belgesidir,
-  fiziksel nakit akisi degildir; aksi halde beklenen tutar sayim sonucuna
-  kayar ve cift sayim olusur. `TersKayit` satirlari ise beklenen
-  turetime dahildir — tersledigi fiziksel etkiyi geri alir.
+- Beklenen-kasa turetimi iki filtre tasir: `SayimFarki` turu ve
+  `odeme_turu <> 'Nakit'` satirlari disarida birakilir. `SayimFarki`
+  satirlarini yalniz `IGunSonuSozlesmesi` yazar; manuel cagri bu turu
+  kabul etmez ve satirlar beklenen turetimine **dahil degildir**
+  (§2.6 adim 1): fark kaydi mutabakat belgesidir, fiziksel nakit akisi
+  degildir; aksi halde beklenen tutar sayim sonucuna kayar ve cift
+  sayim olusur. `Kart`/`Banka` odeme_turu'lu satirlar da beklenen-
+  fiziksel disidir — tutar cekmeceye degil banka uzlasmasina gider.
+  `TersKayit` satirlari beklenen turetime dahildir — tersledigi
+  fiziksel etkiyi geri alir (orijinali nakit-disiyysa tersi de
+  nakit-disidir, `odeme_turu` kopyasiyla).
 - `kasa_hareket.is_gunu` istemci beyani degildir: server tarafinda
   `kayit_zamani`'nin tenant yerel gununden (isletme saat dilimi) turetilir
   ve insert aninda yazilir.
@@ -159,7 +175,8 @@ TersKayit          — duzeltme ters satiri (yon terslenen kaydin karsitidir)
    borcu azaltir — `Alacak` tureti bakiye isaretinin P08 kurali
    aynidir; tahsilat ozel isaret semantigi icat etmez.
 4. Kasa hareketi yazilir (`MusteriTahsilat`; yon `Giris`; `kasaId` ve
-   acik vardiya zorunlu — §2.1).
+   acik vardiya zorunlu — §2.1). Satir `odeme_turu`'yu tasir — `Kart`/
+   `Banka` tahsilat beklenen fiziksel kasanin disinda kalir (§2.2).
 5. `tahsilat` kaydi (makbuz) ayni tx'te yazilir.
 
 Herhangi bir adim duserse tum tx rollback olur: yarim tahsilat, kasasiz
@@ -211,6 +228,10 @@ uretmez (P09 §2.4 kurali aynen gecerli).
   Bu istisna yalniz `SatisTahsilat` turune taninmistir.
 - Idempotency: `kasa-satis:{satisId}:{odemeSira}` turetilmis anahtar —
   satis replay'i ikinci kasa etkisi uretmez.
+- Kopru satiri `satis_odeme`'nin odeme turunu `odeme_turu` kolonuna
+  yazar (§2.2): `Nakit` satirlari beklenen fiziksel kasaya dahildir;
+  `Kart`/`Banka` satirlari yalniz mutabakat ve odeme-yontemi kirilimi
+  icindir — cekmece beklenenine katilmaz.
 
 ### 2.6 Gun sonu kapanisi (TBP-146/147/148)
 
@@ -225,11 +246,21 @@ Acik -> Kapali
 Tek-tx akisi (`SayimYaz`):
 
 1. `SayimYaz(kasaId, isGunu, sayilanTutar)` — (kasa, is_gunu) icin
-   `gun_sonu` claim'i insert edilir (unique); beklenen kasa hesaplanir:
-   `acilis_devri + sum(Giris) - sum(Cikis)` — kasa_hareket + §2.5 kopru
-   satirlari dahil, tum vardiyali + vardiyasiz, **`SayimFarki` turu
-   haric** (§2.2; fark satirinin kendisi bekleneni kaydirmaz).
+   `gun_sonu` claim'i insert edilir (unique); beklenen **fiziksel**
+   kasa hesaplanir: `sum(Giris) - sum(Cikis)` — kasa_hareket + §2.5
+   kopru satirlari dahil, tum vardiyali + vardiyasiz, **`SayimFarki`
+   turu ve `odeme_turu <> 'Nakit'` satirlari haric** (§2.2).
+   `AcilisDevir` zaten bir `Giris` satiridir — ayri toplam terimi
+   eklenmez (cift sayim). `Kart`/`Banka` etkisi cekmeceye degil banka
+   uzlasmasina gider; gun sonu ozeti bu tutarlari odeme-yontemi
+   kirilimi olarak beklenen'den **ayri** raporlar.
    `fark = sayilan - beklenen`.
+
+   Kabul senaryosu: 100 TL acilis devri + 30 TL nakit satis + 70 TL
+   kart satis + 50 TL banka satis - 20 TL nakit gider → beklenen
+   fiziksel kasa **110 TL**; kart (70 TL) ve banka (50 TL) ayri
+   kirilimda raporlanir. Kasada 110 TL sayilirsa `fark = 0` —
+   kart/banka tutarlari beklenen'i sisiremez.
 2. `fark != 0` ve fark onayi politikasi zorunluysa kayit
    `FarkOnayiBekliyor` yazilir; `FarkOnayla` ayni kaydi `Kapali`'ya ceker
    — fark onayi sayimi yapandan farkli yetki ister (yalniz operasyon/yonetici).

@@ -27,7 +27,7 @@ public sealed class KasaDomainTests
         Guid? vardiyaId = null) =>
         KasaHareket.Olustur(
             IsletmeId, KasaId, vardiyaId ?? VardiyaId, KasaHareketYonu.Giris,
-            tutar, turu, null, null, "hareket-1", new DateOnly(2026, 12, 16), Simdi);
+            tutar, turu, null, null, null, "hareket-1", new DateOnly(2026, 12, 16), Simdi);
 
     [Fact]
     public void KasaOlustur_V7KimlikVeAlanlariAtar()
@@ -174,7 +174,7 @@ public sealed class KasaDomainTests
         var hata = Assert.Throws<ArgumentException>(
             () => KasaHareket.Olustur(
                 IsletmeId, KasaId, VardiyaId, KasaHareketYonu.Giris,
-                10m, turu, null, null, "k", new DateOnly(2026, 12, 16), Simdi));
+                10m, turu, null, null, null, "k", new DateOnly(2026, 12, 16), Simdi));
         Assert.Contains("KASA_TUR", hata.Message);
     }
 
@@ -186,7 +186,7 @@ public sealed class KasaDomainTests
         // yalniz mevcut degerler normal akista uretilir.
         var hareket = KasaHareket.Olustur(
             IsletmeId, KasaId, VardiyaId, KasaHareketYonu.Cikis,
-            10m, KasaHareketTuru.KasadanCikis, null, "aciklama",
+            10m, KasaHareketTuru.KasadanCikis, null, null, "aciklama",
             "k", new DateOnly(2026, 12, 16), Simdi);
 
         Assert.Equal(KasaHareketYonu.Cikis, hareket.Yon);
@@ -201,7 +201,7 @@ public sealed class KasaDomainTests
         var hata = Assert.Throws<ArgumentException>(
             () => KasaHareket.Olustur(
                 IsletmeId, KasaId, VardiyaId, KasaHareketYonu.Giris,
-                tutar, KasaHareketTuru.AcilisDevir, null, null,
+                tutar, KasaHareketTuru.AcilisDevir, null, null, null,
                 "k", new DateOnly(2026, 12, 16), Simdi));
         Assert.Contains("TUTAR_GECERSIZ", hata.Message);
     }
@@ -212,7 +212,7 @@ public sealed class KasaDomainTests
         var hata = Assert.Throws<ArgumentException>(
             () => KasaHareket.Olustur(
                 IsletmeId, KasaId, null, KasaHareketYonu.Cikis,
-                10m, KasaHareketTuru.GiderOdemesi, null, null,
+                10m, KasaHareketTuru.GiderOdemesi, null, null, null,
                 "k", new DateOnly(2026, 12, 16), Simdi));
         Assert.Contains("VARDIYA_YOK", hata.Message);
     }
@@ -222,7 +222,7 @@ public sealed class KasaDomainTests
     {
         var hareket = KasaHareket.Olustur(
             IsletmeId, KasaId, null, KasaHareketYonu.Giris,
-            10m, KasaHareketTuru.SatisTahsilat, null, null,
+            10m, KasaHareketTuru.SatisTahsilat, "Nakit", null, null,
             "k", new DateOnly(2026, 12, 16), Simdi);
 
         Assert.Null(hareket.VardiyaId);
@@ -234,12 +234,12 @@ public sealed class KasaDomainTests
         Assert.Throws<ArgumentException>(
             () => KasaHareket.Olustur(
                 IsletmeId, KasaId, VardiyaId, KasaHareketYonu.Giris,
-                10m, KasaHareketTuru.AcilisDevir, null, null,
+                10m, KasaHareketTuru.AcilisDevir, null, null, null,
                 " ", new DateOnly(2026, 12, 16), Simdi));
         Assert.Throws<ArgumentException>(
             () => KasaHareket.Olustur(
                 IsletmeId, KasaId, VardiyaId, KasaHareketYonu.Giris,
-                10m, KasaHareketTuru.AcilisDevir, null, null,
+                10m, KasaHareketTuru.AcilisDevir, null, null, null,
                 new string('a', KasaHareket.IdempotencyAnahtariAzamiUzunlugu + 1),
                 new DateOnly(2026, 12, 16), Simdi));
     }
@@ -260,6 +260,62 @@ public sealed class KasaDomainTests
         Assert.Equal(kaynak.VardiyaId, ters.VardiyaId);
         Assert.Equal(tersGunu, ters.IsGunu);
         Assert.Equal("ters-1", ters.IdempotencyAnahtari);
+    }
+
+    [Theory]
+    [InlineData("Nakit", true)]
+    [InlineData("Kart", false)]
+    [InlineData("Banka", false)]
+    public void KasaHareketOlustur_OdemeTuru_NakitEtkiliBayragi(string odemeTuru, bool nakitEtkili)
+    {
+        // Sozlesme §2.2: beklenen fiziksel kasa yalniz Nakit satirlari
+        // sayar; Kart/Banka yontem kirilimidir, cekmeceye girmez.
+        var hareket = KasaHareket.Olustur(
+            IsletmeId, KasaId, VardiyaId, KasaHareketYonu.Giris,
+            10m, KasaHareketTuru.SatisTahsilat, odemeTuru, null, null,
+            "k", new DateOnly(2026, 12, 16), Simdi);
+
+        Assert.Equal(odemeTuru, hareket.OdemeTuru);
+        Assert.Equal(nakitEtkili, hareket.NakitEtkili);
+    }
+
+    [Fact]
+    public void KasaHareketOlustur_KapaliKumeDisiOdemeTuru_Reddeder()
+    {
+        var hata = Assert.Throws<ArgumentException>(
+            () => KasaHareket.Olustur(
+                IsletmeId, KasaId, VardiyaId, KasaHareketYonu.Giris,
+                10m, KasaHareketTuru.SatisTahsilat, "Havale", null, null,
+                "k", new DateOnly(2026, 12, 16), Simdi));
+        Assert.Contains("KASA_ODEME", hata.Message);
+    }
+
+    [Fact]
+    public void KasaHareketOlustur_OdemeTuruTasimayanTur_NakitEtkiliKalir()
+    {
+        // Odeme turu NULL satir fiziksel nakit akisidir — AcilisDevir,
+        // GiderOdemesi, manuel giris/cikis beklenene dahildir.
+        var hareket = OrnekHareket(KasaHareketTuru.GiderOdemesi, 40m);
+
+        Assert.Null(hareket.OdemeTuru);
+        Assert.True(hareket.NakitEtkili);
+    }
+
+    [Fact]
+    public void KasaHareketTersKayitOlustur_OdemeTurunuKopyalar()
+    {
+        // Kart tahsilatinin tersi de Kart tasir — kart kirilimini dogru
+        // geri alir, beklenen fiziksel kasaya dokunmaz.
+        var kaynak = KasaHareket.Olustur(
+            IsletmeId, KasaId, VardiyaId, KasaHareketYonu.Giris,
+            70m, KasaHareketTuru.MusteriTahsilat, "Kart", null, null,
+            "k", new DateOnly(2026, 12, 16), Simdi);
+
+        var ters = KasaHareket.TersKayitOlustur(
+            kaynak, "ters-1", new DateOnly(2026, 12, 16), Simdi.AddHours(1));
+
+        Assert.Equal("Kart", ters.OdemeTuru);
+        Assert.False(ters.NakitEtkili);
     }
 
     [Fact]

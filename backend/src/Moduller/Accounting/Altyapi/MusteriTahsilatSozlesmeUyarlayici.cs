@@ -167,7 +167,8 @@ public sealed class MusteriTahsilatSozlesmeUyarlayici(
         // Kasa Giris — kasa/vardiya durum dogrulamasi uyarlayici icinde
         // FOR UPDATE ile yapilir; turetilmis anahtar tekil.
         await new KasaHareketSozlesmeUyarlayici(tenantBaglami).MusteriTahsilatYazAsync(
-            baglanti, islem, isletmeId, kasaId, vardiyaId.Value, tutar, belgeNo,
+            baglanti, islem, isletmeId, kasaId, vardiyaId.Value, tutar, tur.ToString(),
+            belgeNo,
             $"tahsilat:{tahsilat.Id}:kasa", kayitZamani, iptal);
 
         return new TahsilatSonucu(tahsilat.Id, belgeNo);

@@ -168,6 +168,9 @@ public sealed class AccountingTenantVeritabaniBaglami : DbContext
                 tablo.HasCheckConstraint("ck_kasahareket_id_v7", "uuid_extract_version(id) = 7");
                 tablo.HasCheckConstraint("ck_kasahareket_yon", "yon IN ('Giris', 'Cikis')");
                 tablo.HasCheckConstraint("ck_kasahareket_tutar", "tutar > 0");
+                tablo.HasCheckConstraint(
+                    "ck_kasahareket_odeme",
+                    "odeme_turu IS NULL OR odeme_turu IN ('Nakit', 'Kart', 'Banka')");
             });
             varlik.HasKey(kayit => kayit.Id).HasName("pk_kasa_hareket");
 
@@ -184,6 +187,9 @@ public sealed class AccountingTenantVeritabaniBaglami : DbContext
                 .HasColumnName("turu")
                 .HasConversion<string>()
                 .HasMaxLength(20);
+            varlik.Property(kayit => kayit.OdemeTuru)
+                .HasColumnName("odeme_turu")
+                .HasMaxLength(8);
             varlik.Property(kayit => kayit.BelgeNo)
                 .HasColumnName("belge_no")
                 .HasMaxLength(KasaHareket.BelgeNoAzamiUzunlugu);
@@ -199,6 +205,7 @@ public sealed class AccountingTenantVeritabaniBaglami : DbContext
             varlik.Property(kayit => kayit.KayitZamani).HasColumnName("kayit_zamani");
 
             varlik.Ignore(kayit => kayit.TersKayitMi);
+            varlik.Ignore(kayit => kayit.NakitEtkili);
             varlik.HasIndex(kayit => new { kayit.IsletmeId, kayit.Id })
                 .IsUnique()
                 .HasDatabaseName("ux_kasahareket_isletme_id");
