@@ -25,4 +25,13 @@ public interface IBelgeNumaraSozlesmesi
         Guid isletmeId,
         int yil,
         CancellationToken iptal = default);
+
+    // TAH-YYYY-NNNNNN biciminde siradaki tahsilat makbuz numarasi
+    // (TBP-144 / SOT-ACC-002 sozlesmesi 2.3; BelgeTuru.Tahsilat).
+    Task<string> SonrakiTahsilatNumarasiAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        int yil,
+        CancellationToken iptal = default);
 }
