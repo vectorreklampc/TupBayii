@@ -1828,3 +1828,27 @@ WORK_DONE TBP-144 (2026-12-20, PR #107, squash bd16499)
   Npgsql timeout flake — izole 18/18 yesil). CI 6/6.
 - Siradaki: TBP-147 gun sonu akisi (sayim farki + vardiya kapanis
   mutabakati, BeklenenKasa uzerine).
+
+## WORK_DONE — Flutter SDK 3.41.6 -> 3.50.1 (Dart 3.14) yukseltmesi (PR #111, squash 4a95dc7)
+
+TBP-146'nin uretilen-istemci determinizm kapisi yerelde dusmustu: yerel SDK
+3.50.1, repo pin'i 3.41.6 ve --enforce-lockfile SDK kisitini bozuyordu.
+Karar: geriye pinli SDK kurmak yerine repo one yukseltildi.
+
+- .github/workflows/quality.yml flutter pin'i 3.41.6 -> 3.50.1; CLAUDE.md
+  teknoloji tablosu guncellendi; flutter/pubspec.lock yeniden cozuldu
+  (Dart kisiti ^3.11.4 zaten 3.14'u karsiliyor, pubspec degismedi).
+- Kirik degisiklik: material.dart deprecated -> package:material_ui
+  ^1.14.0 (4 pubspec), 14 dosyada import degisimi. ink_sparkle.frag
+  shader'i test/build bundle'i icin kok flutter/pubspec.yaml ve iki app
+  pubspec'ine deklare edildi.
+- Android toolchain: Gradle 8.14 -> 9.5.0, AGP 8.11.1 -> 9.3.1, Kotlin
+  2.2.20 -> 2.4.20 (3.50.1 sablon degerleri; min Gradle 9.3.1 sarti).
+  kotlinOptions -> kotlin { compilerOptions } DSL'i; migrator flag'leri
+  (builtInKotlin=false/newDsl=false) korundu.
+- Uretilen flutter istemcisi 3.50.1 altinda sifir diff — kod degisimi yok.
+- Kapilar: dart format temiz, flutter analyze temiz, tup_api/tup_auth/
+  tup_mobile/tup_desktop testleri yesil; yerel flutter build apk --debug
+  basarili; CI 6/6 (Flutter job 5m34s ilk 3.50.1 kosusunda gecti).
+- Not: yerel makinede PATH SDK'si artik repo pin'iyle ayni (3.50.1);
+  C:\Flutter\flutter-3.41.6 pin'li kopya artik gerekli degil.
