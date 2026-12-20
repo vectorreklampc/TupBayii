@@ -1742,3 +1742,24 @@ WORK_DONE TBP-144 (2026-12-20, PR #107, squash bd16499)
   birim. Tam suit 461 birim + 69 mimari + 965/971 (6 bilinen Npgsql flake —
   izole 30/30 yesil). Codex review temiz. CI 6/6.
 - Siradaki: TBP-145 gider modeli (sozlesme §2.4, IGiderSozlesmesi).
+
+## WORK_DONE — TBP-145 operasyonel gider modeli (PR #108, squash bc5b5be)
+
+- `Gider` aggregate + kapali `GiderTuru` (Personel/Yakit/Bakim/Kira/
+  VergiResmi/Nakliye/Diger); 'Diger' turu aciklama zorunlu — domain
+  guard + ck_gider_aciklama cift katman; belge no uretilmez (§5 defer).
+- `tup.gider` (GiderSurumu 20261226080000): ux_gider_idempotency +
+  tek yonlu Kaydedildi -> IptalEdildi kilit trigger'i.
+- `IGiderSozlesmesi` (GiderSozlesmeUyarlayici): owner-call conn+tx —
+  intent-key replay + savepoint unique claim; operasyon ayarlari
+  fail-closed yetki kapisi (satir yoksa GIDER_YETKI); acik vardiya
+  zorunlu (VARDIYA_YOK); kasa GiderOdemesi 'gider:{id}:kasa' ayni tx
+  (INV-FIN-003); ters 'gider-ters:{id}' + IptalEt tek tx (INV-FIN-002).
+- Codex 2 tur: P2 Enum.TryParse sayisal-string bypass -> Enum.IsDefined
+  + sayisal ret testi; tur-2 temiz.
+- Test: 10 birim + 7 entegrasyon yeni; odakli 56/56. Tam suit
+  471 birim + 69 mimari + 971/979 (8 bilinen Npgsql flake — izole
+  26/26 yesil). CI 6/6.
+- Siradaki: insan bulgusuyla kasa kurali duzeltmesi (beklenen fiziksel
+  nakit ayrimi + acilis devri cift-sayim) ardindan TBP-146 beklenen kasa
+  mutabakati.
