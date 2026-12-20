@@ -660,3 +660,14 @@ acildi.
   endpoint yasak) — akis ticket'larinin kapsami; resolver dispatch
   de ayni sekilde ertelendi.
 - Siradaki: P13 giris GATE'leri karsili — TBP-166'dan devam.
+### REVIEW | TBP-166 | 2026-12-21 | ACCEPTED
+- Dort machine kaydi State Machine standardi §2 semasini tam tasir;
+  transition'lar kaynak-acik, terminaller ve tek tanimli cikislar
+  dogru (Iade yalniz Basarili'den; GeriAlindi her kaynaktan acikca
+  listeli). SOT-LIC/DEV/BIL sahiplik sinirlari ve Master-DB whitelist
+  ile uyumlu; hata namespace'leri SUB/LIC/DEV/PAY_STATE_*.
+- Abonelik-lisans ayni Master DB transaction'inda — ara durum yapisal
+  olarak engelli; SubscriptionPaid tek cross-domain kanal (INV-PAY-003).
+- Offline artefact siniri: istemci kapisi yok ama server fail-closed
+  enforcement §4'te sabit — ADR-010 ile celismez; §8 kayitli.
+- Kanit: PR #127 (squash efe3269), CI 6/6, codex 2 tur sonrasi temiz.

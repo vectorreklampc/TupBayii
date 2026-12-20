@@ -2201,3 +2201,29 @@ WORK_DONE TBP-164 (2026-12-21, insan onayi)
 - Kayit: review.md ACCEPTED(insan onayi); todo.md P12 DONE / P13 acik.
 - Siradaki: TBP-165 P13 Epic (claim edilmez) -> TBP-166 abonelik/
   lisans state machine tanimi.
+
+WORK_DONE TBP-166 (2026-12-21)
+- P13 normatif sozlesmesi docs/mimari/Lisanslama-Abonelik-Odeme-ve-Cihaz-Sahiplik-Sozlesmesi.md:
+  SM-SUB-001 Abonelik (Trial/Aktif/Grace/Askida/Iptal/SuresiDoldu),
+  SM-LIC-001 Lisans (Beklemede/Aktif/Askida/GeriAlindi — abonelikle
+  ayni Master DB transaction'inda, ara durum yasak), SM-DEV-001 Cihaz
+  (Kayitli/Aktif/Askida/GeriAlindi + CIHAZ_LIMIT_ASIMI guard'u),
+  SM-PAY-001 OdemeNiyeti (Beklemede/Islemede/Basarili/Basarisiz/Iptal/
+  Iade; Basarisiz yeni denemeyle Islemede'ye doner).
+- Billing->Licensing siniri: SubscriptionPaid contract event'i tek kanal
+  (INV-PAY-003); Licensing provider webhook'unu yorumlayamaz, Billing
+  lisans state'ine yazamaz; event idempotent tuketim.
+- §4 enforcement matrisi: Trial/Aktif/Grace tam; Askida read-only
+  (LIC_SUSPENDED); Iptal/SuresiDoldu read-only (LIC_EXPIRED); lisans
+  yoksa LIC_YOK; bekleyen outbox zarflari korunur.
+- §5 webhook: imza (INV-PAY-001) + providerOlayId UNIQUE dedup +
+  monoton sira (INV-PAY-002); SirasiBelirsiz karantina — sessiz
+  uygulanmaz; atomik dedup claim (check-then-act yok).
+- §6 ADR-010: imza/rotasyon/sure/clock-tamper Human Gate -> TBP-172;
+  ara-donemde istemci offline lisans kapisi yok, server sync-kabul
+  enforcement fail-closed — §8'e kayitli.
+- Codex 2 tur: lisans atomikligi (P2), §4/§6 artefact celiskisi (P2);
+  tur-2 temiz.
+- Kanit: PR #127 (squash efe3269), CI 6/6.
+- Siradaki: TBP-167 Master DB subscription/license/payment/device
+  modelleri (sozlesme §2 + Master-DB whitelist'i).
