@@ -17,6 +17,8 @@ public static class AccountingMigrationAdimlari
 
     public const string KasaSurumu = "20261219160000_KasaSema";
 
+    public const string TahsilatSurumu = "20261225100000_TahsilatSema";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // TBP-100 / SOT-ACC-001: cari ledger cekirdegi — append-only hareket
@@ -269,6 +271,89 @@ public static class AccountingMigrationAdimlari
                 "DROP TRIGGER IF EXISTS trg_kasahareket_truncate ON tup.kasa_hareket",
                 "CREATE TRIGGER trg_kasahareket_truncate BEFORE TRUNCATE " +
                 "ON tup.kasa_hareket FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
+            ]),
+
+        // TBP-144 / SOT-ACC-002 (sozlesme §2.3): musteri tahsilat makbuzu.
+        // Intent anahtari tekildir; kayit yalniz Tamamlandi -> IptalEdildi
+        // tek yonlu gecis yapar — ters cari/kasa satirlari ayni tx'tedir
+        // (INV-FIN-002), makbuz silinmez.
+        new TenantMigrationAdimi(
+            TahsilatSurumu,
+            [
+                "CREATE TABLE IF NOT EXISTS tup.tahsilat (" +
+                "id uuid CONSTRAINT pk_tahsilat PRIMARY KEY, " +
+                "isletme_id uuid NOT NULL, " +
+                "musteri_id uuid NOT NULL, " +
+                "kasa_id uuid NOT NULL, " +
+                "vardiya_id uuid NOT NULL, " +
+                "tutar numeric(19,4) NOT NULL, " +
+                "odeme_turu varchar(8) NOT NULL, " +
+                "belge_no varchar(32) NOT NULL, " +
+                "durum varchar(12) NOT NULL, " +
+                "idempotency_key varchar(64) NOT NULL, " +
+                "kaydeden_kullanici_id uuid NOT NULL, " +
+                "kayit_zamani timestamptz NOT NULL, " +
+                "is_gunu date NOT NULL, " +
+                "iptal_zamani timestamptz, " +
+                "iptal_eden_kullanici_id uuid, " +
+                "CONSTRAINT ck_tahsilat_id_v7 CHECK (uuid_extract_version(id) = 7), " +
+                "CONSTRAINT ck_tahsilat_tutar CHECK (tutar > 0), " +
+                // 'Cari' tabloya yazilamaz — mahsup akisi sozlesme §5 defer.
+                "CONSTRAINT ck_tahsilat_odeme CHECK (odeme_turu IN ('Nakit', 'Kart', 'Banka')), " +
+                "CONSTRAINT ck_tahsilat_durum CHECK (durum IN ('Tamamlandi', 'IptalEdildi')), " +
+                "CONSTRAINT ck_tahsilat_iptal CHECK (" +
+                "(durum = 'Tamamlandi' AND iptal_zamani IS NULL AND iptal_eden_kullanici_id IS NULL) OR " +
+                "(durum = 'IptalEdildi' AND iptal_zamani IS NOT NULL AND iptal_eden_kullanici_id IS NOT NULL)), " +
+                "CONSTRAINT fk_tahsilat_musteri FOREIGN KEY (isletme_id, musteri_id) " +
+                "REFERENCES tup.musteri (isletme_id, id), " +
+                "CONSTRAINT fk_tahsilat_kasa FOREIGN KEY (isletme_id, kasa_id) " +
+                "REFERENCES tup.kasa (isletme_id, id), " +
+                "CONSTRAINT fk_tahsilat_vardiya FOREIGN KEY (isletme_id, vardiya_id) " +
+                "REFERENCES tup.vardiya (isletme_id, id))",
+
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_tahsilat_isletme_id " +
+                "ON tup.tahsilat (isletme_id, id)",
+
+                // INV-FIN-004: tahsilat intent anahtari tenant icinde tekildir.
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_tahsilat_idempotency " +
+                "ON tup.tahsilat (isletme_id, idempotency_key)",
+
+                // Makbuz ve gun sonu raporlari kasa+gun bazli sirali okur.
+                "CREATE INDEX IF NOT EXISTS ix_tahsilat_kasa_gun " +
+                "ON tup.tahsilat (isletme_id, kasa_id, is_gunu)",
+                "CREATE INDEX IF NOT EXISTS ix_tahsilat_musteri " +
+                "ON tup.tahsilat (isletme_id, musteri_id, kayit_zamani)",
+
+                // Tek yonlu gecis: yalniz Tamamlandi -> IptalEdildi; iptal
+                // alanlari disinda kayit alani degismez; iptal edilmis
+                // makbuz immutable'dir (vardiya_kilit_engelle emsali).
+                "CREATE OR REPLACE FUNCTION tup.tahsilat_kilit_engelle() RETURNS trigger " +
+                "LANGUAGE plpgsql AS $$ " +
+                "BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "RAISE EXCEPTION 'TAHSILAT_KILIT: tahsilat makbuzu silinemez.'; " +
+                "END IF; " +
+                "IF OLD.durum = 'IptalEdildi' THEN " +
+                "RAISE EXCEPTION 'TAHSILAT_KILIT: iptal edilmis tahsilat degistirilemez.'; " +
+                "END IF; " +
+                "IF NEW.durum <> 'IptalEdildi' " +
+                "OR NEW.id <> OLD.id OR NEW.isletme_id <> OLD.isletme_id " +
+                "OR NEW.musteri_id <> OLD.musteri_id OR NEW.kasa_id <> OLD.kasa_id " +
+                "OR NEW.vardiya_id <> OLD.vardiya_id OR NEW.tutar <> OLD.tutar " +
+                "OR NEW.odeme_turu <> OLD.odeme_turu OR NEW.belge_no <> OLD.belge_no " +
+                "OR NEW.idempotency_key <> OLD.idempotency_key " +
+                "OR NEW.kaydeden_kullanici_id <> OLD.kaydeden_kullanici_id " +
+                "OR NEW.kayit_zamani <> OLD.kayit_zamani OR NEW.is_gunu <> OLD.is_gunu THEN " +
+                "RAISE EXCEPTION 'TAHSILAT_KILIT: tahsilat yalniz iptal gecisiyle kapanir; kayit alanlari degismez.'; " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_tahsilat_kilit ON tup.tahsilat",
+                "CREATE TRIGGER trg_tahsilat_kilit BEFORE UPDATE OR DELETE " +
+                "ON tup.tahsilat FOR EACH ROW EXECUTE FUNCTION tup.tahsilat_kilit_engelle()",
+                "DROP TRIGGER IF EXISTS trg_tahsilat_truncate ON tup.tahsilat",
+                "CREATE TRIGGER trg_tahsilat_truncate BEFORE TRUNCATE " +
+                "ON tup.tahsilat FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
             ]),
     ];
 }
