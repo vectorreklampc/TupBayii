@@ -95,10 +95,12 @@ senaryo politikası:
 
 | Senaryo | Politika | Sonuç durumu |
 | --- | --- | --- |
-| Aynı `komutId` tekrar | Dedupe — ilk kabul edilmiş kayıt replay edilir | `KabulEdildi` (replay) |
+| Aynı `komutId` + aynı zarf içeriği tekrar | Dedupe — ilk kabul edilmiş kayıt replay edilir | `KabulEdildi` (replay) |
+| Aynı `komutId` + farklı zarf içeriği | Kimlik başka zarfa bindirilemez — kayıtlı karar dönmez | `Rejected` (`ZARF_UYUMSUZ`) |
 | Aynı `idempotencyKey` + aynı payload | Domain idempotency replay'i | `KabulEdildi` (replay) |
 | Aynı `idempotencyKey` + farklı payload | `IDEMPOTENCY_CONFLICT` | `Rejected` |
 | Sıra boşluğu (`cihazSirasi` atlaması) | Komut bağımsız doğrulanır; boşluk `audit'e siraya_gore_bosluk` olarak yazılır — komut bekletilmez | Kural sonucu |
+| Aynı `(cihaz, cihazSirasi)` farklı `komutId` | Sıra tek tüketilir; tüketilmemiş geç-gelen sıra ise bağımsız doğrulanır | `Rejected` (`SIRA_DEDUPE`) / Kural sonucu |
 | Stale base-version (payload beklenen domain state'inden türetilmiş) | Domain'in optimistic-version/barrier kuralı geçer; çözülemezse `Conflicted` | `Rejected` veya `Conflicted` |
 | `teslim-et`'te fiyat uyumsuzlugu: payload `beklenenBirimFiyat`/`beklenenToplam` tasir; server mevcut fiyatla birebir eslesirse isler, farkliysa yeni fiyatla otomatik islem **yasak** — musteriye gosterilen tutar beyani vardir | `Conflicted` (`FIYAT_UYUMSUZ`) → Conflict Review |
 | Finans/stok etkili çakışma (ör. offline teslim-et başka teslimatın son stokuyla çakışır) | Otomatik merge yok — `Conflicted` → Conflict Review | `Conflicted` |
