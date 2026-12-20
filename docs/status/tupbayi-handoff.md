@@ -1870,3 +1870,25 @@ Karar: geriye pinli SDK kurmak yerine repo one yukseltildi.
   (17 bilinen Npgsql timeout flake — izole yesil); format temiz; CI 6/6.
 - Siradaki: TBP-148 kapali donem kilidi (§2.6 adim 4 GUN_KAPALI
   DB trigger'i) ve §3 correction policy.
+
+## WORK_DONE — TBP-148 kapali donem kilidi + duzeltme kaydi (2026-12-20)
+
+- PR: #113 (squash `c474cee`), branch `feature/tbp-148-kapali-donem-kilidi`, worktree `.worktrees/tbp-148` temizlendi.
+- Kapsam (sozlesme §2.6 adim 4 + §3): `KapaliDonemKilidiSurumu` migration —
+  `kasa_hareket` ve `vardiya` INSERT trigger'lari `(isletme, kasa, is_gunu)`
+  `gun_sonu` satirini FOR UPDATE kilitler; `Kapali` → `GUN_KAPALI`. Vardiya
+  gunu = `acilis_zamani` Istanbul tarihi (IsGunuTuret ile ayni dilim).
+  `IKasaHareketSozlesmesi.DuzeltmeKaydiYazAsync` — ters kaydi **acik gune** +
+  kasanin acik vardiyasina (yoksa NULL) yazar; orijinal degismez,
+  `belge_no`=DUZ-* (`SonrakiDuzeltmeNumarasiAsync`, BelgeTuru.Duzeltme).
+  Kapali gunu yeniden acma yok — §5 defer.
+- Codex turleri: tur-1 P1 (farkli anahtar+icerikle ikinci duzeltme sessizce
+  basarili sayiliyordu → `DuzeltmeUyumluMu` belge/aciklama/gun karsilastirmasi
+  + regresyon testleri); tur-2 P2 (by-key replay'de `Aciklama` eksikti);
+  tur-3 temiz.
+- Ic hatalar: yaris testi tek tx'teydi — FOR UPDATE commit'siz satiri
+  goremez; sayim ayri commit'e tasindi. GiderSahnesi devir=0 → AcilisDevir
+  senaryosu devirli ikinci kasaya alindi.
+- Kapilar: 81/81 odakli Accounting entegrasyon; tam suit 989/1013 (24
+  Npgsql connect-timeout flake — izole 24/24 yesil); format temiz; CI 6/6.
+- Siradaki: TBP-149 cash/cari/day-close audit ve rapor projection.
