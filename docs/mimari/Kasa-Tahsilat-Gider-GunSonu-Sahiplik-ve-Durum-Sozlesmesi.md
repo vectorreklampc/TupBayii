@@ -426,7 +426,7 @@ Concurrency bariyerleri (TBP-150 GS paketinin oracle kaynagi):
 | TBP-147 gun sonu sayim/fark/onay | §2.6 | Sayim→fark→onay zinciri; fark sifir tek-adim kapanis; onay yetkisi; acik vardiyalarin kapanisi |
 | TBP-148 kapali-donem kilidi | §2.6 adim 4, §3 | `GUN_KAPALI` trigger ret'i; acik gune DUZ correction; orijinal kayit degismez |
 | TBP-149 audit/rapor projection | §2.8 | denetim_iz append-only kaniti; rapor_kasa_gun/rapor_cari_bakiye trigger beslemesi; deger-denetimli guard ret'leri; rebuild determinizmi; rapor_uyum drift tespit/onarim; 3 event contract'i registry'de |
-| TBP-150 test paketi | §4 | GS belgesi: duplicate tahsilat, concurrent gun-kapat, kasa-acis yarisi, gun kilidi oracle'lari |
+| TBP-150 test paketi | §4 | `docs/mimari/Kasa-GunSonu-Golden-Senaryolari.md` (GS-TBP-150-01..05): duplicate tahsilat, concurrent gun-kapat, kasa-acis yarisi, gun kilidi, sayim-onay bariyeri ve reconciliation oracle'lari |
 | TBP-151 P11-GATE | butun | §5.2 kriterleri |
 
 ## 7. Onay ve durum
