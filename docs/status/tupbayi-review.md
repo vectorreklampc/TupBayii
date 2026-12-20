@@ -650,3 +650,13 @@ acildi.
   tutarli.
 - Kanit: PR #126 (squash 6051ef1), CI 6/6, sync 59/59 + db 39/39 +
   mobile 21/21 + desktop 7/7, codex 4 tur sonrasi temiz.
+### REVIEW | TBP-164 | 2026-12-21 | ACCEPTED (insan onayi)
+- P12-GATE: faz cikisi insan onayi ile kapatildi. 9/9 is Done
+  (TBP-153..163, PR #116-126, her biri CI 6/6 + codex temiz tur);
+  sozlesme §7 dogrulama matrisi per-ticket kanitla karsilandi;
+  §8 defer kayitlari acik ve belgeli.
+- Bilinen sinir beyan edildi: HTTP sync endpoint'i henuz yok
+  (EndpointYokSyncGonderici durust SyncGeciciHata; sozlesmesiz
+  endpoint yasak) — akis ticket'larinin kapsami; resolver dispatch
+  de ayni sekilde ertelendi.
+- Siradaki: P13 giris GATE'leri karsili — TBP-166'dan devam.

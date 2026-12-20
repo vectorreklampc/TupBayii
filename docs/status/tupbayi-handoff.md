@@ -2187,3 +2187,17 @@ WORK_DONE TBP-163 (2026-12-21)
 - Kanit: PR #126 (squash 6051ef1), CI 6/6, sync 59/59 + db 39/39 +
   mobile 21/21 + desktop 7/7, analyze/format temiz.
 - Siradaki: TBP-164 P12-GATE (insan onayi).
+
+WORK_DONE TBP-164 (2026-12-21, insan onayi)
+- P12-GATE politika 5.2'nin 6 kriteri saglandi: 9/9 is Done
+  (TBP-153..163, PR #116-126), cikis kaniti Offline-Senkronizasyon
+  sozlesmesi §7 matrisi + per-ticket acceptance testleri, acik karar
+  yok (defer'ler §8'de belgeli), risk kapilari gecmis (her PR CI 6/6 +
+  codex tur-sonu temiz), kanit kayitli, cycle/bypass yok.
+- Fazin bilinen siniri: HTTP sync endpoint'i yok —
+  EndpointYokSyncGonderici SyncGeciciHata doner (zarf Pending kalir);
+  resolver dispatch akis ticket'larina ait. §8 "Conflict Review UI"
+  defer'i TBP-161 ile kapandi.
+- Kayit: review.md ACCEPTED(insan onayi); todo.md P12 DONE / P13 acik.
+- Siradaki: TBP-165 P13 Epic (claim edilmez) -> TBP-166 abonelik/
+  lisans state machine tanimi.
