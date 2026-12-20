@@ -606,3 +606,15 @@ acildi.
   Conflicted'i kapsar (uq_senkom_cihaz_sira predicate'i guncellendi).
 - Kanit: 25/25 entegrasyon testi (Conflict/Ret/replay/kayitsiz-tip
   senaryolari), CI 6/6, codex tek tur temiz.
+
+### REVIEW | TBP-161 | 2026-12-20 | ACCEPTED
+- Conflict Review sozlesme §4/§6 ile uyumlu: terminal zarflar immutable
+  kalir, retry yeni komutId + yeni idempotencyKey'li yeni zarf; discard
+  kaydi korur. §2 satir-41 "retry yeni key uretmez" transport retry'i
+  kapsar — celiski yok, kodda belgeli.
+- tekrarDenenenKomutId zinciri + UNIQUE kisit tek yerine-gecen invarianti;
+  koordinator bagimli komutun onculunu zincir sonuna cozumler (§4
+  bagimlilik retry sonrasi kopmaz). Cross-screen yarisi UNIQUE →
+  OutboxTekrarCakismasi → UI'da kontrollu yenileme.
+- Kanit: sync 49/49 + db 38/38 (v5 migration + TEKRAR_DEDUPE) + mobile
+  16/16 widget testi, CI 6/6, codex 5 tur sonrasi temiz.

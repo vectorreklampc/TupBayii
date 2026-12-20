@@ -2115,3 +2115,25 @@ WORK_DONE TBP-160 (2026-12-20)
 - Codex tek tur temiz. Kanit: PR #123 (squash 6e10e9c), CI 6/6,
   SenkronVeritabaniTests 25/25.
 - P12 kapsamindaki son is. GATE adimi todo.md'ye gore P12-GATE'e gider.
+
+WORK_DONE TBP-161 (2026-12-20)
+- ConflictReviewEkrani (apps/tup_mobile): sozlesme §4/§6 — terminal
+  Rejected/Conflicted zarflar aksiyonBekleyenler uzerinden rozetle;
+  Tekrar dene yeni komutId + yeni idempotencyKey'li YENI zarf uretir
+  (orijinal immutable), Kaldir discard (kayit korunur); kart-basi
+  islem kilidi + OutboxTekrarCakismasi catch (cross-screen yarista
+  kontrollu yenileme).
+- KuryeGorevlerEkrani'ne opsiyonel SenkronBaglami (depo+tenant+cihaz);
+  Figma Senkron tile'i ekrani acar — gercek depo baglantisi akis
+  ticket'larinin kapsami.
+- tup_sync: tekrarDenenenKomutId alani + tekrarBul portu + koordinator
+  terminal-oncul retry-zincir cozumu (yerine-gecen KabulEdildi → bagimli
+  gonderilebilir); TEKRAR_DEDUPE kararli kod.
+- tup_database: schema v5 — kolon + UNIQUE(tekrar_denenen_komut_id)
+  tek yerine-gecen invarianti; v4->v5 additive migration.
+- Codex 5 tur: oncul-zincir cozumu, migration duplicate-column bug'i
+  (from>=2 guard), double-tap yarisi (UNIQUE + UI kilidi + catch);
+  tur-5 temiz.
+- Kanit: PR #124 (squash 5fbedea), CI 6/6, sync 49/49 + db 38/38 +
+  mobile 16/16 (widget testleri), analyze/format temiz.
+- Siradaki: TBP-162 kontrollu offline POS/Delivery/Collection akislari.
