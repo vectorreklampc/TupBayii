@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:tup_sync/tup_sync.dart';
 
@@ -5,11 +7,6 @@ import '../senkron/conflict_review_ekrani.dart';
 import 'kurye_modeli.dart';
 import 'kurye_tema.dart';
 import 'teslimat_detay_ekrani.dart';
-
-/// Conflict Review acilisi icin senkron baglami: outbox deposu +
-/// `(tenant, cihaz)` kapsami. Verilmezse `Senkron` tile'i inert kalir
-/// (yerel depo kurulumu akis ticket'larina ait).
-typedef SenkronBaglami = ({OutboxDeposu depo, String tenantId, String cihazId});
 
 enum _GorevFiltre { tumu, bekleyen, yolda }
 
@@ -33,6 +30,12 @@ class KuryeGorevlerEkrani extends StatefulWidget {
 
 class _KuryeGorevlerEkraniState extends State<KuryeGorevlerEkrani> {
   _GorevFiltre _filtre = _GorevFiltre.tumu;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(widget.akis.senkronDurumunuYenile());
+  }
 
   List<KuryeGorev> get _gorunenGorevler => switch (_filtre) {
     _GorevFiltre.tumu => widget.akis.gorevler,
@@ -109,6 +112,7 @@ class _KuryeGorevlerEkraniState extends State<KuryeGorevlerEkrani> {
         builder: (_) => TeslimatDetayEkrani(akis: widget.akis, gorev: gorev),
       ),
     );
+    unawaited(widget.akis.senkronDurumunuYenile());
     setState(() {});
   }
 
@@ -123,6 +127,7 @@ class _KuryeGorevlerEkraniState extends State<KuryeGorevlerEkrani> {
         ),
       ),
     );
+    unawaited(widget.akis.senkronDurumunuYenile());
     setState(() {});
   }
 }
@@ -442,6 +447,17 @@ class _GorevKarti extends StatelessWidget {
                 ),
               ),
               KuryeRozet(etiket: rozet, renk: renk),
+              if (gorev.senkronRozeti != SenkronRozetDurumu.yok) ...[
+                const SizedBox(width: 6),
+                KuryeRozet(
+                  etiket: gorev.senkronRozeti == SenkronRozetDurumu.bekliyor
+                      ? 'SENKRON'
+                      : 'İNCELE',
+                  renk: gorev.senkronRozeti == SenkronRozetDurumu.bekliyor
+                      ? KuryeRenkler.indigo
+                      : KuryeRenkler.tehlike,
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 4),

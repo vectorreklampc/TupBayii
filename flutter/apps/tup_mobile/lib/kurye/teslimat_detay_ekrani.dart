@@ -59,19 +59,40 @@ class _TeslimatDetayEkraniState extends State<TeslimatDetayEkrani> {
           ),
           _AksiyonBar(
             gorev: gorev,
-            yolaCik: () {
-              widget.akis.yolaCik(gorev);
-              setState(() {});
-            },
+            yolaCik: () => _aksiyonCalistir(
+              () => widget.akis.yolaCik(gorev),
+              () => setState(() {}),
+            ),
             basarisiz: () => _basarisizaGit(),
-            teslimEt: () {
-              widget.akis.teslimEt(gorev);
-              Navigator.of(context).pop();
-            },
+            teslimEt: () =>
+                _aksiyonCalistir(() => widget.akis.teslimEt(gorev), () {
+                  if (mounted) Navigator.of(context).pop();
+                }),
           ),
         ],
       ),
     );
+  }
+
+  /// Enqueue/aksiyon sonucunu bekler: basarida [basarida], hatada
+  /// SnackBar ile geri bildirim — basarisiz outbox yazimi sessiz
+  /// birakilmaz (TBP-162 codex bulgusu).
+  Future<void> _aksiyonCalistir(
+    Future<void> Function() aksiyon,
+    VoidCallback basarida,
+  ) async {
+    try {
+      await aksiyon();
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('İşlem senkron kuyruğuna yazılamadı; tekrar deneyin.'),
+        ),
+      );
+      return;
+    }
+    if (mounted) basarida();
   }
 
   Future<void> _basarisizaGit() async {

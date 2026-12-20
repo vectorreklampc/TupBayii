@@ -14,4 +14,8 @@ abstract final class TupRenkler {
   // Basari bandi Figma baglaminda verilmedi; gorsel dogrulama bekliyor.
   static const basariZemini = Color(0xFFECFDF5);
   static const basariMetni = Color(0xFF047857);
+
+  // Senkron-bekliyor/bilgi bandi (TBP-162): Figma dogrulamasi bekliyor.
+  static const bilgiZemini = Color(0xFFFFFBEB);
+  static const bilgiMetni = Color(0xFFB45309);
 }

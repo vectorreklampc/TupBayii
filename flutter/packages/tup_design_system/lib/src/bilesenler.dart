@@ -131,7 +131,7 @@ class TupButon extends StatelessWidget {
   }
 }
 
-enum TupUyariTuru { hata, basari }
+enum TupUyariTuru { hata, basari, bilgi }
 
 /// Figma `Uyari Bant`: istege bagli baslik ve mesaj. Ekran okuyuculara
 /// canli bolge olarak duyurulur.
@@ -152,6 +152,7 @@ class TupUyariBant extends StatelessWidget {
     final (zemin, metin) = switch (tur) {
       TupUyariTuru.hata => (TupRenkler.hataZemini, TupRenkler.hataMetni),
       TupUyariTuru.basari => (TupRenkler.basariZemini, TupRenkler.basariMetni),
+      TupUyariTuru.bilgi => (TupRenkler.bilgiZemini, TupRenkler.bilgiMetni),
     };
     return Semantics(
       liveRegion: true,

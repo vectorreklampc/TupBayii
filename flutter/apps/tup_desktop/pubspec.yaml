@@ -19,6 +19,8 @@ dependencies:
     path: ../../packages/tup_auth
   tup_design_system:
     path: ../../packages/tup_design_system
+  tup_sync:
+    path: ../../packages/tup_sync
 
 dev_dependencies:
   flutter_secure_storage: ^10.0.0

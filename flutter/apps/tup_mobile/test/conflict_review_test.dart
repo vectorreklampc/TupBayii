@@ -311,7 +311,17 @@ void main() {
       MaterialApp(
         home: KuryeGorevlerEkrani(
           akis: KuryeAkisModeli(kuryeAdi: 'Mehmet Kaya', gorevler: const []),
-          senkron: (depo: depo, tenantId: _tenant, cihazId: _cihaz),
+          senkron: (
+            depo: depo,
+            uretici: OfflineKomutUretici(
+              depo: depo,
+              tenantBeyani: _tenant,
+              cihazId: _cihaz,
+            ),
+            koordinator: null,
+            tenantId: _tenant,
+            cihazId: _cihaz,
+          ),
         ),
       ),
     );

@@ -2,6 +2,7 @@
 library;
 
 export 'src/komut_tipi_kumesi.dart';
+export 'src/offline_komut_uretici.dart';
 export 'src/outbox_deposu.dart';
 export 'src/outbox_zarf.dart';
 export 'src/projeksiyon_tazeligi.dart';

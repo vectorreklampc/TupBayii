@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+import 'package:tup_sync/tup_sync.dart';
 
 /// Kurye gorev/teslimat akisinin UI-side durum modeli (TBP-134).
 ///
@@ -8,7 +12,14 @@ import 'package:flutter/foundation.dart';
 /// yuzeyi henuz acilmadigindan model sahte veri ile beslenir; servis
 /// baglantisi endpoint karari ile eklenecek (docs/mimari/
 /// Siparis-Teslimat-Filo-Sahiplik-ve-Durum-Sozlesmesi.md §5).
+///
+/// TBP-162: `senkron` verilirse her durum gecisi §3 `Acik` kumedeki
+/// karsilik gelen komut tipinde outbox zarf uretir; uretilmeyen
+/// (yerel-only) akista davranis oncekiyle aynidir.
 enum GorevAkisDurumu { bekliyor, yolda, teslimEdildi, basarisiz }
+
+/// Gorev kartindaki senkron rozeti durumu (INV-OFF-004).
+enum SenkronRozetDurumu { yok, bekliyor, hata }
 
 /// `teslimat_denemesi.basarisiz_neden` kapali kumesi (sözlesme §2.3).
 enum BasarisizNedeni {
@@ -19,6 +30,14 @@ enum BasarisizNedeni {
 
   const BasarisizNedeni(this.etiket);
   final String etiket;
+
+  /// Zarf payload'ina yazilan kararli kod.
+  String get kod => switch (this) {
+    BasarisizNedeni.musteriYok => 'musteri-yok',
+    BasarisizNedeni.adresHatali => 'adres-hatali',
+    BasarisizNedeni.odemeReddi => 'odeme-reddi',
+    BasarisizNedeni.diger => 'diger',
+  };
 }
 
 /// Teslimat kalemi: FULL teslim + beklenen EMPTY iadesi.
@@ -67,22 +86,52 @@ class KuryeGorev {
   int denemeNo = 1;
   int alinanBos = 0;
 
+  /// Uretilen son zarfin komutId'si — §4 cascade icin sonraki zarf
+  /// `oncekiKomutId`'ye bu degeri tasir.
+  String? sonKomutId;
+
+  /// `teslim-et` (§3 Pending etkili) zarfi bekliyor mu — kart rozeti.
+  /// `KabulEdildi`'de temizlenir; terminal zarfta `senkronHatasi` olur.
+  bool senkronBekliyor = false;
+  bool senkronHatasi = false;
+
   int get beklenenBosToplam =>
       kalemler.fold(0, (toplam, k) => toplam + k.beklenenBos);
 
   int get teslimDoluToplam =>
       kalemler.fold(0, (toplam, k) => toplam + k.teslimDolu);
+
+  SenkronRozetDurumu get senkronRozeti => senkronHatasi
+      ? SenkronRozetDurumu.hata
+      : senkronBekliyor
+      ? SenkronRozetDurumu.bekliyor
+      : SenkronRozetDurumu.yok;
 }
 
 /// Gorev listesi + teslimat denemesi gecislerinin tek sahibi.
 /// Domain guard'lari yansitir: gecersiz gecis `StateError` uretir.
 class KuryeAkisModeli extends ChangeNotifier {
-  KuryeAkisModeli({this.kuryeAdi, List<KuryeGorev> gorevler = const []})
-    : gorevler = List.of(gorevler);
+  KuryeAkisModeli({
+    this.kuryeAdi,
+    List<KuryeGorev> gorevler = const [],
+    this.senkron,
+    this.actorKullaniciId,
+  }) : gorevler = List.of(gorevler) {
+    assert(
+      senkron == null || actorKullaniciId != null,
+      'senkron verilirse actorKullaniciId zorunlu',
+    );
+  }
 
   /// Oturumda kullanici adi tasiyan alan yok; bos birakilabilir.
   final String? kuryeAdi;
   final List<KuryeGorev> gorevler;
+
+  /// Kontrollu offline baglami; null ise akis yalniz yerel durum uretir.
+  final SenkronBaglami? senkron;
+
+  /// Zarf `actorKullaniciId` alani (oturum sahibi).
+  final String? actorKullaniciId;
 
   int get bekleyenSayisi =>
       gorevler.where((g) => g.durum == GorevAkisDurumu.bekliyor).length;
@@ -92,27 +141,67 @@ class KuryeAkisModeli extends ChangeNotifier {
       gorevler.where((g) => g.durum == GorevAkisDurumu.teslimEdildi).length;
 
   /// Teslimat Yuklendi -> Yolda (DispatchServisi.GorevYolaCikAsync eslenigi).
-  void yolaCik(KuryeGorev gorev) {
+  Future<void> yolaCik(KuryeGorev gorev) async {
     _beklenen(gorev, GorevAkisDurumu.bekliyor, 'YOLA_CIK');
+    await _uret(
+      komutTipi: 'gorev-yola-cik',
+      gorev: gorev,
+      idempotencyKey: 'gorev-yola-cik:${gorev.id}',
+      payload: {'gorevId': gorev.id, 'denemeNo': gorev.denemeNo},
+    );
+    // Enqueue basarili olduktan sonra durum ilerler — basarisiz yazimda
+    // gorev bekliyor'da kalir, aksiyon tamamlanmis gosterilmez.
     gorev.durum = GorevAkisDurumu.yolda;
     notifyListeners();
   }
 
   /// Deneme Yolda -> TeslimEdildi (TeslimEt orchestration'i TBP-135).
-  void teslimEt(KuryeGorev gorev) {
+  /// `teslim-et` §3 Pending etkili: kabul gelene dek `senkronBekliyor`
+  /// rozeti gorunur — bakiye/stok etkisi client'ta hesaplanmaz.
+  Future<void> teslimEt(KuryeGorev gorev) async {
     _beklenen(gorev, GorevAkisDurumu.yolda, 'TESLIM_ET');
+    final alindi = await _uret(
+      komutTipi: 'teslim-et',
+      gorev: gorev,
+      idempotencyKey: 'teslim-et:${gorev.id}:${gorev.denemeNo}',
+      payload: {
+        'gorevId': gorev.id,
+        'denemeNo': gorev.denemeNo,
+        'alinanBos': gorev.alinanBos,
+        'kalemler': [
+          for (final k in gorev.kalemler)
+            {
+              'tupAdi': k.tupAdi,
+              'teslimDolu': k.teslimDolu,
+              'beklenenBos': k.beklenenBos,
+            },
+        ],
+      },
+    );
     gorev.durum = GorevAkisDurumu.teslimEdildi;
+    if (alindi) gorev.senkronBekliyor = true;
     notifyListeners();
   }
 
   /// Deneme Yolda -> Basarisiz; yalniz denemeyi kapatir (§2.3).
   /// [kuyrugaAl] true ise gorev yeni deneme icin bekleyene doner.
-  void basarisizBildir(
+  Future<void> basarisizBildir(
     KuryeGorev gorev, {
     required BasarisizNedeni neden,
     required bool kuyrugaAl,
-  }) {
+  }) async {
     _beklenen(gorev, GorevAkisDurumu.yolda, 'BASARISIZ_BILDIR');
+    await _uret(
+      komutTipi: 'teslimat-basarisiz-bildir',
+      gorev: gorev,
+      idempotencyKey: 'teslimat-basarisiz-bildir:${gorev.id}:${gorev.denemeNo}',
+      payload: {
+        'gorevId': gorev.id,
+        'denemeNo': gorev.denemeNo,
+        'neden': neden.kod,
+        'kuyrugaAl': kuyrugaAl,
+      },
+    );
     if (kuyrugaAl) {
       gorev.denemeNo++;
       gorev.durum = GorevAkisDurumu.bekliyor;
@@ -128,6 +217,63 @@ class KuryeAkisModeli extends ChangeNotifier {
     if (sinirli == gorev.alinanBos) return;
     gorev.alinanBos = sinirli;
     notifyListeners();
+  }
+
+  /// Uretilen zarflarin durumunu depodan tazeleyip rozetleri gunceller.
+  /// `KabulEdildi` -> rozet kalkar; `Rejected`/`Conflicted` -> hata
+  /// rozeti (kayit Conflict Review'da aksiyon bekler).
+  Future<void> senkronDurumunuYenile() async {
+    final depo = senkron?.depo;
+    if (depo == null) return;
+    var degisti = false;
+    for (final gorev in gorevler) {
+      final komutId = gorev.sonKomutId;
+      if (komutId == null || !gorev.senkronBekliyor) continue;
+      final zarf = await depo.zarfBul(komutId);
+      switch (zarf?.durum) {
+        case ZarfDurumu.kabulEdildi:
+          gorev.senkronBekliyor = false;
+          degisti = true;
+        case ZarfDurumu.rejected || ZarfDurumu.conflicted:
+          gorev.senkronBekliyor = false;
+          gorev.senkronHatasi = true;
+          degisti = true;
+        default:
+          break;
+      }
+    }
+    if (degisti) notifyListeners();
+  }
+
+  /// §3 `Acik` tipte zarf uretip `sonKomutId` zincirini kurar. Donen
+  /// deger: zarf kuyruga alindi mi (`KomutKapali` icin false — bu
+  /// akisin tipleri acik oldugundan pratikte hep true).
+  Future<bool> _uret({
+    required String komutTipi,
+    required KuryeGorev gorev,
+    required String idempotencyKey,
+    required Map<String, Object?> payload,
+  }) async {
+    final baglam = senkron;
+    if (baglam == null) return false;
+    final sonuc = await baglam.uretici.urete(
+      komutTipi: komutTipi,
+      actorKullaniciId: actorKullaniciId!,
+      idempotencyKey: idempotencyKey,
+      payloadJson: jsonEncode(payload),
+      oncekiKomutId: gorev.sonKomutId,
+    );
+    if (sonuc is KomutKuyrugaAlindi) {
+      gorev.sonKomutId = sonuc.zarf.komutId;
+      unawaited(
+        baglam.koordinator?.senkronize(
+          tenantId: baglam.tenantId,
+          cihazId: baglam.cihazId,
+        ),
+      );
+      return true;
+    }
+    return false;
   }
 
   void _beklenen(KuryeGorev gorev, GorevAkisDurumu beklenen, String adim) {
