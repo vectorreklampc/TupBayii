@@ -95,6 +95,18 @@ export interface SatisTamamlamaIstegi {
    * @memberof SatisTamamlamaIstegi
    */
   fiyatOnayKullaniciId?: string;
+  /**
+   * POS kasa context'i. taslak=false ve Cari disinda odeme satiri varsa zorunludur (sozlesme 2.5); o satirlarin kasa etkisi SatisTahsilat koprusu olarak ayni islemde yazilir. Tamamen Cari satista opsiyoneldir.
+   * @type {string}
+   * @memberof SatisTamamlamaIstegi
+   */
+  kasaId?: string;
+  /**
+   * kasaId ile birlikte verilir; sahip kasanin bu subeye aitligini dogrular (uyumsuzlukta 422 KASA_UYGUNSUZ).
+   * @type {string}
+   * @memberof SatisTamamlamaIstegi
+   */
+  subeId?: string;
 }
 
 /**
@@ -140,6 +152,8 @@ export function SatisTamamlamaIstegiFromJSONTyped(
       json["fiyatOnayKullaniciId"] == null
         ? undefined
         : json["fiyatOnayKullaniciId"],
+    kasaId: json["kasaId"] == null ? undefined : json["kasaId"],
+    subeId: json["subeId"] == null ? undefined : json["subeId"],
   };
 }
 
@@ -168,5 +182,7 @@ export function SatisTamamlamaIstegiToJSONTyped(
     indirimTutari: ParaTutariToJSON(value["indirimTutari"]),
     indirimGerekcesi: value["indirimGerekcesi"],
     fiyatOnayKullaniciId: value["fiyatOnayKullaniciId"],
+    kasaId: value["kasaId"],
+    subeId: value["subeId"],
   };
 }

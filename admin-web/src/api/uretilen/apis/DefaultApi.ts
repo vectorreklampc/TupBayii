@@ -643,7 +643,7 @@ export class DefaultApi extends runtime.BaseAPI {
   }
 
   /**
-   * taslak=true iken yalniz Taslak satis kaydi acilir (stok/cari etkisi yok; aracLokasyonId/musteriLokasyonId/odemeler zorunlu degil). taslak=false (varsayilan) iken satis + belge no + stok teslim/iade hareketleri + cari posting tek atomik islemde yazilir (TBP-119…125 orchestration\'i). Fiyat/tutar/depozito snapshot\'lari istemci beyanidir; kalem birimFiyat listeBirimFiyati\'ndan farkliysa veya indirimTutari>0 ise isletme ayari fiyat_degisikligi_yonetici_onayi_zorunlu onay ister (fiyatOnayKullaniciId). Ayni Idempotency-Key + ayni istek ozeti replay, farkli ozet 409 SATIS_IDEMPOTENCY_CONFLICT dondurur. Is kurali reddi 422 doner; kararli kodlar x-error-codes\'tadir.
+   * taslak=true iken yalniz Taslak satis kaydi acilir (stok/cari etkisi yok; aracLokasyonId/musteriLokasyonId/odemeler zorunlu degil). taslak=false (varsayilan) iken satis + belge no + stok teslim/iade hareketleri + cari posting + Cari-disi odemelerin kasa SatisTahsilat kopruleri tek atomik islemde yazilir (TBP-119…126, TBP-146 orchestration\'i). Fiyat/tutar/depozito snapshot\'lari istemci beyanidir; kalem birimFiyat listeBirimFiyati\'ndan farkliysa veya indirimTutari>0 ise isletme ayari fiyat_degisikligi_yonetici_onayi_zorunlu onay ister (fiyatOnayKullaniciId). Ayni Idempotency-Key + ayni istek ozeti replay, farkli ozet 409 SATIS_IDEMPOTENCY_CONFLICT dondurur. Is kurali reddi 422 doner; kararli kodlar x-error-codes\'tadir.
    * Satis taslak kaydet veya tek adimda tamamla (TBP-126)
    */
   async completeSaleRaw(
@@ -706,7 +706,7 @@ export class DefaultApi extends runtime.BaseAPI {
   }
 
   /**
-   * taslak=true iken yalniz Taslak satis kaydi acilir (stok/cari etkisi yok; aracLokasyonId/musteriLokasyonId/odemeler zorunlu degil). taslak=false (varsayilan) iken satis + belge no + stok teslim/iade hareketleri + cari posting tek atomik islemde yazilir (TBP-119…125 orchestration\'i). Fiyat/tutar/depozito snapshot\'lari istemci beyanidir; kalem birimFiyat listeBirimFiyati\'ndan farkliysa veya indirimTutari>0 ise isletme ayari fiyat_degisikligi_yonetici_onayi_zorunlu onay ister (fiyatOnayKullaniciId). Ayni Idempotency-Key + ayni istek ozeti replay, farkli ozet 409 SATIS_IDEMPOTENCY_CONFLICT dondurur. Is kurali reddi 422 doner; kararli kodlar x-error-codes\'tadir.
+   * taslak=true iken yalniz Taslak satis kaydi acilir (stok/cari etkisi yok; aracLokasyonId/musteriLokasyonId/odemeler zorunlu degil). taslak=false (varsayilan) iken satis + belge no + stok teslim/iade hareketleri + cari posting + Cari-disi odemelerin kasa SatisTahsilat kopruleri tek atomik islemde yazilir (TBP-119…126, TBP-146 orchestration\'i). Fiyat/tutar/depozito snapshot\'lari istemci beyanidir; kalem birimFiyat listeBirimFiyati\'ndan farkliysa veya indirimTutari>0 ise isletme ayari fiyat_degisikligi_yonetici_onayi_zorunlu onay ister (fiyatOnayKullaniciId). Ayni Idempotency-Key + ayni istek ozeti replay, farkli ozet 409 SATIS_IDEMPOTENCY_CONFLICT dondurur. Is kurali reddi 422 doner; kararli kodlar x-error-codes\'tadir.
    * Satis taslak kaydet veya tek adimda tamamla (TBP-126)
    */
   async completeSale(

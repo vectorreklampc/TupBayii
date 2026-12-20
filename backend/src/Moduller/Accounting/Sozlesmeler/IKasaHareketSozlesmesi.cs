@@ -90,6 +90,22 @@ public interface IKasaHareketSozlesmesi
         DateTimeOffset kayitZamani,
         CancellationToken iptal = default);
 
+    // Satis koprusu icin kasa baglami cozumu — sozlesme §2.5. kasaId
+    // cagiranin POS/kasa context'inden acik verilir; sahip secim
+    // yapmaz, yalniz dogrular: kasa yoksa KASA_YOK, pasif veya
+    // verilen subeId ile uyumsuzsa KASA_UYGUNSUZ uretir. Kasa ve
+    // (varsa) acik vardiya FOR UPDATE kilitlenir — donen vardiya
+    // kimligi ayni tx icindeki SatisTahsilat yazimlarina tasinarak
+    // kapanis yarisi serilestirilir. Acik vardiya yoksa null doner
+    // (satis bloklanmaz, vardiyasiz istisna §2.5).
+    Task<Guid?> KasaBaglamCozAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid kasaId,
+        Guid subeId,
+        CancellationToken iptal = default);
+
     // Bagli ters satir (INV-FIN-002) — bir kayit en fazla bir kez
     // terslenir; ikinci cagri mevcut tersi replay eder.
     Task<Guid> TersKayitYazAsync(
@@ -97,6 +113,21 @@ public interface IKasaHareketSozlesmesi
         DbTransaction islem,
         Guid isletmeId,
         Guid orijinalHareketId,
+        string idempotencyAnahtari,
+        DateTimeOffset kayitZamani,
+        CancellationToken iptal = default);
+
+    // Orijinalin idempotency anahtariyla ters — cagiranin elinde hareket
+    // kimligi olmadan (or. satis iptali kendi turetilmis anahtar
+    // kalibini bildiginde) kullanilir. Orijinal anahtar kayitsizsa null
+    // doner — etkisi hic yazilmamis kaydin tersi uretmez (or. kasaId
+    // tasimayan eski satislar). Bulunursa TersKayitYazAsync ile ayni
+    // tek-ters/replay kurali uygulanir.
+    Task<Guid?> TersKayitAnahtarlaYazAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        string orijinalAnahtar,
         string idempotencyAnahtari,
         DateTimeOffset kayitZamani,
         CancellationToken iptal = default);

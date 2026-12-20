@@ -36,6 +36,10 @@ class SatisTamamlamaIstegi {
     this.indirimGerekcesi,
 
     this.fiyatOnayKullaniciId,
+
+    this.kasaId,
+
+    this.subeId,
   });
 
   /// true: yalniz Taslak kaydi acilir (lokasyon/odeme zorunlu degil, stok/cari etkisi yok). false: tek adimda Tamamlandi.
@@ -78,6 +82,14 @@ class SatisTamamlamaIstegi {
   @JsonKey(name: r'fiyatOnayKullaniciId', required: false, includeIfNull: false)
   final String? fiyatOnayKullaniciId;
 
+  /// POS kasa context'i. taslak=false ve Cari disinda odeme satiri varsa zorunludur (sozlesme 2.5); o satirlarin kasa etkisi SatisTahsilat koprusu olarak ayni islemde yazilir. Tamamen Cari satista opsiyoneldir.
+  @JsonKey(name: r'kasaId', required: false, includeIfNull: false)
+  final String? kasaId;
+
+  /// kasaId ile birlikte verilir; sahip kasanin bu subeye aitligini dogrular (uyumsuzlukta 422 KASA_UYGUNSUZ).
+  @JsonKey(name: r'subeId', required: false, includeIfNull: false)
+  final String? subeId;
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -90,7 +102,9 @@ class SatisTamamlamaIstegi {
           other.odemeler == odemeler &&
           other.indirimTutari == indirimTutari &&
           other.indirimGerekcesi == indirimGerekcesi &&
-          other.fiyatOnayKullaniciId == fiyatOnayKullaniciId;
+          other.fiyatOnayKullaniciId == fiyatOnayKullaniciId &&
+          other.kasaId == kasaId &&
+          other.subeId == subeId;
 
   @override
   int get hashCode =>
@@ -102,7 +116,9 @@ class SatisTamamlamaIstegi {
       odemeler.hashCode +
       indirimTutari.hashCode +
       indirimGerekcesi.hashCode +
-      fiyatOnayKullaniciId.hashCode;
+      fiyatOnayKullaniciId.hashCode +
+      kasaId.hashCode +
+      subeId.hashCode;
 
   factory SatisTamamlamaIstegi.fromJson(Map<String, dynamic> json) =>
       _$SatisTamamlamaIstegiFromJson(json);

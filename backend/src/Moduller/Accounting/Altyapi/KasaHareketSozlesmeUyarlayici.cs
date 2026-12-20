@@ -170,6 +170,86 @@ public sealed class KasaHareketSozlesmeUyarlayici(DogrulanmisTenantBaglami tenan
         return ters.Id;
     }
 
+    // Sozlesme §2.5 (TBP-146): satis koprusunun kasa baglam cozumu.
+    // Kasa FOR UPDATE kilitlenir; durum Aktif ve sube_id cagiranin
+    // subesiyle birebir uyumlu olmali — aksi halde KASA_UYGUNSUZ.
+    // Acik vardiya varsa onu da FOR UPDATE kilitler ve kimligini
+    // doner; yazim adiminin VardiyaDogrula'si kilidi zaten tutuldugu
+    // icin kapanis yarisi serilestirilir.
+    public async Task<Guid?> KasaBaglamCozAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid kasaId,
+        Guid subeId,
+        CancellationToken iptal = default)
+    {
+        BaglantiDogrula(baglanti, islem);
+
+        await using var komut = new NpgsqlCommand(
+            "SELECT durum, sube_id FROM tup.kasa " +
+            "WHERE isletme_id = @i AND id = @k FOR UPDATE",
+            (NpgsqlConnection)baglanti, (NpgsqlTransaction)islem);
+        komut.Parameters.AddWithValue("@i", isletmeId);
+        komut.Parameters.AddWithValue("@k", kasaId);
+        await using var okuyucu = await komut.ExecuteReaderAsync(iptal);
+        if (!await okuyucu.ReadAsync(iptal))
+        {
+            throw new InvalidOperationException($"KASA_YOK: kasa bulunamadi ({kasaId}).");
+        }
+
+        var durum = okuyucu.GetString(0);
+        var kasaSubeId = okuyucu.GetGuid(1);
+        await okuyucu.DisposeAsync();
+
+        if (durum != KasaDurumu.Aktif.ToString() || kasaSubeId != subeId)
+        {
+            throw new InvalidOperationException(
+                $"KASA_UYGUNSUZ: kasa bu islem icin uygun degil " +
+                $"(currentState={durum}, kasaSube={kasaSubeId}, istenenSube={subeId}).");
+        }
+
+        await using var vardiyaKomut = new NpgsqlCommand(
+            "SELECT id FROM tup.vardiya " +
+            "WHERE isletme_id = @i AND kasa_id = @k AND durum = 'Acik' FOR UPDATE",
+            (NpgsqlConnection)baglanti, (NpgsqlTransaction)islem);
+        vardiyaKomut.Parameters.AddWithValue("@i", isletmeId);
+        vardiyaKomut.Parameters.AddWithValue("@k", kasaId);
+        return (Guid?)await vardiyaKomut.ExecuteScalarAsync(iptal);
+    }
+
+    // TBP-146: satis iptal/ters akisi orijinali hareket kimligi yerine
+    // turetilmis anahtar kalibiyle bulur ('kasa-satis:{satisId}:{sira}').
+    // Orijinal kayitsizsa null doner — etkisi hic yazilmamis kayda ters
+    // uretmez.
+    public async Task<Guid?> TersKayitAnahtarlaYazAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        string orijinalAnahtar,
+        string idempotencyAnahtari,
+        DateTimeOffset kayitZamani,
+        CancellationToken iptal = default)
+    {
+        BaglantiDogrula(baglanti, islem);
+
+        await using var komut = new NpgsqlCommand(
+            "SELECT id FROM tup.kasa_hareket " +
+            "WHERE isletme_id = @i AND idempotency_key = @a",
+            (NpgsqlConnection)baglanti, (NpgsqlTransaction)islem);
+        komut.Parameters.AddWithValue("@i", isletmeId);
+        komut.Parameters.AddWithValue("@a", orijinalAnahtar);
+        var orijinalId = (Guid?)await komut.ExecuteScalarAsync(iptal);
+        if (orijinalId is null)
+        {
+            return null;
+        }
+
+        return await TersKayitYazAsync(
+            baglanti, islem, isletmeId, orijinalId.Value, idempotencyAnahtari,
+            kayitZamani, iptal);
+    }
+
     public async Task<IReadOnlyList<KasaHareketSatiri>> HareketListeleAsync(
         DbConnection baglanti,
         DbTransaction? islem,

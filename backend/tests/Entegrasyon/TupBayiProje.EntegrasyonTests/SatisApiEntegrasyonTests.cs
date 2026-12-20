@@ -215,7 +215,13 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
 
         using var tamamla = await ortam.IstekAsync(
             HttpMethod.Post, $"{SatislarYolu}/{taslakId}/tamamla", belirtec,
-            new { aracLokasyonId = f.AracLokasyonId, musteriLokasyonId = f.MusteriLokasyonId }, "sat-taslak-tamamla");
+            new
+            {
+                aracLokasyonId = f.AracLokasyonId,
+                musteriLokasyonId = f.MusteriLokasyonId,
+                kasaId = f.KasaId,
+                subeId = f.SubeId
+            }, "sat-taslak-tamamla");
         Assert.Equal(HttpStatusCode.OK, tamamla.StatusCode);
         var tamamGovde = await GovdeAsync(tamamla);
         Assert.Equal("TAMAMLANDI", tamamGovde.GetProperty("durum").GetString());
@@ -224,7 +230,13 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         // Ikinci tamamlama kor tekrar degil durum cakismasidir.
         using var tekrar = await ortam.IstekAsync(
             HttpMethod.Post, $"{SatislarYolu}/{taslakId}/tamamla", belirtec,
-            new { aracLokasyonId = f.AracLokasyonId, musteriLokasyonId = f.MusteriLokasyonId }, "sat-taslak-tamamla-2");
+            new
+            {
+                aracLokasyonId = f.AracLokasyonId,
+                musteriLokasyonId = f.MusteriLokasyonId,
+                kasaId = f.KasaId,
+                subeId = f.SubeId
+            }, "sat-taslak-tamamla-2");
         await HataDogrulaAsync(tekrar, HttpStatusCode.Conflict, "SATIS_DURUM");
     }
 
@@ -328,6 +340,83 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         await HataDogrulaAsync(yanit, HttpStatusCode.Forbidden, "FORBIDDEN");
     }
 
+    [Fact]
+    public async Task SatisTamamlama_KasaContextYok_400Dogrulama()
+    {
+        // Sozlesme §2.5 (TBP-146): Cari disi odeme tasiyan tamamlama
+        // kasaId+subeId ister — eksik baglam istek dogrulamasinda
+        // reddedilir (DOGRULAMA), servis fail-closed katmanidir.
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec,
+            new
+            {
+                taslak = false,
+                musteriId = f.MusteriId,
+                aracLokasyonId = f.AracLokasyonId,
+                musteriLokasyonId = f.MusteriLokasyonId,
+                kalemler = new[]
+                {
+                    new
+                    {
+                        tupTuruId = f.TupTuruId,
+                        miktar = 2,
+                        birimFiyat = new { tutar = "500.00", paraBirimi = "TRY" },
+                    },
+                },
+                odemeler = new[]
+                {
+                    new { odemeTuru = "NAKIT", tutar = new { tutar = "1000.00", paraBirimi = "TRY" } },
+                },
+            },
+            "sat-kasa-yok");
+        await HataDogrulaAsync(yanit, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+    }
+
+    [Fact]
+    public async Task SatisTamamlama_KasaKopruSatirlari_VeIptalTersleriYazilir()
+    {
+        // Sozlesme §2.5 (TBP-146): 201 donen tamamlama kasa_hareket'e
+        // SatisTahsilat koprusu birakir; iptal ayni anahtar kalibiyla
+        // bagli ters satir yazar.
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+        var satisId = await ortam.SatisTamamlaAsync(belirtec, f);
+
+        Assert.Equal(
+            "SatisTahsilat",
+            await TekDegerSorAsync(
+                f.TenantDize,
+                $"SELECT turu FROM tup.kasa_hareket " +
+                $"WHERE kasa_id = '{f.KasaId}' AND idempotency_key = 'kasa-satis:{satisId}:1'"));
+        Assert.Equal(
+            "Nakit",
+            await TekDegerSorAsync(
+                f.TenantDize,
+                $"SELECT odeme_turu FROM tup.kasa_hareket " +
+                $"WHERE kasa_id = '{f.KasaId}' AND idempotency_key = 'kasa-satis:{satisId}:1'"));
+
+        using var iptal = await ortam.IstekAsync(
+            HttpMethod.Post, $"{SatislarYolu}/{satisId}/iptal", belirtec,
+            govde: null, "sat-iptal-kasa");
+        Assert.Equal(HttpStatusCode.OK, iptal.StatusCode);
+        Assert.Equal(
+            "2",
+            await TekDegerSorAsync(
+                f.TenantDize,
+                $"SELECT count(*) FROM tup.kasa_hareket WHERE kasa_id = '{f.KasaId}'"));
+        Assert.Equal(
+            "TersKayit",
+            await TekDegerSorAsync(
+                f.TenantDize,
+                $"SELECT turu FROM tup.kasa_hareket " +
+                $"WHERE kasa_id = '{f.KasaId}' AND ters_kayit_id IS NOT NULL"));
+    }
+
     // ---------------- ortam ----------------
 
     private static object SatisIstegi(
@@ -338,6 +427,8 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
             musteriId = f.MusteriId,
             aracLokasyonId = f.AracLokasyonId,
             musteriLokasyonId = f.MusteriLokasyonId,
+            kasaId = f.KasaId,
+            subeId = f.SubeId,
             kalemler = new[]
         {
             new
@@ -386,6 +477,14 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         return belge.RootElement.Clone();
     }
 
+    private static async Task<string> TekDegerSorAsync(string dize, string sql)
+    {
+        await using var baglanti = new NpgsqlConnection(dize);
+        await baglanti.OpenAsync();
+        await using var komut = new NpgsqlCommand(sql, baglanti);
+        return (await komut.ExecuteScalarAsync())?.ToString() ?? string.Empty;
+    }
+
     private static async Task HataDogrulaAsync(HttpResponseMessage yanit, HttpStatusCode durum, string kod)
     {
         Assert.Equal(durum, yanit.StatusCode);
@@ -404,7 +503,9 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         Guid TupTuruId,
         Guid DepoLokasyonId,
         Guid AracLokasyonId,
-        Guid MusteriLokasyonId);
+        Guid MusteriLokasyonId,
+        Guid SubeId,
+        Guid KasaId);
 
     private sealed class SabitParolaOkuyucu(string parola) : ITenantVeritabaniParolaOkuyucu
     {
@@ -456,7 +557,7 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
             var tenant = Tenant.Olustur();
             var tenantDize = await postgreSql.BosVeritabaniOlusturAsync();
             await new SqlTenantMigrationUygulayici(TumAdimlar)
-                .UygulaAsync(tenantDize, SalesMigrationAdimlari.SatisFiyatYetkiSurumu);
+                .UygulaAsync(tenantDize, AccountingMigrationAdimlari.KasaOdemeTuruSurumu);
 
             var parcali = new NpgsqlConnectionStringBuilder(tenantDize);
             var kayit = TenantVeritabani.Olustur(tenant.Id);
@@ -514,6 +615,8 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
             var tenantBaglami = hazirlik.TenantBaglami;
 
             var isletme = Isletme.Olustur("Bayii", Simdi);
+            var sube = Sube.Olustur(isletme.Id, "Merkez Sube", Simdi);
+            var kasa = Kasa.Olustur(isletme.Id, sube.Id, "POS Kasa", Simdi);
             var depo = Depo.Olustur(isletme.Id, null, "Ana Depo", DepoTuru.AnaDepo, Simdi);
             var tupTuru = TupTuru.Olustur(isletme.Id, "12 kg Ev Tupu", "Aygaz", 12m, Simdi);
             var musteri = Musteri.Olustur(
@@ -525,6 +628,7 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
                 tenantBaglami))
             {
                 ops.Isletmeler.Add(isletme);
+                ops.Subeler.Add(sube);
                 ops.Depolar.Add(depo);
                 ops.IsletmeOperasyonAyarlari.Add(IsletmeOperasyonAyarlari.Olustur(isletme.Id, Simdi));
                 await ops.SaveChangesAsync();
@@ -537,6 +641,15 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
             {
                 customers.Musteriler.Add(musteri);
                 await customers.SaveChangesAsync();
+            }
+
+            await using (var acc = new AccountingTenantVeritabaniBaglami(
+                new DbContextOptionsBuilder<AccountingTenantVeritabaniBaglami>()
+                    .UseNpgsql(tenantDize).Options,
+                tenantBaglami))
+            {
+                acc.Kasalar.Add(kasa);
+                await acc.SaveChangesAsync();
             }
 
             await using (var cylinders = new CylindersTenantVeritabaniBaglami(
@@ -582,7 +695,8 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
 
             return new SatisFiksturu(
                 tenantDize, tenantBaglami, isletme.Id, musteri.Id, tupTuru.Id,
-                depoLokasyon.Id, aracLokasyon.Id, musteriLokasyon.Id);
+                depoLokasyon.Id, aracLokasyon.Id, musteriLokasyon.Id,
+                sube.Id, kasa.Id);
         }
 
         public async Task<Guid> SatisTamamlaAsync(string belirtec, SatisFiksturu f)

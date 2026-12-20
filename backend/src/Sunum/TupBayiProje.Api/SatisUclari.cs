@@ -97,7 +97,9 @@ internal static class SatisUclari
             !GirdileriCoz(istek, out var kalemler, out var odemeler) ||
             !IndirimCoz(istek, out var indirimTutari) ||
             (istek.taslak != true &&
-             (istek.aracLokasyonId is null || istek.musteriLokasyonId is null || odemeler.Count == 0)))
+             (istek.aracLokasyonId is null || istek.musteriLokasyonId is null || odemeler.Count == 0 ||
+              (odemeler.Any(o => o.Turu != OdemeTuru.Cari) &&
+               (istek.kasaId is null || istek.subeId is null)))))
         {
             return HataYaniti.Dogrulama(baglam);
         }
@@ -120,7 +122,8 @@ internal static class SatisUclari
                     isletmeId, istek.musteriId, kalemler, odemeler,
                     istek.aracLokasyonId!.Value, istek.musteriLokasyonId!.Value, anahtar,
                     saat.GetUtcNow(), indirimTutari, istek.indirimGerekcesi,
-                    istek.fiyatOnayKullaniciId, baglam.RequestAborted);
+                    istek.fiyatOnayKullaniciId, istek.kasaId, istek.subeId,
+                    baglam.RequestAborted);
             return Results.Json(SatisYanit(satis), statusCode: StatusCodes.Status201Created);
         }
         catch (Exception hata) when (SatisHatasi(hata, out var kod, out var durumKodu))
@@ -177,7 +180,8 @@ internal static class SatisUclari
             var satis = await servis.TaslagiTamamlaAsync(
                 satisId, istek.aracLokasyonId.Value, istek.musteriLokasyonId.Value,
                 saat.GetUtcNow(), indirimTutari, istek.indirimGerekcesi,
-                istek.fiyatOnayKullaniciId, baglam.RequestAborted);
+                istek.fiyatOnayKullaniciId, istek.kasaId, istek.subeId,
+                baglam.RequestAborted);
             return Results.Json(SatisYanit(satis));
         }
         catch (Exception hata) when (SatisHatasi(hata, out var kod, out var durumKodu))
@@ -264,7 +268,8 @@ internal static class SatisUclari
             new BelgeNumaraSozlesmeUyarlayici(),
             new CariSatisPostingSozlesmeUyarlayici(tenantBaglami),
             new MusteriEmanetSozlesmeUyarlayici(tenantBaglami),
-            new DegisimPolitikasiSozlesmeUyarlayici(tenantBaglami));
+            new DegisimPolitikasiSozlesmeUyarlayici(tenantBaglami),
+            new KasaHareketSozlesmeUyarlayici(tenantBaglami));
 
     private static async Task<bool> OpsiyonelGovdeAsync(HttpContext baglam) =>
         baglam.Request.ContentLength is null or 0 ||
@@ -413,6 +418,9 @@ internal static class SatisUclari
         "KREDI_LIMIT_ASIMI" => "Musteri kredi limiti asiliyor.",
         "STOK_YETERSIZ" => "Yeterli stok bakiyesi yok.",
         "CARI_TERS" => "Terslenecek cari kayit bulunamadi.",
+        "SATIS_KASA" => "Tahsilat iceren satis icin kasa context'i zorunludur.",
+        "KASA_YOK" => "Kasa kaydi bulunamadi.",
+        "KASA_UYGUNSUZ" => "Kasa pasif veya sube ile uyumsuz.",
         _ => "Is kurali islemi reddetti.",
     };
 
@@ -475,7 +483,9 @@ internal static class SatisUclari
         List<SatisOdemeIstegi>? odemeler = null,
         ParaTutari? indirimTutari = null,
         string? indirimGerekcesi = null,
-        Guid? fiyatOnayKullaniciId = null);
+        Guid? fiyatOnayKullaniciId = null,
+        Guid? kasaId = null,
+        Guid? subeId = null);
 
     private sealed record SatisKalemiIstegi(
         Guid? tupTuruId,
@@ -493,7 +503,9 @@ internal static class SatisUclari
         Guid? musteriLokasyonId,
         ParaTutari? indirimTutari = null,
         string? indirimGerekcesi = null,
-        Guid? fiyatOnayKullaniciId = null);
+        Guid? fiyatOnayKullaniciId = null,
+        Guid? kasaId = null,
+        Guid? subeId = null);
 
     private sealed record SatisIptalIstegi(string? aciklama = null);
 

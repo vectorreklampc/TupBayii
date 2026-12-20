@@ -1812,7 +1812,7 @@ public sealed class TeslimatVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                     fikstur.AracLokasyonId,
                     fikstur.MusteriLokasyonId,
                     $"satis-gs139-{Guid.NewGuid():N}",
-                    Simdi.AddMinutes(12));
+                    Simdi.AddMinutes(12), kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
                 return "SATIS";
             }
             catch (Exception hata)
@@ -1942,7 +1942,7 @@ public sealed class TeslimatVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
-        await uygulayici.UygulaAsync(dize, DeliveryMigrationAdimlari.TeslimatIadeKapanisSurumu);
+        await uygulayici.UygulaAsync(dize, AccountingMigrationAdimlari.KasaOdemeTuruSurumu);
         return dize;
     }
 
@@ -1959,7 +1959,8 @@ public sealed class TeslimatVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         Guid AracLokasyonId,
         Guid DepoLokasyonId,
         Guid SiparisId,
-        Guid GorevId);
+        Guid GorevId,
+        Guid KasaId);
 
     private static async Task<Fikstur> FiksturKurAsync(
         string dize,
@@ -2012,6 +2013,17 @@ public sealed class TeslimatVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         {
             baglam.Musteriler.Add(musteri);
             baglam.MusteriAdresleri.Add(adres);
+            await baglam.SaveChangesAsync();
+        }
+
+        var kasa = Kasa.Olustur(isletme.Id, sube.Id, "POS Kasa", Simdi);
+        await using (var baglam = new AccountingTenantVeritabaniBaglami(
+            new DbContextOptionsBuilder<AccountingTenantVeritabaniBaglami>()
+                .UseNpgsql(dize)
+                .Options,
+            tenantBaglami))
+        {
+            baglam.Kasalar.Add(kasa);
             await baglam.SaveChangesAsync();
         }
 
@@ -2098,7 +2110,7 @@ public sealed class TeslimatVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         return new Fikstur(
             isletme.Id, sube.Id, kuryeId, musteri.Id, adres.Id, musteriLokasyonId,
             urun.Id, tupTuru.Id, arac.Id, aracLokasyonId, depoLokasyonId,
-            siparisId, gorevId);
+            siparisId, gorevId, kasa.Id);
     }
 
     private static DispatchServisi DispatchOlustur(OrdersTenantVeritabaniBaglami baglam) =>
@@ -2132,7 +2144,8 @@ public sealed class TeslimatVeritabaniTests(PostgreSqlKonteyneri postgreSql)
             new BelgeNumaraSozlesmeUyarlayici(),
             new CariSatisPostingSozlesmeUyarlayici(tenantBaglami),
             new MusteriEmanetSozlesmeUyarlayici(tenantBaglami),
-            new DegisimPolitikasiSozlesmeUyarlayici(tenantBaglami));
+            new DegisimPolitikasiSozlesmeUyarlayici(tenantBaglami),
+            new KasaHareketSozlesmeUyarlayici(tenantBaglami));
 
     private static async Task OperasyonAyarlariTanimlaAsync(
         string dize, DogrulanmisTenantBaglami tenantBaglami, Fikstur fikstur)

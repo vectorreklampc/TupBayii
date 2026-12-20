@@ -39,6 +39,8 @@ SatisTamamlamaIstegi _$SatisTamamlamaIstegiFromJson(
       'fiyatOnayKullaniciId',
       (v) => v as String?,
     ),
+    kasaId: $checkedConvert('kasaId', (v) => v as String?),
+    subeId: $checkedConvert('subeId', (v) => v as String?),
   );
   return val;
 });
@@ -55,4 +57,6 @@ Map<String, dynamic> _$SatisTamamlamaIstegiToJson(
   'indirimTutari': ?instance.indirimTutari?.toJson(),
   'indirimGerekcesi': ?instance.indirimGerekcesi,
   'fiyatOnayKullaniciId': ?instance.fiyatOnayKullaniciId,
+  'kasaId': ?instance.kasaId,
+  'subeId': ?instance.subeId,
 };
