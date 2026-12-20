@@ -2227,3 +2227,33 @@ WORK_DONE TBP-166 (2026-12-21)
 - Kanit: PR #127 (squash efe3269), CI 6/6.
 - Siradaki: TBP-167 Master DB subscription/license/payment/device
   modelleri (sozlesme §2 + Master-DB whitelist'i).
+
+WORK_DONE TBP-167 (2026-12-21)
+- Master DB modelleri (SOT-LIC-001/DEV-001/BIL-001 whitelist kayitli):
+  Licensing — Abonelik (SM-SUB-001, son_odeme_niyeti_id iz kolonu),
+  Lisans (tenant_id + ak_lisans_tenant_id AK, composite-FK hedefi),
+  Cihaz ((tenant_id, lisans_id) composite FK — cross-tenant cihaz
+  yapisal engelli); LicensingMasterVeritabaniBaglami +
+  __LicensingEFMigrationsHistory.
+  Billing — OdemeNiyeti (SM-PAY-001, idempotency_key UNIQUE atomik
+  claim), OdemeDenemesi (tek-kez-kapanir), OdemeSaglayiciOlayi
+  (saglayici_olay_id UNIQUE dedup, sonuc+isleme_durumu CHECK);
+  BillingMasterVeritabaniBaglami + __BillingEFMigrationsHistory.
+- Olay-kanit zinciri (codex P1 serisi): Kaydet yalniz Bekliyor,
+  KarantinayaAl yalniz SirasiBelirsiz uretir; Islendi yalniz basarili
+  niyet gecisinin internal tuketim isaretidir (KanitliGecisYap:
+  dogrula -> GecisYap -> IslendiIsaretle) — tuketilmis olay replay
+  edilemez, Bilinmiyor hicbir gecisi tetikleyemez, gecis-sonuc
+  eslesmesi zorunlu. Artefakt uretimi yalniz Billing.Altyapi
+  (csproj InternalsVisibleTo, DogrulanmisTenantBaglami emsali —
+  AssemblyInfo.cs DepoMimarisi katman-kuralina takildigindan csproj);
+  sinif-duzeyi cagri-noktasi kisiti TBP-168 review'inda dogrulanacak
+  (C#'ta assembly alti kisit yok — AssemblyInfo yorumuna islendi).
+- AskidanIade duzeltmesi: Trial->Aktif yolu SUB-T01 (odeme) ile
+  paylasiliyordu; AskidanIade artik yalniz Askida'dan ateslenir —
+  Trial odeme yapmadan Aktif'lemesin.
+- Codex 7 tur: kanitsiz gecis, cross-tenant cihaz, olay-sonuc
+  baglama, artefakt uretim sinirlari; tur-7 TEMIZ.
+- Kanit: PR #128 (squash 16f1a23), CI 6/6 (ikinci kosu — ilk kosu
+  DepoMimarisi AssemblyInfo ihlali; csproj tasinmasiyla duzeltildi).
+- Siradaki: TBP-168 IPaymentGateway abstraction + provider adapter.

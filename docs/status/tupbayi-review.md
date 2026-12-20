@@ -671,3 +671,13 @@ acildi.
 - Offline artefact siniri: istemci kapisi yok ama server fail-closed
   enforcement §4'te sabit — ADR-010 ile celismez; §8 kayitli.
 - Kanit: PR #127 (squash efe3269), CI 6/6, codex 2 tur sonrasi temiz.
+
+### REVIEW | TBP-167 | 2026-12-21 | ACCEPTED
+- Dort machine entity'si SM kayitlariyla birebir; cross-tenant cihaz
+  composite FK ile yapisal engelli; odeme gecisleri dogrulanmis olay
+  kaniti olmadan ateslenemez (Bekliyor tuketimi = state'e-uygulandi
+  kaniti, replay korunur). Artefakt uretimi assembly sinirinda
+  Billing.Altyapi'ye kapali — emsal DogrulanmisTenantBaglami ile
+  ayni taban; sinif-duzeyi kisit C#'ta yok, TBP-168 review'ina
+  devredildi.
+- Kanit: PR #128 (squash 16f1a23), CI 6/6, codex 7 tur sonrasi temiz.
