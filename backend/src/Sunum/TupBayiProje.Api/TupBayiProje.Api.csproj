@@ -13,6 +13,7 @@
     <ProjectReference Include="..\..\Moduller\Identity\Altyapi\TupBayiProje.Moduller.Identity.Altyapi.csproj" />
     <ProjectReference Include="..\..\Moduller\Fleet\Altyapi\TupBayiProje.Moduller.Fleet.Altyapi.csproj" />
     <ProjectReference Include="..\..\Moduller\Orders\Altyapi\TupBayiProje.Moduller.Orders.Altyapi.csproj" />
+    <ProjectReference Include="..\..\Moduller\Sync\Altyapi\TupBayiProje.Moduller.Sync.Altyapi.csproj" />
     <ProjectReference Include="..\..\Moduller\Pricing\Altyapi\TupBayiProje.Moduller.Pricing.Altyapi.csproj" />
     <ProjectReference Include="..\..\Moduller\Sales\Altyapi\TupBayiProje.Moduller.Sales.Altyapi.csproj" />
     <ProjectReference Include="..\..\Moduller\Tenancy\Altyapi\TupBayiProje.Moduller.Tenancy.Altyapi.csproj" />
