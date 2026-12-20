@@ -63,6 +63,21 @@ class $YerelProjeksiyonlarTable extends YerelProjeksiyonlar
     type: DriftSqlType.bigInt,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _bekleyenYerelEtkiMeta = const VerificationMeta(
+    'bekleyenYerelEtki',
+  );
+  @override
+  late final GeneratedColumn<bool> bekleyenYerelEtki = GeneratedColumn<bool>(
+    'bekleyen_yerel_etki',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("bekleyen_yerel_etki" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     anahtar,
@@ -70,6 +85,7 @@ class $YerelProjeksiyonlarTable extends YerelProjeksiyonlar
     veriJson,
     sonGuncelleme,
     kaynakRevizyon,
+    bekleyenYerelEtki,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -127,6 +143,15 @@ class $YerelProjeksiyonlarTable extends YerelProjeksiyonlar
     } else if (isInserting) {
       context.missing(_kaynakRevizyonMeta);
     }
+    if (data.containsKey('bekleyen_yerel_etki')) {
+      context.handle(
+        _bekleyenYerelEtkiMeta,
+        bekleyenYerelEtki.isAcceptableOrUnknown(
+          data['bekleyen_yerel_etki']!,
+          _bekleyenYerelEtkiMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -159,6 +184,10 @@ class $YerelProjeksiyonlarTable extends YerelProjeksiyonlar
         DriftSqlType.bigInt,
         data['${effectivePrefix}kaynak_revizyon'],
       )!,
+      bekleyenYerelEtki: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}bekleyen_yerel_etki'],
+      )!,
     );
   }
 
@@ -185,12 +214,18 @@ class YerelProjeksiyonlarData extends DataClass
   /// Server tarafli revizyon — refresh karsilastirmasi ve stale
   /// degerlendirmesi icin kullanilir (sozlesme §6 `kaynak_revizyon`).
   final BigInt kaynakRevizyon;
+
+  /// Kabul edilmemis yerel yazim etkisi: optimistic `yerelYazimUygula`
+  /// set eder, komut sonuclaninca `yerelEtkiKaldir` temizler. Isaretli
+  /// satir revizyonlu refresh tarafindan ezilemez (sozlesme §6).
+  final bool bekleyenYerelEtki;
   const YerelProjeksiyonlarData({
     required this.anahtar,
     required this.kaynak,
     required this.veriJson,
     this.sonGuncelleme,
     required this.kaynakRevizyon,
+    required this.bekleyenYerelEtki,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -202,6 +237,7 @@ class YerelProjeksiyonlarData extends DataClass
       map['son_guncelleme'] = Variable<DateTime>(sonGuncelleme);
     }
     map['kaynak_revizyon'] = Variable<BigInt>(kaynakRevizyon);
+    map['bekleyen_yerel_etki'] = Variable<bool>(bekleyenYerelEtki);
     return map;
   }
 
@@ -214,6 +250,7 @@ class YerelProjeksiyonlarData extends DataClass
           ? const Value.absent()
           : Value(sonGuncelleme),
       kaynakRevizyon: Value(kaynakRevizyon),
+      bekleyenYerelEtki: Value(bekleyenYerelEtki),
     );
   }
 
@@ -228,6 +265,7 @@ class YerelProjeksiyonlarData extends DataClass
       veriJson: serializer.fromJson<String>(json['veriJson']),
       sonGuncelleme: serializer.fromJson<DateTime?>(json['sonGuncelleme']),
       kaynakRevizyon: serializer.fromJson<BigInt>(json['kaynakRevizyon']),
+      bekleyenYerelEtki: serializer.fromJson<bool>(json['bekleyenYerelEtki']),
     );
   }
   @override
@@ -239,6 +277,7 @@ class YerelProjeksiyonlarData extends DataClass
       'veriJson': serializer.toJson<String>(veriJson),
       'sonGuncelleme': serializer.toJson<DateTime?>(sonGuncelleme),
       'kaynakRevizyon': serializer.toJson<BigInt>(kaynakRevizyon),
+      'bekleyenYerelEtki': serializer.toJson<bool>(bekleyenYerelEtki),
     };
   }
 
@@ -248,6 +287,7 @@ class YerelProjeksiyonlarData extends DataClass
     String? veriJson,
     Value<DateTime?> sonGuncelleme = const Value.absent(),
     BigInt? kaynakRevizyon,
+    bool? bekleyenYerelEtki,
   }) => YerelProjeksiyonlarData(
     anahtar: anahtar ?? this.anahtar,
     kaynak: kaynak ?? this.kaynak,
@@ -256,6 +296,7 @@ class YerelProjeksiyonlarData extends DataClass
         ? sonGuncelleme.value
         : this.sonGuncelleme,
     kaynakRevizyon: kaynakRevizyon ?? this.kaynakRevizyon,
+    bekleyenYerelEtki: bekleyenYerelEtki ?? this.bekleyenYerelEtki,
   );
   YerelProjeksiyonlarData copyWithCompanion(YerelProjeksiyonlarCompanion data) {
     return YerelProjeksiyonlarData(
@@ -268,6 +309,9 @@ class YerelProjeksiyonlarData extends DataClass
       kaynakRevizyon: data.kaynakRevizyon.present
           ? data.kaynakRevizyon.value
           : this.kaynakRevizyon,
+      bekleyenYerelEtki: data.bekleyenYerelEtki.present
+          ? data.bekleyenYerelEtki.value
+          : this.bekleyenYerelEtki,
     );
   }
 
@@ -278,14 +322,21 @@ class YerelProjeksiyonlarData extends DataClass
           ..write('kaynak: $kaynak, ')
           ..write('veriJson: $veriJson, ')
           ..write('sonGuncelleme: $sonGuncelleme, ')
-          ..write('kaynakRevizyon: $kaynakRevizyon')
+          ..write('kaynakRevizyon: $kaynakRevizyon, ')
+          ..write('bekleyenYerelEtki: $bekleyenYerelEtki')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(anahtar, kaynak, veriJson, sonGuncelleme, kaynakRevizyon);
+  int get hashCode => Object.hash(
+    anahtar,
+    kaynak,
+    veriJson,
+    sonGuncelleme,
+    kaynakRevizyon,
+    bekleyenYerelEtki,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -294,7 +345,8 @@ class YerelProjeksiyonlarData extends DataClass
           other.kaynak == this.kaynak &&
           other.veriJson == this.veriJson &&
           other.sonGuncelleme == this.sonGuncelleme &&
-          other.kaynakRevizyon == this.kaynakRevizyon);
+          other.kaynakRevizyon == this.kaynakRevizyon &&
+          other.bekleyenYerelEtki == this.bekleyenYerelEtki);
 }
 
 class YerelProjeksiyonlarCompanion
@@ -304,6 +356,7 @@ class YerelProjeksiyonlarCompanion
   final Value<String> veriJson;
   final Value<DateTime?> sonGuncelleme;
   final Value<BigInt> kaynakRevizyon;
+  final Value<bool> bekleyenYerelEtki;
   final Value<int> rowid;
   const YerelProjeksiyonlarCompanion({
     this.anahtar = const Value.absent(),
@@ -311,6 +364,7 @@ class YerelProjeksiyonlarCompanion
     this.veriJson = const Value.absent(),
     this.sonGuncelleme = const Value.absent(),
     this.kaynakRevizyon = const Value.absent(),
+    this.bekleyenYerelEtki = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   YerelProjeksiyonlarCompanion.insert({
@@ -319,6 +373,7 @@ class YerelProjeksiyonlarCompanion
     required String veriJson,
     this.sonGuncelleme = const Value.absent(),
     required BigInt kaynakRevizyon,
+    this.bekleyenYerelEtki = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : anahtar = Value(anahtar),
        kaynak = Value(kaynak),
@@ -330,6 +385,7 @@ class YerelProjeksiyonlarCompanion
     Expression<String>? veriJson,
     Expression<DateTime>? sonGuncelleme,
     Expression<BigInt>? kaynakRevizyon,
+    Expression<bool>? bekleyenYerelEtki,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -338,6 +394,7 @@ class YerelProjeksiyonlarCompanion
       if (veriJson != null) 'veri_json': veriJson,
       if (sonGuncelleme != null) 'son_guncelleme': sonGuncelleme,
       if (kaynakRevizyon != null) 'kaynak_revizyon': kaynakRevizyon,
+      if (bekleyenYerelEtki != null) 'bekleyen_yerel_etki': bekleyenYerelEtki,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -348,6 +405,7 @@ class YerelProjeksiyonlarCompanion
     Value<String>? veriJson,
     Value<DateTime?>? sonGuncelleme,
     Value<BigInt>? kaynakRevizyon,
+    Value<bool>? bekleyenYerelEtki,
     Value<int>? rowid,
   }) {
     return YerelProjeksiyonlarCompanion(
@@ -356,6 +414,7 @@ class YerelProjeksiyonlarCompanion
       veriJson: veriJson ?? this.veriJson,
       sonGuncelleme: sonGuncelleme ?? this.sonGuncelleme,
       kaynakRevizyon: kaynakRevizyon ?? this.kaynakRevizyon,
+      bekleyenYerelEtki: bekleyenYerelEtki ?? this.bekleyenYerelEtki,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -378,6 +437,9 @@ class YerelProjeksiyonlarCompanion
     if (kaynakRevizyon.present) {
       map['kaynak_revizyon'] = Variable<BigInt>(kaynakRevizyon.value);
     }
+    if (bekleyenYerelEtki.present) {
+      map['bekleyen_yerel_etki'] = Variable<bool>(bekleyenYerelEtki.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -392,6 +454,7 @@ class YerelProjeksiyonlarCompanion
           ..write('veriJson: $veriJson, ')
           ..write('sonGuncelleme: $sonGuncelleme, ')
           ..write('kaynakRevizyon: $kaynakRevizyon, ')
+          ..write('bekleyenYerelEtki: $bekleyenYerelEtki, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1893,6 +1956,7 @@ typedef $$YerelProjeksiyonlarTableCreateCompanionBuilder =
       required String veriJson,
       Value<DateTime?> sonGuncelleme,
       required BigInt kaynakRevizyon,
+      Value<bool> bekleyenYerelEtki,
       Value<int> rowid,
     });
 typedef $$YerelProjeksiyonlarTableUpdateCompanionBuilder =
@@ -1902,6 +1966,7 @@ typedef $$YerelProjeksiyonlarTableUpdateCompanionBuilder =
       Value<String> veriJson,
       Value<DateTime?> sonGuncelleme,
       Value<BigInt> kaynakRevizyon,
+      Value<bool> bekleyenYerelEtki,
       Value<int> rowid,
     });
 
@@ -1936,6 +2001,11 @@ class $$YerelProjeksiyonlarTableFilterComposer
 
   ColumnFilters<BigInt> get kaynakRevizyon => $composableBuilder(
     column: $table.kaynakRevizyon,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get bekleyenYerelEtki => $composableBuilder(
+    column: $table.bekleyenYerelEtki,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -1973,6 +2043,11 @@ class $$YerelProjeksiyonlarTableOrderingComposer
     column: $table.kaynakRevizyon,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get bekleyenYerelEtki => $composableBuilder(
+    column: $table.bekleyenYerelEtki,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$YerelProjeksiyonlarTableAnnotationComposer
@@ -2000,6 +2075,11 @@ class $$YerelProjeksiyonlarTableAnnotationComposer
 
   GeneratedColumn<BigInt> get kaynakRevizyon => $composableBuilder(
     column: $table.kaynakRevizyon,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get bekleyenYerelEtki => $composableBuilder(
+    column: $table.bekleyenYerelEtki,
     builder: (column) => column,
   );
 }
@@ -2052,6 +2132,7 @@ class $$YerelProjeksiyonlarTableTableManager
                 Value<String> veriJson = const Value.absent(),
                 Value<DateTime?> sonGuncelleme = const Value.absent(),
                 Value<BigInt> kaynakRevizyon = const Value.absent(),
+                Value<bool> bekleyenYerelEtki = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => YerelProjeksiyonlarCompanion(
                 anahtar: anahtar,
@@ -2059,6 +2140,7 @@ class $$YerelProjeksiyonlarTableTableManager
                 veriJson: veriJson,
                 sonGuncelleme: sonGuncelleme,
                 kaynakRevizyon: kaynakRevizyon,
+                bekleyenYerelEtki: bekleyenYerelEtki,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -2068,6 +2150,7 @@ class $$YerelProjeksiyonlarTableTableManager
                 required String veriJson,
                 Value<DateTime?> sonGuncelleme = const Value.absent(),
                 required BigInt kaynakRevizyon,
+                Value<bool> bekleyenYerelEtki = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => YerelProjeksiyonlarCompanion.insert(
                 anahtar: anahtar,
@@ -2075,6 +2158,7 @@ class $$YerelProjeksiyonlarTableTableManager
                 veriJson: veriJson,
                 sonGuncelleme: sonGuncelleme,
                 kaynakRevizyon: kaynakRevizyon,
+                bekleyenYerelEtki: bekleyenYerelEtki,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
