@@ -452,4 +452,35 @@ void main() {
       expect(await depo.zarfBul(_id(2)), isNull);
     },
   );
+
+  test('SyncKoordinator gercek depo ile roundtrip', () async {
+    await depo.ekle(_zarf(_id(1), BigInt.from(1)));
+    await depo.ekle(_zarf(_id(2), BigInt.from(2)));
+    final koor = SyncKoordinator(
+      depo: depo,
+      gonderici: _TestGonderici([const SyncKabul(), const SyncGeciciHata()]),
+      baglanti: const _Cevrimici(),
+    );
+    final rapor = await koor.senkronize(tenantId: _tenant, cihazId: _cihaz);
+    expect(rapor.durum, SyncDurumu.kismi);
+    expect(rapor.kabulEdildi, 1);
+    expect(rapor.geciciHata, 1);
+    expect((await depo.zarfBul(_id(1)))!.durum, ZarfDurumu.kabulEdildi);
+    final kalan = await depo.zarfBul(_id(2));
+    expect(kalan!.durum, ZarfDurumu.pending);
+    expect(kalan.denemeSayisi, 1);
+  });
+}
+
+class _TestGonderici implements SyncGonderici {
+  _TestGonderici(this.sonuclar);
+  final List<SyncSonuc> sonuclar;
+  @override
+  Future<SyncSonuc> gonder(OutboxZarf zarf) async => sonuclar.removeAt(0);
+}
+
+class _Cevrimici implements BaglantiKontrolu {
+  const _Cevrimici();
+  @override
+  Future<bool> cevrimiciMi() async => true;
 }
