@@ -28,7 +28,8 @@ namespace TupBayiProje.Moduller.Sync.Altyapi;
 // sizmaz. Sira sayaci FOR UPDATE ile kilitlenir.
 public sealed class SenkronKomutAlimi(
     SyncTenantVeritabaniBaglami baglam,
-    TimeProvider zaman) : ISenkronKomutSozlesmesi
+    TimeProvider zaman,
+    ISenkronKomutCozumleyiciKutugu? cozumKutugu = null) : ISenkronKomutSozlesmesi
 {
     public const int EksikSiraListUstSiniri = 256;
 
@@ -122,6 +123,7 @@ public sealed class SenkronKomutAlimi(
         // aksi halde yuksek sirali red watermark'i sisirir.
         long yeniSon;
         var eksik = Array.Empty<long>();
+        var durum = SenkronKomutDurumu.KabulEdildi;
         if (ret is null)
         {
             // INSERT-gor FOR UPDATE kalibi eszamanli cihaz turlarini
@@ -135,13 +137,15 @@ public sealed class SenkronKomutAlimi(
             var siraKullanilmis = await baglam.SenkronKomutlar
                 .AnyAsync(k => k.CihazId == zarf.CihazId
                     && k.CihazSirasi == zarf.CihazSirasi
-                    && k.Durum == SenkronKomutDurumu.KabulEdildi,
+                    && (k.Durum == SenkronKomutDurumu.KabulEdildi
+                        || k.Durum == SenkronKomutDurumu.Conflicted),
                     iptal)
                 .ConfigureAwait(false);
             if (siraKullanilmis)
             {
                 ret = SenkronKodlari.SiraDedupe;
                 yeniSon = sonIslenen;
+                durum = SenkronKomutDurumu.Rejected;
             }
             else
             {
@@ -166,14 +170,39 @@ public sealed class SenkronKomutAlimi(
                 yeniSon = Math.Max(sonIslenen, zarf.CihazSirasi);
                 await SiraGuncelleAsync(zarf.CihazId, yeniSon, simdi, iptal)
                     .ConfigureAwait(false);
+
+                // TBP-160 / §4: kayitli cozumleyici varsa domain karari
+                // intake'te verilir. Sira slot'u tuketilmis durumdadir —
+                // Ret/Conflict de slot'u tikar; cozumleyici sessiz merge
+                // yapamaz (sonuc kumesi kapali, KomutCozumSonuc).
+                var cozumleyici = cozumKutugu?.Bul(zarf.KomutTipi);
+                if (cozumleyici is not null)
+                {
+                    var cozum = await cozumleyici.CozAsync(zarf, iptal)
+                        .ConfigureAwait(false)
+                        ?? throw new InvalidOperationException("SENKRON_COZUM_BILINMIYOR");
+                    switch (cozum)
+                    {
+                        case KomutCozumSonuc.Islendi:
+                            break;
+                        case KomutCozumSonuc.Ret r:
+                            ret = r.Kod;
+                            durum = SenkronKomutDurumu.Rejected;
+                            break;
+                        case KomutCozumSonuc.Conflict c:
+                            ret = c.Kod;
+                            durum = SenkronKomutDurumu.Conflicted;
+                            break;
+                    }
+                }
             }
         }
         else
         {
             yeniSon = await SonIslenenSiraAsync(zarf.CihazId, iptal).ConfigureAwait(false);
+            durum = SenkronKomutDurumu.Rejected;
         }
 
-        var durum = ret is null ? SenkronKomutDurumu.KabulEdildi : SenkronKomutDurumu.Rejected;
 
         baglam.SenkronKomutlar.Add(new SenkronKomut(
             zarf.KomutId,
@@ -243,12 +272,14 @@ public sealed class SenkronKomutAlimi(
         }
 
         // uq_senkom_cihaz_sira kaybettiricisi: ayni (cihaz, sira)
-        // kabul edilmis baska komuta aitse deterministik SIRA_DEDUPE.
+        // tuketilmis baska komuta aitse deterministik SIRA_DEDUPE —
+        // Conflicted slot da tuketilmistir (§4 terminal; §5 tek tuketim).
         var siraSahibi = await baglam.SenkronKomutlar
             .AsNoTracking()
             .AnyAsync(k => k.CihazId == zarf.CihazId
                 && k.CihazSirasi == zarf.CihazSirasi
-                && k.Durum == SenkronKomutDurumu.KabulEdildi,
+                && (k.Durum == SenkronKomutDurumu.KabulEdildi
+                    || k.Durum == SenkronKomutDurumu.Conflicted),
                 iptal)
             .ConfigureAwait(false);
         if (siraSahibi)

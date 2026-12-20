@@ -39,7 +39,7 @@ public sealed class SenkronVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
 
-        await uygulayici.UygulaAsync(dize, SyncMigrationAdimlari.SenkronSurumu);
+        await uygulayici.UygulaAsync(dize, SyncMigrationAdimlari.CozumSurumu);
 
         foreach (var tablo in new[]
         {
@@ -48,9 +48,9 @@ public sealed class SenkronVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         {
             Assert.True(await TabloVarMiAsync(dize, tablo), $"{tablo} kurulmali");
         }
-        // TenantOps 9 + Customers 4 + Pricing 1 + Sync 1.
+        // TenantOps 9 + Customers 4 + Pricing 1 + Sync 2.
         Assert.Equal(
-            15,
+            16,
             await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
     }
 
@@ -465,11 +465,131 @@ public sealed class SenkronVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         Assert.Equal(1, diger.SonIslenenSira); // cihaz bazli bagimsiz sayac
     }
 
+    [Fact]
+    public async Task KomutAl_KayitsizKomutTipi_KabulEdildiKaliciKuyrugu()
+    {
+        // Kutugu takili ama bu tip icin cozumleyici yok: intake
+        // komutu KabulEdildi olarak kalici kuyruga yazar (dispatch
+        // sonraki akis ticket'larina ait).
+        var (dize, tenantBaglami, cihazId, kullaniciId) = await SahneAsync();
+        var kutugu = new SenkronKomutCozumKutugu(new Dictionary<string, ISenkronKomutCozumleyici>
+        {
+            [KomutTipiKumesi.TeslimEt] = new SahteCozumleyici(new KomutCozumSonuc.Islendi()),
+        });
+        var alim = Alim(dize, tenantBaglami, kutugu);
+
+        var sonuc = await alim.KomutAlAsync(
+            Zarf(cihazId, kullaniciId, tenantBaglami, 1, tip: KomutTipiKumesi.SatisTaslakOlustur),
+            kullaniciId);
+
+        Assert.Equal("KabulEdildi", sonuc.Durum);
+        Assert.Equal(1, sonuc.SonIslenenSira);
+    }
+
+    [Fact]
+    public async Task KomutAl_CozumleyiciConflict_ConflictedVeSlotTukenir()
+    {
+        // §4: FIYAT_UYUMSUZ ornegi — cozulemeyen cakisma Conflicted'a
+        // gider (Conflict Review kaynağı); sessiz merge yok. Sira
+        // slot'u tuketilmistir: ayni (cihaz, sira) farkli komutId
+        // SIRA_DEDUPE alir.
+        var (dize, tenantBaglami, cihazId, kullaniciId) = await SahneAsync();
+        var kutugu = new SenkronKomutCozumKutugu(new Dictionary<string, ISenkronKomutCozumleyici>
+        {
+            [KomutTipiKumesi.TeslimEt] = new SahteCozumleyici(
+                new KomutCozumSonuc.Conflict("FIYAT_UYUMSUZ")),
+        });
+        var alim = Alim(dize, tenantBaglami, kutugu);
+
+        var sonuc = await alim.KomutAlAsync(
+            Zarf(cihazId, kullaniciId, tenantBaglami, 5, tip: KomutTipiKumesi.TeslimEt),
+            kullaniciId);
+
+        Assert.Equal("Conflicted", sonuc.Durum);
+        Assert.Equal("FIYAT_UYUMSUZ", sonuc.TerminalKod);
+        // Slot tuketildi: sayac ilerledi (domain seviyesinde islendi).
+        Assert.Equal(5, sonuc.SonIslenenSira);
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        var komut = Assert.Single(await oku.SenkronKomutlar.ToListAsync());
+        Assert.Equal(SenkronKomutDurumu.Conflicted, komut.Durum);
+
+        // Ayni (cihaz, sira) farkli komutId → SIRA_DEDUPE.
+        var tekrar = await alim.KomutAlAsync(
+            Zarf(cihazId, kullaniciId, tenantBaglami, 5,
+                anahtar: "farkli-key", tip: KomutTipiKumesi.TeslimEt),
+            kullaniciId);
+        Assert.Equal("Rejected", tekrar.Durum);
+        Assert.Equal(SenkronKodlari.SiraDedupe, tekrar.TerminalKod);
+    }
+
+    [Fact]
+    public async Task KomutAl_CozumleyiciRet_RejectedKoduTasir()
+    {
+        var (dize, tenantBaglami, cihazId, kullaniciId) = await SahneAsync();
+        var kutugu = new SenkronKomutCozumKutugu(new Dictionary<string, ISenkronKomutCozumleyici>
+        {
+            [KomutTipiKumesi.SatisTamamla] = new SahteCozumleyici(
+                new KomutCozumSonuc.Ret("STOK_YETMEZ")),
+        });
+        var alim = Alim(dize, tenantBaglami, kutugu);
+
+        var sonuc = await alim.KomutAlAsync(
+            Zarf(cihazId, kullaniciId, tenantBaglami, 1, tip: KomutTipiKumesi.SatisTamamla),
+            kullaniciId);
+
+        Assert.Equal("Rejected", sonuc.Durum);
+        Assert.Equal("STOK_YETMEZ", sonuc.TerminalKod);
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        Assert.Equal(
+            SenkronKomutDurumu.Rejected,
+            Assert.Single(await oku.SenkronKomutlar.ToListAsync()).Durum);
+    }
+
+    [Fact]
+    public async Task KomutAl_ConflictedReplay_IlkKarariReplayEder()
+    {
+        var (dize, tenantBaglami, cihazId, kullaniciId) = await SahneAsync();
+        var kutugu = new SenkronKomutCozumKutugu(new Dictionary<string, ISenkronKomutCozumleyici>
+        {
+            [KomutTipiKumesi.SatisTamamla] = new SahteCozumleyici(
+                new KomutCozumSonuc.Conflict("FIYAT_UYUMSUZ")),
+        });
+        var alim = Alim(dize, tenantBaglami, kutugu);
+        var zarf = Zarf(cihazId, kullaniciId, tenantBaglami, 1, tip: KomutTipiKumesi.SatisTamamla);
+
+        var ilk = await alim.KomutAlAsync(zarf, kullaniciId);
+        var ikinci = await alim.KomutAlAsync(zarf, kullaniciId);
+
+        Assert.False(ilk.Replay);
+        Assert.True(ikinci.Replay);
+        Assert.Equal("Conflicted", ikinci.Durum);
+        Assert.Equal("FIYAT_UYUMSUZ", ikinci.TerminalKod);
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        Assert.Single(await oku.SenkronKomutlar.ToListAsync());
+    }
+
+    [Fact]
+    public void CozumKutugu_MatrisDisiTipVeCiftKayit_KurulumHatasi()
+    {
+        Assert.Throws<ArgumentException>(() => new SenkronKomutCozumKutugu(
+            new Dictionary<string, ISenkronKomutCozumleyici>
+            {
+                ["teslimat-iptal"] = new SahteCozumleyici(new KomutCozumSonuc.Islendi()),
+            }));
+    }
+
+    private sealed class SahteCozumleyici(KomutCozumSonuc sonuc) : ISenkronKomutCozumleyici
+    {
+        public Task<KomutCozumSonuc> CozAsync(SenkronZarf zarf, CancellationToken iptal) =>
+            Task.FromResult(sonuc);
+    }
+
     private async Task<(string, DogrulanmisTenantBaglami, Guid, Guid)> SahneAsync(bool kaydet = true)
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         await new SqlTenantMigrationUygulayici(TumAdimlar)
-            .UygulaAsync(dize, SyncMigrationAdimlari.SenkronSurumu);
+            .UygulaAsync(dize, SyncMigrationAdimlari.CozumSurumu);
         var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
         var cihazId = Guid.CreateVersion7();
         var kullaniciId = Guid.CreateVersion7();
@@ -482,8 +602,11 @@ public sealed class SenkronVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         return (dize, tenantBaglami, cihazId, kullaniciId);
     }
 
-    private static SenkronKomutAlimi Alim(string dize, DogrulanmisTenantBaglami tenantBaglami) =>
-        new(BaglamOlustur(dize, tenantBaglami), new SabitZaman(Simdi));
+    private static SenkronKomutAlimi Alim(
+        string dize,
+        DogrulanmisTenantBaglami tenantBaglami,
+        ISenkronKomutCozumleyiciKutugu? kutugu = null) =>
+        new(BaglamOlustur(dize, tenantBaglami), new SabitZaman(Simdi), kutugu);
 
     private static SenkronZarf Zarf(
         Guid cihazId,
