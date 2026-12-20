@@ -21,6 +21,12 @@ class YerelProjeksiyonlar extends Table {
   /// degerlendirmesi icin kullanilir (sozlesme §6 `kaynak_revizyon`).
   Int64Column get kaynakRevizyon => int64()();
 
+  /// Kabul edilmemis yerel yazim etkisi: optimistic `yerelYazimUygula`
+  /// set eder, komut sonuclaninca `yerelEtkiKaldir` temizler. Isaretli
+  /// satir revizyonlu refresh tarafindan ezilemez (sozlesme §6).
+  BoolColumn get bekleyenYerelEtki =>
+      boolean().withDefault(const Constant(false))();
+
   @override
   Set<Column> get primaryKey => {anahtar};
 }

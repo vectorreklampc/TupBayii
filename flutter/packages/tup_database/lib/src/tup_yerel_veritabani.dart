@@ -10,12 +10,14 @@ part 'tup_yerel_veritabani.g.dart';
 /// kararlari `tup_sync`'tedir.
 ///
 /// v2: `outbox_zarflari` eklendi (TBP-155 durable outbox, ADR-008).
+/// v3: `yerel_projeksiyonlar.bekleyen_yerel_etki` eklendi (TBP-159
+/// stale/refresh, sozlesme §6).
 @DriftDatabase(tables: [YerelProjeksiyonlar, SyncDurum, OutboxZarflari])
 class TupYerelVeritabani extends _$TupYerelVeritabani {
   TupYerelVeritabani(super.executor);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -23,6 +25,12 @@ class TupYerelVeritabani extends _$TupYerelVeritabani {
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         await m.createTable(outboxZarflari);
+      }
+      if (from < 3) {
+        await m.addColumn(
+          yerelProjeksiyonlar,
+          yerelProjeksiyonlar.bekleyenYerelEtki,
+        );
       }
     },
     // Sema evrimi bu dosyada surum bazli adimlarla buyur; yikici
