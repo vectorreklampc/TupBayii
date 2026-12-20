@@ -3,12 +3,14 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using TupBayiProje.Api;
 using TupBayiProje.Moduller.Accounting.Altyapi;
+using TupBayiProje.Moduller.Billing.Altyapi;
 using TupBayiProje.Moduller.Customers.Altyapi;
 using TupBayiProje.Moduller.Cylinders.Altyapi;
 using TupBayiProje.Moduller.Delivery.Altyapi;
 using TupBayiProje.Moduller.Fleet.Altyapi;
 using TupBayiProje.Moduller.Inventory.Altyapi;
 using TupBayiProje.Moduller.Identity.Altyapi;
+using TupBayiProje.Moduller.Licensing.Altyapi;
 using TupBayiProje.Moduller.Pricing.Altyapi;
 using TupBayiProje.Moduller.Orders.Altyapi;
 using TupBayiProje.Moduller.Sales.Altyapi;
@@ -37,6 +39,10 @@ if (builder.Configuration.GetValue<bool>("TenantSecret:DeliveryEnabled"))
 builder.Services.AddDbContext<IdentityMasterVeritabaniBaglami>((servisler, secenekler) =>
     secenekler.UseNpgsql(MasterBaglantiDizesi(servisler.GetRequiredService<IConfiguration>())));
 builder.Services.AddDbContext<MasterVeritabaniBaglami>((servisler, secenekler) =>
+    secenekler.UseNpgsql(MasterBaglantiDizesi(servisler.GetRequiredService<IConfiguration>())));
+builder.Services.AddDbContext<LicensingMasterVeritabaniBaglami>((servisler, secenekler) =>
+    secenekler.UseNpgsql(MasterBaglantiDizesi(servisler.GetRequiredService<IConfiguration>())));
+builder.Services.AddDbContext<BillingMasterVeritabaniBaglami>((servisler, secenekler) =>
     secenekler.UseNpgsql(MasterBaglantiDizesi(servisler.GetRequiredService<IConfiguration>())));
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ITenantKaydiDogrulayici, TenantKaydiDogrulayici>();

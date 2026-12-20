@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TupBayiProje.Moduller.Billing.Domain</RootNamespace>
+  </PropertyGroup>
+
+  <!-- OdemeSaglayiciOlayi artefakti yalniz Billing.Altyapi uretebilir: imza
+       dogrulamasi yapan saglayici adapter'i orada yasar (TBP-166 §5,
+       INV-PAY-001). Gorunurluk birimi assembly'dir — Altyapi icindeki tek
+       mesru uretici adapter'dir; cagri-noktasi kisiti TBP-168 review'inda
+       dogrulanir. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="TupBayiProje.Moduller.Billing.Altyapi" />
+    <InternalsVisibleTo Include="TupBayiProje.BirimTests" />
+    <InternalsVisibleTo Include="TupBayiProje.EntegrasyonTests" />
+  </ItemGroup>
+</Project>
