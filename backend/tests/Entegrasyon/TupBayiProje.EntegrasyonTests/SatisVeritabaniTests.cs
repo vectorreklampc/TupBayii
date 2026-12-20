@@ -56,14 +56,14 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
 
-        await uygulayici.UygulaAsync(dize, SalesMigrationAdimlari.SatisFiyatYetkiSurumu);
+        await uygulayici.UygulaAsync(dize, AccountingMigrationAdimlari.KasaOdemeTuruSurumu);
 
         Assert.True(await TabloVarMiAsync(dize, "satis"));
         Assert.True(await TabloVarMiAsync(dize, "satis_kalemi"));
         Assert.True(await TabloVarMiAsync(dize, "satis_odeme"));
-        // TenantOps 8 + Customers 4 + Pricing 1 + Cylinders 4 +
-        // Inventory 6 + Accounting 3 + Sales 4.
-        Assert.Equal(31, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
+        // TenantOps 8 + Customers 5 + Pricing 1 + Cylinders 4 +
+        // Inventory 6 + Accounting 6 + Sales 4.
+        Assert.Equal(35, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
     }
 
     [Fact]
@@ -87,7 +87,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 fikstur.AracLokasyonId,
                 fikstur.MusteriLokasyonId,
                 "satis-tst-1",
-                Simdi);
+                Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
             satisId = satis.Id;
             Assert.Equal(SatisDurumu.Tamamlandi, satis.Durum);
             Assert.Equal("SAT-2026-000001", satis.BelgeNo);
@@ -140,7 +140,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                     fikstur.AracLokasyonId,
                     fikstur.MusteriLokasyonId,
                     "satis-tst-rb",
-                    Simdi));
+                    Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId));
         }
 
         // Kismi commit yok: satis, kalem, odeme, hareket ve sayac izi
@@ -181,7 +181,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 2, 500m)],
                 [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 1000m)],
                 fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                "satis-tst-idem", Simdi);
+                "satis-tst-idem", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
         }
 
         // Ayni anahtar + ayni istek: ikinci satis/hareket/sayac yazilmaz,
@@ -194,7 +194,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 2, 500m)],
                 [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 1000m)],
                 fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                "satis-tst-idem", Simdi);
+                "satis-tst-idem", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
             Assert.Equal(birinci.Id, ikinci.Id);
         }
 
@@ -230,7 +230,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 2, 500m)],
                 [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 1000m)],
                 fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                "satis-tst-conf", Simdi);
+                "satis-tst-conf", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
         }
 
         await using (var baglam = BaglamOlustur(dize, tenantBaglami))
@@ -242,12 +242,59 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                     [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 3, 500m)],
                     [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 1500m)],
                     fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                    "satis-tst-conf", Simdi));
+                    "satis-tst-conf", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId));
             Assert.Contains("SATIS_IDEMPOTENCY_CONFLICT", hata.Message);
         }
 
         await using var oku = BaglamOlustur(dize, tenantBaglami);
         Assert.Equal(1, await oku.Satislar.CountAsync());
+    }
+
+    [Fact]
+    public async Task TamamlaAsync_AyniAnahtarFarkliKasaBaglami_KararliConflictVerir()
+    {
+        // Sozlesme §2.5 (TBP-146): kasaId/subeId istek ozeti kimliginin
+        // parcasidir — ayni anahtar + ayni sepet fakat farkli kasa
+        // baglamiyla retry, odemenin ilk kasaya kitaplandigini sessiz
+        // replay ile gizleyemez; kararli conflict doner.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 10);
+
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            await servis.TamamlaAsync(
+                fikstur.IsletmeId, fikstur.MusteriId,
+                [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 2, 500m)],
+                [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 1000m)],
+                fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                "satis-tst-kasaconf", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
+        }
+
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            var hata = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await servis.TamamlaAsync(
+                    fikstur.IsletmeId, fikstur.MusteriId,
+                    [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 2, 500m)],
+                    [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 1000m)],
+                    fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                    "satis-tst-kasaconf", Simdi,
+                    kasaId: Guid.NewGuid(), subeId: fikstur.SubeId));
+            Assert.Contains("SATIS_IDEMPOTENCY_CONFLICT", hata.Message);
+        }
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        Assert.Equal(1, await oku.Satislar.CountAsync());
+        // Kasa etkisi ilk baglamda kaldi — tek kopru satiri, ikincisi yok.
+        Assert.Equal(
+            "1",
+            await TekDegerSorAsync(
+                dize,
+                "SELECT count(*) FROM tup.kasa_hareket WHERE idempotency_key LIKE 'kasa-satis:%'"));
     }
 
     [Fact]
@@ -265,7 +312,8 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         var kazananId = Guid.CreateVersion7();
         const string anahtar = "satis-tst-race";
         var istekOzeti = IstekOzetiUret(
-            fikstur.MusteriId, fikstur.TupTuruId, 2, 0, 500m, "Nakit", 1000m);
+            fikstur.MusteriId, fikstur.TupTuruId, 2, 0, 500m, "Nakit", 1000m,
+            kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
 
         await using var baglanti1 = new NpgsqlConnection(dize);
         await baglanti1.OpenAsync();
@@ -304,7 +352,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 2, 500m)],
                 [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 1000m)],
                 fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                anahtar, Simdi);
+                anahtar, Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
         });
 
         // Kaybeden unique claim'de bloklanana dek bekle, sonra kazanani
@@ -345,7 +393,9 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         decimal? listeFiyat = null,
         decimal indirim = 0m,
         string? gerekce = null,
-        Guid? onay = null)
+        Guid? onay = null,
+        Guid? kasaId = null,
+        Guid? subeId = null)
     {
         var duz = new StringBuilder();
         duz.Append(musteriId?.ToString("D") ?? "-");
@@ -361,7 +411,10 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         duz.Append("||")
             .Append(indirim.ToString(CultureInfo.InvariantCulture))
             .Append(':').Append((gerekce ?? string.Empty).Trim())
-            .Append(':').Append(onay?.ToString("D") ?? "-");
+            .Append(':').Append(onay?.ToString("D") ?? "-")
+            .Append("||")
+            .Append(kasaId?.ToString("D") ?? "-")
+            .Append(':').Append(subeId?.ToString("D") ?? "-");
         return Convert.ToHexString(
             SHA256.HashData(Encoding.UTF8.GetBytes(duz.ToString())));
     }
@@ -410,7 +463,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                     fikstur.TupTuruId, Miktar: 2, BirimFiyat: 500m, BosIadeMiktari: 1)],
                 [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 1000m)],
                 fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                "satis-tst-iade1", Simdi);
+                "satis-tst-iade1", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
             satisId = satis.Id;
             Assert.Equal(1000m, satis.GenelToplam);
         }
@@ -462,7 +515,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                         fikstur.TupTuruId, Miktar: 1, BirimFiyat: 500m, BosIadeMiktari: 3)],
                     [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
                     fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                    "satis-tst-iade2", Simdi));
+                    "satis-tst-iade2", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId));
         }
 
         await using var oku = BaglamOlustur(dize, tenantBaglami);
@@ -503,7 +556,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         {
             var servis = ServisOlustur(baglam, tenantBaglami);
             var satis = await servis.TaslagiTamamlaAsync(
-                satisId, fikstur.AracLokasyonId, fikstur.MusteriLokasyonId, Simdi);
+                satisId, fikstur.AracLokasyonId, fikstur.MusteriLokasyonId, Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
             Assert.Equal(SatisDurumu.Tamamlandi, satis.Durum);
             Assert.Equal("SAT-2026-000001", satis.BelgeNo);
         }
@@ -517,7 +570,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         var servis2 = ServisOlustur(baglam2, tenantBaglami);
         var hata = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await servis2.TaslagiTamamlaAsync(
-                satisId, fikstur.AracLokasyonId, fikstur.MusteriLokasyonId, Simdi));
+                satisId, fikstur.AracLokasyonId, fikstur.MusteriLokasyonId, Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId));
         Assert.Contains("SATIS_DURUM", hata.Message);
     }
 
@@ -538,7 +591,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 1, 980m)],
                 [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 980m)],
                 fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                "satis-tst-db", Simdi)).Id;
+                "satis-tst-db", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId)).Id;
         }
 
         // Dogrudan Tamamlandi insert reddedilir (tek kanonik giris Taslak).
@@ -640,7 +693,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 600m),
                  new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Kart, 400m)],
                 fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                "satis-tst-cari1", Simdi);
+                "satis-tst-cari1", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
         }
 
         await using var cariDb = CariBaglamiOlustur(dize, tenantBaglami);
@@ -684,7 +737,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 600m),
                  new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Cari, 400m)],
                 fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                "satis-tst-cari2", Simdi);
+                "satis-tst-cari2", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
         }
 
         await using var cariDb = CariBaglamiOlustur(dize, tenantBaglami);
@@ -724,7 +777,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                     [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 1, 500m)],
                     [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Cari, 500m)],
                     fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                    "satis-tst-kredi1", Simdi));
+                    "satis-tst-kredi1", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId));
             Assert.Contains("KREDI_LIMIT_ASIMI", hata.Message);
         }
 
@@ -762,7 +815,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 1, 500m)],
                 [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Cari, 500m)],
                 fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                "satis-tst-kredi2", Simdi);
+                "satis-tst-kredi2", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
         }
 
         Assert.Equal(SatisDurumu.Tamamlandi, satis.Durum);
@@ -788,7 +841,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 1, 980m)],
                 [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 980m)],
                 fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                "satis-tst-cari3", Simdi);
+                "satis-tst-cari3", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
         }
 
         Assert.Equal(SatisDurumu.Tamamlandi, satis.Durum);
@@ -822,7 +875,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                     DepozitoBirimTutari: 50m)],
                 [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 1050m)],
                 fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                "satis-tst-dep1", Simdi);
+                "satis-tst-dep1", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
         }
 
         Assert.Equal(1050m, satis.GenelToplam);
@@ -866,7 +919,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                     fikstur.TupTuruId, 2, 500m, DepozitoBirimTutari: 50m)],
                 [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 1100m)],
                 fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                "satis-tst-dep2a", Simdi);
+                "satis-tst-dep2a", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
         }
 
         await using (var baglam = BaglamOlustur(dize, tenantBaglami))
@@ -878,7 +931,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                     fikstur.TupTuruId, 1, 500m, DepozitoBirimTutari: 75m)],
                 [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 575m)],
                 fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                "satis-tst-dep2b", Simdi);
+                "satis-tst-dep2b", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
         }
 
         await using var cyl = CylindersBaglamiOlustur(dize, tenantBaglami);
@@ -906,7 +959,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 2, 500m)],
                 [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 1000m)],
                 fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                "satis-tst-dep3", Simdi);
+                "satis-tst-dep3", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
         }
 
         await using var cyl = CylindersBaglamiOlustur(dize, tenantBaglami);
@@ -936,7 +989,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                         fikstur.TupTuruId, 1, 500m, DepozitoBirimTutari: 50m)],
                     [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 550m)],
                     fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                    "satis-tst-dep4", Simdi));
+                    "satis-tst-dep4", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId));
             Assert.Contains("SATIS_DEPOZITO", hata.Message);
         }
 
@@ -1045,7 +1098,8 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
             new BelgeNumaraSozlesmeUyarlayici(),
             new CariSatisPostingSozlesmeUyarlayici(tenantBaglami),
             new MusteriEmanetSozlesmeUyarlayici(tenantBaglami),
-            new DegisimPolitikasiSozlesmeUyarlayici(tenantBaglami));
+            new DegisimPolitikasiSozlesmeUyarlayici(tenantBaglami),
+            new KasaHareketSozlesmeUyarlayici(tenantBaglami));
 
     private static CylindersTenantVeritabaniBaglami CylindersBaglamiOlustur(
         string baglantiDizesi, DogrulanmisTenantBaglami tenantBaglami) =>
@@ -1058,7 +1112,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         await new SqlTenantMigrationUygulayici(TumAdimlar)
-            .UygulaAsync(dize, SalesMigrationAdimlari.SatisFiyatYetkiSurumu);
+            .UygulaAsync(dize, AccountingMigrationAdimlari.KasaOdemeTuruSurumu);
         return dize;
     }
 
@@ -1069,6 +1123,8 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         bool fiyatOnayiZorunlu = true)
     {
         var isletme = Isletme.Olustur("Bayii", Simdi);
+        var sube = Sube.Olustur(isletme.Id, "Merkez Sube", Simdi);
+        var kasa = Kasa.Olustur(isletme.Id, sube.Id, "POS Kasa", Simdi);
         var depo = Depo.Olustur(isletme.Id, null, "Ana Depo", DepoTuru.AnaDepo, Simdi);
         var tupTuru = TupTuru.Olustur(isletme.Id, "12 kg Ev Tupu", "Aygaz", 12m, Simdi);
         var musteri = Musteri.Olustur(
@@ -1091,6 +1147,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 gunSonuFarkOnayiZorunlu: true,
                 Simdi);
             baglam.Isletmeler.Add(isletme);
+            baglam.Subeler.Add(sube);
             baglam.Depolar.Add(depo);
             baglam.IsletmeOperasyonAyarlari.Add(ayarlar);
             await baglam.SaveChangesAsync();
@@ -1103,6 +1160,12 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
             tenantBaglami))
         {
             baglam.Musteriler.Add(musteri);
+            await baglam.SaveChangesAsync();
+        }
+
+        await using (var baglam = CariBaglamiOlustur(dize, tenantBaglami))
+        {
+            baglam.Kasalar.Add(kasa);
             await baglam.SaveChangesAsync();
         }
 
@@ -1128,7 +1191,8 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
 
         return new Fikstur(
             isletme.Id, musteri.Id, tupTuru.Id,
-            depoLokasyon.Id, aracLokasyon.Id, musteriLokasyon.Id);
+            depoLokasyon.Id, aracLokasyon.Id, musteriLokasyon.Id,
+            sube.Id, kasa.Id);
     }
 
     [Fact]
@@ -1152,7 +1216,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                     fikstur.TupTuruId, Miktar: 2, BirimFiyat: 500m, BosIadeMiktari: 1)],
                 [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 1000m)],
                 fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                "satis-tst-deg1", Simdi);
+                "satis-tst-deg1", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
             satisId = satis.Id;
         }
 
@@ -1195,7 +1259,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                     BosIadeMiktari: 1, IadeTupTuruId: iadeTuruId)],
                 [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
                 fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                "satis-tst-deg2", Simdi);
+                "satis-tst-deg2", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
             satisId = satis.Id;
         }
 
@@ -1244,7 +1308,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                         BosIadeMiktari: 1, IadeTupTuruId: iadeTuruId)],
                     [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
                     fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                    "satis-tst-deg3", Simdi));
+                    "satis-tst-deg3", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId));
             Assert.Contains("SATIS_DEGISIM", hata.Message);
         }
 
@@ -1286,7 +1350,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                         BosIadeMiktari: 1, IadeTupTuruId: iadeTuruId)],
                     [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
                     fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                    "satis-tst-deg4", Simdi));
+                    "satis-tst-deg4", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId));
             Assert.Contains("SATIS_DEGISIM", hata.Message);
             Assert.Contains("Kapasite", hata.Message);
         }
@@ -1320,7 +1384,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                         BosIadeMiktari: 1, IadeTupTuruId: iadeTuruId)],
                     [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
                     fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                    "satis-tst-deg5", Simdi));
+                    "satis-tst-deg5", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId));
             Assert.Contains("SATIS_DEGISIM", hata.Message);
         }
 
@@ -1351,7 +1415,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                     fikstur.TupTuruId, Miktar: 1, BirimFiyat: 500m, BosIadeMiktari: 1)],
                 [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
                 fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                "satis-tst-deg6", Simdi);
+                "satis-tst-deg6", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
             Assert.Equal(SatisDurumu.Tamamlandi, ilk.Durum);
         }
 
@@ -1368,7 +1432,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                         BosIadeMiktari: 1, IadeTupTuruId: iadeTuruId)],
                     [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
                     fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                    "satis-tst-deg6", Simdi));
+                    "satis-tst-deg6", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId));
             Assert.Contains("SATIS_IDEMPOTENCY_CONFLICT", hata.Message);
         }
 
@@ -1397,7 +1461,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                         IadeTupTuruId: fikstur.TupTuruId)],
                     [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
                     fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                    "satis-tst-deg7", Simdi));
+                    "satis-tst-deg7", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId));
         }
 
         await using var oku = BaglamOlustur(dize, tenantBaglami);
@@ -1430,7 +1494,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                         BosIadeMiktari: 1, IadeTupTuruId: iadeTuruId)],
                     [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
                     fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                    "satis-tst-deg8", Simdi));
+                    "satis-tst-deg8", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId));
             Assert.Contains("SATIS_DEGISIM", hata.Message);
             Assert.Contains("farkli marka", hata.Message);
         }
@@ -1464,7 +1528,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
                 "satis-tst-fyt1", Simdi,
                 indirimTutari: 100m, indirimGerekcesi: "Sadakat indirimi",
-                fiyatOnayKullaniciId: onaylayan);
+                fiyatOnayKullaniciId: onaylayan, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
             satisId = satis.Id;
             // 2x500 - 100 indirim + 2x50 depozito = 1000.
             Assert.Equal(1000m, satis.GenelToplam);
@@ -1503,7 +1567,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                     [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 450m)],
                     fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
                     "satis-tst-fyt2", Simdi,
-                    indirimTutari: 50m, indirimGerekcesi: "Kampanya"));
+                    indirimTutari: 50m, indirimGerekcesi: "Kampanya", kasaId: fikstur.KasaId, subeId: fikstur.SubeId));
             Assert.Contains("SATIS_FIYAT_YETKI", hata.Message);
         }
 
@@ -1539,7 +1603,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 450m)],
                 fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
                 "satis-tst-fyt3", Simdi,
-                indirimTutari: 50m, indirimGerekcesi: "Kampanya");
+                indirimTutari: 50m, indirimGerekcesi: "Kampanya", kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
             Assert.Equal(SatisDurumu.Tamamlandi, satis.Durum);
             Assert.Equal(450m, satis.GenelToplam);
         }
@@ -1566,7 +1630,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                         ListeBirimFiyati: 500m)],
                     [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 450m)],
                     fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                    "satis-tst-fyt4", Simdi));
+                    "satis-tst-fyt4", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId));
             Assert.Contains("SATIS_FIYAT_YETKI", hata.Message);
         }
 
@@ -1597,7 +1661,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 450m)],
                 fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
                 "satis-tst-fyt5", Simdi,
-                fiyatOnayKullaniciId: onaylayan);
+                fiyatOnayKullaniciId: onaylayan, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
             satisId = satis.Id;
         }
 
@@ -1634,7 +1698,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                     [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 450m)],
                     fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
                     "satis-tst-fyt6", Simdi,
-                    indirimTutari: 50m));
+                    indirimTutari: 50m, kasaId: fikstur.KasaId, subeId: fikstur.SubeId));
             var hata = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
                 await servis.TamamlaAsync(
                     fikstur.IsletmeId, fikstur.MusteriId,
@@ -1643,7 +1707,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                     [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 1m)],
                     fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
                     "satis-tst-fyt7", Simdi,
-                    indirimTutari: 600m, indirimGerekcesi: "Asiri"));
+                    indirimTutari: 600m, indirimGerekcesi: "Asiri", kasaId: fikstur.KasaId, subeId: fikstur.SubeId));
             Assert.Contains("SATIS_INDIRIM", hata.Message);
         }
 
@@ -1711,7 +1775,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 fikstur.AracLokasyonId,
                 fikstur.MusteriLokasyonId,
                 "satis-iptal-1",
-                Simdi);
+                Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
             satisId = satis.Id;
         }
 
@@ -1780,7 +1844,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 fikstur.AracLokasyonId,
                 fikstur.MusteriLokasyonId,
                 "satis-iptal-2",
-                Simdi)).Id;
+                Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId)).Id;
         }
 
         await using (var baglam = BaglamOlustur(dize, tenantBaglami))
@@ -1857,7 +1921,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 fikstur.AracLokasyonId,
                 fikstur.MusteriLokasyonId,
                 "satis-ters-1",
-                Simdi)).Id;
+                Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId)).Id;
         }
 
         await using (var baglam = BaglamOlustur(dize, tenantBaglami))
@@ -1931,7 +1995,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 fikstur.AracLokasyonId,
                 fikstur.MusteriLokasyonId,
                 "satis-ters-2",
-                Simdi)).Id;
+                Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId)).Id;
         }
 
         await using (var baglam = BaglamOlustur(dize, tenantBaglami))
@@ -2012,7 +2076,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 fikstur.AracLokasyonId,
                 fikstur.MusteriLokasyonId,
                 "satis-ters-yaris",
-                Simdi)).Id;
+                Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId)).Id;
         }
 
         // Her cagri kendi baglaminda — EF context'i tx'e bagli oldugundan
@@ -2070,7 +2134,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 fikstur.AracLokasyonId,
                 fikstur.MusteriLokasyonId,
                 "satis-iptal-ters-yaris",
-                Simdi)).Id;
+                Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId)).Id;
         }
 
         static async Task<object> GuvenliCalistirAsync(Func<Task<Satis>> cagri)
@@ -2174,7 +2238,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                     [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 1, 500m)],
                     [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
                     fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
-                    anahtar, Simdi));
+                    anahtar, Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId));
         });
 
         var gorevA = Cagri("satis-yaris-a");
@@ -2264,7 +2328,7 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
             await using var baglam = BaglamOlustur(dize, tenantBaglami);
             return await GuvenliCalistirAsync(
                 () => ServisOlustur(baglam, tenantBaglami).TaslagiTamamlaAsync(
-                    satisId, fikstur.AracLokasyonId, fikstur.MusteriLokasyonId, Simdi));
+                    satisId, fikstur.AracLokasyonId, fikstur.MusteriLokasyonId, Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId));
         });
 
         var gorevA = Cagri();
@@ -2379,13 +2443,219 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
             .Select(b => (int?)b.Miktar)
             .SingleOrDefaultAsync() ?? 0;
 
+    [Fact]
+    public async Task TamamlaAsync_KasaKoprusu_SatisTahsilatSatirlariVardiyasizYazilir()
+    {
+        // Sozlesme §2.5 (TBP-146): Cari disindaki her odeme satiri
+        // 'kasa-satis:{satisId}:{sira}' anahtarli SatisTahsilat kopru
+        // satiri olarak ayni commit'te yazilir; odeme_turu
+        // satis_odeme turunden kopyalanir. Acik vardiya yoksa
+        // vardiya_id null kalir — satis bloklanmaz.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+
+        Guid satisId;
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var satis = await ServisOlustur(baglam, tenantBaglami).TamamlaAsync(
+                fikstur.IsletmeId, fikstur.MusteriId,
+                [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 2, 500m)],
+                [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 600m),
+                 new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Kart, 400m)],
+                fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                "satis-tst-kasa1", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
+            satisId = satis.Id;
+        }
+
+        await using var oku = CariBaglamiOlustur(dize, tenantBaglami);
+        var satirlar = await oku.KasaHareketler.AsNoTracking()
+            .Where(h => h.KasaId == fikstur.KasaId)
+            .OrderBy(h => h.IdempotencyAnahtari)
+            .ToListAsync();
+        Assert.Equal(2, satirlar.Count);
+        Assert.All(satirlar, h =>
+        {
+            Assert.Equal(KasaHareketTuru.SatisTahsilat, h.Turu);
+            Assert.Equal(KasaHareketYonu.Giris, h.Yon);
+            Assert.Null(h.VardiyaId);
+            Assert.Equal("SAT-2026-000001", h.BelgeNo);
+        });
+        Assert.Equal("Nakit", satirlar[0].OdemeTuru);
+        Assert.Equal(600m, satirlar[0].Tutar);
+        Assert.Equal($"kasa-satis:{satisId}:1", satirlar[0].IdempotencyAnahtari);
+        Assert.Equal("Kart", satirlar[1].OdemeTuru);
+        Assert.Equal(400m, satirlar[1].Tutar);
+        Assert.Equal($"kasa-satis:{satisId}:2", satirlar[1].IdempotencyAnahtari);
+    }
+
+    [Fact]
+    public async Task TamamlaAsync_AcikVardiya_KasaSatirlariVardiyaIleYazilir()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+        var vardiya = await new KasaServisi(CariBaglamiOlustur(dize, tenantBaglami))
+            .KasaAcisAsync(fikstur.IsletmeId, fikstur.KasaId, 100m, Guid.CreateVersion7(), "acis-1", Simdi);
+
+        Guid satisId;
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var satis = await ServisOlustur(baglam, tenantBaglami).TamamlaAsync(
+                fikstur.IsletmeId, fikstur.MusteriId,
+                [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 1, 500m)],
+                [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
+                fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                "satis-tst-kasa2", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
+            satisId = satis.Id;
+        }
+
+        await using var oku = CariBaglamiOlustur(dize, tenantBaglami);
+        var satir = await oku.KasaHareketler.AsNoTracking()
+            .SingleAsync(h => h.IdempotencyAnahtari == $"kasa-satis:{satisId}:1");
+        Assert.Equal(vardiya.Id, satir.VardiyaId);
+    }
+
+    [Fact]
+    public async Task TamamlaAsync_KasaContextYok_SatisKasaRetVeTekIzBirakmaz()
+    {
+        // Tahsilat iceren satista kasa context'i zorunludur — ret satis
+        // satiri dahil hicbir iz birakmaz (tek tx rollback).
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+
+        await using var baglam = BaglamOlustur(dize, tenantBaglami);
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => ServisOlustur(baglam, tenantBaglami).TamamlaAsync(
+                fikstur.IsletmeId, fikstur.MusteriId,
+                [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 1, 500m)],
+                [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
+                fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                "satis-tst-kasa3", Simdi));
+        Assert.Contains("SATIS_KASA", hata.Message);
+        Assert.Equal(0, await KayitSayisiAsync(dize, "tup.satis"));
+        Assert.Equal(0, await KayitSayisiAsync(dize, "tup.kasa_hareket"));
+    }
+
+    [Fact]
+    public async Task TamamlaAsync_PasifKasa_VeyaYanlisSube_KasaUygunsu()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+
+        await using var baglam = BaglamOlustur(dize, tenantBaglami);
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => ServisOlustur(baglam, tenantBaglami).TamamlaAsync(
+                fikstur.IsletmeId, fikstur.MusteriId,
+                [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 1, 500m)],
+                [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
+                fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                "satis-tst-kasa4", Simdi,
+                kasaId: fikstur.KasaId, subeId: Guid.CreateVersion7()));
+        Assert.Contains("KASA_UYGUNSUZ", hata.Message);
+    }
+
+    [Fact]
+    public async Task TamamlaAsync_CariOdeme_KasaContextGerekmez()
+    {
+        // Tamamen Cari satis kasa satiri uretmez — kasaId opsiyoneldir.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+
+        await using var baglam = BaglamOlustur(dize, tenantBaglami);
+        var satis = await ServisOlustur(baglam, tenantBaglami).TamamlaAsync(
+            fikstur.IsletmeId, fikstur.MusteriId,
+            [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 1, 500m)],
+            [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Cari, 500m)],
+            fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+            "satis-tst-kasa5", Simdi);
+        Assert.Equal(SatisDurumu.Tamamlandi, satis.Durum);
+        Assert.Equal(0, await KayitSayisiAsync(dize, "tup.kasa_hareket"));
+    }
+
+    [Fact]
+    public async Task TamamlaAsync_Replay_KasaKopruSatirlariIkinciEtkiUretmez()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+
+        await using var baglam = BaglamOlustur(dize, tenantBaglami);
+        var servis = ServisOlustur(baglam, tenantBaglami);
+        var birinci = await servis.TamamlaAsync(
+            fikstur.IsletmeId, fikstur.MusteriId,
+            [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 1, 500m)],
+            [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
+            fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+            "satis-tst-kasa6", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
+        var ikinci = await servis.TamamlaAsync(
+            fikstur.IsletmeId, fikstur.MusteriId,
+            [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 1, 500m)],
+            [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
+            fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+            "satis-tst-kasa6", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId);
+
+        Assert.Equal(birinci.Id, ikinci.Id);
+        Assert.Equal(1, await KayitSayisiAsync(dize, "tup.kasa_hareket"));
+    }
+
+    [Fact]
+    public async Task IptalEtAsync_KasaKopruSatirlari_TerslenirVeBeklenenSifirlanir()
+    {
+        // Satis iptali kopru satirlarini ayni tx'te tersler — beklenen
+        // kasa ozeti net sifira doner (kasa acilis devri sifir).
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+        await AracaDoluTasinAsync(dize, tenantBaglami, fikstur, 5);
+
+        Guid satisId;
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            var servis = ServisOlustur(baglam, tenantBaglami);
+            satisId = (await servis.TamamlaAsync(
+                fikstur.IsletmeId, fikstur.MusteriId,
+                [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 1, 500m)],
+                [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
+                fikstur.AracLokasyonId, fikstur.MusteriLokasyonId,
+                "satis-tst-kasa7", Simdi, kasaId: fikstur.KasaId, subeId: fikstur.SubeId)).Id;
+            await servis.IptalEtAsync(satisId, Simdi);
+        }
+
+        await using var oku = CariBaglamiOlustur(dize, tenantBaglami);
+        var satirlar = await oku.KasaHareketler.AsNoTracking()
+            .OrderBy(h => h.KayitZamani).ToListAsync();
+        Assert.Equal(2, satirlar.Count);
+        Assert.Equal(KasaHareketTuru.TersKayit, satirlar[1].Turu);
+        Assert.Equal(satirlar[0].Id, satirlar[1].TersKayitId);
+        Assert.Equal("Nakit", satirlar[1].OdemeTuru);
+
+        await using var baglanti = new NpgsqlConnection(dize);
+        await baglanti.OpenAsync();
+        var ozet = await new GunSonuSozlesmeUyarlayici().BeklenenKasaAsync(
+            baglanti, null, fikstur.IsletmeId, fikstur.KasaId,
+            KasaHareket.IsGunuTuret(Simdi));
+        Assert.Equal(0m, ozet.BeklenenNakit);
+    }
+
     private sealed record Fikstur(
         Guid IsletmeId,
         Guid MusteriId,
         Guid TupTuruId,
         Guid DepoLokasyonId,
         Guid AracLokasyonId,
-        Guid MusteriLokasyonId);
+        Guid MusteriLokasyonId,
+        Guid SubeId,
+        Guid KasaId);
 
     private static SalesTenantVeritabaniBaglami BaglamOlustur(
         string baglantiDizesi, DogrulanmisTenantBaglami tenantBaglami) =>

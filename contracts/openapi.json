@@ -1120,7 +1120,7 @@
       "post": {
         "operationId": "completeSale",
         "summary": "Satis taslak kaydet veya tek adimda tamamla (TBP-126)",
-        "description": "taslak=true iken yalniz Taslak satis kaydi acilir (stok/cari etkisi yok; aracLokasyonId/musteriLokasyonId/odemeler zorunlu degil). taslak=false (varsayilan) iken satis + belge no + stok teslim/iade hareketleri + cari posting tek atomik islemde yazilir (TBP-119…125 orchestration'i). Fiyat/tutar/depozito snapshot'lari istemci beyanidir; kalem birimFiyat listeBirimFiyati'ndan farkliysa veya indirimTutari>0 ise isletme ayari fiyat_degisikligi_yonetici_onayi_zorunlu onay ister (fiyatOnayKullaniciId). Ayni Idempotency-Key + ayni istek ozeti replay, farkli ozet 409 SATIS_IDEMPOTENCY_CONFLICT dondurur. Is kurali reddi 422 doner; kararli kodlar x-error-codes'tadir.",
+        "description": "taslak=true iken yalniz Taslak satis kaydi acilir (stok/cari etkisi yok; aracLokasyonId/musteriLokasyonId/odemeler zorunlu degil). taslak=false (varsayilan) iken satis + belge no + stok teslim/iade hareketleri + cari posting + Cari-disi odemelerin kasa SatisTahsilat kopruleri tek atomik islemde yazilir (TBP-119…126, TBP-146 orchestration'i). Fiyat/tutar/depozito snapshot'lari istemci beyanidir; kalem birimFiyat listeBirimFiyati'ndan farkliysa veya indirimTutari>0 ise isletme ayari fiyat_degisikligi_yonetici_onayi_zorunlu onay ister (fiyatOnayKullaniciId). Ayni Idempotency-Key + ayni istek ozeti replay, farkli ozet 409 SATIS_IDEMPOTENCY_CONFLICT dondurur. Is kurali reddi 422 doner; kararli kodlar x-error-codes'tadir.",
         "security": [
           {
             "bearerAuth": []
@@ -1142,7 +1142,10 @@
             "SATIS_INDIRIM",
             "SATIS_FIYAT_YETKI",
             "KREDI_LIMIT_ASIMI",
-            "SATIS_DURUM"
+            "SATIS_DURUM",
+            "SATIS_KASA",
+            "KASA_YOK",
+            "KASA_UYGUNSUZ"
           ]
         },
         "parameters": [
@@ -1291,7 +1294,10 @@
             "SATIS_DEGISIM",
             "SATIS_INDIRIM",
             "SATIS_FIYAT_YETKI",
-            "KREDI_LIMIT_ASIMI"
+            "KREDI_LIMIT_ASIMI",
+            "SATIS_KASA",
+            "KASA_YOK",
+            "KASA_UYGUNSUZ"
           ]
         },
         "parameters": [
@@ -3381,6 +3387,16 @@
             "type": "string",
             "format": "uuid",
             "description": "Yonetici onayinin kullanici kimligi snapshot'i; politika isletme ayarindan okunur."
+          },
+          "kasaId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "POS kasa context'i. taslak=false ve Cari disinda odeme satiri varsa zorunludur (sozlesme 2.5); o satirlarin kasa etkisi SatisTahsilat koprusu olarak ayni islemde yazilir. Tamamen Cari satista opsiyoneldir."
+          },
+          "subeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "kasaId ile birlikte verilir; sahip kasanin bu subeye aitligini dogrular (uyumsuzlukta 422 KASA_UYGUNSUZ)."
           }
         },
         "allOf": [
@@ -3436,6 +3452,16 @@
           "fiyatOnayKullaniciId": {
             "type": "string",
             "format": "uuid"
+          },
+          "kasaId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "POS kasa context'i; taslagin Cari disinda odeme satiri varsa zorunludur (sozlesme 2.5)."
+          },
+          "subeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "kasaId ile birlikte verilir; kasa-sube uyumu sahip tarafindan dogrulanir."
           }
         }
       },

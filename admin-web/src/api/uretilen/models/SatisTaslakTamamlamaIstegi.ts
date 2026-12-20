@@ -57,6 +57,18 @@ export interface SatisTaslakTamamlamaIstegi {
    * @memberof SatisTaslakTamamlamaIstegi
    */
   fiyatOnayKullaniciId?: string;
+  /**
+   * POS kasa context'i; taslagin Cari disinda odeme satiri varsa zorunludur (sozlesme 2.5).
+   * @type {string}
+   * @memberof SatisTaslakTamamlamaIstegi
+   */
+  kasaId?: string;
+  /**
+   * kasaId ile birlikte verilir; kasa-sube uyumu sahip tarafindan dogrulanir.
+   * @type {string}
+   * @memberof SatisTaslakTamamlamaIstegi
+   */
+  subeId?: string;
 }
 
 /**
@@ -101,6 +113,8 @@ export function SatisTaslakTamamlamaIstegiFromJSONTyped(
       json["fiyatOnayKullaniciId"] == null
         ? undefined
         : json["fiyatOnayKullaniciId"],
+    kasaId: json["kasaId"] == null ? undefined : json["kasaId"],
+    subeId: json["subeId"] == null ? undefined : json["subeId"],
   };
 }
 
@@ -124,5 +138,7 @@ export function SatisTaslakTamamlamaIstegiToJSONTyped(
     indirimTutari: ParaTutariToJSON(value["indirimTutari"]),
     indirimGerekcesi: value["indirimGerekcesi"],
     fiyatOnayKullaniciId: value["fiyatOnayKullaniciId"],
+    kasaId: value["kasaId"],
+    subeId: value["subeId"],
   };
 }

@@ -28,7 +28,8 @@ public sealed class SatisServisi(
     IBelgeNumaraSozlesmesi belgeNumara,
     ICariSatisPostingSozlesmesi cariPosting,
     IMusteriEmanetSozlesmesi emanet,
-    IDegisimPolitikasiSozlesmesi degisimPolitikasi)
+    IDegisimPolitikasiSozlesmesi degisimPolitikasi,
+    IKasaHareketSozlesmesi kasa)
 {
     private readonly SalesTenantVeritabaniBaglami baglam =
         baglam ?? throw new ArgumentNullException(nameof(baglam));
@@ -47,6 +48,9 @@ public sealed class SatisServisi(
 
     private readonly IDegisimPolitikasiSozlesmesi degisimPolitikasi =
         degisimPolitikasi ?? throw new ArgumentNullException(nameof(degisimPolitikasi));
+
+    private readonly IKasaHareketSozlesmesi kasa =
+        kasa ?? throw new ArgumentNullException(nameof(kasa));
 
     public sealed record SatisKalemiGirdisi(
         Guid TupTuruId,
@@ -123,11 +127,17 @@ public sealed class SatisServisi(
         decimal indirimTutari = 0m,
         string? indirimGerekcesi = null,
         Guid? fiyatOnayKullaniciId = null,
+        Guid? kasaId = null,
+        Guid? subeId = null,
         CancellationToken iptal = default)
     {
+        // kasaId/subeId ozet kimliginin parcasidir — ayni anahtarla
+        // farkli kasa baglami tasiyan retry sessiz replay yerine
+        // SATIS_IDEMPOTENCY_CONFLICT uretir (odeme ilk kasaya
+        // kitaplanmistir).
         var istekOzeti = IstekOzetiHesapla(
             musteriId, kalemler, odemeler, indirimTutari, indirimGerekcesi,
-            fiyatOnayKullaniciId);
+            fiyatOnayKullaniciId, kasaId, subeId);
         var mevcut = await IdempotencydenGetirAsync(isletmeId, idempotencyAnahtari, iptal);
         if (mevcut is not null)
         {
@@ -170,12 +180,19 @@ public sealed class SatisServisi(
         try
         {
             await OrchestrasyonuCalistirAsync(
-                satis, aracLokasyonId, musteriLokasyonId, baglanti, islem, simdi, iptal);
+                satis, aracLokasyonId, musteriLokasyonId, kasaId, subeId,
+                baglanti, islem, simdi, iptal);
             await islem.CommitAsync(iptal);
         }
         catch
         {
             await islem.RollbackAsync(CancellationToken.None);
+            // Orkestrasyon reddi (SATIS_KASA, SATIS_DEGISIM,
+            // SATIS_FIYAT_YETKI, KASA_*) durum/satir mutasyonlarini
+            // DB'ye ulasmadan birakabilir — takip eden varliklari
+            // sil ki sonraki cagri stale durum gormesin
+            // (TBP-143 tur-4 dersi).
+            baglam.ChangeTracker.Clear();
             throw;
         }
         finally
@@ -202,6 +219,8 @@ public sealed class SatisServisi(
         decimal? indirimTutari = null,
         string? indirimGerekcesi = null,
         Guid? fiyatOnayKullaniciId = null,
+        Guid? kasaId = null,
+        Guid? subeId = null,
         CancellationToken iptal = default)
     {
         var baglanti = (NpgsqlConnection)baglam.Database.GetDbConnection();
@@ -224,13 +243,15 @@ public sealed class SatisServisi(
             }
 
             await OrchestrasyonuCalistirAsync(
-                satis, aracLokasyonId, musteriLokasyonId, baglanti, islem, simdi, iptal);
+                satis, aracLokasyonId, musteriLokasyonId, kasaId, subeId,
+                baglanti, islem, simdi, iptal);
             await islem.CommitAsync(iptal);
             return satis;
         }
         catch
         {
             await islem.RollbackAsync(CancellationToken.None);
+            baglam.ChangeTracker.Clear();
             throw;
         }
         finally
@@ -493,6 +514,23 @@ public sealed class SatisServisi(
                 simdi,
                 iptal);
         }
+
+        // Sozlesme §2.5 (TBP-146): SatisTahsilat kopru satirlari ayni
+        // tx icinde bagli ters satirlarla geri alinir — orijinal
+        // anahtar kalibi deterministiktir ('kasa-satis:{id}:{sira}').
+        // Koprusu hic yazilmamis odeme satirlari (kasa context'i
+        // tasimayan satislar) sessizce atlanir.
+        foreach (var odeme in orijinal.Odemeler.Where(odeme => odeme.Turu != OdemeTuru.Cari))
+        {
+            await kasa.TersKayitAnahtarlaYazAsync(
+                baglanti,
+                islem,
+                orijinal.IsletmeId,
+                $"kasa-satis:{orijinal.Id}:{odeme.Sira}",
+                $"kasa-satis-ters:{orijinal.Id}:{odeme.Sira}",
+                simdi,
+                iptal);
+        }
     }
 
     private async Task<Satis> SatisGetirKilitliAsync(Guid satisId, CancellationToken iptal) =>
@@ -519,6 +557,8 @@ public sealed class SatisServisi(
         Satis satis,
         Guid aracLokasyonId,
         Guid musteriLokasyonId,
+        Guid? kasaId,
+        Guid? subeId,
         DbConnection baglanti,
         DbTransaction islem,
         DateTimeOffset simdi,
@@ -678,6 +718,47 @@ public sealed class SatisServisi(
             }
         }
 
+        // Sozlesme §2.5 (TBP-146): Cari disindaki her odeme satirinin
+        // kasa etkisi SatisTahsilat kopru satiri olarak ayni tx'e
+        // yazilir — anahtar 'kasa-satis:{satisId}:{sira}' ile
+        // deterministiktir, satis replay'i ikinci etki uretmez.
+        // kasaId/subeId cagiranin POS context'inden gelir; sahip
+        // KASA_UYGUNSUZ/KASA_YOK ile dogrular. Cari-disi odeme
+        // tasiyan satista kasa context'i zorunludur — sessiz
+        // atlanamaz (beklenen kasanin eksik kalmasi engellenir).
+        // Acik vardiya cozumu sahip-call'dir; vardiya yoksa satirlar
+        // vardiyasiz yazilir (satis bloklanmaz).
+        var kasaOdemeleri = satis.Odemeler
+            .Where(odeme => odeme.Turu != OdemeTuru.Cari)
+            .OrderBy(odeme => odeme.Sira)
+            .ToList();
+        if (kasaOdemeleri.Count > 0)
+        {
+            if (kasaId is null || subeId is null)
+            {
+                throw new InvalidOperationException(
+                    "SATIS_KASA: tahsilat iceren satis icin kasa context'i (kasaId+subeId) zorunludur.");
+            }
+
+            var vardiyaId = await kasa.KasaBaglamCozAsync(
+                baglanti, islem, satis.IsletmeId, kasaId.Value, subeId.Value, iptal);
+            foreach (var odeme in kasaOdemeleri)
+            {
+                await kasa.SatisTahsilatYazAsync(
+                    baglanti,
+                    islem,
+                    satis.IsletmeId,
+                    kasaId.Value,
+                    vardiyaId,
+                    odeme.Tutar,
+                    odeme.Turu.ToString(),
+                    belgeNo,
+                    $"kasa-satis:{satis.Id}:{odeme.Sira}",
+                    simdi,
+                    iptal);
+            }
+        }
+
         await baglam.SaveChangesAsync(iptal);
     }
 
@@ -781,7 +862,9 @@ public sealed class SatisServisi(
         IReadOnlyList<SatisOdemeGirdisi> odemeler,
         decimal indirimTutari = 0m,
         string? indirimGerekcesi = null,
-        Guid? fiyatOnayKullaniciId = null)
+        Guid? fiyatOnayKullaniciId = null,
+        Guid? kasaId = null,
+        Guid? subeId = null)
     {
         ArgumentNullException.ThrowIfNull(kalemler);
         ArgumentNullException.ThrowIfNull(odemeler);
@@ -811,7 +894,10 @@ public sealed class SatisServisi(
         duz.Append("||")
             .Append(indirimTutari.ToString(CultureInfo.InvariantCulture))
             .Append(':').Append((indirimGerekcesi ?? string.Empty).Trim())
-            .Append(':').Append(fiyatOnayKullaniciId?.ToString("D") ?? "-");
+            .Append(':').Append(fiyatOnayKullaniciId?.ToString("D") ?? "-")
+            .Append("||")
+            .Append(kasaId?.ToString("D") ?? "-")
+            .Append(':').Append(subeId?.ToString("D") ?? "-");
         return Convert.ToHexString(
             SHA256.HashData(Encoding.UTF8.GetBytes(duz.ToString())));
     }
