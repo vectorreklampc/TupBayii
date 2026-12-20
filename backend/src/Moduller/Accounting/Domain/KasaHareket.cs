@@ -166,6 +166,32 @@ public sealed class KasaHareket
             orijinal.Aciklama, idempotencyAnahtari, orijinal.Id, isGunu, kayitZamani);
     }
 
+    // Sozlesme §3 (TBP-148): kapali donem duzeltmesi. TersKayit kalibi
+    // ama iki farkla: satir orijinalin (kapanmis olabilen) vardiyasina
+    // degil cagiranin cozdugu acik vardiyaya baglanir — kapali vardiyanin
+    // kapanis snapshot'i degismez — ve belge_no DUZ-* duzeltme belge
+    // numarasidir (orijinalin belgesi degil). odeme_turu orijinalinkinin
+    // kopyasidir — tersledigi fiziksel/nakit-disi etkiyi geri alir.
+    public static KasaHareket DuzeltmeKaydiOlustur(
+        KasaHareket orijinal,
+        Guid? duzeltmeVardiyaId,
+        string duzeltmeBelgeNo,
+        string aciklama,
+        string idempotencyAnahtari,
+        DateOnly isGunu,
+        DateTimeOffset kayitZamani)
+    {
+        ArgumentNullException.ThrowIfNull(orijinal);
+
+        var yon = orijinal.Yon == KasaHareketYonu.Giris
+            ? KasaHareketYonu.Cikis
+            : KasaHareketYonu.Giris;
+
+        return Yazim(orijinal.IsletmeId, orijinal.KasaId, duzeltmeVardiyaId, yon,
+            orijinal.Tutar, KasaHareketTuru.TersKayit, orijinal.OdemeTuru, duzeltmeBelgeNo,
+            aciklama, idempotencyAnahtari, orijinal.Id, isGunu, kayitZamani);
+    }
+
     // Sozlesme §2.2: yalniz IGunSonuSozlesmesi'nin fark satiri icin — yon
     // cagiran tarafindan fark isaretine gore verilir.
     public static KasaHareket SayimFarkiOlustur(

@@ -25,6 +25,11 @@ public static class AccountingMigrationAdimlari
 
     public const string GunSonuSurumu = "20261227080000_GunSonuSema";
 
+    // TBP-148 / SOT-ACC-002 (sozlesme §2.6 adim 4, §3): kapali-donem
+    // kilidi — kasa_hareket/vardiya insert'i ilgili (kasa, is_gunu)'nin
+    // Kapali gun_sonu kaydi varsa GUN_KAPALI ile reddedilir.
+    public const string KapaliDonemKilidiSurumu = "20261228080000_KapaliDonemKilidi";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // TBP-100 / SOT-ACC-001: cari ledger cekirdegi — append-only hareket
@@ -557,6 +562,51 @@ public static class AccountingMigrationAdimlari
                 "DROP TRIGGER IF EXISTS trg_gunsonu_truncate ON tup.gun_sonu",
                 "CREATE TRIGGER trg_gunsonu_truncate BEFORE TRUNCATE " +
                 "ON tup.gun_sonu FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
+            ]),
+        // TBP-148 / §2.6 adim 4: kapali-donem kilidi. Trigger gun_sonu
+        // satirini SELECT FOR UPDATE ile kilitler — kapanis iddiasi
+        // commit'lenirse GUN_KAPALI, rollback olursa yazim gecer;
+        // boylece kapanisla yaris eden hareket/vardiya sessizce kapali
+        // gune dusmez. Kapanis tx'inin kendi SayimFarki satiri gecer
+        // cunku trigger gorunur durumu sorgular — durum Kapali'ya en
+        // son yazilir.
+        new TenantMigrationAdimi(
+            KapaliDonemKilidiSurumu,
+            [
+                "CREATE OR REPLACE FUNCTION tup.kasahareket_gun_kilit_engelle() RETURNS trigger " +
+                "LANGUAGE plpgsql AS $$ " +
+                "DECLARE kilit_durum varchar; " +
+                "BEGIN " +
+                "SELECT durum INTO kilit_durum FROM tup.gun_sonu " +
+                "WHERE isletme_id = NEW.isletme_id AND kasa_id = NEW.kasa_id " +
+                "AND is_gunu = NEW.is_gunu FOR UPDATE; " +
+                "IF kilit_durum = 'Kapali' THEN " +
+                "RAISE EXCEPTION 'GUN_KAPALI: kapali gune kasa hareketi yazilamaz.'; " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_kasahareket_gun_kilit ON tup.kasa_hareket",
+                "CREATE TRIGGER trg_kasahareket_gun_kilit BEFORE INSERT " +
+                "ON tup.kasa_hareket FOR EACH ROW EXECUTE FUNCTION tup.kasahareket_gun_kilit_engelle()",
+                // Vardiyanin gunu acilis_zamani'nin Istanbul tarihidir
+                // (KasaHareket.IsGunuTuret ile ayni dilim) — kapali gune
+                // yeni vardiya acilmaz (§2.6 adim 4).
+                "CREATE OR REPLACE FUNCTION tup.vardiya_gun_kilit_engelle() RETURNS trigger " +
+                "LANGUAGE plpgsql AS $$ " +
+                "DECLARE kilit_durum varchar; " +
+                "BEGIN " +
+                "SELECT durum INTO kilit_durum FROM tup.gun_sonu " +
+                "WHERE isletme_id = NEW.isletme_id AND kasa_id = NEW.kasa_id " +
+                "AND is_gunu = (NEW.acilis_zamani AT TIME ZONE 'Europe/Istanbul')::date " +
+                "FOR UPDATE; " +
+                "IF kilit_durum = 'Kapali' THEN " +
+                "RAISE EXCEPTION 'GUN_KAPALI: kapali gune vardiya acilamaz.'; " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_vardiya_gun_kilit ON tup.vardiya",
+                "CREATE TRIGGER trg_vardiya_gun_kilit BEFORE INSERT " +
+                "ON tup.vardiya FOR EACH ROW EXECUTE FUNCTION tup.vardiya_gun_kilit_engelle()",
             ]),
     ];
 }
