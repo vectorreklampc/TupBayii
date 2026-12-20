@@ -64,8 +64,9 @@ public sealed class TeslimatVeritabaniTests(PostgreSqlKonteyneri postgreSql)
 
         Assert.True(await TabloVarMiAsync(dize, "teslimat"));
         // 27 (TBP-132'ye kadar) + 3 cari/kredi adimi (TBP-136 listeye
-        // eklendi) + 4 satis adimi (TBP-139 listeye eklendi) — surum
-        // damgalari teslimattan once siralanir + 1 teslimat adimi.
+        // eklendi) + 4 satis adimi (TBP-139 listeye eklendi) + 1 kasa-odeme
+        // + 1 gider adimi — surum damgalari teslimattan once siralanir +
+        // 1 teslimat adimi. GunSonuSurumu damgasi teslimattan sonradir.
         Assert.Equal(36, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
     }
 

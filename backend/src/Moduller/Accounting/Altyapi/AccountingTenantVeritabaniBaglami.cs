@@ -36,6 +36,8 @@ public sealed class AccountingTenantVeritabaniBaglami : DbContext
 
     public DbSet<Gider> Giderler => Set<Gider>();
 
+    public DbSet<GunSonu> GunSonuler => Set<GunSonu>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Sema);
@@ -307,6 +309,37 @@ public sealed class AccountingTenantVeritabaniBaglami : DbContext
                 .HasDatabaseName("ux_gider_isletme_id");
             // ux_gider_idempotency, ix_* ve FK'lar yalniz DDL'de; kilit
             // kurali gider_kilit_engelle trigger'iyla zorlanir.
+        });
+
+        modelBuilder.Entity<GunSonu>(varlik =>
+        {
+            varlik.ToTable("gun_sonu", tablo =>
+            {
+                tablo.HasCheckConstraint(
+                    "ck_gunsonu_durum", "durum IN ('Acik', 'FarkOnayiBekliyor', 'Kapali')");
+                tablo.HasCheckConstraint("ck_gunsonu_sayilan", "sayilan_tutar >= 0");
+            });
+            varlik.HasKey(kayit => kayit.Id).HasName("pk_gun_sonu");
+
+            varlik.Property(kayit => kayit.Id).HasColumnName("id");
+            varlik.Property(kayit => kayit.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(kayit => kayit.KasaId).HasColumnName("kasa_id");
+            varlik.Property(kayit => kayit.IsGunu).HasColumnName("is_gunu");
+            varlik.Property(kayit => kayit.SayilanTutar).HasColumnName("sayilan_tutar").HasColumnType("numeric(14,2)");
+            varlik.Property(kayit => kayit.BeklenenTutar).HasColumnName("beklenen_tutar").HasColumnType("numeric(14,2)");
+            varlik.Property(kayit => kayit.Fark).HasColumnName("fark").HasColumnType("numeric(14,2)");
+            varlik.Property(kayit => kayit.Durum)
+                .HasColumnName("durum")
+                .HasConversion<string>()
+                .HasMaxLength(24);
+            varlik.Property(kayit => kayit.SayimYapanKullaniciId).HasColumnName("sayim_yapan_kullanici_id");
+            varlik.Property(kayit => kayit.FarkOnayKullaniciId).HasColumnName("fark_onay_kullanici_id");
+            varlik.Property(kayit => kayit.FarkOnayZamani).HasColumnName("fark_onay_zamani");
+            varlik.Property(kayit => kayit.OlusturmaZamani).HasColumnName("olusturma_zamani");
+
+            // ux_gunsonu_kasa_gun ve FK'lar yalniz DDL'de; tek yonlu
+            // gecis ve write-once kurali gunsonu_kilit_engelle
+            // trigger'iyla zorlanir.
         });
     }
 }
