@@ -2586,6 +2586,63 @@ public sealed class AccountingVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     }
 
     [Fact]
+    public async Task GunKapatAsync_EszamanliIkiKapanis_TekKazananDigeriReplay()
+    {
+        // §4 concurrent close oracle'i: iki tx ayni (kasa, is_gunu)'nu
+        // kapatir — kaybeden kasa/gun_sonu kilidinde bekler, commit
+        // sonrasi Kapali kaydi replay eder; ikinci kapanis etkisi yok.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, sube, vardiya) = await GiderSahnesiKurAsync(dize, tenantBaglami);
+        var gunSonu = new GunSonuSozlesmeUyarlayici();
+        var bugun = KasaHareket.IsGunuTuret(Simdi);
+
+        await using (var baglanti = new NpgsqlConnection(dize))
+        {
+            await baglanti.OpenAsync();
+            await using var islem = await baglanti.BeginTransactionAsync();
+            await gunSonu.SayimYazAsync(
+                baglanti, islem, isletme.Id, vardiya.KasaId, bugun, 0m,
+                Guid.CreateVersion7());
+            await islem.CommitAsync();
+        }
+
+        // tx1: gunu kapatiyor ama commit'lemiyor — kasa + gun_sonu
+        // satir kilitleri tx1'de.
+        var kapanan = new NpgsqlConnection(dize);
+        await kapanan.OpenAsync();
+        var kapanisIslem = await kapanan.BeginTransactionAsync();
+        var ilk = await gunSonu.GunKapatAsync(
+            kapanan, kapanisIslem, isletme.Id, vardiya.KasaId, bugun,
+            Guid.CreateVersion7());
+        Assert.Equal("Kapali", ilk.Durum);
+
+        // tx2: ayni gune kapanis — kasa kilidinde tx1'i bekler.
+        var ikinci = Task.Run(async () =>
+        {
+            await using var baglanti = new NpgsqlConnection(dize);
+            await baglanti.OpenAsync();
+            await using var islem = await baglanti.BeginTransactionAsync();
+            var sonuc = await gunSonu.GunKapatAsync(
+                baglanti, islem, isletme.Id, vardiya.KasaId, bugun,
+                Guid.CreateVersion7());
+            await islem.CommitAsync();
+            return sonuc;
+        });
+
+        // Kilidin beklettigini kanitla: tx1 commit'lenmeden tx2 donmez.
+        var erken = await Task.WhenAny(ikinci, Task.Delay(TimeSpan.FromSeconds(3)));
+        Assert.NotSame(ikinci, erken);
+        await kapanisIslem.CommitAsync();
+
+        var replay = await ikinci;
+        Assert.Equal(ilk.Id, replay.Id);
+        Assert.Equal("Kapali", replay.Durum);
+        Assert.Equal(1, await KayitSayisiAsync(dize, "tup.gun_sonu"));
+        await kapanan.DisposeAsync();
+    }
+
+    [Fact]
     public async Task DuzeltmeKaydiYazAsync_KapaliGuneAitHata_AcikGuneDuzBelgeliTersYazar()
     {
         // §3: gecmis gunun hatasi acik gune DUZ-* belgeli TersKayit ile
