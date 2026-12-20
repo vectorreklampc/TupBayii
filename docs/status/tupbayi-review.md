@@ -618,3 +618,20 @@ acildi.
   OutboxTekrarCakismasi → UI'da kontrollu yenileme.
 - Kanit: sync 49/49 + db 38/38 (v5 migration + TEKRAR_DEDUPE) + mobile
   16/16 widget testi, CI 6/6, codex 5 tur sonrasi temiz.
+
+### REVIEW | TBP-162 | 2026-12-20 | ACCEPTED
+- OfflineKomutUretici §3 yetenek matrisini istemci tarafinda uygular:
+  Acik tip dogrulanmis Pending zarf; kapali tip uretim yok (tahsilat/
+  kasa komutlari hep bu dali alir — kontrollu kapi). idempotencyKey
+  cagirandan (intent); uretici yeni anahtar uretmez (§2/§9).
+- teslim-et/satis-tamamla pending-etkili rozeti INV-OFF-004 ile uyumlu;
+  oncekiKomutId cascade §4 BAGIMLI_REDDEDILDI zincirini kurar. Durum
+  gecisi enqueue basarisi sonrasina bagli; UI hata SnackBar ile
+  gorunur. Response'suz DioException'da kuyruk = §9 bilinmeyen-commit
+  kuralinin dogru uygulanisi (kor tekrar yok).
+- EndpointYokSyncGonderici durust SyncGeciciHata — basarisiz sync
+  basarili gosterilemez (§7). HTTP yuzeyi kapsam disi (sozlesmesiz
+  endpoint yasak).
+- Kanit: PR #125 (squash dfe0003), CI 6/6, sync 55/55 + db 38/38 +
+  mobile 20/20 + desktop 7/7 (uretici/rozet/offline-dal regresyonlari),
+  codex 4 tur sonrasi temiz.

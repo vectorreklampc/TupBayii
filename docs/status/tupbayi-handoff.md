@@ -2137,3 +2137,28 @@ WORK_DONE TBP-161 (2026-12-20)
 - Kanit: PR #124 (squash 5fbedea), CI 6/6, sync 49/49 + db 38/38 +
   mobile 16/16 (widget testleri), analyze/format temiz.
 - Siradaki: TBP-162 kontrollu offline POS/Delivery/Collection akislari.
+
+WORK_DONE TBP-162 (2026-12-20)
+- OfflineKomutUretici (tup_sync): §3 Acik tipler ZarfDogrulayici.uret +
+  depo.ekle ile Pending zarf olarak kuyruga; kapali tipler KomutKapali
+  doner (zarf uretilmez — kontrollu kapi). sira-cakisma tek-tekrar;
+  SenkronBaglami tup_sync'e tasindi (depo+uretici+koordinator?+tenant+
+  cihaz); EndpointYokSyncGonderici durust SyncGeciciHata (endpoint yok,
+  zarf Pending kalir — basarili gosterilmez).
+- tup_mobile kurye: yolaCik→gorev-yola-cik, teslimEt→teslim-et,
+  basarisizBildir→teslimat-basarisiz-bildir; deterministik intent key
+  (gorevId+denemeNo); sonKomutId→oncekiKomutId cascade; teslim-et
+  pending-etkili SENKRON rozeti (INV-OFF-004); senkronDurumunuYenile
+  KabulEdildi→rozet kalkar, terminal→hata rozeti. Durum gecisi yalniz
+  basarili enqueue sonrasi; UI cagiranlar await + SnackBar hata yolu.
+- tup_desktop POS: response'suz DioException'da (§9 bilinmeyen commit)
+  satis-tamamla/satis-taslak-olustur zarfi _satisAnahtari intent key'i
+  ile kuyruga; basarili online yol dokunulmadi; TupUyariTuru.bilgi.
+- Kapsam disi (bilincli): HTTP sync endpoint'i (sozlesmesiz yasak),
+  resolver dispatch, path_provider/cihaz kaydi — akis ticket'lari.
+- Codex 4 tur: yolaCik durum-once-enqueue (P2), UI await eksigi (P2),
+  mounted guard (P2); tur-4 temiz.
+- Kanit: PR #125 (squash dfe0003), CI 6/6, sync 55/55 + db 38/38 +
+  mobile 20/20 + desktop 7/7, analyze/format temiz.
+- Siradaki: TBP-163 reconnect reconciliation + negatif offline
+  testleri; sonra TBP-164 P12-GATE.
