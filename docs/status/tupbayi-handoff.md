@@ -1712,3 +1712,33 @@ WORK_DONE TBP-143 (2026-12-19, PR #106, squash c385497)
 - Test: 22 birim + 38 entegrasyon yesil; tam suit 432 birim + 69 mimari +
   943/954 (11 bilinen flake — izole 11/11 yesil). CI 6/6.
 - Siradaki: TBP-144 musteri tahsilati (sozlesme §2.3, TAH-* makbuz).
+
+WORK_DONE TBP-144 (2026-12-20, PR #107, squash bd16499)
+- IMusteriTahsilatSozlesmesi (Accounting.Sozlesmeler, owner-call conn+tx):
+  TahsilatYazAsync / TahsilatTersYazAsync / TahsilatListeleAsync +
+  TahsilatSonucu(Id, BelgeNo) / TahsilatSatiri kayit tipleri (string tur/durum
+  — Sozlesmeler projesi Domain referansi tasimaz).
+- Domain: Tahsilat (Olustur/IptalEt; TAHSILAT_TUR Cari ret, TAHSILAT_TUTAR
+  pozitif, belge<=32/anahtar<=64), TahsilatDurumu Tamamlandi->IptalEdildi,
+  TahsilatOdemeTuru (Nakit/Kart/Banka/Cari — Cari §2.3 mahsup defer).
+- Migration TahsilatSurumu (20261225100000_TahsilatSema): tup.tahsilat +
+  ux_tahsilat_idempotency + kilit trigger (yalniz Tamamlandi->IptalEdildi;
+  IptalEdildi immutable; delete/alan-update P0001).
+- IBelgeNumaraSozlesmesi.SonrakiTahsilatNumarasiAsync (BelgeTuru.Tahsilat,
+  TAH-{yil}-{sira:D6}); BelgeNumaraSozlesmeUyarlayici TenantOperations'ta
+  genisletildi.
+- Uyarlayici yazim sirasi: intent-key tekil okuma (replay tum icerik
+  karsilastirmali; farkli icerik IDEMPOTENCY_CONFLICT) → musteri advisory
+  lock (20261214 — satis/teslimat ile ayni namespace) → acik vardiya
+  cozumleme (VARDIYA_YOK) → TAH-* belge no → tahsilat insert (savepoint
+  claim; eszamanli kaybeden kazananin commitli makbuzunu replay eder)
+  → cari Alacak 'tahsilat:{id}' → kasa MusteriTahsilat Giris
+  'tahsilat:{id}:kasa' (KasaHareket uyarlayicisina delege).
+- Ters akis: makbuz FOR UPDATE → IptalEdildi replay no-op → advisory lock
+  → cari ters 'tahsilat:{id}:ters' (TersKayitOlustur Borc'a cevirir) →
+  kasa TersKayitYazAsync 'tahsilat-ters:{id}' (kapali vardiyada
+  VARDIYA_DURUM) → IptalEt — hepsi ayni tx.
+- Test: 7 birim + 10 entegrasyon yeni; odakli 48/48 entegrasyon + 64/64
+  birim. Tam suit 461 birim + 69 mimari + 965/971 (6 bilinen Npgsql flake —
+  izole 30/30 yesil). Codex review temiz. CI 6/6.
+- Siradaki: TBP-145 gider modeli (sozlesme §2.4, IGiderSozlesmesi).
