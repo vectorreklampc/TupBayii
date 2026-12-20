@@ -587,3 +587,12 @@ acildi.
   (1 vs 1.0, 1e1000 vs 10e999) karsisinda deterministik replay.
 - Kanit: 20/20 entegrasyon testi, CI 6/6, codex 10 tur sonrasi temiz;
   §4 matrisi belgede guncel.
+
+### REVIEW | TBP-159 | 2026-12-20 | ACCEPTED
+- Tazelik/refresh kararlari tup_sync'te saf fonksiyon; kalicilik
+  tup_database'de — sahiplik sinirlari sozlesme §1/§6 ile uyumlu.
+- bekleyen_yerel_etki kilidi §6'nin "yerel yazi kabul edilmeden cache
+  authoritative ezilemez" kuralini semada tasiyor; refresh/veri yazimi
+  tek tx'te atomik (check-then-act yok).
+- Kanit: 35/35 + 46/46 test, CI 6/6, codex 2 tur sonrasi temiz;
+  v2->v3 additive migration ve dosya-DB dayanikliligi dogrulandi.

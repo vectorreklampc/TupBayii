@@ -2081,3 +2081,20 @@ WORK_DONE TBP-158 (2026-12-20)
 - Kanit: PR #121 (squash 78fee66), CI 6/6, SenkronVeritabaniTests 20/20;
   tam suit 1017/1046 (29 Npgsql connect-timeout flake'i — izolede 29/29).
 - Siradaki: TBP-159 stale data ve refresh/invalidation kurallari.
+
+WORK_DONE TBP-159 (2026-12-20)
+- tup_sync (karar sahibi): TazelikDurumu kapali kume (Taze/Stale/
+  HicYenilenmedi/YerelYazimBekliyor — rozetGerekli), TazelikPolitikasi
+  kaynak->TTL kumesi (kumede olmayan kaynak TTLsiz → stale, §6 birebir;
+  varsayilan uretilmez), RevizyonluYenileme saf karar fonksiyonu,
+  ProjeksiyonDeposu portu, PROJEKSIYON_BULUNAMADI kararli kod.
+- tup_database: bekleyen_yerel_etki kolonu (schema v3 additive),
+  DriftProjeksiyonDeposu — karar+yazim tek tx'te (codex P1 check-then-act),
+  yerelYazimUygula optimistic yazim (flag set; kaynakRevizyon/
+  sonGuncelleme authoritative kalir), yerelEtkiKaldir fail-closed.
+- §6 kurallari kanitli: TTLsiz/eski → stale rozet; bekleyen etki yeni
+  server revizyonunu bile engeller; yerel yazim authoritative olmaz.
+- Codex 2 tur: P1x2 atomiklik → tx serilestirme + eszamanli regresyon
+  testleri; tur-2 temiz.
+- Kanit: PR #122 (squash da87333), CI 6/6, db 35/35 + sync 46/46.
+- Siradaki: TBP-160 domain conflict resolver framework (sozlesme §4).
