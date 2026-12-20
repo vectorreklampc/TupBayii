@@ -568,3 +568,8 @@ acildi.
 - Outbox port/adaptoru sozlesme §2 durum kumesi ve §6 discard/durability
   kurallariyla uyumlu; §4 cascade tek tx'te transitif.
 - Kanit: 22/22 + 7/7 test, CI 6/6, codex 2 tur sonrasi temiz.
+
+### REVIEW | TBP-156 | 2026-12-20 | ACCEPTED
+- Envelope modeli §2 kapali alan/tip/revizyon kumesiyle uyumlu; dogrulama
+  kalici sinirda zorlaniyor.
+- Kanit: 21/21 + 24/24 test, CI 6/6, codex 3 tur sonrasi temiz.

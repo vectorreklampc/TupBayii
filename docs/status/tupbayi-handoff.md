@@ -2038,3 +2038,15 @@ WORK_DONE TBP-155 (2026-12-20)
 - Codex 2 tur: P1 stale-recovery esik+guard, P2 tenant-scope unique.
 - Kanit: PR #118 (squash c9adba5), CI 6/6, dart test 22/22 + 7/7.
 - Siradaki: TBP-156 envelope modeli (kapali alan kumesi + revizyon + tip kumesi).
+
+WORK_DONE TBP-156 (2026-12-20)
+- Envelope modeli (sozlesme §2): KomutTipiKumesi (§3 Acik 7 tip +
+  pendingEtkili alt kume) ve ZarfDogrulayici — uuidv7 komutId/oncekiKomutId,
+  uuid tenant/actor/cihaz, self-bag ve bos alan ret, KOMUT_TIPI_BILINMIYOR,
+  ZARF_REVIZYON (bilinen {1}), payloadJson JSON-nesne, Pending-only yeni
+  zarf; uret() uuidv7 fabrika. DriftOutboxDeposu.ekle dogrulamayi kalici
+  sinirda zorlar.
+- OutboxDeposu.sonrakiCihazSirasi: (tenant,cihaz) MAX-scope'lu sayac.
+- Codex 3 tur: oncekiKomutId uuidv7 zorunlugu, sira-scope regresyon testi.
+- Kanit: PR #119 (squash 8720215), CI 6/6, test 21/21 + 24/24.
+- Siradaki: TBP-157 sync coordinator (bounded retry/backoff + connectivity).
