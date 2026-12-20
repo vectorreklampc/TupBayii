@@ -2000,3 +2000,18 @@ WORK_DONE TBP-151 (2026-12-20, insan onayi)
 - Defer kayitlari sozlesme §5'te belgeli olarak ileri tasindi.
 - Kayit: review.md ACCEPTED(insan onayi); todo.md P11 DONE / P12 acik.
 - Siradaki: TBP-153 domain bazli offline yetenek ve conflict matrisi.
+
+WORK_DONE TBP-153 (2026-12-20)
+- Yeni P12 normatif sozlesmesi docs/mimari/Offline-Senkronizasyon-ve-Conflict-Sahiplik-Sozlesmesi.md
+  (SOT-SYN-001 rafinesi): sahiplik modeli, envelope alan sozlugu (komutId/
+  idempotencyKey/cihazSirasi/oncekiKomutId/zarfRevizyonu + kapali durum kumesi),
+  domain bazli offline yetenek matrisi, conflict cozum matrisi, sira/gap-recovery,
+  stale/refresh ve discard semantigi; §7 P12 ticket dogrulama matrisi.
+- Pilot karari: satis-tamamla/teslim-et Pending-etkili acik (oncekiKomutId zinciri +
+  BAGIMLI_REDDEDILDI cascade); Accounting/ters-satis/Inventory/Orders kapali —
+  P11 §5 "offline komutlar" defer'i bu kararla kapanir.
+- Codex 4 tur: fiyat uyumsuzlugu FIYAT_UYUMSUZ, kapali komut zarfa girmez, terminal
+  zarf immutable/discard retry'den cikarir, ADR-010 Onerildi oldugundan lisans
+  gate'i TBP-172'ye defer, sonIslenenSira/eksikSira gap-recovery + KAYIP_KOMUT.
+- Kanit: PR #116 (squash 86e109b), CI 6/6, codex temiz; doc-only, test yok.
+- Siradaki: TBP-154 Drift/SQLite local projection + metadata.

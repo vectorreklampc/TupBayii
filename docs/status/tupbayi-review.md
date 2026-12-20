@@ -552,3 +552,8 @@ acildi.
   SOT sozlesmesi + GS belgesi + per-ticket entegrasyon testleri.
 - Politika 5.2'nin 6 kriteri saglandi; defer'ler sozlesme §5'te kayitli.
 - Sonuc: P11 DONE, P12 acik.
+
+### REVIEW | TBP-153 | 2026-12-20 | ACCEPTED
+- Kapsam: P12 normatif sozlesmesi (offline yetenek + conflict matrisi).
+- Kanit: PR #116, CI 6/6, codex 4 tur (P1x3+P2x2 duzeltildi, son tur temiz);
+  ADR-008/009/010 ve INV-OFF-001..004 ile uyum dogrulandi.
