@@ -1,0 +1,72 @@
+import 'outbox_zarf.dart';
+
+/// Tek zarfin gonderim sonucu — kapali kume.
+sealed class SyncSonuc {
+  const SyncSonuc();
+}
+
+/// Server komutu isledi (replay dahil) — zarf `KabulEdildi`.
+final class SyncKabul extends SyncSonuc {
+  const SyncKabul();
+}
+
+/// Kararli ret — `kod` terminal hata kodu (or. YETKI, TENANT_UYUMSUZ,
+/// KOMUT_TIPI_BILINMIYOR, IDEMPOTENCY_CONFLICT, BAGIMLI_REDDEDILDI).
+final class SyncRet extends SyncSonuc {
+  const SyncRet(this.kod, {this.mesaj});
+  final String kod;
+  final String? mesaj;
+}
+
+/// Cozulemeyen cakisma — Conflict Review'a gider (or. FIYAT_UYUMSUZ).
+final class SyncConflict extends SyncSonuc {
+  const SyncConflict(this.kod, {this.mesaj});
+  final String kod;
+  final String? mesaj;
+}
+
+/// Gecici hata (timeout, 5xx, ag): zarf `Pending`'e doner, backoff uygulanir.
+final class SyncGeciciHata extends SyncSonuc {
+  const SyncGeciciHata([this.mesaj]);
+  final String? mesaj;
+}
+
+/// Zarfi server'a tasiyan transport sinifi — koordinator'un disa actigi
+/// tek agh ucu; HTTP/serialization implementasyonu bu sinir disindadir.
+/// Firlatilan istisna `SyncGeciciHata` sayilir.
+abstract interface class SyncGonderici {
+  Future<SyncSonuc> gonder(OutboxZarf zarf);
+}
+
+/// Baglanti durumu kontrolu — offline'da gonderim denenmez.
+abstract interface class BaglantiKontrolu {
+  Future<bool> cevrimiciMi();
+}
+
+/// Deterministic backoff politikasi — `denemeSayisi` bazinda bekleme
+/// suresi. Jitter gerekiyorsa implementasyon enjekte edilir.
+abstract interface class BackoffPolitikasi {
+  Duration bekleme(int denemeSayisi);
+}
+
+/// Varsayilan ustel backoff: min(baz * 2^(deneme-1), ust).
+final class UstelBackoff implements BackoffPolitikasi {
+  const UstelBackoff({
+    this.baz = const Duration(seconds: 2),
+    this.ust = const Duration(minutes: 5),
+  });
+
+  final Duration baz;
+  final Duration ust;
+
+  @override
+  Duration bekleme(int denemeSayisi) {
+    if (denemeSayisi <= 0) return Duration.zero;
+    final kat = denemeSayisi > 30
+        ? ust.inMilliseconds
+        : baz.inMilliseconds << (denemeSayisi - 1);
+    return Duration(
+      milliseconds: kat > ust.inMilliseconds ? ust.inMilliseconds : kat,
+    );
+  }
+}
