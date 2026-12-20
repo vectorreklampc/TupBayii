@@ -17,7 +17,7 @@ class TupYerelVeritabani extends _$TupYerelVeritabani {
   TupYerelVeritabani(super.executor);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -30,6 +30,20 @@ class TupYerelVeritabani extends _$TupYerelVeritabani {
         await m.addColumn(
           yerelProjeksiyonlar,
           yerelProjeksiyonlar.bekleyenYerelEtki,
+        );
+      }
+      if (from >= 2 && from < 4) {
+        // Tablo v2'de geldi; v4 yalniz kolon ekler. from<2'de
+        // createTable zaten guncel (v4) sekli kurar — ikinci
+        // addColumn "duplicate column" uretirdi.
+        await m.addColumn(outboxZarflari, outboxZarflari.tekrarDenenenKomutId);
+      }
+      if (from >= 2 && from < 5) {
+        // Tek-retry tekilligi: tablo eski surumlerden geldiyse index
+        // eklenir; taze createTable uniqueKeys'i zaten tasir.
+        await customStatement(
+          'CREATE UNIQUE INDEX IF NOT EXISTS uq_outbox_tekrar '
+          'ON outbox_zarflari (tekrar_denenen_komut_id)',
         );
       }
     },

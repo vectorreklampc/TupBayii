@@ -17,6 +17,7 @@ class OutboxZarf {
     required this.zarfRevizyonu,
     required this.durum,
     this.oncekiKomutId,
+    this.tekrarDenenenKomutId,
     this.denemeSayisi = 0,
     this.sonDenemeZamani,
     this.terminalKod,
@@ -55,6 +56,12 @@ class OutboxZarf {
   /// Bagli oldugu zarf (§4 `BAGIMLI_REDDEDILDI` cascade); null = bagimsiz.
   final String? oncekiKomutId;
 
+  /// §6 retry baglantisi: bu zarf hangi terminal zarfin tekrar
+  /// denenmesi. `oncekiKomutId` neden-sonuc siralamasini tasir; bu alan
+  /// "kimi yeniden deniyor" bilgisini tasir — koordinator terminal
+  /// onculu bu bag uzerinden en yeni yerine-gecene cozumler.
+  final String? tekrarDenenenKomutId;
+
   /// Envelope sema revizyonu.
   final int zarfRevizyonu;
 
@@ -77,6 +84,7 @@ class OutboxZarf {
 
   OutboxZarf kopya({
     ZarfDurumu? durum,
+    String? tekrarDenenenKomutId,
     int? denemeSayisi,
     DateTime? sonDenemeZamani,
     String? terminalKod,
@@ -95,6 +103,7 @@ class OutboxZarf {
     zarfRevizyonu: zarfRevizyonu,
     durum: durum ?? this.durum,
     oncekiKomutId: oncekiKomutId,
+    tekrarDenenenKomutId: tekrarDenenenKomutId ?? this.tekrarDenenenKomutId,
     denemeSayisi: denemeSayisi ?? this.denemeSayisi,
     sonDenemeZamani: sonDenemeZamani ?? this.sonDenemeZamani,
     terminalKod: terminalKod ?? this.terminalKod,

@@ -71,6 +71,14 @@ abstract final class ZarfDogrulayici {
         'bilinmeyen envelope revizyonu',
       );
     }
+    if (zarf.tekrarDenenenKomutId != null) {
+      if (!_uuidV7.hasMatch(zarf.tekrarDenenenKomutId!)) {
+        throw _hata('tekrarDenenenKomutId', 'uuidv7 bicimi bekleniyor');
+      }
+      if (zarf.tekrarDenenenKomutId == zarf.komutId) {
+        throw _hata('tekrarDenenenKomutId', 'zarf kendisinin tekrari olamaz');
+      }
+    }
     try {
       final govde = jsonDecode(zarf.payloadJson);
       if (govde is! Map<String, dynamic>) {
@@ -123,6 +131,7 @@ abstract final class ZarfDogrulayici {
     required String payloadJson,
     String? komutId,
     String? oncekiKomutId,
+    String? tekrarDenenenKomutId,
     int zarfRevizyonu = 1,
     DateTime? olusturmaZamaniClient,
     Random? rastgele,
@@ -138,6 +147,7 @@ abstract final class ZarfDogrulayici {
       payloadJson: payloadJson,
       olusturmaZamaniClient: olusturmaZamaniClient ?? DateTime.now(),
       oncekiKomutId: oncekiKomutId,
+      tekrarDenenenKomutId: tekrarDenenenKomutId,
       zarfRevizyonu: zarfRevizyonu,
       durum: ZarfDurumu.pending,
     );

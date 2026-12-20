@@ -133,7 +133,7 @@ class SyncKoordinator {
       }
       final onceki = zarf.oncekiKomutId;
       if (onceki != null) {
-        final oncul = await _depo.zarfBul(onceki);
+        final oncul = await _cozulmusOncul(onceki);
         if (oncul == null || oncul.durum != ZarfDurumu.kabulEdildi) {
           rapor = _ar(rapor, bagimliBekliyor: 1);
           continue;
@@ -163,6 +163,28 @@ class SyncKoordinator {
       bagimliBekliyor: rapor.bagimliBekliyor,
       staleSifirlandi: rapor.staleSifirlandi,
     );
+  }
+
+  /// §4 oncul cozumu + §6 retry zinciri: baglanilan zarf terminaldeyse
+  /// `tekrarDenenenKomutId` baglari uzerinden en yeni yerine-gecen
+  /// zarfa iner (onculun retry'i yeni komutId tasir — bagimli retry'in
+  /// kilidi ancak bu cozumle acilir). Zincir monoton ilerler; dongu
+  /// imkansiz ama ziyaret setiyle garanti edilir.
+  Future<OutboxZarf?> _cozulmusOncul(String komutId) async {
+    final goruldu = <String>{};
+    var id = komutId;
+    while (goruldu.add(id)) {
+      final zarf = await _depo.zarfBul(id);
+      if (zarf == null) return null;
+      final terminal =
+          zarf.durum == ZarfDurumu.rejected ||
+          zarf.durum == ZarfDurumu.conflicted;
+      if (!terminal) return zarf;
+      final yerine = await _depo.tekrarBul(id);
+      if (yerine == null) return zarf;
+      id = yerine.komutId;
+    }
+    return null;
   }
 
   bool _denemeVaktiGeldi(OutboxZarf zarf) {

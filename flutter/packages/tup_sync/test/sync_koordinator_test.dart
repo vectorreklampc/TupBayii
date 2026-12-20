@@ -14,6 +14,7 @@ OutboxZarf _zarf(
   int denemeSayisi = 0,
   DateTime? sonDenemeZamani,
   String? oncekiKomutId,
+  String? tekrarDenenenKomutId,
 }) => OutboxZarf(
   komutId: _id(n),
   idempotencyKey: 'idem-$n',
@@ -27,6 +28,7 @@ OutboxZarf _zarf(
   zarfRevizyonu: 1,
   durum: ZarfDurumu.pending,
   oncekiKomutId: oncekiKomutId,
+  tekrarDenenenKomutId: tekrarDenenenKomutId,
   denemeSayisi: denemeSayisi,
   sonDenemeZamani: sonDenemeZamani,
 );
@@ -51,6 +53,18 @@ class _BellekDepo implements OutboxDeposu {
 
   @override
   Future<OutboxZarf?> zarfBul(String komutId) async => _zarflar[komutId];
+
+  @override
+  Future<OutboxZarf?> tekrarBul(String komutId) async {
+    OutboxZarf? bulunan;
+    for (final z in _zarflar.values) {
+      if (z.tekrarDenenenKomutId == komutId &&
+          (bulunan == null || z.cihazSirasi > bulunan.cihazSirasi)) {
+        bulunan = z;
+      }
+    }
+    return bulunan;
+  }
 
   @override
   Future<BigInt> sonrakiCihazSirasi({
@@ -366,6 +380,54 @@ void main() {
     expect(bagimli.terminalKod, 'BAGIMLI_REDDEDILDI');
     expect(rapor.reddedildi, 1);
   });
+
+  test(
+    'retry zinciri: terminal onculun kabul edilen tekrari bagimliyi acar',
+    () async {
+      // Oncul (1) terminal Rejected; retry'i (3) Pending — once gonderilir.
+      // Bagimli retry (4) eski oncul id'sine bagli; cozum 1 -> 3 -> kabul.
+      await depo.ekle(_zarf(1).kopya(durum: ZarfDurumu.rejected));
+      await depo.ekle(_zarf(3, tekrarDenenenKomutId: _id(1)));
+      await depo.ekle(_zarf(4, oncekiKomutId: _id(1)));
+      gonderici.sonuclar.addAll([const SyncKabul(), const SyncKabul()]);
+      final rapor = await koor.senkronize(tenantId: _tenant, cihazId: _cihaz);
+      expect(gonderici.gonderilen, [_id(3), _id(4)]);
+      expect(rapor.durum, SyncDurumu.tamamlandi);
+    },
+  );
+
+  test(
+    'retry zinciri: terminal oncul yerine-gecensiz kalirsa bagimli bloklu',
+    () async {
+      await depo.ekle(_zarf(1).kopya(durum: ZarfDurumu.rejected));
+      await depo.ekle(_zarf(4, oncekiKomutId: _id(1)));
+      final rapor = await koor.senkronize(tenantId: _tenant, cihazId: _cihaz);
+      expect(gonderici.gonderilen, isEmpty);
+      expect(rapor.bagimliBekliyor, 1);
+      expect(rapor.durum, SyncDurumu.kismi);
+    },
+  );
+
+  test(
+    'retry zinciri: iki halka (oncul retry + oncul-retry retry) cozulur',
+    () async {
+      // (1) terminal; (3) = retry of 1, terminal; (5) = retry of 3, Pending.
+      // Bagimli (6) eski oncul (1)'e bagli — cozum 1 -> 3 -> 5.
+      await depo.ekle(_zarf(1).kopya(durum: ZarfDurumu.rejected));
+      await depo.ekle(
+        _zarf(
+          3,
+          tekrarDenenenKomutId: _id(1),
+        ).kopya(durum: ZarfDurumu.conflicted),
+      );
+      await depo.ekle(_zarf(5, tekrarDenenenKomutId: _id(3)));
+      await depo.ekle(_zarf(6, oncekiKomutId: _id(1)));
+      gonderici.sonuclar.addAll([const SyncKabul(), const SyncKabul()]);
+      final rapor = await koor.senkronize(tenantId: _tenant, cihazId: _cihaz);
+      expect(gonderici.gonderilen, [_id(5), _id(6)]);
+      expect(rapor.durum, SyncDurumu.tamamlandi);
+    },
+  );
 
   test(
     'eszamanli ikinci cagri zatenCalisiyor doner — cift gonderim yok',

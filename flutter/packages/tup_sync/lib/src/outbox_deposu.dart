@@ -31,6 +31,13 @@ final class OutboxSiraCakismasi extends OutboxHatasi {
     : super('SIRA_DEDUPE', 'cihaz sira cakismasi: $cihazId / $sira');
 }
 
+/// §6 tek-retry tekilligi: ayni terminal zarf icin ikinci yerine-gecen
+/// denemesi — dedupe'siz cift etkiyi engelleyen son bariyer.
+final class OutboxTekrarCakismasi extends OutboxHatasi {
+  const OutboxTekrarCakismasi(String komutId)
+    : super('TEKRAR_DEDUPE', 'zarf icin tekrar denemesi zaten var: $komutId');
+}
+
 final class DiscardGecersizHatasi extends OutboxHatasi {
   const DiscardGecersizHatasi(String durum)
     : super('ZARF_DISCARD', 'discard yalniz Rejected/Conflicted icin: $durum');
@@ -68,6 +75,11 @@ abstract interface class OutboxDeposu {
   Future<void> ekle(OutboxZarf zarf);
 
   Future<OutboxZarf?> zarfBul(String komutId);
+
+  /// §6 retry zinciri: `komutId`'li zarfin yerine uretilen tekrar
+  /// denemesi (`tekrarDenenenKomutId == komutId`). Birden fazlaysa en
+  /// buyuk `cihazSirasi`'li (en son) zarf doner.
+  Future<OutboxZarf?> tekrarBul(String komutId);
 
   /// `(tenant, cihaz)` kapsaminda sonraki cihaz sirasi (max + 1; yoksa 1).
   /// Danisma degeridir — teknik tekillik `(tenantBeyani, cihazId,

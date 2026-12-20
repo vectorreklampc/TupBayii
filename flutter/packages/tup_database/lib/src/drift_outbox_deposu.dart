@@ -34,6 +34,7 @@ class DriftOutboxDeposu implements OutboxDeposu {
               payloadJson: Value(zarf.payloadJson),
               olusturmaZamaniClient: Value(zarf.olusturmaZamaniClient),
               oncekiKomutId: Value(zarf.oncekiKomutId),
+              tekrarDenenenKomutId: Value(zarf.tekrarDenenenKomutId),
               zarfRevizyonu: Value(zarf.zarfRevizyonu),
               durum: Value(ZarfDurumu.pending.dbDegeri),
               denemeSayisi: Value(zarf.denemeSayisi),
@@ -46,12 +47,16 @@ class DriftOutboxDeposu implements OutboxDeposu {
           );
     } on SqliteException catch (e) {
       // SQLITE_CONSTRAINT_PRIMARYKEY=1555, SQLITE_CONSTRAINT_UNIQUE=2067;
-      // ikincisi (cihazId,cihazSirasi) unique'inden de gelebilir.
+      // ikincisi (tenant,cihaz,sira) veya tekrar_denenen_komut_id
+      // unique'inden gelebilir — sqlite hata metni kolon adini tasir.
       final kod = e.extendedResultCode;
       if (kod == 1555) {
         throw OutboxZarfCakismasi(zarf.komutId);
       }
       if (kod == 2067) {
+        if (e.message.contains('tekrar_denenen_komut_id')) {
+          throw OutboxTekrarCakismasi(zarf.komutId);
+        }
         throw OutboxSiraCakismasi(zarf.cihazId, zarf.cihazSirasi);
       }
       rethrow;
@@ -63,6 +68,17 @@ class DriftOutboxDeposu implements OutboxDeposu {
     final satir = await (_db.select(
       _tablo,
     )..where((t) => t.komutId.equals(komutId))).getSingleOrNull();
+    return satir == null ? null : _modele(satir);
+  }
+
+  @override
+  Future<OutboxZarf?> tekrarBul(String komutId) async {
+    final satir =
+        await (_db.select(_tablo)
+              ..where((t) => t.tekrarDenenenKomutId.equals(komutId))
+              ..orderBy([(t) => OrderingTerm.desc(t.cihazSirasi)])
+              ..limit(1))
+            .getSingleOrNull();
     return satir == null ? null : _modele(satir);
   }
 
@@ -339,6 +355,7 @@ class DriftOutboxDeposu implements OutboxDeposu {
     payloadJson: s.payloadJson,
     olusturmaZamaniClient: s.olusturmaZamaniClient,
     oncekiKomutId: s.oncekiKomutId,
+    tekrarDenenenKomutId: s.tekrarDenenenKomutId,
     zarfRevizyonu: s.zarfRevizyonu,
     durum: ZarfDurumu.dbDegerinden(s.durum),
     denemeSayisi: s.denemeSayisi,
