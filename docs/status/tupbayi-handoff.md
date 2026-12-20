@@ -1892,3 +1892,36 @@ Karar: geriye pinli SDK kurmak yerine repo one yukseltildi.
 - Kapilar: 81/81 odakli Accounting entegrasyon; tam suit 989/1013 (24
   Npgsql connect-timeout flake — izole 24/24 yesil); format temiz; CI 6/6.
 - Siradaki: TBP-149 cash/cari/day-close audit ve rapor projection.
+## WORK_DONE — TBP-149 denetim izi + rapor projection (2026-12-20)
+
+- PR: #114 (squash `f8acb47`), branch `feature/tbp-149-audit-rapor-projection`,
+  worktree `.worktrees/tbp-149` temizlendi.
+- Kapsam (sozlesme §2.8 yeni + §5 defer cozumu + §6): `RaporProjectionSurumu`
+  (20261229080000) migration — `tup.denetim_iz` append-only audit hedefi
+  (tenant DB — INV-TEN kalibi) 5 kaynak tabloda `denetim_iz_yaz()` ile;
+  `tup.rapor_kasa_gun` ((isletme,kasa,gun): nakit/kart/banka/sayim_farki +
+  gun_sonu snapshot) kasa_hareket INSERT + gun_sonu INSERT/UPDATE trigger'li;
+  `tup.rapor_cari_bakiye` ((isletme,musteri): borc/alacak); TBP-115 kalibi
+  deger-denetimli direct-write guard'lar (`pg_trigger_depth()=0`);
+  deterministik rebuild fonksiyonlari; `tup.rapor_uyum` audit tablosu.
+  Migration sonunda rebuild'ler her isletme icin kosar — tarihsel ledger
+  backfill'i. `KasaCariRaporUyumlastirici` — SHARE ROW EXCLUSIVE kilit +
+  bagimsiz ledger hesabi vs projection + rapor_uyum kaydi + onar=rebuild.
+  event-contracts: CashMovementPosted/AccountMovementPosted/DayCloseCompleted
+  registry+schema+example (metadata-only; runtime emission defer kaliyor).
+- Codex turleri: tur-1 P1 x2 (rebuild iki-INSERT yapisi gun_sonu-only
+  satirlari dusuruyordu → tek FULL OUTER JOIN union INSERT; `kaynak` tx
+  oncesi dogrulanmiyordu → erken ArgumentException) + regresyon testi;
+  tur-2 P2 (uyum timestamp drift'ini kaciriyordu → guncelleme/son_kayit
+  zamani karsilastirmaya eklendi); tur-3 P1 (mevcut tenant'larda
+  backfill yoktu → migration sonuna per-isletme rebuild cagrisi +
+  kademeli-migration regresyon testi); tur-4 temiz.
+- Ic hatalar: `denetim_iz.islem varchar(10)` < 'Guncellendi' → 16;
+  LOCK TABLE/rebuild isimleri bind parametresine kaciyordu → literal SQL;
+  defter sorgusu isletme_id secmiyordu; trigger'lar guncelleme_zamani'ni
+  duz atamayla yaziyordu (rebuild determinizmiyle celiski) → GREATEST.
+- Kapilar: 92/92 odakli Accounting suite; tam suit 998/1025 (27 Npgsql
+  connect-timeout flake — izole 37/37 yesil); event-contracts npm test
+  20/20; format temiz; CI 6/6.
+- Siradaki: TBP-150 duplicate collection, concurrent close ve
+  reconciliation testleri.
