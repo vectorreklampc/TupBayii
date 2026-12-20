@@ -1,18 +1,31 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:tup_sync/tup_sync.dart';
 
+import '../senkron/conflict_review_ekrani.dart';
 import 'kurye_modeli.dart';
 import 'kurye_tema.dart';
 import 'teslimat_detay_ekrani.dart';
+
+/// Conflict Review acilisi icin senkron baglami: outbox deposu +
+/// `(tenant, cihaz)` kapsami. Verilmezse `Senkron` tile'i inert kalir
+/// (yerel depo kurulumu akis ticket'larina ait).
+typedef SenkronBaglami = ({OutboxDeposu depo, String tenantId, String cihazId});
 
 enum _GorevFiltre { tumu, bekleyen, yolda }
 
 /// Figma `32:37` Kurye/Görevler: hero + hizli tiles + gunun ozeti +
 /// filtre chip'leri + gorev kartlari + alt bar.
 class KuryeGorevlerEkrani extends StatefulWidget {
-  const KuryeGorevlerEkrani({super.key, required this.akis, this.onCikis});
+  const KuryeGorevlerEkrani({
+    super.key,
+    required this.akis,
+    this.onCikis,
+    this.senkron,
+  });
 
   final KuryeAkisModeli akis;
   final VoidCallback? onCikis;
+  final SenkronBaglami? senkron;
 
   @override
   State<KuryeGorevlerEkrani> createState() => _KuryeGorevlerEkraniState();
@@ -44,7 +57,9 @@ class _KuryeGorevlerEkraniState extends State<KuryeGorevlerEkrani> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                const _HizliTiles(),
+                _HizliTiles(
+                  onSenkron: widget.senkron == null ? null : _conflictReviewAc,
+                ),
                 const SizedBox(height: 14),
                 const Text(
                   'Bugünün Özeti',
@@ -92,6 +107,20 @@ class _KuryeGorevlerEkraniState extends State<KuryeGorevlerEkrani> {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => TeslimatDetayEkrani(akis: widget.akis, gorev: gorev),
+      ),
+    );
+    setState(() {});
+  }
+
+  Future<void> _conflictReviewAc() async {
+    final senkron = widget.senkron!;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ConflictReviewEkrani(
+          depo: senkron.depo,
+          tenantId: senkron.tenantId,
+          cihazId: senkron.cihazId,
+        ),
       ),
     );
     setState(() {});
@@ -204,7 +233,9 @@ class _Hero extends StatelessWidget {
 }
 
 class _HizliTiles extends StatelessWidget {
-  const _HizliTiles();
+  const _HizliTiles({this.onSenkron});
+
+  final VoidCallback? onSenkron;
 
   static const _tiles = [
     (Icons.local_shipping_outlined, 'Teslimat', KuryeRenkler.mavi),
@@ -219,34 +250,37 @@ class _HizliTiles extends StatelessWidget {
       children: [
         for (final (ikon, etiket, renk) in _tiles)
           Expanded(
-            child: Column(
-              children: [
-                Container(
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    color: renk,
-                    borderRadius: BorderRadius.circular(17),
-                    boxShadow: [
-                      BoxShadow(
-                        color: renk.withValues(alpha: 0.35),
-                        blurRadius: 12,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
+            child: GestureDetector(
+              onTap: etiket == 'Senkron' ? onSenkron : null,
+              child: Column(
+                children: [
+                  Container(
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(
+                      color: renk,
+                      borderRadius: BorderRadius.circular(17),
+                      boxShadow: [
+                        BoxShadow(
+                          color: renk.withValues(alpha: 0.35),
+                          blurRadius: 12,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: Icon(ikon, color: KuryeRenkler.yuzey, size: 24),
                   ),
-                  child: Icon(ikon, color: KuryeRenkler.yuzey, size: 24),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  etiket,
-                  style: const TextStyle(
-                    color: KuryeRenkler.metin,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
+                  const SizedBox(height: 8),
+                  Text(
+                    etiket,
+                    style: const TextStyle(
+                      color: KuryeRenkler.metin,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
       ],

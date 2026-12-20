@@ -37,6 +37,10 @@ class OutboxZarflari extends Table {
   /// §4 BAGIMLI_REDDEDILDI cascade baglantisi; null = bagimsiz.
   TextColumn get oncekiKomutId => text().nullable()();
 
+  /// §6 retry baglantisi: bu zarf hangi terminal zarfin tekrar
+  /// denemesidir; koordinator terminal onculu bu bagla cozumler.
+  TextColumn get tekrarDenenenKomutId => text().nullable()();
+
   /// Envelope sema revizyonu.
   IntColumn get zarfRevizyonu => integer()();
 
@@ -65,6 +69,9 @@ class OutboxZarflari extends Table {
   @override
   List<Set<Column>> get uniqueKeys => [
     {tenantBeyani, cihazId, cihazSirasi},
+    // §6: bir terminal zarfin en fazla bir yerine-gecen denemesi
+    // olabilir — ikinci retry atomik olarak reddedilir.
+    {tekrarDenenenKomutId},
   ];
 
   @override

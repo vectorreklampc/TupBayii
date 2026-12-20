@@ -9,6 +9,20 @@ import 'package:tup_sync/tup_sync.dart';
 
 final _simdi = DateTime.utc(2026, 12, 20, 12);
 
+/// Windows'ta sqlite dosya tutamacinin serbest kalmasi `close()`'tan
+/// hemen sonra gecikebilir (errno=32) — kisa retry ile temizle.
+Future<void> _dizinTemizle(Directory dizin) async {
+  for (var i = 0; i < 10; i++) {
+    try {
+      await dizin.delete(recursive: true);
+      return;
+    } on PathAccessException {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
+  await dizin.delete(recursive: true);
+}
+
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
@@ -275,7 +289,7 @@ void main() {
       );
       await db2.close();
     } finally {
-      await dizin.delete(recursive: true);
+      await _dizinTemizle(dizin);
     }
   });
 
@@ -338,7 +352,7 @@ void main() {
         expect(satir.bekleyenYerelEtki, isFalse);
         await db2.close();
       } finally {
-        await dizin.delete(recursive: true);
+        await _dizinTemizle(dizin);
       }
     },
   );

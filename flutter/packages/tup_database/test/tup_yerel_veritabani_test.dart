@@ -14,8 +14,8 @@ void main() {
     await db.close();
   });
 
-  test('schemaVersion 3 ve tablolar olusur', () async {
-    expect(db.schemaVersion, 3);
+  test('schemaVersion 5 ve tablolar olusur', () async {
+    expect(db.schemaVersion, 5);
     final tablolar = await db
         .customSelect(
           "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name",

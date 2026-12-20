@@ -918,6 +918,17 @@ class $OutboxZarflariTable extends OutboxZarflari
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _tekrarDenenenKomutIdMeta =
+      const VerificationMeta('tekrarDenenenKomutId');
+  @override
+  late final GeneratedColumn<String> tekrarDenenenKomutId =
+      GeneratedColumn<String>(
+        'tekrar_denenen_komut_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _zarfRevizyonuMeta = const VerificationMeta(
     'zarfRevizyonu',
   );
@@ -1019,6 +1030,7 @@ class $OutboxZarflariTable extends OutboxZarflari
     payloadJson,
     olusturmaZamaniClient,
     oncekiKomutId,
+    tekrarDenenenKomutId,
     zarfRevizyonu,
     durum,
     denemeSayisi,
@@ -1139,6 +1151,15 @@ class $OutboxZarflariTable extends OutboxZarflari
         ),
       );
     }
+    if (data.containsKey('tekrar_denenen_komut_id')) {
+      context.handle(
+        _tekrarDenenenKomutIdMeta,
+        tekrarDenenenKomutId.isAcceptableOrUnknown(
+          data['tekrar_denenen_komut_id']!,
+          _tekrarDenenenKomutIdMeta,
+        ),
+      );
+    }
     if (data.containsKey('zarf_revizyonu')) {
       context.handle(
         _zarfRevizyonuMeta,
@@ -1222,6 +1243,7 @@ class $OutboxZarflariTable extends OutboxZarflari
   @override
   List<Set<GeneratedColumn>> get uniqueKeys => [
     {tenantBeyani, cihazId, cihazSirasi},
+    {tekrarDenenenKomutId},
   ];
   @override
   OutboxZarfiSatir map(Map<String, dynamic> data, {String? tablePrefix}) {
@@ -1266,6 +1288,10 @@ class $OutboxZarflariTable extends OutboxZarflari
       oncekiKomutId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}onceki_komut_id'],
+      ),
+      tekrarDenenenKomutId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}tekrar_denenen_komut_id'],
       ),
       zarfRevizyonu: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
@@ -1341,6 +1367,10 @@ class OutboxZarfiSatir extends DataClass
   /// §4 BAGIMLI_REDDEDILDI cascade baglantisi; null = bagimsiz.
   final String? oncekiKomutId;
 
+  /// §6 retry baglantisi: bu zarf hangi terminal zarfin tekrar
+  /// denemesidir; koordinator terminal onculu bu bagla cozumler.
+  final String? tekrarDenenenKomutId;
+
   /// Envelope sema revizyonu.
   final int zarfRevizyonu;
 
@@ -1372,6 +1402,7 @@ class OutboxZarfiSatir extends DataClass
     required this.payloadJson,
     required this.olusturmaZamaniClient,
     this.oncekiKomutId,
+    this.tekrarDenenenKomutId,
     required this.zarfRevizyonu,
     required this.durum,
     required this.denemeSayisi,
@@ -1395,6 +1426,9 @@ class OutboxZarfiSatir extends DataClass
     map['olusturma_zamani_client'] = Variable<DateTime>(olusturmaZamaniClient);
     if (!nullToAbsent || oncekiKomutId != null) {
       map['onceki_komut_id'] = Variable<String>(oncekiKomutId);
+    }
+    if (!nullToAbsent || tekrarDenenenKomutId != null) {
+      map['tekrar_denenen_komut_id'] = Variable<String>(tekrarDenenenKomutId);
     }
     map['zarf_revizyonu'] = Variable<int>(zarfRevizyonu);
     map['durum'] = Variable<String>(durum);
@@ -1429,6 +1463,9 @@ class OutboxZarfiSatir extends DataClass
       oncekiKomutId: oncekiKomutId == null && nullToAbsent
           ? const Value.absent()
           : Value(oncekiKomutId),
+      tekrarDenenenKomutId: tekrarDenenenKomutId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(tekrarDenenenKomutId),
       zarfRevizyonu: Value(zarfRevizyonu),
       durum: Value(durum),
       denemeSayisi: Value(denemeSayisi),
@@ -1466,6 +1503,9 @@ class OutboxZarfiSatir extends DataClass
         json['olusturmaZamaniClient'],
       ),
       oncekiKomutId: serializer.fromJson<String?>(json['oncekiKomutId']),
+      tekrarDenenenKomutId: serializer.fromJson<String?>(
+        json['tekrarDenenenKomutId'],
+      ),
       zarfRevizyonu: serializer.fromJson<int>(json['zarfRevizyonu']),
       durum: serializer.fromJson<String>(json['durum']),
       denemeSayisi: serializer.fromJson<int>(json['denemeSayisi']),
@@ -1492,6 +1532,7 @@ class OutboxZarfiSatir extends DataClass
         olusturmaZamaniClient,
       ),
       'oncekiKomutId': serializer.toJson<String?>(oncekiKomutId),
+      'tekrarDenenenKomutId': serializer.toJson<String?>(tekrarDenenenKomutId),
       'zarfRevizyonu': serializer.toJson<int>(zarfRevizyonu),
       'durum': serializer.toJson<String>(durum),
       'denemeSayisi': serializer.toJson<int>(denemeSayisi),
@@ -1514,6 +1555,7 @@ class OutboxZarfiSatir extends DataClass
     String? payloadJson,
     DateTime? olusturmaZamaniClient,
     Value<String?> oncekiKomutId = const Value.absent(),
+    Value<String?> tekrarDenenenKomutId = const Value.absent(),
     int? zarfRevizyonu,
     String? durum,
     int? denemeSayisi,
@@ -1535,6 +1577,9 @@ class OutboxZarfiSatir extends DataClass
     oncekiKomutId: oncekiKomutId.present
         ? oncekiKomutId.value
         : this.oncekiKomutId,
+    tekrarDenenenKomutId: tekrarDenenenKomutId.present
+        ? tekrarDenenenKomutId.value
+        : this.tekrarDenenenKomutId,
     zarfRevizyonu: zarfRevizyonu ?? this.zarfRevizyonu,
     durum: durum ?? this.durum,
     denemeSayisi: denemeSayisi ?? this.denemeSayisi,
@@ -1576,6 +1621,9 @@ class OutboxZarfiSatir extends DataClass
       oncekiKomutId: data.oncekiKomutId.present
           ? data.oncekiKomutId.value
           : this.oncekiKomutId,
+      tekrarDenenenKomutId: data.tekrarDenenenKomutId.present
+          ? data.tekrarDenenenKomutId.value
+          : this.tekrarDenenenKomutId,
       zarfRevizyonu: data.zarfRevizyonu.present
           ? data.zarfRevizyonu.value
           : this.zarfRevizyonu,
@@ -1614,6 +1662,7 @@ class OutboxZarfiSatir extends DataClass
           ..write('payloadJson: $payloadJson, ')
           ..write('olusturmaZamaniClient: $olusturmaZamaniClient, ')
           ..write('oncekiKomutId: $oncekiKomutId, ')
+          ..write('tekrarDenenenKomutId: $tekrarDenenenKomutId, ')
           ..write('zarfRevizyonu: $zarfRevizyonu, ')
           ..write('durum: $durum, ')
           ..write('denemeSayisi: $denemeSayisi, ')
@@ -1638,6 +1687,7 @@ class OutboxZarfiSatir extends DataClass
     payloadJson,
     olusturmaZamaniClient,
     oncekiKomutId,
+    tekrarDenenenKomutId,
     zarfRevizyonu,
     durum,
     denemeSayisi,
@@ -1661,6 +1711,7 @@ class OutboxZarfiSatir extends DataClass
           other.payloadJson == this.payloadJson &&
           other.olusturmaZamaniClient == this.olusturmaZamaniClient &&
           other.oncekiKomutId == this.oncekiKomutId &&
+          other.tekrarDenenenKomutId == this.tekrarDenenenKomutId &&
           other.zarfRevizyonu == this.zarfRevizyonu &&
           other.durum == this.durum &&
           other.denemeSayisi == this.denemeSayisi &&
@@ -1682,6 +1733,7 @@ class OutboxZarflariCompanion extends UpdateCompanion<OutboxZarfiSatir> {
   final Value<String> payloadJson;
   final Value<DateTime> olusturmaZamaniClient;
   final Value<String?> oncekiKomutId;
+  final Value<String?> tekrarDenenenKomutId;
   final Value<int> zarfRevizyonu;
   final Value<String> durum;
   final Value<int> denemeSayisi;
@@ -1702,6 +1754,7 @@ class OutboxZarflariCompanion extends UpdateCompanion<OutboxZarfiSatir> {
     this.payloadJson = const Value.absent(),
     this.olusturmaZamaniClient = const Value.absent(),
     this.oncekiKomutId = const Value.absent(),
+    this.tekrarDenenenKomutId = const Value.absent(),
     this.zarfRevizyonu = const Value.absent(),
     this.durum = const Value.absent(),
     this.denemeSayisi = const Value.absent(),
@@ -1723,6 +1776,7 @@ class OutboxZarflariCompanion extends UpdateCompanion<OutboxZarfiSatir> {
     required String payloadJson,
     required DateTime olusturmaZamaniClient,
     this.oncekiKomutId = const Value.absent(),
+    this.tekrarDenenenKomutId = const Value.absent(),
     required int zarfRevizyonu,
     required String durum,
     this.denemeSayisi = const Value.absent(),
@@ -1755,6 +1809,7 @@ class OutboxZarflariCompanion extends UpdateCompanion<OutboxZarfiSatir> {
     Expression<String>? payloadJson,
     Expression<DateTime>? olusturmaZamaniClient,
     Expression<String>? oncekiKomutId,
+    Expression<String>? tekrarDenenenKomutId,
     Expression<int>? zarfRevizyonu,
     Expression<String>? durum,
     Expression<int>? denemeSayisi,
@@ -1777,6 +1832,8 @@ class OutboxZarflariCompanion extends UpdateCompanion<OutboxZarfiSatir> {
       if (olusturmaZamaniClient != null)
         'olusturma_zamani_client': olusturmaZamaniClient,
       if (oncekiKomutId != null) 'onceki_komut_id': oncekiKomutId,
+      if (tekrarDenenenKomutId != null)
+        'tekrar_denenen_komut_id': tekrarDenenenKomutId,
       if (zarfRevizyonu != null) 'zarf_revizyonu': zarfRevizyonu,
       if (durum != null) 'durum': durum,
       if (denemeSayisi != null) 'deneme_sayisi': denemeSayisi,
@@ -1800,6 +1857,7 @@ class OutboxZarflariCompanion extends UpdateCompanion<OutboxZarfiSatir> {
     Value<String>? payloadJson,
     Value<DateTime>? olusturmaZamaniClient,
     Value<String?>? oncekiKomutId,
+    Value<String?>? tekrarDenenenKomutId,
     Value<int>? zarfRevizyonu,
     Value<String>? durum,
     Value<int>? denemeSayisi,
@@ -1822,6 +1880,7 @@ class OutboxZarflariCompanion extends UpdateCompanion<OutboxZarfiSatir> {
       olusturmaZamaniClient:
           olusturmaZamaniClient ?? this.olusturmaZamaniClient,
       oncekiKomutId: oncekiKomutId ?? this.oncekiKomutId,
+      tekrarDenenenKomutId: tekrarDenenenKomutId ?? this.tekrarDenenenKomutId,
       zarfRevizyonu: zarfRevizyonu ?? this.zarfRevizyonu,
       durum: durum ?? this.durum,
       denemeSayisi: denemeSayisi ?? this.denemeSayisi,
@@ -1869,6 +1928,11 @@ class OutboxZarflariCompanion extends UpdateCompanion<OutboxZarfiSatir> {
     if (oncekiKomutId.present) {
       map['onceki_komut_id'] = Variable<String>(oncekiKomutId.value);
     }
+    if (tekrarDenenenKomutId.present) {
+      map['tekrar_denenen_komut_id'] = Variable<String>(
+        tekrarDenenenKomutId.value,
+      );
+    }
     if (zarfRevizyonu.present) {
       map['zarf_revizyonu'] = Variable<int>(zarfRevizyonu.value);
     }
@@ -1912,6 +1976,7 @@ class OutboxZarflariCompanion extends UpdateCompanion<OutboxZarfiSatir> {
           ..write('payloadJson: $payloadJson, ')
           ..write('olusturmaZamaniClient: $olusturmaZamaniClient, ')
           ..write('oncekiKomutId: $oncekiKomutId, ')
+          ..write('tekrarDenenenKomutId: $tekrarDenenenKomutId, ')
           ..write('zarfRevizyonu: $zarfRevizyonu, ')
           ..write('durum: $durum, ')
           ..write('denemeSayisi: $denemeSayisi, ')
@@ -2412,6 +2477,7 @@ typedef $$OutboxZarflariTableCreateCompanionBuilder =
       required String payloadJson,
       required DateTime olusturmaZamaniClient,
       Value<String?> oncekiKomutId,
+      Value<String?> tekrarDenenenKomutId,
       required int zarfRevizyonu,
       required String durum,
       Value<int> denemeSayisi,
@@ -2434,6 +2500,7 @@ typedef $$OutboxZarflariTableUpdateCompanionBuilder =
       Value<String> payloadJson,
       Value<DateTime> olusturmaZamaniClient,
       Value<String?> oncekiKomutId,
+      Value<String?> tekrarDenenenKomutId,
       Value<int> zarfRevizyonu,
       Value<String> durum,
       Value<int> denemeSayisi,
@@ -2501,6 +2568,11 @@ class $$OutboxZarflariTableFilterComposer
 
   ColumnFilters<String> get oncekiKomutId => $composableBuilder(
     column: $table.oncekiKomutId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get tekrarDenenenKomutId => $composableBuilder(
+    column: $table.tekrarDenenenKomutId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2604,6 +2676,11 @@ class $$OutboxZarflariTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get tekrarDenenenKomutId => $composableBuilder(
+    column: $table.tekrarDenenenKomutId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get zarfRevizyonu => $composableBuilder(
     column: $table.zarfRevizyonu,
     builder: (column) => ColumnOrderings(column),
@@ -2698,6 +2775,11 @@ class $$OutboxZarflariTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get tekrarDenenenKomutId => $composableBuilder(
+    column: $table.tekrarDenenenKomutId,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<int> get zarfRevizyonu => $composableBuilder(
     column: $table.zarfRevizyonu,
     builder: (column) => column,
@@ -2784,6 +2866,7 @@ class $$OutboxZarflariTableTableManager
                 Value<String> payloadJson = const Value.absent(),
                 Value<DateTime> olusturmaZamaniClient = const Value.absent(),
                 Value<String?> oncekiKomutId = const Value.absent(),
+                Value<String?> tekrarDenenenKomutId = const Value.absent(),
                 Value<int> zarfRevizyonu = const Value.absent(),
                 Value<String> durum = const Value.absent(),
                 Value<int> denemeSayisi = const Value.absent(),
@@ -2804,6 +2887,7 @@ class $$OutboxZarflariTableTableManager
                 payloadJson: payloadJson,
                 olusturmaZamaniClient: olusturmaZamaniClient,
                 oncekiKomutId: oncekiKomutId,
+                tekrarDenenenKomutId: tekrarDenenenKomutId,
                 zarfRevizyonu: zarfRevizyonu,
                 durum: durum,
                 denemeSayisi: denemeSayisi,
@@ -2826,6 +2910,7 @@ class $$OutboxZarflariTableTableManager
                 required String payloadJson,
                 required DateTime olusturmaZamaniClient,
                 Value<String?> oncekiKomutId = const Value.absent(),
+                Value<String?> tekrarDenenenKomutId = const Value.absent(),
                 required int zarfRevizyonu,
                 required String durum,
                 Value<int> denemeSayisi = const Value.absent(),
@@ -2846,6 +2931,7 @@ class $$OutboxZarflariTableTableManager
                 payloadJson: payloadJson,
                 olusturmaZamaniClient: olusturmaZamaniClient,
                 oncekiKomutId: oncekiKomutId,
+                tekrarDenenenKomutId: tekrarDenenenKomutId,
                 zarfRevizyonu: zarfRevizyonu,
                 durum: durum,
                 denemeSayisi: denemeSayisi,

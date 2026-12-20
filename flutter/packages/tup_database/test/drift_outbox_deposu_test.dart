@@ -18,6 +18,7 @@ OutboxZarf _zarf(
   String komutId,
   BigInt sira, {
   String? oncekiKomutId,
+  String? tekrarDenenenKomutId,
   String tenantId = _tenant,
   String cihazId = _cihaz,
 }) => OutboxZarf(
@@ -33,7 +34,22 @@ OutboxZarf _zarf(
   zarfRevizyonu: 1,
   durum: ZarfDurumu.pending,
   oncekiKomutId: oncekiKomutId,
+  tekrarDenenenKomutId: tekrarDenenenKomutId,
 );
+
+/// Windows'ta sqlite dosya tutamacinin serbest kalmasi `close()`'tan
+/// hemen sonra gecikebilir (errno=32) — kisa retry ile temizle.
+Future<void> _dizinTemizle(Directory dizin) async {
+  for (var i = 0; i < 10; i++) {
+    try {
+      await dizin.delete(recursive: true);
+      return;
+    } on PathAccessException {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
+  await dizin.delete(recursive: true);
+}
 
 void main() {
   // Testler kapat-ac dayaniklilik senaryosu icin sirayla birden fazla
@@ -53,8 +69,8 @@ void main() {
     await db.close();
   });
 
-  test('schemaVersion 3 ve outbox_zarflari tablosu olusur', () async {
-    expect(db.schemaVersion, 3);
+  test('schemaVersion 5 ve outbox_zarflari tablosu olusur', () async {
+    expect(db.schemaVersion, 5);
     final tablolar = await db
         .customSelect(
           "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name",
@@ -333,7 +349,7 @@ void main() {
       );
       await db2.close();
     } finally {
-      await dizin.delete(recursive: true);
+      await _dizinTemizle(dizin);
     }
   });
 
@@ -383,7 +399,7 @@ void main() {
         expect((await DriftOutboxDeposu(db2).zarfBul(_id(1)))!.komutId, _id(1));
         await db2.close();
       } finally {
-        await dizin.delete(recursive: true);
+        await _dizinTemizle(dizin);
       }
     },
   );
@@ -470,6 +486,116 @@ void main() {
     expect(kalan!.durum, ZarfDurumu.pending);
     expect(kalan.denemeSayisi, 1);
   });
+
+  test(
+    'tekrarDenenenKomutId roundtrip + tekrarBul yerine-geceni doner',
+    () async {
+      await depo.ekle(_zarf(_id(1), BigInt.from(1)));
+      await depo.reddet(_id(1), kod: 'KURAL');
+      await depo.ekle(
+        _zarf(_id(2), BigInt.from(2), tekrarDenenenKomutId: _id(1)),
+      );
+      final bulunan = await depo.tekrarBul(_id(1));
+      expect(bulunan!.komutId, _id(2));
+      expect(bulunan.tekrarDenenenKomutId, _id(1));
+      expect(await depo.tekrarBul(_id(9)), isNull);
+    },
+  );
+
+  test('ikinci tekrar denemesi TEKRAR_DEDUPE ile atomik reddedilir', () async {
+    await depo.ekle(_zarf(_id(1), BigInt.from(1)));
+    await depo.reddet(_id(1), kod: 'KURAL');
+    await depo.ekle(
+      _zarf(_id(2), BigInt.from(2), tekrarDenenenKomutId: _id(1)),
+    );
+    await expectLater(
+      depo.ekle(_zarf(_id(3), BigInt.from(3), tekrarDenenenKomutId: _id(1))),
+      throwsA(isA<OutboxTekrarCakismasi>()),
+    );
+    // Retry'in kendi tekrari ayri zincir — (2)'nin tekrari serbest.
+    await depo.ekle(
+      _zarf(_id(3), BigInt.from(3), tekrarDenenenKomutId: _id(2)),
+    );
+  });
+
+  test(
+    'v3 -> v5 migration: eski zarflar korunur, tekrar kolonu + unique eklenir',
+    () async {
+      final dizin = await Directory.systemTemp.createTemp('tbp161m_');
+      final dosya = File('${dizin.path}/mig.db');
+      try {
+        final ham = sqlite3.open(dosya.path);
+        ham.execute('''
+        CREATE TABLE yerel_projeksiyonlar (
+          anahtar TEXT NOT NULL PRIMARY KEY,
+          kaynak TEXT NOT NULL,
+          veri_json TEXT NOT NULL,
+          son_guncelleme INTEGER NULL,
+          kaynak_revizyon INTEGER NOT NULL,
+          bekleyen_yerel_etki INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE sync_durum (
+          tenant_id TEXT NOT NULL,
+          cihaz_id TEXT NOT NULL,
+          son_islenen_sira INTEGER NOT NULL DEFAULT 0,
+          son_sync_zamani INTEGER NULL,
+          PRIMARY KEY (tenant_id, cihaz_id)
+        );
+        CREATE TABLE outbox_zarflari (
+          komut_id TEXT NOT NULL PRIMARY KEY,
+          idempotency_key TEXT NOT NULL,
+          tenant_beyani TEXT NOT NULL,
+          actor_kullanici_id TEXT NOT NULL,
+          cihaz_id TEXT NOT NULL,
+          cihaz_sirasi INTEGER NOT NULL,
+          komut_tipi TEXT NOT NULL,
+          payload_json TEXT NOT NULL,
+          olusturma_zamani_client INTEGER NOT NULL,
+          onceki_komut_id TEXT NULL,
+          zarf_revizyonu INTEGER NOT NULL,
+          durum TEXT NOT NULL,
+          deneme_sayisi INTEGER NOT NULL DEFAULT 0,
+          son_deneme_zamani INTEGER NULL,
+          terminal_kod TEXT NULL,
+          terminal_mesaj TEXT NULL,
+          discard_zamani INTEGER NULL,
+          kayit_zamani INTEGER NOT NULL,
+          UNIQUE (tenant_beyani, cihaz_id, cihaz_sirasi),
+          CHECK (durum IN ('Pending','Gonderiliyor','KabulEdildi','Rejected','Conflicted'))
+        );
+        INSERT INTO outbox_zarflari
+          (komut_id, idempotency_key, tenant_beyani, actor_kullanici_id,
+           cihaz_id, cihaz_sirasi, komut_tipi, payload_json,
+           olusturma_zamani_client, zarf_revizyonu, durum, kayit_zamani)
+          VALUES ('${_id(1)}', 'idem-1', '$_tenant', '$_kullanici',
+                  '$_cihaz', 7, 'satis-tamamla', '{}', 0, 1, 'Rejected', 0);
+        PRAGMA user_version = 3;
+      ''');
+        ham.close();
+
+        final db2 = TupYerelVeritabani(NativeDatabase(dosya));
+        final depo2 = DriftOutboxDeposu(db2);
+        final eski = await depo2.zarfBul(_id(1));
+        expect(eski!.durum, ZarfDurumu.rejected);
+        expect(eski.tekrarDenenenKomutId, isNull);
+        // Yeni kolonla yazim/tekrar zinciri calisir.
+        await depo2.ekle(
+          _zarf(_id(2), BigInt.from(8), tekrarDenenenKomutId: _id(1)),
+        );
+        expect((await depo2.tekrarBul(_id(1)))!.komutId, _id(2));
+        // Migrated unique: ikinci yerine-gecen reddedilir.
+        await expectLater(
+          depo2.ekle(
+            _zarf(_id(3), BigInt.from(9), tekrarDenenenKomutId: _id(1)),
+          ),
+          throwsA(isA<OutboxTekrarCakismasi>()),
+        );
+        await db2.close();
+      } finally {
+        await _dizinTemizle(dizin);
+      }
+    },
+  );
 }
 
 class _TestGonderici implements SyncGonderici {

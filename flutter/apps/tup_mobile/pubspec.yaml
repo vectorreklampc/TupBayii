@@ -14,6 +14,8 @@ dependencies:
   material_ui: ^1.14.0
   tup_auth:
     path: ../../packages/tup_auth
+  tup_sync:
+    path: ../../packages/tup_sync
 
 dev_dependencies:
   dio: ^5.7.0
