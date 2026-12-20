@@ -13,6 +13,7 @@ dependencies:
   dio: ^5.7.0
   flutter:
     sdk: flutter
+  material_ui: ^1.14.0
   flutter_secure_storage: ^10.0.0
   tup_api:
     path: ../tup_api

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:tup_auth/tup_auth.dart';
 
 import 'kurye/gorevler_ekrani.dart';

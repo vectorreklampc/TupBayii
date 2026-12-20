@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Figma `unveOhyF2AlrBYA34ez6x6` kurye/teslimat ekranlarindan (32:37,
 /// 32:92, 70:526) alinan palet ve ortak parcalar. POS ekraninin

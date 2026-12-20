@@ -57,7 +57,7 @@ abstraction, tek implementasyonlu interface ve gelecege donuk scaffolding ekleme
 | Kok | Sorumluluk | Temel teknoloji |
 | --- | --- | --- |
 | `backend/` | Modular monolith backend | .NET 10, ASP.NET Core 10, EF Core 10 |
-| `flutter/` | Mobil ve masaustu istemciler | Flutter 3.41.6, Dart 3.11 |
+| `flutter/` | Mobil ve masaustu istemciler | Flutter 3.50.1, Dart 3.14 |
 | `admin-web/` | Merkezi SaaS yonetimi | Next.js, React, TypeScript |
 | `contracts/` | Kanonik HTTP contract ve uretilen client girdisi | OpenAPI 3.1 JSON, Node.js 24 |
 | `event-contracts/` | Olay sozlesmesi registry'si, sema ve ornek payload'lar | JSON Schema, Node.js 24 |
