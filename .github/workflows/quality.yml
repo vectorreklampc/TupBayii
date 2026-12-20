@@ -220,6 +220,7 @@ jobs:
       - run: flutter analyze
       - run: flutter test packages/tup_api
       - run: flutter test packages/tup_auth
+      - run: flutter test packages/tup_sync
       # tup_database saf Dart + sqlite3 native assets kullanir; flutter test
       # paket duzeyinde build hook'u calistirmadigi icin dart test zorunlu.
       - run: dart test
