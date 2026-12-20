@@ -34,4 +34,13 @@ public interface IBelgeNumaraSozlesmesi
         Guid isletmeId,
         int yil,
         CancellationToken iptal = default);
+
+    // DUZ-YYYY-NNNNNN biciminde siradaki duzeltme belge numarasi
+    // (TBP-148 / SOT-ACC-002 sozlesmesi 3; BelgeTuru.Duzeltme).
+    Task<string> SonrakiDuzeltmeNumarasiAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        int yil,
+        CancellationToken iptal = default);
 }

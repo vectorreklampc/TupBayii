@@ -132,6 +132,25 @@ public interface IKasaHareketSozlesmesi
         DateTimeOffset kayitZamani,
         CancellationToken iptal = default);
 
+    // Kapali-donem duzeltmesi (§3 / TBP-148): gecmis gunun hatasi acik
+    // gune TersKayit satiriyla, DUZ-* belge no ile yazilir; orijinal
+    // kayit degismez (INV-FIN-002). TersKayitYazAsync'den farki: satir
+    // orijinalin (kapanmis olabilen) vardiyasina degil kasanin o an
+    // acik vardiyasina baglanir — acik vardiya yoksa vardiyasiz
+    // (SayimFarki kalibi); boylece kapali vardiyanin kapanis snapshot'i
+    // bozulmaz. Tek-ters/replay ve terslenemez-tur kurallari
+    // TersKayitYazAsync ile aynidir.
+    Task<Guid> DuzeltmeKaydiYazAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid orijinalHareketId,
+        string duzeltmeBelgeNo,
+        string aciklama,
+        string idempotencyAnahtari,
+        DateTimeOffset kayitZamani,
+        CancellationToken iptal = default);
+
     // Kasa+gun bazli defter okumasi — beklenen kasa ve gun sonu sayimi
     // bunun uzerinden turetilir. SayimFarki satirlari da doner; beklenen
     // hesabinda haric tutulmasi cagiranin sorumlulugudur (§2.2).
