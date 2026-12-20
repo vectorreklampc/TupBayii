@@ -1686,3 +1686,29 @@ WORK_DONE TBP-142 (2026-12-19, PR #105, squash 6423207)
   duzeltildi; baska bulgu yok.
 - CI 6/6. Doc-only — test kosulmadi.
 - Sıradaki: TBP-143 kasa/vardiya acilis modeli (sozlesme §2.1-2.2).
+
+WORK_DONE TBP-143 (2026-12-19, PR #106, squash c385497)
+- SOT-ACC-002 §2.1-2.2: kasa + vardiya + kasa_hareket (append-only ledger)
+  domain, migration (KasaSurumu 20261219160000) ve contract uyarlayicisi.
+- KasaServisi: KasaTanimla (ux_kasa_sube_ad → KASA_AD_TEKRAR), KasaAcis
+  (tek-tx: kasa FOR UPDATE → vardiya insert → AcilisDevir devir>0 ise,
+  'kasa-acis:{id}' turetilmis anahtar; intent-key replay/conflict),
+  VardiyaKapat (FOR UPDATE + beklenen = SUM(Giris−Cikis) SayimFarki haric,
+  negatif legal; Kapali replay), AktifVardiyaGetir, KasaGetir.
+- IKasaHareketSozlesmesi + uyarlayici (owner-call, cagiranin conn+tx):
+  SatisTahsilat/MusteriTahsilat/GiderOdeme/Manuel/SayimFarki/TersKayit/
+  Listele. vardiyasiz yazim istisnasi yalniz SatisTahsilat (§2.1).
+  Savepoint'li unique-recovery (25P02 onlemi); replay karsilastirmasinda
+  tum payload + is_gunu + acanKullaniciId. AcilisDevir/SayimFarki tersi
+  reddedilir (TERS_KAYIT). Serilestirme: kasa/vardiya/orijinal FOR UPDATE.
+- Trigger'lar: vardiya kilit (yalniz Acik→Kapali; Kapali immutable),
+  kasa_hareket append-only; self-FK fk_kasahareket_ters ALTER sonrasi.
+- Codex 8 tur: tur-2 savepoint+negatif-beklenen; tur-3 ters vardiya kilidi;
+  tur-4 ChangeTracker.Clear (2 P1 sözlesmeyle uyumlu korundu: kaybeden
+  intent-key VARDIYA_ACIK kararlidir — ret kayit uretmez; recovery sorgusu
+  yalniz commitli satir gorur); tur-5 ayni-anahtar eszamanli replay;
+  tur-6 null-vardiya+replay karsilastirmasi; tur-7 is_gunu+rezerv-tur
+  ters ret; tur-8 temiz.
+- Test: 22 birim + 38 entegrasyon yesil; tam suit 432 birim + 69 mimari +
+  943/954 (11 bilinen flake — izole 11/11 yesil). CI 6/6.
+- Siradaki: TBP-144 musteri tahsilati (sozlesme §2.3, TAH-* makbuz).
