@@ -11,6 +11,7 @@ resolution: workspace
 dependencies:
   flutter:
     sdk: flutter
+  material_ui: ^1.14.0
   tup_auth:
     path: ../../packages/tup_auth
 
@@ -25,3 +26,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  shaders:
+    - packages/material_ui/shaders/ink_sparkle.frag

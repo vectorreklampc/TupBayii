@@ -14,3 +14,8 @@ workspace:
   - packages/tup_design_system
   - packages/tup_database
   - packages/tup_sync
+
+flutter:
+  uses-material-design: true
+  shaders:
+    - packages/material_ui/shaders/ink_sparkle.frag

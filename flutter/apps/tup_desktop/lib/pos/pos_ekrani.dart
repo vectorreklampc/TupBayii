@@ -1,5 +1,5 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:tup_api/tup_api.dart';
 import 'package:tup_auth/tup_auth.dart';
 import 'package:tup_design_system/tup_design_system.dart';
