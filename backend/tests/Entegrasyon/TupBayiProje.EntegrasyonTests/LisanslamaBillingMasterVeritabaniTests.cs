@@ -29,6 +29,7 @@ public sealed class LisanslamaBillingMasterVeritabaniTests
         "i:ix_cihaz_tenant_id_lisans_id",
         "i:ix_lisans_durum",
         "i:ix_odeme_denemesi_niyet_id",
+        "i:ix_odeme_denemesi_saglayici_deneme_id",
         "i:ix_odeme_niyeti_abonelik_id",
         "i:ix_odeme_niyeti_durum",
         "i:ix_odeme_saglayici_olayi_niyet_id",
@@ -97,8 +98,10 @@ public sealed class LisanslamaBillingMasterVeritabaniTests
         "odeme_saglayici_olayi.alinma_zamani:timestamp with time zone:notnull:varsayilan-yok:uretim-yok",
         "odeme_saglayici_olayi.id:uuid:notnull:varsayilan-yok:uretim-yok",
         "odeme_saglayici_olayi.isleme_durumu:character varying(32):notnull:varsayilan-yok:uretim-yok",
+        "odeme_saglayici_olayi.niyet_beyani:uuid:null:varsayilan-yok:uretim-yok",
         "odeme_saglayici_olayi.odeme_niyeti_id:uuid:null:varsayilan-yok:uretim-yok",
         "odeme_saglayici_olayi.olay_tipi:character varying(128):notnull:varsayilan-yok:uretim-yok",
+        "odeme_saglayici_olayi.saglayici_deneme_id:character varying(256):null:varsayilan-yok:uretim-yok",
         "odeme_saglayici_olayi.saglayici_olay_id:character varying(256):notnull:varsayilan-yok:uretim-yok",
         "odeme_saglayici_olayi.saglayici_olay_zamani:timestamp with time zone:notnull:varsayilan-yok:uretim-yok",
         "odeme_saglayici_olayi.sonuc:character varying(32):notnull:varsayilan-yok:uretim-yok",
@@ -175,7 +178,14 @@ public sealed class LisanslamaBillingMasterVeritabaniTests
         await using (var billing = PostgreSqlKonteyneri.BillingBaglamiOlustur(baglantiDizesi))
         {
             await billing.Database.MigrateAsync();
-            Assert.Equal(["20261220221606_BillingIlkSema"], await billing.Database.GetAppliedMigrationsAsync());
+            Assert.Equal(
+                [
+                    "20261220221606_BillingIlkSema",
+                    "20261221131830_BillingSaglayiciDenemeIndeksi",
+                    "20261221141948_BillingOlayDenemeReferansi",
+                    "20261221143340_BillingOlayNiyetBeyani",
+                ],
+                await billing.Database.GetAppliedMigrationsAsync());
         }
 
         Assert.Equal(BeklenenNesneler, await SatirlariOkuAsync(baglantiDizesi, NesneSorgusu));
@@ -187,7 +197,12 @@ public sealed class LisanslamaBillingMasterVeritabaniTests
             ["20261220220141_LicensingIlkSema"],
             await SatirlariOkuAsync(baglantiDizesi, "SELECT \"MigrationId\" FROM master.\"__LicensingEFMigrationsHistory\""));
         Assert.Equal(
-            ["20261220221606_BillingIlkSema"],
+            [
+                "20261220221606_BillingIlkSema",
+                "20261221131830_BillingSaglayiciDenemeIndeksi",
+                "20261221141948_BillingOlayDenemeReferansi",
+                "20261221143340_BillingOlayNiyetBeyani",
+            ],
             await SatirlariOkuAsync(baglantiDizesi, "SELECT \"MigrationId\" FROM master.\"__BillingEFMigrationsHistory\""));
     }
 

@@ -14,20 +14,24 @@ public sealed class OdemeSaglayiciOlayi
     private OdemeSaglayiciOlayi(
         Guid id,
         Guid? odemeNiyetiId,
+        Guid? niyetBeyani,
         string saglayiciOlayId,
         string olayTipi,
         DateTimeOffset saglayiciOlayZamani,
         OdemeOlayIslemeDurumu islemeDurumu,
         OdemeOlaySonucu sonuc,
+        string? saglayiciDenemeId,
         DateTimeOffset alinmaZamani)
     {
         Id = id;
         OdemeNiyetiId = odemeNiyetiId;
+        NiyetBeyani = niyetBeyani;
         SaglayiciOlayId = saglayiciOlayId;
         OlayTipi = olayTipi;
         SaglayiciOlayZamani = saglayiciOlayZamani;
         IslemeDurumu = islemeDurumu;
         Sonuc = sonuc;
+        SaglayiciDenemeId = saglayiciDenemeId;
         AlinmaZamani = alinmaZamani;
     }
 
@@ -35,6 +39,11 @@ public sealed class OdemeSaglayiciOlayi
 
     // Olayin eslestigi niyet; bilinmiyorsa karantina kaydi null tasir.
     public Guid? OdemeNiyetiId { get; private set; }
+
+    // Payload'daki ham niyet kimligi — dogrulanmamis beyandir, FK degildir.
+    // Dedup-binding'in degismez parcasi: ayni olay id farkli beyanla tekrar
+    // gelirse icerik uyusmazligidir; DB cozumunun degismesi replay'i bozamaz.
+    public Guid? NiyetBeyani { get; private set; }
 
     public string SaglayiciOlayId { get; private set; }
 
@@ -49,6 +58,10 @@ public sealed class OdemeSaglayiciOlayi
     // Bilinmiyor hicbir gecisi tetikleyemez (sozlesme §5 kural 5).
     public OdemeOlaySonucu Sonuc { get; private set; }
 
+    // Provider'in bildirdigi deneme referansi — dedup-binding'in parcasi:
+    // ayni olay id farkli deneme referansiyla tekrar gelirse uyusmazliktur.
+    public string? SaglayiciDenemeId { get; private set; }
+
     public DateTimeOffset AlinmaZamani { get; private set; }
 
     // Niyeti bilinen dogrulanmis olay — Bekliyor olarak yazilir. Islendi bu
@@ -58,21 +71,25 @@ public sealed class OdemeSaglayiciOlayi
     // dogrulama sonucundan dogabilir (§5, DogrulanmisTenantBaglami emsali).
     private static OdemeSaglayiciOlayi Kaydet(
         Guid odemeNiyetiId,
+        Guid? niyetBeyani,
         string saglayiciOlayId,
         string olayTipi,
         DateTimeOffset saglayiciOlayZamani,
         OdemeOlaySonucu sonuc,
+        string? saglayiciDenemeId,
         DateTimeOffset alinmaZamani)
     {
         Dogrula(saglayiciOlayId, olayTipi, sonuc);
         return new OdemeSaglayiciOlayi(
             Guid.CreateVersion7(),
             odemeNiyetiId,
+            niyetBeyani,
             saglayiciOlayId,
             olayTipi,
             saglayiciOlayZamani.ToUniversalTime(),
             OdemeOlayIslemeDurumu.Bekliyor,
             sonuc,
+            saglayiciDenemeId,
             alinmaZamani.ToUniversalTime());
     }
 
@@ -82,21 +99,25 @@ public sealed class OdemeSaglayiciOlayi
     // SonuctanKarantinayaAl (DB-tabanli karantina seam'i).
     private static OdemeSaglayiciOlayi KarantinayaAl(
         Guid? odemeNiyetiId,
+        Guid? niyetBeyani,
         string saglayiciOlayId,
         string olayTipi,
         DateTimeOffset saglayiciOlayZamani,
         OdemeOlaySonucu sonuc,
+        string? saglayiciDenemeId,
         DateTimeOffset alinmaZamani)
     {
         Dogrula(saglayiciOlayId, olayTipi, sonuc);
         return new OdemeSaglayiciOlayi(
             Guid.CreateVersion7(),
             odemeNiyetiId,
+            niyetBeyani,
             saglayiciOlayId,
             olayTipi,
             saglayiciOlayZamani.ToUniversalTime(),
             OdemeOlayIslemeDurumu.SirasiBelirsiz,
             sonuc,
+            saglayiciDenemeId,
             alinmaZamani.ToUniversalTime());
     }
 
@@ -124,11 +145,15 @@ public sealed class OdemeSaglayiciOlayi
         return sonuc switch
         {
             SaglayiciOlayDogrulamaSonucu.Dogrulanmis d =>
-                Kaydet(ZorunluNiyet(d.Veri, eslenenNiyetId), d.Veri.SaglayiciOlayId,
-                    d.Veri.OlayTipi, d.Veri.SaglayiciOlayZamani, d.Veri.Sonuc, alinmaZamani),
+                Kaydet(ZorunluNiyet(d.Veri, eslenenNiyetId), d.Veri.OdemeNiyetiId,
+                    d.Veri.SaglayiciOlayId,
+                    d.Veri.OlayTipi, d.Veri.SaglayiciOlayZamani, d.Veri.Sonuc,
+                    d.Veri.SaglayiciDenemeId, alinmaZamani),
             SaglayiciOlayDogrulamaSonucu.Karantina k =>
-                KarantinayaAl(KarantinaNiyeti(k.Veri, eslenenNiyetId), k.Veri.SaglayiciOlayId,
-                    k.Veri.OlayTipi, k.Veri.SaglayiciOlayZamani, k.Veri.Sonuc, alinmaZamani),
+                KarantinayaAl(KarantinaNiyeti(k.Veri, eslenenNiyetId), k.Veri.OdemeNiyetiId,
+                    k.Veri.SaglayiciOlayId,
+                    k.Veri.OlayTipi, k.Veri.SaglayiciOlayZamani, k.Veri.Sonuc,
+                    k.Veri.SaglayiciDenemeId, alinmaZamani),
             SaglayiciOlayDogrulamaSonucu.ImzaGecersiz or SaglayiciOlayDogrulamaSonucu.YukGecersiz =>
                 null,
             _ => throw new InvalidOperationException(
@@ -158,11 +183,15 @@ public sealed class OdemeSaglayiciOlayi
         return sonuc switch
         {
             SaglayiciOlayDogrulamaSonucu.Dogrulanmis d =>
-                KarantinayaAl(KarantinaNiyeti(d.Veri, dogrulanmisNiyetId), d.Veri.SaglayiciOlayId,
-                    d.Veri.OlayTipi, d.Veri.SaglayiciOlayZamani, d.Veri.Sonuc, alinmaZamani),
+                KarantinayaAl(KarantinaNiyeti(d.Veri, dogrulanmisNiyetId), d.Veri.OdemeNiyetiId,
+                    d.Veri.SaglayiciOlayId,
+                    d.Veri.OlayTipi, d.Veri.SaglayiciOlayZamani, d.Veri.Sonuc,
+                    d.Veri.SaglayiciDenemeId, alinmaZamani),
             SaglayiciOlayDogrulamaSonucu.Karantina k =>
-                KarantinayaAl(KarantinaNiyeti(k.Veri, dogrulanmisNiyetId), k.Veri.SaglayiciOlayId,
-                    k.Veri.OlayTipi, k.Veri.SaglayiciOlayZamani, k.Veri.Sonuc, alinmaZamani),
+                KarantinayaAl(KarantinaNiyeti(k.Veri, dogrulanmisNiyetId), k.Veri.OdemeNiyetiId,
+                    k.Veri.SaglayiciOlayId,
+                    k.Veri.OlayTipi, k.Veri.SaglayiciOlayZamani, k.Veri.Sonuc,
+                    k.Veri.SaglayiciDenemeId, alinmaZamani),
             SaglayiciOlayDogrulamaSonucu.ImzaGecersiz or SaglayiciOlayDogrulamaSonucu.YukGecersiz =>
                 null,
             _ => throw new InvalidOperationException(

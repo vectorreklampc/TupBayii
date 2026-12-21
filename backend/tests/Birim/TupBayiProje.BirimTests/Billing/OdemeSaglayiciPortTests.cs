@@ -296,6 +296,9 @@ public sealed class OdemeSaglayiciPortTests
         Assert.Throws<ArgumentException>(() => new DogrulanmisSaglayiciOlayVerisi(
             null, "evt_test", new string('x', OdemeSaglayiciOlayi.MaksimumOlayTipiUzunlugu + 1),
             Simdi, OdemeOlaySonucu.Basari));
+        Assert.Throws<ArgumentException>(() => new DogrulanmisSaglayiciOlayVerisi(
+            null, "evt_test", "payment.succeeded", Simdi, OdemeOlaySonucu.Basari,
+            new string('x', OdemeDenemesi.MaksimumSaglayiciReferansUzunlugu + 1)));
     }
 
     [Fact]

@@ -27,6 +27,12 @@ public sealed class BillingMasterVeritabaniBaglami : DbContext
     {
     }
 
+    public DbSet<OdemeNiyeti> OdemeNiyetleri => Set<OdemeNiyeti>();
+
+    public DbSet<OdemeDenemesi> OdemeDenemeleri => Set<OdemeDenemesi>();
+
+    public DbSet<OdemeSaglayiciOlayi> OdemeSaglayiciOlaylari => Set<OdemeSaglayiciOlayi>();
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
         optionsBuilder.UseNpgsql(npgsql => npgsql.MigrationsHistoryTable(GecmisTablosu, Sema));
 
@@ -90,6 +96,10 @@ public sealed class BillingMasterVeritabaniBaglami : DbContext
                 .HasColumnName("sonuc_kodu")
                 .HasMaxLength(OdemeDenemesi.MaksimumSonucKoduUzunlugu);
             varlik.HasIndex(deneme => deneme.OdemeNiyetiId).HasDatabaseName("ix_odeme_denemesi_niyet_id");
+            // TBP-169: webhook inbox'u provider deneme referansiyla niyet
+            // eslemesini buradan kurar.
+            varlik.HasIndex(deneme => deneme.SaglayiciDenemeId)
+                .HasDatabaseName("ix_odeme_denemesi_saglayici_deneme_id");
             varlik.HasOne<OdemeNiyeti>()
                 .WithMany()
                 .HasForeignKey(deneme => deneme.OdemeNiyetiId)
@@ -114,6 +124,10 @@ public sealed class BillingMasterVeritabaniBaglami : DbContext
             varlik.HasKey(olay => olay.Id).HasName("pk_odeme_saglayici_olayi");
             varlik.Property(olay => olay.Id).HasColumnName("id").ValueGeneratedNever();
             varlik.Property(olay => olay.OdemeNiyetiId).HasColumnName("odeme_niyeti_id");
+
+            // Payload'daki dogrulanmamis niyet beyani — FK degil; dedup-binding
+            // icin degismez referanstir.
+            varlik.Property(olay => olay.NiyetBeyani).HasColumnName("niyet_beyani");
             varlik.Property(olay => olay.SaglayiciOlayId)
                 .HasColumnName("saglayici_olay_id")
                 .HasMaxLength(OdemeSaglayiciOlayi.MaksimumOlayIdUzunlugu);
@@ -129,6 +143,9 @@ public sealed class BillingMasterVeritabaniBaglami : DbContext
                 .HasColumnName("sonuc")
                 .HasConversion<string>()
                 .HasMaxLength(32);
+            varlik.Property(olay => olay.SaglayiciDenemeId)
+                .HasColumnName("saglayici_deneme_id")
+                .HasMaxLength(OdemeDenemesi.MaksimumSaglayiciReferansUzunlugu);
             varlik.Property(olay => olay.AlinmaZamani).HasColumnName("alinma_zamani");
             // INV-PAY-002 dedup: ayni provider olay kimligi ikinci kez yazilamaz.
             varlik.HasIndex(olay => olay.SaglayiciOlayId)

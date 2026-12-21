@@ -57,6 +57,9 @@ namespace TupBayiProje.Moduller.Billing.Altyapi.Migrations
                     b.HasIndex("OdemeNiyetiId")
                         .HasDatabaseName("ix_odeme_denemesi_niyet_id");
 
+                    b.HasIndex("SaglayiciDenemeId")
+                        .HasDatabaseName("ix_odeme_denemesi_saglayici_deneme_id");
+
                     b.ToTable("odeme_denemesi", "master", t =>
                         {
                             t.HasCheckConstraint("ck_odeme_denemesi_sonuc", "sonuc_zamani IS NULL OR sonuc_zamani >= baslangic_zamani");
@@ -153,6 +156,10 @@ namespace TupBayiProje.Moduller.Billing.Altyapi.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("isleme_durumu");
 
+                    b.Property<Guid?>("NiyetBeyani")
+                        .HasColumnType("uuid")
+                        .HasColumnName("niyet_beyani");
+
                     b.Property<Guid?>("OdemeNiyetiId")
                         .HasColumnType("uuid")
                         .HasColumnName("odeme_niyeti_id");
@@ -162,6 +169,11 @@ namespace TupBayiProje.Moduller.Billing.Altyapi.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)")
                         .HasColumnName("olay_tipi");
+
+                    b.Property<string>("SaglayiciDenemeId")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("saglayici_deneme_id");
 
                     b.Property<string>("SaglayiciOlayId")
                         .IsRequired()
