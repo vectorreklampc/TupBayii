@@ -9,16 +9,19 @@ public sealed class Abonelik
 {
     public const string HataKoduGecisGecersiz = "SUB_GECIS_GECERSIZ";
 
+    public const string HataKoduDonemBitisYok = "SUB_DONEM_BITIS_YOK";
+
     private static readonly Dictionary<AbonelikDurumu, AbonelikDurumu[]> GecisGrafigi =
         new Dictionary<AbonelikDurumu, AbonelikDurumu[]>
         {
-            // TBP-166 §2.1: Trial -> Aktif (SUB-T01 odeme), SuresiDoldu (SUB-T02 worker),
-            // Askida (SUB-T06 operator), Iptal (SUB-T09). Aktif -> Grace (SUB-T03 worker),
-            // Askida (SUB-T06), Iptal (SUB-T09). Grace -> Aktif (SUB-T04 odeme),
-            // Askida (SUB-T05 worker veya T06), Iptal (SUB-T09). Askida -> Aktif
-            // (SUB-T07 operator veya odeme), Iptal (SUB-T08). Terminallerin cikisi yoktur.
+            // TBP-166 §2.1 + TBP-171 SUB-T10: Trial -> Aktif (SUB-T01 odeme), SuresiDoldu
+            // (SUB-T02 worker), Askida (SUB-T06 operator), Iptal (SUB-T09). Aktif -> Aktif
+            // (SUB-T10 erken yenileme), Grace (SUB-T03 worker), Askida (SUB-T06), Iptal
+            // (SUB-T09). Grace -> Aktif (SUB-T04 odeme), Askida (SUB-T05 worker veya T06),
+            // Iptal (SUB-T09). Askida -> Aktif (SUB-T07 operator veya odeme), Iptal
+            // (SUB-T08). Terminallerin cikisi yoktur.
             [AbonelikDurumu.Trial] = [AbonelikDurumu.Aktif, AbonelikDurumu.SuresiDoldu, AbonelikDurumu.Askida, AbonelikDurumu.Iptal],
-            [AbonelikDurumu.Aktif] = [AbonelikDurumu.Grace, AbonelikDurumu.Askida, AbonelikDurumu.Iptal],
+            [AbonelikDurumu.Aktif] = [AbonelikDurumu.Aktif, AbonelikDurumu.Grace, AbonelikDurumu.Askida, AbonelikDurumu.Iptal],
             [AbonelikDurumu.Grace] = [AbonelikDurumu.Aktif, AbonelikDurumu.Askida, AbonelikDurumu.Iptal],
             [AbonelikDurumu.Askida] = [AbonelikDurumu.Aktif, AbonelikDurumu.Iptal],
             [AbonelikDurumu.Iptal] = [],
@@ -116,6 +119,9 @@ public sealed class Abonelik
     // Kanit referansi zorunludur — Billing'in Basarili niyetinin id'si kaydedilir;
     // cross-module baglanti plain Guid'dir, kanit dogrulamasi Billing sinirinda yapilir (INV-PAY-001).
     // Operator askisi kaldirma kolu SUB-T07'nin command kismi AskidanIade'dir.
+    // Aktif durumdaki odeme bildirimi bu kolun degil SUB-T10 OdemeIleYenile'nin
+    // isidir — dedup ve monotonik bitis korumalari orada yasar; Aktif'ten cagri
+    // reddedilir (grafikteki Aktif->Aktif self-loop yalniz yenileme kolunundur).
     public void OdemeIleAktiflestir(Guid odemeNiyetiId, DateTimeOffset yeniDonemBitis, DateTimeOffset simdi)
     {
         if (odemeNiyetiId == Guid.Empty)
@@ -123,9 +129,61 @@ public sealed class Abonelik
             throw new ArgumentException("Odeme niyeti kimligi bos olamaz.", nameof(odemeNiyetiId));
         }
 
+        if (Durum == AbonelikDurumu.Aktif)
+        {
+            throw new InvalidOperationException(
+                $"{HataKoduGecisGecersiz}: Aktif abonelikte odeme bildirimi yenileme koluna aittir (SUB-T10).");
+        }
+
         GecisYap(AbonelikDurumu.Aktif, simdi);
         DonemBitisZamani = yeniDonemBitis.ToUniversalTime();
         GraceBitisZamani = null;
+        SonOdemeNiyetiId = odemeNiyetiId;
+    }
+
+    // SUB-T10: abonelik aktifken sonraki donemin odemesi — kesinti olmadan
+    // yeniler; bitis mevcut donemBitis'ten uzar, odeme gununden degil. Yeni
+    // bitis event'te tasinir (hesap intent yaratiminda yapilir).
+    // Idempotency (INV-PAY-002): ayni niyet id'sinin tekrari veya mevcut
+    // bitisten buyuk olmayan bitis tasiyan bildirim eski/tekrar sayilir —
+    // hicbir alan degismez (sessiz geri alma yok). Yalniz Aktif'ten cagrilir;
+    // Trial/Grace/Askida odeme kolu OdemeIleAktiflestir'dir.
+    public void OdemeIleYenile(Guid odemeNiyetiId, DateTimeOffset yeniDonemBitis, DateTimeOffset simdi)
+    {
+        if (odemeNiyetiId == Guid.Empty)
+        {
+            throw new ArgumentException("Odeme niyeti kimligi bos olamaz.", nameof(odemeNiyetiId));
+        }
+
+        if (Durum != AbonelikDurumu.Aktif)
+        {
+            throw new InvalidOperationException(
+                $"{HataKoduGecisGecersiz}: {Durum} durumundan yenileme gecisi tanimli degil.");
+        }
+
+        if (DonemBitisZamani is null)
+        {
+            // Aktif abonelikte bitis her zaman doludur — bos olmasi veri
+            // butunlugu ihlalidir; sessiz iyilestirme yerine fail-closed.
+            // Dedup no-op'undan once gelir: bozuk kayitta tekrar bildirim
+            // bile sessiz no-op'a donusmemeli, ihlal gorunur kalmali.
+            throw new InvalidOperationException(
+                $"{HataKoduDonemBitisYok}: aktif abonelikte donem bitisi eksik.");
+        }
+
+        if (odemeNiyetiId == SonOdemeNiyetiId)
+        {
+            return;
+        }
+
+        var bitis = yeniDonemBitis.ToUniversalTime();
+        if (bitis <= DonemBitisZamani)
+        {
+            return;
+        }
+
+        GecisYap(AbonelikDurumu.Aktif, simdi);
+        DonemBitisZamani = bitis;
         SonOdemeNiyetiId = odemeNiyetiId;
     }
 

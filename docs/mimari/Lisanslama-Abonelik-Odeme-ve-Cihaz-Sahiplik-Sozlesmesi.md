@@ -63,6 +63,7 @@ joker transition yoktur.
 | `SUB-T07` | `Askida` | `Aktif` | Operatör command'ı veya `SubscriptionPaid` | Operatör: askıya alma nedeni kaldırıldı. Ödeme: `SUB-T01` kuralı |
 | `SUB-T08` | `Askida` | `Iptal` | Operatör iptal command'ı | `SaaSOperatoru` yetkisi; neden kodu zorunlu |
 | `SUB-T09` | `Trial`, `Aktif`, `Grace` | `Iptal` | Müşteri/operatör iptal command'ı | İptal terminaldir; iade kararı Billing'in işidir (§3), abonelik state'ini geri almaz |
+| `SUB-T10` | `Aktif` | `Aktif` | Billing `SubscriptionPaid` (erken yenileme) | `SUB-T01` kuralı (`INV-PAY-003`, event idempotent). Abonelik aktifken sonraki dönem ödenebilir: kesinti olmaz, bitiş **mevcut `donemBitis`'ten** uzar — ödeme gününden değil. `donemBitis` event'te taşınır; taşınan bitiş mevcut bitişten büyük değilse veya niyet `sonOdemeNiyetiId` ise bildirim eski/tekrar sayılır — state etkisi yoktur (`INV-PAY-002`) |
 
 `Trial`/`Aktif`/`Grace` yazma erişimi açık; `Askida`, `Iptal`,
 `SuresiDoldu` erişim etkisi §4 matrisindedir.
@@ -148,7 +149,10 @@ append-only tutulur.
    edilmemiş state için event yok). Event en az `odemeNiyetiId`,
    `abonelikId`, yeni `donemBitis`, event kimliği ve `occurredAt` taşır.
 2. Licensing bu event'i tek giriş noktasından, idempotent tüketir:
-   aynı event kimliği ikinci `SUB-T01`/`SUB-T04`/`SUB-T07` üretemez.
+   aynı event kimliği ikinci `SUB-T01`/`SUB-T04`/`SUB-T07`/`SUB-T10`
+   üretemez. `Aktif` abonelikte event `SUB-T10`'dur: bitiş mevcut
+   `donemBitis`'in üzerine bir dönem eklenmiş haliyle taşınır (hesap intent
+   yaratımında yapılır); daha eski veya tekrar bildirim state'i değiştirmez.
 3. Licensing'in abonelik/lisans/cihaz state'i Billing tarafından doğrudan
    yazılamaz; `Iade` olayı aboneliği otomatik askıya/iptale götürmez —
    Licensing'in ayrı transition kararıdır.
@@ -219,7 +223,7 @@ lisans kanıtı hiçbir yol üretmez, üretemez; server fail-closed ret eder.
 | TBP-168 IPaymentGateway | §3, §5 | Adapter contract; imza doğrulama seam'i |
 | TBP-169 Webhook inbox | §5 | `providerOlayId` dedup + append-only kayıt |
 | TBP-170 Signature/replay/sıra | §5, `INV-PAY-001/002` | İmza ret, duplicate replay, out-of-order karantina testleri |
-| TBP-171 Ödeme→abonelik aktivasyonu | §3, `INV-PAY-003` | `SubscriptionPaid` event → `SUB-T01/T04/T07` geçiş testleri |
+| TBP-171 Ödeme→abonelik aktivasyonu | §3, `INV-PAY-003` | `SubscriptionPaid` event → `SUB-T01/T04/T07/T10` geçiş + erken-yenileme idempotency testleri |
 | TBP-172 Signed offline license | §6, `ADR-010` | İmza/revoke/clock-tamper negatif testleri |
 | TBP-173 Cihaz yaşam döngüsü | §2.3 | `DEV-T01..T04`, limit ve revoke testleri |
 | TBP-174 License enforcement | §4 | Erişim matrisi uçtan uca; `LIC_*`/`DEV_*` kararlı kodlar |
