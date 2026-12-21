@@ -694,3 +694,17 @@ acildi.
 - Sozlesme SM-SUB-001/§5/§7 implementasyonla tutarli; TBP-171 jira
   kapsaminin geri kalan kismi (T01/T04/T07 event tuketici) sonraki is.
 - Kanit: PR #129 (squash f9b470b), CI 6/6, agy tur-2 TEMIZ.
+
+### REVIEW | TBP-168 | 2026-12-22 | ACCEPTED
+- Port domain katmaninda (Sozlesmeler -> yalniz Ortak kurali) — adapter
+  Billing.Altyapi'da; artefakt mint'i internal seam'ler uzerinden tek
+  kanala kapali, friend listesi reflection ile sabit.
+- Kapali sonuc kumeleri gercekten kapali: abstract class + private ctor
+  dis-assembly turetmeyi (record copy-ctor deligi dahil) kapatir; varyant
+  mint'i yalniz adapter. Bilinmeyen tip exhaustive switch'te fail-closed.
+- Yetim-niyet korumasi iki seviyeli: Karantina artefakti yalniz
+  DB-dogrulanmis bag tasir (fk ihlaliyle karantina kaydi imkansiz degil);
+  beyan/dogrulama celiskisi kanit celiskisi olarak fail-closed.
+- INV-PAY-001: imza/yuk gecersizligi artefakt ve state etkisi uretemez;
+  ret audit'i cagiranda. Sira/dedup uygulamasi TBP-169 inbox'una ait.
+- Kanit: PR #130 (squash 3efd6f7), CI 6/6, agy 5 tur sonrasi TEMIZ.

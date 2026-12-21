@@ -2278,3 +2278,28 @@ WORK_DONE TBP-167 (2026-12-21)
   tur-2 TEMIZ + 2 P2 polish (const, test yorumu) uygulandi.
 - Kanit: PR #129 (squash f9b470b), CI 6/6, Licensing Birim 30/30,
   Mimari 77/77, format temiz.
+
+### WORK_DONE | TBP-168 | 2026-12-22
+- IOdemeSaglayicisi portu (Billing Domain): DenemeBaslatAsync,
+  DenemeIptalAsync, IadeBaslatAsync, WebhookDogrulaAsync — SM-PAY-001'in
+  provider yuzu; vendor secimi §8 defer, port sekil ve sinirlari sabitler.
+- Kapali sonuc kumeleri: abstract class + private ctor + sealed varyantlar,
+  internal ctor ile yalniz Billing.Altyapi adapter'i ve friend testler mint
+  edebilir (record copy-ctor turetme deligi yapasal kapali — agy P2).
+- SaglayiciOlayZarfi: ham govde + OrdinalIgnoreCase AsReadOnly basliklar
+  (case-dup smuggling + mutasyon kapali); baslik secimi adapter'a ait.
+- Artefakt seam'leri (OdemeSaglayiciOlayi): DogrulanmisSonuctanUret —
+  Dogrulanmis -> Bekliyor (niyet: veri ?? eslenenNiyetId, celiskide
+  fail-closed), Karantina -> SirasiBelirsiz, ImzaGecersiz/YukGecersiz ->
+  artefakt yok; SonuctanKarantinayaAl — TBP-169/170 inbox seam'i, yalniz
+  DB-dogrulanmis niyet baglanir (yetim niyet FK tuzakli: agy tur-3/4 P1).
+- DogrulanmisSaglayiciOlayVerisi: SaglayiciDenemeId (inbox eslemesi),
+  Enum.IsDefined + uzunluk sinirlari mint'te Dogrula ile hizali.
+- Mimari guven-sinir testi: friend listesi tam esitlik, family-ctor
+  kapanmasi, dinamik nested-varyant kesfi, assembly-geneli public-uretici
+  taramasi (DogrulanmisTenantBaglamiSozlesmesiTests emsali).
+- Reviewer: agy. 5 tur: artefakt-bypass, seam eksikligi, yetim-FK,
+  record-turetme deligi; tur-5 TEMIZ (2 blokersuz P2 sonrasi uygulandi).
+- Kanit: PR #130 (squash 3efd6f7), CI 6/6, Billing Birim 49/49,
+  Mimari 83/83, Entegrasyon 4/4 odakli, format temiz.
+- Siradaki: TBP-169 webhook inbox + niyet gecis tuketimi.
