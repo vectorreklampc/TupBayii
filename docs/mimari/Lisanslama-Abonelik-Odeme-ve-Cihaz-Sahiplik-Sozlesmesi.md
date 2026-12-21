@@ -201,18 +201,29 @@ olarak döner.
 5. **Bilinmeyen event türü**: state'e uygulanmaz; append-only kayıt +
    telemetry ile görünür kalır.
 
-## 6. Offline lisans artefact'i (TBP-172 sınırı)
+## 6. Offline lisans artefact'i (TBP-172)
 
-`ADR-010` `Onerildi` durumdadır: offline lisans kanıtı Licensing'in ürettiği,
-cihaza bağlı imzalı artefact'tir; doğrulama fail-closed'dur. İmza algoritması,
-anahtar rotasyonu, geçerlilik süresi ve clock-tamper toleransı Human Gate
-gerektiren açık kararlardır — bu sözleşme bunları sabitlemez; TBP-172 kabul
-kriterlerine bırakır. Artefact tanımlanana dek **istemci tarafı offline
-lisans kontrolü yoktur**: cihaz çevrimdışıyken lisans kapısı uygulanmaz,
-mutating komutlar server'daki sync kabul enforcement'ında (`§4` matrisi +
-kayıtlı cihaz doğrulaması) yakalanır. Bu ara dönem sınırı §8'de kayıtlıdır
-ve ADR-010'un fail-closed kuralıyla çelişmez — artefact yoksa istemci
-lisans kanıtı hiçbir yol üretmez, üretemez; server fail-closed ret eder.
+`ADR-010` `Onerildi` durumundadir. TBP-172 Human Gate kararlari (2026-12-21):
+
+| Konu | Karar |
+| --- | --- |
+| Imza | ECDSA P-256 + SHA-256, IEEE P1363 imza bicimi; private key yalniz sunucuda, cihaza SPKI public key gider |
+| Rotasyon | Artefact `kid` tasir; cihaz birden cok aktif public key tutar; bilinmeyen `kid` fail-closed ret |
+| Gecerlilik | 7 gun (`duzenlemeZamani` + 7 gun); sinirda `now >= bitis` dolmus sayilir |
+| Clock-tamper | Cihaz monoton `sonGorulen` saklar; `now < sonGorulen - 5dk` veya `now < duzenlemeZamani - 5dk` ret (`SaatGeriAlindi`) |
+
+Artefact: `v1|kid|lisansId|cihazId|tenantId|duzenleme|bitis` kanonik ASCII bayt
+dizisi imzalanir; tasima bicimi `base64url(kanonik).base64url(imza)`. Dogrulama
+sirasi: bicim, kid, imza, cihaz/tenant, saat, sure; imza dogrulanmadan icerik
+hakkinda karar verilmez. Uretim yalniz `Aktif` lisans + `Aktif` cihaz icin
+yapilir; revoke/askida artefakt uretilmez. Offline revoke gecikmesi en cok
+gecerlilik suresi kadardir (7 gun); server sync kabul enforcement'i (§4)
+artefact'ten bagimsiz her zaman uygulanir.
+
+Bu ticket referans uretici/dogrulayici ve negatif testleri saglar. Istemci
+tarafi dogrulayici (Flutter), HTTP dagitim endpoint'i ve private key saklama
+isletimi ayri islerdir; o zamana dek istemci offline lisans kapisi uygulanmaz
+ve mutating komutlar server'da fail-closed yakalanir.
 
 ## 7. Doğrulama — P13 ticket ↔ sözleşme maddesi
 
@@ -235,8 +246,8 @@ lisans kanıtı hiçbir yol üretmez, üretemez; server fail-closed ret eder.
 | Konu | Durum | İlgili iş |
 | --- | --- | --- |
 | `trialSuresi`, `graceSuresi`, `donemSuresi`, `cihazLimiti`, deneme sayısı sınırı | Plan/operatör parametresi — mekanizma sabit, değerler politika kararı | TBP-167 plan modeli |
-| İmza algoritması, anahtar rotasyonu, artefact geçerlilik süresi, clock-tamper toleransı | Human Gate (`ADR-010`) | TBP-172 |
-| İstemci tarafı offline lisans kapısı | Artefact tanımlanana dek yok — bilinen ara-dönem sınırı; mutating komutlar server sync kabul enforcement'ında (`§4`) fail-closed yakalanır, sessiz geçiş üretmez | TBP-172 |
+| İmza algoritması, anahtar rotasyonu, artefact geçerlilik süresi, clock-tamper toleransı | Karara bağlandı (§6, 2026-12-21); ADR-010 durumu `Onerildi` kalır | TBP-172 |
+| İstemci tarafı offline lisans kapısı (Flutter doğrulayıcı, dağıtım endpoint'i, private key işletimi) | Artefact biçimi TBP-172 ile tanımlı; istemci uygulaması ayrı iş, o zamana dek yok — bilinen ara-dönem sınırı; mutating komutlar server sync kabul enforcement'ında (`§4`) fail-closed yakalanır, sessiz geçiş üretmez | TBP-172 |
 | Payment provider seçimi ve credential yönetimi | Adapter sözleşmesi §3/§5'e sabitli; vendor kararı ayrı | TBP-168 |
 | `Askida` iken read-only'nin ince taneli kapsamı (hangi komut tipleri ret) | §4 matrisi `mutating komut` seviyesinde; komut listesi enforcement implementasyonunda Sync §3 kümesiyle uyumlu tutulur | TBP-174 |
 | `SirasiBelirsiz` karantina olaylarının operatör çözüm akışı | Görünür + audit zorunlu; operatör UI kararı ayrı | TBP-186 |
