@@ -56,6 +56,13 @@ public sealed class DogrulanmisSaglayiciOlayVerisi
                 nameof(saglayiciDenemeId));
         }
 
+        if (saglayiciDenemeId is { Length: > OdemeDenemesi.MaksimumSaglayiciReferansUzunlugu })
+        {
+            throw new ArgumentException(
+                $"PAY_OLAY_DENEME_REF_GECERSIZ: referans {OdemeDenemesi.MaksimumSaglayiciReferansUzunlugu} karakteri asamaz.",
+                nameof(saglayiciDenemeId));
+        }
+
         OdemeNiyetiId = odemeNiyetiId;
         SaglayiciOlayId = saglayiciOlayId;
         OlayTipi = olayTipi;

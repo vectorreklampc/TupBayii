@@ -75,6 +75,7 @@
   <Folder Name="/src/Moduller/Billing/">
     <Project Path="src/Moduller/Billing/Domain/TupBayiProje.Moduller.Billing.Domain.csproj" />
     <Project Path="src/Moduller/Billing/Altyapi/TupBayiProje.Moduller.Billing.Altyapi.csproj" />
+    <Project Path="src/Moduller/Billing/Sozlesmeler/TupBayiProje.Moduller.Billing.Sozlesmeler.csproj" />
   </Folder>
   <Folder Name="/tests/Birim/">
     <Project Path="tests/Birim/TupBayiProje.BirimTests/TupBayiProje.BirimTests.csproj" />

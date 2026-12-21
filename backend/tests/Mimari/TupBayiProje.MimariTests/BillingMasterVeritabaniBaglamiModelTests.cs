@@ -66,6 +66,9 @@ public sealed class BillingMasterVeritabaniBaglamiModelTests
         Assert.Equal(
             [
                 "20261220221606_BillingIlkSema",
+                "20261221131830_BillingSaglayiciDenemeIndeksi",
+                "20261221141948_BillingOlayDenemeReferansi",
+                "20261221143340_BillingOlayNiyetBeyani",
             ],
             baglam.Database.GetMigrations());
     }
