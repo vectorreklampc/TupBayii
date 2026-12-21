@@ -739,3 +739,13 @@ acildi.
   farkli-niyet senaryosunda assert ediliyor; ayni-niyet yolu
   DedupOkumaSayisi >= 3 ile kanitlaniyor.
 - Kanit: PR #132 (squash 0d9d822), CI 6/6, codex 3 tur sonrasi TEMIZ.
+
+### REVIEW | TBP-172 | 2026-12-22 | ACCEPTED
+- Offline lisans kaniti Licensing uretimli, cihaza/tenant'a bagli, imzali
+  ve dogrulama fail-closed; istemci otorite degil. Imza, kid bilinmiyor,
+  sure, cihaz/tenant uyumsuzlugu, saat geri ve askida/geri alindi negatif
+  testleri mevcut.
+- Sure karari ilerleyen zamanla (max(sonGorulen, simdi)) verildiginden
+  bitis aninda tolerans icinde saat geri alma yeniden gecerlilik uretmez.
+- Acik risk: sonGorulen kalici saklamasi ve Flutter dogrulayici kapsam disi.
+- Kanit: PR #133 (squash 5c86aac), CI 6/6, codex 3 tur sonrasi TEMIZ.

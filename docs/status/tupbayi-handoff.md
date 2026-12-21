@@ -2359,3 +2359,22 @@ WORK_DONE TBP-167 (2026-12-21)
 - Kanit: PR #132 (squash 0d9d822), CI 6/6, Entegrasyon tam 39/39,
   format temiz.
 - Siradaki: TBP-172 signed offline license ve clock-tamper korumasi.
+
+### WORK_DONE | TBP-172 | 2026-12-22
+- Signed offline license: ECDSA P-256 / SHA-256 / IEEE P1363, 7 gun
+  gecerlilik, monoton sonGorulen + 5 dk skew, kid ile coklu aktif public
+  key (rotasyon). Human Gate kararlari ADR-010 ve sozlesmeye islendi;
+  ADR-010 durumu Onerildi kaldi.
+- Domain: OfflineLisansArtefakti (kanonik bayt), OfflineLisansDogrulayici
+  (fail-closed, kararli OFFLINE_* kodlari). Altyapi: OfflineLisansUretici
+  (yalniz Aktif cihaz+lisans; private key IOfflineLisansImzalayici arkasinda).
+- Reviewer: codex 3 tur -> TEMIZ (sure dolunca saat geri alma, 7 gun ust
+  siniri, P-256 egri zorunlulugu uretici+dogrulayici, tolerans icinde
+  geri alma).
+- Kanit: PR #133 (squash 5c86aac), CI 6/6, Licensing birim 61/61,
+  uretici entegrasyon 9/9, Mimari 83/83, format temiz. Tam entegrasyon
+  suite'i calistirilmadi (kullanici kapsami: yalniz degisenler).
+- Kapsam disi/kalan risk: Flutter dogrulayici, dagitim endpoint'i, private
+  key saklama/rotasyon operasyonu ve sonGorulen kalici saklama ayri ticket;
+  offline revoke gecikmesi en fazla 7 gun, sunucu sync kabulu bagimsiz.
+- Siradaki: TBP-173 cihaz aktivasyon, limit ve revoke yasam dongusu.
