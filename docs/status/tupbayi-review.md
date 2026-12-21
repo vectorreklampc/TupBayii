@@ -708,3 +708,19 @@ acildi.
 - INV-PAY-001: imza/yuk gecersizligi artefakt ve state etkisi uretemez;
   ret audit'i cagiranda. Sira/dedup uygulamasi TBP-169 inbox'una ait.
 - Kanit: PR #130 (squash 3efd6f7), CI 6/6, agy 5 tur sonrasi TEMIZ.
+
+### REVIEW | TBP-169 | 2026-12-22 | ACCEPTED
+- Append-only artefakt + degismez dedup-binding: ayni saglayiciOlayId
+  yalniz birebir ayni payload icerigiyle Tekrar dondurur; niyet_beyani
+  dahil herhangi bir alan farki PAY_OLAY_UYUMSUZ Ret (olayId:null).
+  Karantina kaydi sonradan cozulen deneme replay'i bozmaz (tur-4 P1).
+- Niyet cozumu uc-kollu fail-closed: deneme ref'i tam-1 eslesme, beyan
+  var olmali ve cozumle celismemeli; aksi niyetsiz karantina — yetim
+  niyet FK ihlaliyle kaydedilemez.
+- INV-PAY-002 replay/sira: §5.3 monotonik karantina, kapali denemede
+  yalniz Basari-kapanmis denemeye Iade; unique/xmin bounded retry +
+  IkinciGecis deterministik sonuc uretir.
+- Kalici risk: eszamanli ilk-kayit unique/xmin yarisi runtime'da
+  dogrulanmadi (statik review; bounded retry + ikinci gecis mevcut).
+  Ileride ayrik race testi dusunulebilir.
+- Kanit: PR #131 (squash f389240), CI 6/6, codex 6 tur sonrasi TEMIZ.

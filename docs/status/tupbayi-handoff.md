@@ -2303,3 +2303,33 @@ WORK_DONE TBP-167 (2026-12-21)
 - Kanit: PR #130 (squash 3efd6f7), CI 6/6, Billing Birim 49/49,
   Mimari 83/83, Entegrasyon 4/4 odakli, format temiz.
 - Siradaki: TBP-169 webhook inbox + niyet gecis tuketimi.
+
+### WORK_DONE | TBP-169 | 2026-12-22
+- Billing/Sozlesmeler (yeni csproj): IOdemeSaglayiciOlayAlimi portu —
+  OlayAlAsync(hamGovde, basliklar); Sozlesmeler -> yalniz Ortak kurali
+  geregi Domain tipi tasimaz, zarf iceride kurulur. OdemeOlayAlimSonucu
+  kapali durum: Islendi/Karantina/Tekrar/Ret; Ret olayId:null (§5).
+- OdemeSaglayiciOlayAlimi (Altyapi, SenkronKomutAlimi kalibi):
+  WebhookDogrulaAsync -> ImzaGecersiz/YukGecersiz Ret (artefakt yok);
+  dedup saglayici_olay_id, binding degismez payload'a bagli (olayTipi +
+  saglayiciOlayZamani + sonuc + saglayiciDenemeId + niyet_beyani) — DB
+  cozumunun zamana bagli degismesi replay'i bozamaz (codex tur-4 P1).
+- Niyet cozumu: saglayiciDenemeId verilmisse tam-1 OdemeDenemesi eslesmesi
+  sart (0 veya 2+ -> beyana ragmen niyetsiz karantina); beyan/dogrulama
+  celiskisi fail-closed; yetim niyet FK tuzagi kapali.
+- §5.3 sira kontrolu: son Islendi olay zamanindan <= ise karantina.
+  Kapali-deneme kurali: yalniz Iade mesru ve yalniz deneme Basari ile
+  kapanmissa; diger her olay (ayni sonuc tekrari dahil) karantina.
+- Tek tx: BasariliYap/BasarisizYap/IadeEt + Islendi + deneme.Sonuclandir;
+  unique/concurrency ihlali bounded retry (MAX_DENEME=3) -> IkinciGecis
+  -> Tekrar; fail-closed PAY_TUTARSIZ_* kodlari.
+- Domain: saglayici_deneme_id (persisted, 256) + niyet_beyani (FK'siz,
+  dedup degismezi). Migrationlar: BillingSaglayiciDenemeIndeksi,
+  BillingOlayDenemeReferansi, BillingOlayNiyetBeyani.
+- Kapsam disi: HTTP endpoint (openapi'siz yasak), DI kaydi (adapter yok).
+- Reviewer: codex (agy tur-1 takildi, kullanici karari). 6 tur: concurrent
+  retry, belirsiz deneme ref, kapali-deneme celiskili/ayni-sonuc, iade
+  kaniti, dedup-binding DB-cozumu bagimliligi; tur-6 TEMIZ.
+- Kanit: PR #131 (squash f389240), CI 6/6, Entegrasyon odakli 25/25
+  (21 alim senaryosu), Mimari 83/83, Birim 562/562, format temiz.
+- Siradaki: TBP-170 webhook signature/replay/out-of-order dogrulama.
