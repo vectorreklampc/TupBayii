@@ -232,8 +232,11 @@ public sealed class LisanslamaBillingMasterVeritabaniTests
             niyet.DenemeyeGonder(Simdi);
             var deneme = OdemeDenemesi.Baslat(niyet.Id, "prov-1", Simdi);
             deneme.Sonuclandir("SUCCESS", Simdi.AddMinutes(1));
-            var olay = OdemeSaglayiciOlayi.Kaydet(
-                niyet.Id, "evt_1", "payment.succeeded", Simdi, OdemeOlaySonucu.Basari, Simdi);
+            var olay = OdemeSaglayiciOlayi.DogrulanmisSonuctanUret(
+                new SaglayiciOlayDogrulamaSonucu.Dogrulanmis(
+                    new DogrulanmisSaglayiciOlayVerisi(
+                        niyet.Id, "evt_1", "payment.succeeded", Simdi, OdemeOlaySonucu.Basari)),
+                Simdi)!;
             niyet.BasariliYap(olay, Simdi.AddMinutes(1));
             baglam.AddRange(deneme, olay);
             await baglam.SaveChangesAsync();
@@ -316,12 +319,10 @@ public sealed class LisanslamaBillingMasterVeritabaniTests
         // Ayni saglayici olay ikinci kez kaydedilemez (INV-PAY-002 dedup).
         await using (var billing = PostgreSqlKonteyneri.BillingBaglamiOlustur(baglantiDizesi))
         {
-            billing.Add(OdemeSaglayiciOlayi.Kaydet(
-                niyetId, "evt_dedup", "payment.succeeded", Simdi, OdemeOlaySonucu.Basari, Simdi));
+            billing.Add(DogrulanmisOlay(niyetId, "evt_dedup"));
             await billing.SaveChangesAsync();
 
-            billing.Add(OdemeSaglayiciOlayi.Kaydet(
-                niyetId, "evt_dedup", "payment.succeeded", Simdi, OdemeOlaySonucu.Basari, Simdi));
+            billing.Add(DogrulanmisOlay(niyetId, "evt_dedup"));
             var hata = await Assert.ThrowsAsync<DbUpdateException>(() => billing.SaveChangesAsync());
             Assert.Equal(PostgresErrorCodes.UniqueViolation, ((PostgresException)hata.InnerException!).SqlState);
             Assert.Equal("ux_odeme_saglayici_olayi_olay_id", ((PostgresException)hata.InnerException!).ConstraintName);
@@ -351,6 +352,13 @@ public sealed class LisanslamaBillingMasterVeritabaniTests
         Assert.Equal(PostgresErrorCodes.RestrictViolation, silmeHatasi.SqlState);
         Assert.Equal("fk_lisans_abonelik", silmeHatasi.ConstraintName);
     }
+
+    private static OdemeSaglayiciOlayi DogrulanmisOlay(Guid niyetId, string olayId) =>
+        OdemeSaglayiciOlayi.DogrulanmisSonuctanUret(
+            new SaglayiciOlayDogrulamaSonucu.Dogrulanmis(
+                new DogrulanmisSaglayiciOlayVerisi(
+                    niyetId, olayId, "payment.succeeded", Simdi, OdemeOlaySonucu.Basari)),
+            Simdi)!;
 
     private async Task<string> GocUygulanmisVeritabaniAsync()
     {

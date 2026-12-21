@@ -53,10 +53,10 @@ public sealed class OdemeSaglayiciOlayi
 
     // Niyeti bilinen dogrulanmis olay — Bekliyor olarak yazilir. Islendi bu
     // yoldan uretilemez; olayin state'e uygulanma kaniti ancak basarili bir
-    // OdemeNiyeti gecisidir (IslendiIsaretle, internal). Internal uretim:
-    // artefakti yalniz imza dogrulayan adapter yolu basabilir (§5) — modul
-    // disindan cagrilamaz (DogrulanmisTenantBaglami emsali).
-    internal static OdemeSaglayiciOlayi Kaydet(
+    // OdemeNiyeti gecisidir (IslendiIsaretle, internal). Private uretim: tek
+    // cagiran DogrulanmisSonuctanUret'tir — artefakt ancak adapter'in
+    // dogrulama sonucundan dogabilir (§5, DogrulanmisTenantBaglami emsali).
+    private static OdemeSaglayiciOlayi Kaydet(
         Guid odemeNiyetiId,
         string saglayiciOlayId,
         string olayTipi,
@@ -64,12 +64,7 @@ public sealed class OdemeSaglayiciOlayi
         OdemeOlaySonucu sonuc,
         DateTimeOffset alinmaZamani)
     {
-        if (odemeNiyetiId == Guid.Empty)
-        {
-            throw new ArgumentException("Odeme niyeti kimligi bos olamaz.", nameof(odemeNiyetiId));
-        }
-
-        Dogrula(saglayiciOlayId, olayTipi);
+        Dogrula(saglayiciOlayId, olayTipi, sonuc);
         return new OdemeSaglayiciOlayi(
             Guid.CreateVersion7(),
             odemeNiyetiId,
@@ -83,7 +78,9 @@ public sealed class OdemeSaglayiciOlayi
 
     // Sira bilinmeyen veya niyete eslenemeyen olay — karantina; hicbir gecisi
     // tetikleyemez, gorunur kalir ve operator cozumune birakilir (sozlesme §5).
-    internal static OdemeSaglayiciOlayi KarantinayaAl(
+    // Cagiranlar: DogrulanmisSonuctanUret (Karantina dali) ve
+    // SonuctanKarantinayaAl (DB-tabanli karantina seam'i).
+    private static OdemeSaglayiciOlayi KarantinayaAl(
         Guid? odemeNiyetiId,
         string saglayiciOlayId,
         string olayTipi,
@@ -91,12 +88,7 @@ public sealed class OdemeSaglayiciOlayi
         OdemeOlaySonucu sonuc,
         DateTimeOffset alinmaZamani)
     {
-        if (odemeNiyetiId == Guid.Empty)
-        {
-            throw new ArgumentException("Odeme niyeti kimligi bos olamaz.", nameof(odemeNiyetiId));
-        }
-
-        Dogrula(saglayiciOlayId, olayTipi);
+        Dogrula(saglayiciOlayId, olayTipi, sonuc);
         return new OdemeSaglayiciOlayi(
             Guid.CreateVersion7(),
             odemeNiyetiId,
@@ -107,6 +99,108 @@ public sealed class OdemeSaglayiciOlayi
             sonuc,
             alinmaZamani.ToUniversalTime());
     }
+
+    // TBP-168: dogrulama sonucundan artefakt ureten ceviri noktasi — adapter
+    // (Billing.Altyapi) webhook dogrulamasini IOdemeSaglayicisi.
+    // WebhookDogrulaAsync ile yapar ve sonucu buraya verir. ImzaGecersiz ve
+    // YukGecersiz artefakt uretmez (INV-PAY-001); Dogrulanmis niyetId
+    // zorunludur — adapter veri'de tasimiyorsa TBP-169 inbox'unun saglayici
+    // denemesinden cozdugu eslenenNiyetId kullanilir; iki kaynak celisirse
+    // fail-closed (kanit celiskisi sessiz cozulmez).
+    // Karantina dali da yalniz eslenenNiyetId'yi baglar — adapter'in bildirdigi
+    // beyan DB'de dogrulanmadan artefakta baglanamaz; yetim niyet
+    // fk_odeme_saglayici_olayi_niyet ihlaliyle karantina kaydini imkansiz
+    // kilardi (SonuctanKarantinayaAl ile ayni dogrulanmis-bag kurali).
+    internal static OdemeSaglayiciOlayi? DogrulanmisSonuctanUret(
+        SaglayiciOlayDogrulamaSonucu sonuc, DateTimeOffset alinmaZamani,
+        Guid? eslenenNiyetId = null)
+    {
+        ArgumentNullException.ThrowIfNull(sonuc);
+        if (eslenenNiyetId == Guid.Empty)
+        {
+            throw new ArgumentException("Odeme niyeti kimligi bos olamaz.", nameof(eslenenNiyetId));
+        }
+
+        return sonuc switch
+        {
+            SaglayiciOlayDogrulamaSonucu.Dogrulanmis d =>
+                Kaydet(ZorunluNiyet(d.Veri, eslenenNiyetId), d.Veri.SaglayiciOlayId,
+                    d.Veri.OlayTipi, d.Veri.SaglayiciOlayZamani, d.Veri.Sonuc, alinmaZamani),
+            SaglayiciOlayDogrulamaSonucu.Karantina k =>
+                KarantinayaAl(KarantinaNiyeti(k.Veri, eslenenNiyetId), k.Veri.SaglayiciOlayId,
+                    k.Veri.OlayTipi, k.Veri.SaglayiciOlayZamani, k.Veri.Sonuc, alinmaZamani),
+            SaglayiciOlayDogrulamaSonucu.ImzaGecersiz or SaglayiciOlayDogrulamaSonucu.YukGecersiz =>
+                null,
+            _ => throw new InvalidOperationException(
+                $"PAY_OLAY_GECERSIZ: tanimlanmamis dogrulama sonucu {sonuc.GetType().Name}."),
+        };
+    }
+
+    // TBP-169/170 seam'i: adapter Dogrulanmis/Karantina donduktan sonra
+    // inbox'un Master DB kontrolu yetim niyeti veya §5.3 sira belirsizligi
+    // bulabilir — olay state'e uygulanamaz ama gorunur kalir: SirasiBelirsiz
+    // artefakt olarak saklanir, operator cozumune birakilir. Imza/yuk
+    // gecersizligi artefaktsiz kalir (neden audit'te tutulur).
+    // dogrulanmisNiyetId yalniz DB'de dogrulanmis bagdir: null gecilmesi
+    // "guvenli bag yok" demektir — payload beyani artefakta baglanamaz,
+    // yetim niyet fk_odeme_saglayici_olayi_niyet ihlaliyle kaydi imkansiz
+    // kilardi.
+    internal static OdemeSaglayiciOlayi? SonuctanKarantinayaAl(
+        SaglayiciOlayDogrulamaSonucu sonuc, DateTimeOffset alinmaZamani,
+        Guid? dogrulanmisNiyetId = null)
+    {
+        ArgumentNullException.ThrowIfNull(sonuc);
+        if (dogrulanmisNiyetId == Guid.Empty)
+        {
+            throw new ArgumentException("Odeme niyeti kimligi bos olamaz.", nameof(dogrulanmisNiyetId));
+        }
+
+        return sonuc switch
+        {
+            SaglayiciOlayDogrulamaSonucu.Dogrulanmis d =>
+                KarantinayaAl(KarantinaNiyeti(d.Veri, dogrulanmisNiyetId), d.Veri.SaglayiciOlayId,
+                    d.Veri.OlayTipi, d.Veri.SaglayiciOlayZamani, d.Veri.Sonuc, alinmaZamani),
+            SaglayiciOlayDogrulamaSonucu.Karantina k =>
+                KarantinayaAl(KarantinaNiyeti(k.Veri, dogrulanmisNiyetId), k.Veri.SaglayiciOlayId,
+                    k.Veri.OlayTipi, k.Veri.SaglayiciOlayZamani, k.Veri.Sonuc, alinmaZamani),
+            SaglayiciOlayDogrulamaSonucu.ImzaGecersiz or SaglayiciOlayDogrulamaSonucu.YukGecersiz =>
+                null,
+            _ => throw new InvalidOperationException(
+                $"PAY_OLAY_GECERSIZ: tanimlanmamis dogrulama sonucu {sonuc.GetType().Name}."),
+        };
+    }
+
+    // Karantina artefakti yalniz DB'de dogrulanmis niyeti baglar; beyan ile
+    // dogrulanan celisirse fail-closed (kanit celiskisi sessiz cozulmez).
+    private static Guid? KarantinaNiyeti(DogrulanmisSaglayiciOlayVerisi veri, Guid? dogrulanmisNiyetId)
+    {
+        if (veri.OdemeNiyetiId is { } beyan && dogrulanmisNiyetId is { } dogrulanan && beyan != dogrulanan)
+        {
+            throw new InvalidOperationException(
+                "PAY_OLAY_GECERSIZ: adapter niyeti ile dogrulanmis niyet celisiyor.");
+        }
+
+        return dogrulanmisNiyetId;
+    }
+
+    // Adapter'in bildirdigi niyet ile inbox'un saglayici denemesinden cozdugu
+    // niyet arasindaki tutarlilik — ikisi de dolu ve farkliysa fail-closed:
+    // celiskili kanit state'e uygulanamaz.
+    private static Guid? EslenenNiyet(DogrulanmisSaglayiciOlayVerisi veri, Guid? eslenenNiyetId)
+    {
+        if (veri.OdemeNiyetiId is { } veriNiyet && eslenenNiyetId is { } cozulen && veriNiyet != cozulen)
+        {
+            throw new InvalidOperationException(
+                "PAY_OLAY_GECERSIZ: adapter niyeti ile saglayici denemesi eslemesi celisiyor.");
+        }
+
+        return veri.OdemeNiyetiId ?? eslenenNiyetId;
+    }
+
+    private static Guid ZorunluNiyet(DogrulanmisSaglayiciOlayVerisi veri, Guid? eslenenNiyetId) =>
+        EslenenNiyet(veri, eslenenNiyetId)
+        ?? throw new InvalidOperationException(
+            "PAY_OLAY_GECERSIZ: dogrulanmis olay icin niyet kimligi zorunludur; eslenemeyen olay Karantina sonucudur.");
 
     // Yalniz domain icinde cagrilir: niyet gecisi basariyla tamamlandiginda olay
     // tuketildi olarak isaretlenir. Bekliyor disindaki durumdan cagri tanimli
@@ -122,7 +216,7 @@ public sealed class OdemeSaglayiciOlayi
         IslemeDurumu = OdemeOlayIslemeDurumu.Islendi;
     }
 
-    private static void Dogrula(string saglayiciOlayId, string olayTipi)
+    private static void Dogrula(string saglayiciOlayId, string olayTipi, OdemeOlaySonucu sonuc)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(saglayiciOlayId);
         if (saglayiciOlayId.Length > MaksimumOlayIdUzunlugu)
@@ -137,6 +231,12 @@ public sealed class OdemeSaglayiciOlayi
         {
             throw new ArgumentException(
                 $"PAY_OLAY_TIPI_GECERSIZ: olay tipi {MaksimumOlayTipiUzunlugu} karakteri asamaz.", nameof(olayTipi));
+        }
+
+        if (!Enum.IsDefined(sonuc))
+        {
+            throw new ArgumentException(
+                $"PAY_OLAY_SONUC_GECERSIZ: tanimlanmamis olay sonucu {sonuc}.", nameof(sonuc));
         }
     }
 }
