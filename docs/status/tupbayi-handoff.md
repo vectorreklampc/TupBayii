@@ -2257,3 +2257,24 @@ WORK_DONE TBP-167 (2026-12-21)
 - Kanit: PR #128 (squash 16f1a23), CI 6/6 (ikinci kosu — ilk kosu
   DepoMimarisi AssemblyInfo ihlali; csproj tasinmasiyla duzeltildi).
 - Siradaki: TBP-168 IPaymentGateway abstraction + provider adapter.
+
+### WORK_DONE | TBP-171 | 2026-12-21
+- SUB-T10 spec gap kapatildi: bayi aboneligi aktifken sonraki donemi
+  oderse SM-SUB-001'de yol yoktu; OdemeIleAktiflestir Aktif'te reddediyordu.
+- Abonelik: GecisGrafigi[Aktif]'e Aktif self-loop + yeni
+  OdemeIleYenile(odemeNiyetiId, yeniDonemBitis, simdi) — yalniz Aktif'ten,
+  DonemBitisZamani null ise SUB_DONEM_BITIS_YOK fail-closed (dedup'tan once),
+  monotonik bitis guard'i (replay/stale no-op), SonOdemeNiyetiId dedup,
+  tum state yazimlari GecisYap hunisinden.
+- OdemeIleAktiflestir Aktif'te acikca reddeder (agy tur-1 P1 regresyonu:
+  self-loop yalniz yenileme kolunundur — dedup/monotonik guard bypass'i
+  kapatildi). SUB_DONEM_BITIS_YOK public const (HataKoduDonemBitisYok).
+- Sozlesme: SM-SUB-001 tablosuna SUB-T10 (Billing SubscriptionPaid,
+  Aktif->Aktif) satiri, §5 siralama notu, §7 TBP-171 eslemesi.
+- Kabul: 31 Oca bitis + 29 Oca Subat odemesi -> kesintisiz Aktif, bitis
+  28 Subat; ayni niyet tekrari ve geciken bildirim tarihi degistirmez.
+- Reviewer: agy (Codex kullanim limiti — kullanici talimati). Tur-1:
+  1 P1 (regresyon) + 2 P2 (guard sirasi, dedup maskesi/terminal kapsami);
+  tur-2 TEMIZ + 2 P2 polish (const, test yorumu) uygulandi.
+- Kanit: PR #129 (squash f9b470b), CI 6/6, Licensing Birim 30/30,
+  Mimari 77/77, format temiz.

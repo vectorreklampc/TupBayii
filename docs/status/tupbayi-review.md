@@ -681,3 +681,16 @@ acildi.
   ayni taban; sinif-duzeyi kisit C#'ta yok, TBP-168 review'ina
   devredildi.
 - Kanit: PR #128 (squash 16f1a23), CI 6/6, codex 7 tur sonrasi temiz.
+
+### REVIEW | TBP-171 | 2026-12-21 | ACCEPTED
+- SUB-T10 ayrı metot (OdemeIleYenile): event-tasimali yeniDonemBitis +
+  monotonik guard — INV-PAY-002 replay/last-write-wins korumasi dogru
+  katmanda; dedup ayni niyet tekrarinda no-op, izole testle kanitli.
+- Fail-closed siralama: DonemBitisZamani null kontrolu dedup oncesinde —
+  bozuk Aktif kayitta ihlal her cagrida gorunur (agy P2).
+- Gecis grafik butunlugu: Aktif->Aktif self-loop yalniz yenileme kolu
+  tarafindan erisilebilir; OdemeIleAktiflestir Aktif'ten reddeder
+  (regresyon testli) — Trial/Grace/Askida odeme kolu degismedi.
+- Sozlesme SM-SUB-001/§5/§7 implementasyonla tutarli; TBP-171 jira
+  kapsaminin geri kalan kismi (T01/T04/T07 event tuketici) sonraki is.
+- Kanit: PR #129 (squash f9b470b), CI 6/6, agy tur-2 TEMIZ.
