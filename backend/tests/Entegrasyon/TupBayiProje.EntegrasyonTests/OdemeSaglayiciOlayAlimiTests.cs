@@ -1,4 +1,7 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Npgsql;
 using TupBayiProje.Moduller.Billing.Altyapi;
 using TupBayiProje.Moduller.Billing.Domain;
 using TupBayiProje.Moduller.Billing.Sozlesmeler;
@@ -83,6 +86,124 @@ public sealed class OdemeSaglayiciOlayAlimiTests
         return await alim.OlayAlAsync(new byte[] { 1, 2, 3 }, Basliklar);
     }
 
+    // Eszamanlik testleri icin: her yarisci kendi DbContext'ini acar ve
+    // paylasilan dedup bariyerini yakalar.
+    private static async Task<OdemeOlayAlimSonucu> AlAsync(
+        string baglantiDizesi, IOdemeSaglayicisi saglayici, DedupOkumaBariyeri bariyer,
+        CancellationToken iptal)
+    {
+        await using var baglam = new BillingMasterVeritabaniBaglami(
+            new DbContextOptionsBuilder<BillingMasterVeritabaniBaglami>()
+                .UseNpgsql(baglantiDizesi)
+                .AddInterceptors(bariyer)
+                .Options);
+        var alim = new OdemeSaglayiciOlayAlimi(baglam, saglayici, new SabitZaman(Simdi.AddMinutes(1)));
+        return await alim.OlayAlAsync(new byte[] { 1, 2, 3 }, Basliklar, iptal);
+    }
+
+    // §5.4 yarisini deterministik kuran esitleme + gozlemci:
+    // - Rendezvous ReaderExecuted'da: alimin dedup SELECT'i saglayici_olay_id
+    //   kosulu tasir; ilk iki okuma veritabaninda CALISTIKTAN sonra kapi
+    //   acilir — her iki tx rakibin insert'inden once okur, kaybedenin
+    //   insert'i kazananin commit'ini bekleyip 23505 alir. IkinciGecis ve
+    //   retry dedup okumalari da ayni filtreye girer ama sayi >2'de
+    //   bekletilmez.
+    // - Filtre LinqQuery + SELECT ile sinirli: SaveChanges batch'i de reader
+    //   uzerinden yurur (INSERT saglayici_olay_id tasir) — CommandSource
+    //   olmadan sayac yanlis pozitif uretir.
+    // - DedupOkumaSayisi >= 3: kaybedenin ikinci-gecis/retry dedup okumasinin
+    //   kaniti — seri calismada 2'de kalir, yalanci yesil olmaz.
+    // - BenzersizIhlalSayisi: 23505 SaveChanges batch hatasi olarak yukselir
+    //   (DbUpdateException icinde) — komut-hook'lari bu yolu yakalamaz,
+    //   SaveChangesFailed kanali izlenir.
+    private sealed class DedupOkumaBariyeri : DbCommandInterceptor, ISaveChangesInterceptor
+    {
+        private readonly TaskCompletionSource kapi =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int dedupOkumaSayisi;
+        private int benzersizIhlalSayisi;
+
+        public int DedupOkumaSayisi => dedupOkumaSayisi;
+
+        public int BenzersizIhlalSayisi => benzersizIhlalSayisi;
+
+        private static bool DedupSorgusuMu(DbCommand command, CommandEventData eventData) =>
+            eventData.CommandSource == CommandSource.LinqQuery
+            && command.CommandText.StartsWith("SELECT", StringComparison.Ordinal)
+            && command.CommandText.Contains("saglayici_olay_id");
+
+        public override async ValueTask<DbDataReader> ReaderExecutedAsync(
+            DbCommand command,
+            CommandExecutedEventData eventData,
+            DbDataReader result,
+            CancellationToken cancellationToken = default)
+        {
+            if (DedupSorgusuMu(command, eventData)
+                && Interlocked.Increment(ref dedupOkumaSayisi) <= 2)
+            {
+                if (dedupOkumaSayisi == 2)
+                {
+                    kapi.TrySetResult();
+                }
+                await kapi.Task.WaitAsync(cancellationToken);
+            }
+            return result;
+        }
+
+        // 23505 komut veya SaveChanges katmaninda sarilmis gelebilir —
+        // her iki hook da sayilir (idempotent: >=1 assert'i etkilenmez).
+        private void BenzersizIhlalMiSay(Exception hata)
+        {
+            for (var e = hata; e is not null; e = e.InnerException)
+            {
+                if (e is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+                {
+                    Interlocked.Increment(ref benzersizIhlalSayisi);
+                    return;
+                }
+            }
+        }
+
+        public override void CommandFailed(DbCommand command, CommandErrorEventData eventData) =>
+            BenzersizIhlalMiSay(eventData.Exception);
+
+        public override Task CommandFailedAsync(
+            DbCommand command,
+            CommandErrorEventData eventData,
+            CancellationToken cancellationToken = default)
+        {
+            BenzersizIhlalMiSay(eventData.Exception);
+            return Task.CompletedTask;
+        }
+
+        public void SaveChangesFailed(DbContextErrorEventData eventData) =>
+            BenzersizIhlalMiSay(eventData.Exception);
+
+        public Task SaveChangesFailedAsync(
+            DbContextErrorEventData eventData, CancellationToken cancellationToken = default)
+        {
+            BenzersizIhlalMiSay(eventData.Exception);
+            return Task.CompletedTask;
+        }
+
+        public InterceptionResult<int> SavingChanges(
+            DbContextEventData eventData, InterceptionResult<int> result) => result;
+
+        public ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default) =>
+            new(result);
+
+        public int SavedChanges(SaveChangesCompletedEventData eventData, int result) => result;
+
+        public ValueTask<int> SavedChangesAsync(
+            SaveChangesCompletedEventData eventData,
+            int result,
+            CancellationToken cancellationToken = default) =>
+            new(result);
+    }
+
     [Fact]
     public async Task DogrulanmisOlay_NiyetBasariliOlurVeArtefaktTuketilir()
     {
@@ -124,6 +245,81 @@ public sealed class OdemeSaglayiciOlayAlimiTests
         Assert.Equal(1, await baglam.OdemeSaglayiciOlaylari.CountAsync());
         Assert.Equal(OdemeNiyetiDurumu.Basarili,
             (await baglam.OdemeNiyetleri.AsNoTracking().SingleAsync(n => n.Id == niyet.Id)).Durum);
+    }
+
+    [Fact]
+    public async Task EszamanliAyniOlay_TamBiriIslendiDigeriTekrar()
+    {
+        // §5.4 atomik dedup claim: iki tx ayni saglayici_olay_id ile yarissa
+        // bile sonuc deterministik — kazanan Islendi, kaybeden IkinciGecis
+        // (23505) veya retry (xmin) yolundan Tekrar; tek artefakt, tek state
+        // etkisi. Bariyer iki dedup okumasini da rakip insert'ten once tutar.
+        var baglantiDizesi = await postgreSql.BosVeritabaniOlusturAsync();
+        var niyet = IslemedekiNiyet();
+        await using (var kurulum = PostgreSqlKonteyneri.BillingBaglamiOlustur(baglantiDizesi))
+        {
+            await kurulum.Database.MigrateAsync();
+            kurulum.OdemeNiyetleri.Add(niyet);
+            await kurulum.SaveChangesAsync();
+        }
+
+        using var iptal = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var bariyer = new DedupOkumaBariyeri();
+        var sonuc = new SaglayiciOlayDogrulamaSonucu.Dogrulanmis(Veri(niyet.Id));
+        var sonuclar = await Task.WhenAll(
+            AlAsync(baglantiDizesi, new SahteSaglayici(sonuc), bariyer, iptal.Token),
+            AlAsync(baglantiDizesi, new SahteSaglayici(sonuc), bariyer, iptal.Token));
+
+        var islendi = Assert.Single(sonuclar, s => s.Durum == OdemeOlayAlimDurumu.Islendi);
+        var tekrar = Assert.Single(sonuclar, s => s.Durum == OdemeOlayAlimDurumu.Tekrar);
+        Assert.Equal(islendi.OlayId, tekrar.OlayId);
+        // Kaybeden ikinci-gecis dedup okumasini yapti — yaris yolu gozlendi.
+        Assert.True(bariyer.DedupOkumaSayisi >= 3);
+
+        await using var okuma = PostgreSqlKonteyneri.BillingBaglamiOlustur(baglantiDizesi);
+        var olay = await okuma.OdemeSaglayiciOlaylari.SingleAsync();
+        Assert.Equal(OdemeOlayIslemeDurumu.Islendi, olay.IslemeDurumu);
+        Assert.Equal(OdemeNiyetiDurumu.Basarili,
+            (await okuma.OdemeNiyetleri.SingleAsync(n => n.Id == niyet.Id)).Durum);
+    }
+
+    [Fact]
+    public async Task EszamanliFarkliIcerik_TamBiriIslendiDigeriUyumsuz()
+    {
+        // Ayni olay id ile iki farkli beyan yarissa kaybeden hicbir yoldan
+        // Tekrar sayilamaz — IkinciGecis commit olmus kaydi gorur ve
+        // dedup-binding uyusmazligi dondurur. Iki taraf FARKLI niyetlere
+        // isaret eder: paylasilan niyet-satiri guncellemesi olmadigindan
+        // kaybedenin insert'i deterministik 23505 alir (ayni niyette 23505
+        // veya xmin olabilirdi); BenzersizIhlalSayisi bunu sayar.
+        var baglantiDizesi = await postgreSql.BosVeritabaniOlusturAsync();
+        var niyetA = IslemedekiNiyet("k-a");
+        var niyetB = IslemedekiNiyet("k-b");
+        await using (var kurulum = PostgreSqlKonteyneri.BillingBaglamiOlustur(baglantiDizesi))
+        {
+            await kurulum.Database.MigrateAsync();
+            kurulum.OdemeNiyetleri.AddRange(niyetA, niyetB);
+            await kurulum.SaveChangesAsync();
+        }
+
+        using var iptal = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var bariyer = new DedupOkumaBariyeri();
+        var sonuclar = await Task.WhenAll(
+            AlAsync(baglantiDizesi, new SahteSaglayici(
+                new SaglayiciOlayDogrulamaSonucu.Dogrulanmis(Veri(niyetA.Id))), bariyer, iptal.Token),
+            AlAsync(baglantiDizesi, new SahteSaglayici(
+                new SaglayiciOlayDogrulamaSonucu.Dogrulanmis(Veri(niyetB.Id))), bariyer, iptal.Token));
+
+        Assert.Single(sonuclar, s => s.Durum == OdemeOlayAlimDurumu.Islendi);
+        var uyumsuz = Assert.Single(sonuclar, s => s.Durum == OdemeOlayAlimDurumu.Ret);
+        Assert.Equal("PAY_OLAY_UYUMSUZ", uyumsuz.Kod);
+        Assert.Null(uyumsuz.OlayId);
+        // Kaybedenin insert'i unique claim'i kaybetti — 23505 gozlendi.
+        Assert.True(bariyer.BenzersizIhlalSayisi >= 1,
+            $"dedup={bariyer.DedupOkumaSayisi} ihlal={bariyer.BenzersizIhlalSayisi}");
+
+        await using var okuma = PostgreSqlKonteyneri.BillingBaglamiOlustur(baglantiDizesi);
+        Assert.Equal(1, await okuma.OdemeSaglayiciOlaylari.CountAsync());
     }
 
     [Fact]
