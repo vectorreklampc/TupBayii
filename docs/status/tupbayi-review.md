@@ -724,3 +724,18 @@ acildi.
   dogrulanmadi (statik review; bounded retry + ikinci gecis mevcut).
   Ileride ayrik race testi dusunulebilir.
 - Kanit: PR #131 (squash f389240), CI 6/6, codex 6 tur sonrasi TEMIZ.
+
+### REVIEW | TBP-170 | 2026-12-22 | ACCEPTED
+- §5.4 concurrency claim'i artik statik degil kanitli: gercek-eszamanli
+  iki alimda tam-biri-kazanir semantigi {Islendi, Tekrar} ve {Islendi,
+  Ret UYUMSUZ} kumeleriyle; kaybeden tarafin hata yolu (unique 23505
+  veya bounded-retry + ikinci gecis) sayac kanitiyla dogrulandi.
+- Gozlem araci dogru katmanda: EF10'da SaveChanges batch hatasi komut
+  interceptor'una dusmez; ISaveChangesInterceptor.SaveChangesFailed
+  zorunlu. Dedup SELECT rendezvous'u ReaderExecutedAsync'te — kapının
+  erken acilip yarisi serbest birakmasi engelli.
+- Deterministik ayrim dogru tasarlandi: ayni-niyet yarisi 23505/xmin
+  arasinda non-deterministik oldugundan BenzersizIhlalSayisi yalniz
+  farkli-niyet senaryosunda assert ediliyor; ayni-niyet yolu
+  DedupOkumaSayisi >= 3 ile kanitlaniyor.
+- Kanit: PR #132 (squash 0d9d822), CI 6/6, codex 3 tur sonrasi TEMIZ.

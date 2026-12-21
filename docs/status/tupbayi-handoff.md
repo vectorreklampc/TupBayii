@@ -2333,3 +2333,29 @@ WORK_DONE TBP-167 (2026-12-21)
 - Kanit: PR #131 (squash f389240), CI 6/6, Entegrasyon odakli 25/25
   (21 alim senaryosu), Mimari 83/83, Birim 562/562, format temiz.
 - Siradaki: TBP-170 webhook signature/replay/out-of-order dogrulama.
+
+### WORK_DONE | TBP-170 | 2026-12-22
+- Test-only ticket: §5.4 atomik dedup claim'i runtime kanitina baglandi.
+  OdemeSaglayiciOlayAlimiTests'e iki gercek-eszamanli yarış testi
+  (iki ayri DbContext, Task.WhenAll, fake adapter) eklendi.
+- EszamanliAyniOlay_TamBiriIslendiDigeriTekrar: ayni payload'la iki alim
+  -> sonuc kumesi {Islendi, Tekrar}; DedupOkumaSayisi >= 3 ile
+  unique/xmin sonrasi bounded-retry + IkinciGecis yolu kanitli.
+- EszamanliFarkliIcerik_TamBiriIslendiDigeriUyumsuz: farkli niyetlere
+  isaret eden farkli iceriklerle yaris — paylasilan satir guncellemesi
+  yok; kaybedenin tek hatasi deterministik 23505 -> {Islendi, Ret
+  PAY_OLAY_UYUMSUZ}; BenzersizIhlalSayisi >= 1 gozlendi.
+- DedupOkumaBariyeri: DbCommandInterceptor + ISaveChangesInterceptor.
+  Dedup SELECT filtresi LinqQuery + SELECT-prefix + saglayici_olay_id;
+  kapı iki dedup SELECT'i DB'de calistiktan sonra (ReaderExecutedAsync)
+  acilir. 23505 gozlemi EF10'da komut hook'larindan gecmez; yalniz
+  ISaveChangesInterceptor.SaveChangesFailed yakalar. Ortak 30s CTS
+  hem OlayAlAsync hem bariyer bekleyisine bagli (unbounded wait yok).
+- Kalan risk (codex notu): 30s bariyer timeout'u cok yavas CI'da flake
+  uretebilir; statik-only review.
+- Reviewer: codex, 3 tur -> TEMIZ (tur-1 yanlis bariyer yaklasimi ->
+  interceptor; tur-2 rendezvous timing + sayac false-positive +
+  timeout eksikligi; tur-3 temiz).
+- Kanit: PR #132 (squash 0d9d822), CI 6/6, Entegrasyon tam 39/39,
+  format temiz.
+- Siradaki: TBP-172 signed offline license ve clock-tamper korumasi.
