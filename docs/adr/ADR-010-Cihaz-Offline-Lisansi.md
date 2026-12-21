@@ -35,7 +35,7 @@ Offline lisans kanıtı Licensing tarafından üretilen, cihaza bağlı ve doğr
 
 ## Sonuçlar
 
-İmza algoritması, anahtar rotasyonu, geçerlilik süresi ve clock-tamper toleransı Human Gate gerektiren açık kararlardır.
+TBP-172 Human Gate kararları (2026-12-21): ECDSA P-256, `kid` ile çoklu aktif public key, 7 gün geçerlilik, monoton `sonGorulen` + 5 dk clock-tamper toleransı. ADR durumu kabul edilene dek `Önerildi` kalır.
 
 ## Doğrulama
 
