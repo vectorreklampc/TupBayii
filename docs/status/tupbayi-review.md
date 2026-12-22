@@ -749,3 +749,16 @@ acildi.
   bitis aninda tolerans icinde saat geri alma yeniden gecerlilik uretmez.
 - Acik risk: sonGorulen kalici saklamasi ve Flutter dogrulayici kapsam disi.
 - Kanit: PR #133 (squash 5c86aac), CI 6/6, codex 3 tur sonrasi TEMIZ.
+
+### REVIEW | TBP-173 | 2026-12-22 | ACCEPTED
+- Limit guard'i kilitsiz check-then-act degil: FOR UPDATE altinda sayim;
+  deterministik yaris testi (pg_stat_activity ile tum komutlarin kilitte
+  beklemesi kanitli; kilit kaldirilinca test duser).
+- Tenant siniri: kilit ve tum transaction ici sorgular tenant_id ile sinirli;
+  cross-tenant kayit DEV_BULUNAMADI.
+- Atomiclik: abonelik+lisans+cihaz gecisleri tek SaveChanges; kirli context
+  sessiz commit yerine fail-closed.
+- Acik risk: control-plane audit kaydi henuz yazilmiyor (endpoint/aktor
+  kompozisyonu gelince ayri is; handoff'ta kayitli).
+- Kanit: PR #134 (squash e5f0aa4), CI 6/6, codex tur-1 bulgulari kapali,
+  agy tur-2 TEMIZ.

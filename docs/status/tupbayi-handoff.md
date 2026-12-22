@@ -2378,3 +2378,24 @@ WORK_DONE TBP-167 (2026-12-21)
   key saklama/rotasyon operasyonu ve sonGorulen kalici saklama ayri ticket;
   offline revoke gecikmesi en fazla 7 gun, sunucu sync kabulu bagimsiz.
 - Siradaki: TBP-173 cihaz aktivasyon, limit ve revoke yasam dongusu.
+
+### WORK_DONE | TBP-173 | 2026-12-22
+- SM-DEV-001 DEV-T01..T04: CihazYasamDongusuServisi — kaydet/aktiflestir/
+  askiya al/geri al + lisans askisi ve revoke'unda cihazlara toplu yayilim,
+  hepsi tek Master DB transaction'inda.
+- Limit yarisi: lisans satirini tenant_id ile sinirli SELECT ... FOR UPDATE
+  ile kilitleyip Aktif cihaz sayimi kilit altinda (CIHAZ_LIMIT_ASIMI).
+- Gecis gecerliligi guard'lardan once (standardi §4); kirli Lisans/Cihaz
+  context'i DEV_BEKLEYEN_DEGISIKLIK ile fail-closed; abonelik gecisi +
+  lisans komutu ayni context'te tek SaveChanges (LIC-T02 atomikligi).
+- Reviewer: codex tur-1 (3 P1, 2 P2), agy tur-2 TEMIZ. Codex kotasi
+  dolunca kullanici karariyla agy'ye gecildi.
+- Kanit: PR #134 (squash e5f0aa4), CI 6/6 (ilk backend run'inda
+  DockerWrappedSecretTeslimTests runner imaji eksikligiyle dustu, rerun
+  gecti — diff disi), odakli entegrasyon 29/29, Mimari 83/83, Licensing
+  birim 61/61, format temiz. Yaris testleri kilit kaldirilarak duser
+  (mutasyonla dogrulandi).
+- Acik risk: cihaz gecislerinin control-plane audit'i yazilmiyor —
+  Audit modulu Sunum kompozisyon kokunde baglaniyor, aktor/correlation
+  endpoint olmadan yok; sozlesme notunda belgelendi.
+- Siradaki: TBP-174 lisans enforcement ve read-only politikasi.
