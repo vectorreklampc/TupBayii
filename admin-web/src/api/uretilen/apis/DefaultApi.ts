@@ -60,6 +60,7 @@ import type {
   TenantProvisioningBaslatmaIstegi,
   TenantProvisioningDurum,
   UrunFiyati,
+  YoneticiDashboard,
 } from "../models/index";
 import {
   AdresOlusturmaIstegiFromJSON,
@@ -154,6 +155,8 @@ import {
   TenantProvisioningDurumToJSON,
   UrunFiyatiFromJSON,
   UrunFiyatiToJSON,
+  YoneticiDashboardFromJSON,
+  YoneticiDashboardToJSON,
 } from "../models/index";
 
 export interface CancelSaleRequest {
@@ -1551,6 +1554,52 @@ export class DefaultApi extends runtime.BaseAPI {
       requestParameters,
       initOverrides,
     );
+    return await response.value();
+  }
+
+  /**
+   * Yonetici dashboard kompozisyonu: Reporting modulunun cross-domain anlik query response ciktisi (SOT-REP-001). Her kart uretilmeZamani tasir; finans karti ayrica kaynakVersiyon tasir.
+   */
+  async getYoneticiDashboardRaw(
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<YoneticiDashboard>> {
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/yonetici-dashboard`;
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "GET",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      YoneticiDashboardFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Yonetici dashboard kompozisyonu: Reporting modulunun cross-domain anlik query response ciktisi (SOT-REP-001). Her kart uretilmeZamani tasir; finans karti ayrica kaynakVersiyon tasir.
+   */
+  async getYoneticiDashboard(
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<YoneticiDashboard> {
+    const response = await this.getYoneticiDashboardRaw(initOverrides);
     return await response.value();
   }
 
