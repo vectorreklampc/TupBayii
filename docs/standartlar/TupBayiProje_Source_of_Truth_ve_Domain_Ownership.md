@@ -69,8 +69,8 @@ Master DB yalnızca yukarıdaki control-plane verilerini ve `SOT-AUD-001` kapsam
 | `SOT-SYN-001` | Sync | Offline command envelope, cihaz sırası, pending ve conflict state | Tenant DB ve istemci local store | Sync | Server doğrulama ve domain command dispatch contract'ı |
 | `SOT-AUD-001` | Audit | Değiştirilemez audit kaydı ve correlation bilgisi | Control-plane audit: Master DB (yalnız eklenebilir, maskelenmiş, tenant iş payload'ı yok); diğer audit: ilgili güvenli audit store (TBP-202) | Audit pipeline | Salt-okunur audit query; business state olarak kullanılamaz |
 | `SOT-OBS-001` | Observability | Trace, metric, health ve maskelenmiş structured log | Telemetry store | Observability pipeline | Operasyonel sorgu; business state olarak kullanılamaz |
-| `SOT-REP-001` | Reporting | Yeniden üretilebilir dashboard ve rapor projection'ları | Tenant DB/report store | Reporting | Sahip domainlerin event/query contract'larından beslenir |
-| `SOT-NOT-001` | Notifications | Notification delivery state ve kullanıcı aksiyon durumu | Tenant DB | Notifications | Sahip domain event'lerini tüketir; kaynak domain state'ini değiştiremez |
+| `SOT-REP-001` | Reporting | Yeniden üretilebilir cross-domain dashboard ve rapor kompozisyon projection'ları (domain-içi rapor projection'ları sahip domain'de kalır — hibrit karar, TBP-179) | Tenant DB/report store | Reporting | Sahip domainlerin event/query contract'larından beslenir; kurallar `docs/mimari/Rapor-ve-Bildirim-Sahiplik-ve-Durum-Sozlesmesi.md` |
+| `SOT-NOT-001` | Notifications | Notification delivery state ve kullanıcı aksiyon durumu | Tenant DB | Notifications | Sahip domain event'lerini tüketir; kaynak domain state'ini değiştiremez; kurallar `docs/mimari/Rapor-ve-Bildirim-Sahiplik-ve-Durum-Sozlesmesi.md` |
 
 ## 5. Kritik sahiplik ayrımları
 
