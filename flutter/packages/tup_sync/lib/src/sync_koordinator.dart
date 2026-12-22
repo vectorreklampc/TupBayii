@@ -30,6 +30,7 @@ class SyncRapor {
     this.conflicted = 0,
     this.geciciHata = 0,
     this.denemeSiniri = 0,
+    this.lisansBeklet = 0,
     this.backoffBekliyor = 0,
     this.bagimliBekliyor = 0,
     this.staleSifirlandi = 0,
@@ -44,6 +45,9 @@ class SyncRapor {
 
   /// `maksDeneme`'yi asan — bu calismada gonderim denenmeyen zarf.
   final int denemeSiniri;
+
+  /// §4 gecici lisans beklemesine alinan zarf (LIC_SUSPENDED/LIC_YOK).
+  final int lisansBeklet;
 
   /// Backoff penceresi dolmadigi icin atlanmis zarf.
   final int backoffBekliyor;
@@ -156,7 +160,8 @@ class SyncKoordinator {
         rapor.geciciHata +
             rapor.denemeSiniri +
             rapor.backoffBekliyor +
-            rapor.bagimliBekliyor >
+            rapor.bagimliBekliyor +
+            rapor.lisansBeklet >
         0;
     return SyncRapor(
       durum: isKaldi ? SyncDurumu.kismi : SyncDurumu.tamamlandi,
@@ -165,6 +170,7 @@ class SyncKoordinator {
       conflicted: rapor.conflicted,
       geciciHata: rapor.geciciHata,
       denemeSiniri: rapor.denemeSiniri,
+      lisansBeklet: rapor.lisansBeklet,
       backoffBekliyor: rapor.backoffBekliyor,
       bagimliBekliyor: rapor.bagimliBekliyor,
       staleSifirlandi: rapor.staleSifirlandi,
@@ -248,6 +254,11 @@ class SyncKoordinator {
       case SyncGeciciHata():
         await _depo.denemeBasarisiz(zarf.komutId);
         return _ar(rapor, geciciHata: 1);
+      case SyncLisansBeklet():
+        // §4: lisans askisinda zarf kuyrukta kalir — terminal degil,
+        // deneme butcesi harcanmaz; Aktif'e donunce normal akis surer.
+        await _depo.lisansBeklet(zarf.komutId);
+        return _ar(rapor, lisansBeklet: 1);
     }
   }
 
@@ -258,6 +269,7 @@ class SyncKoordinator {
     int conflicted = 0,
     int geciciHata = 0,
     int denemeSiniri = 0,
+    int lisansBeklet = 0,
     int backoffBekliyor = 0,
     int bagimliBekliyor = 0,
     List<BigInt> kayipSiralar = const [],
@@ -268,6 +280,7 @@ class SyncKoordinator {
     conflicted: r.conflicted + conflicted,
     geciciHata: r.geciciHata + geciciHata,
     denemeSiniri: r.denemeSiniri + denemeSiniri,
+    lisansBeklet: r.lisansBeklet + lisansBeklet,
     backoffBekliyor: r.backoffBekliyor + backoffBekliyor,
     bagimliBekliyor: r.bagimliBekliyor + bagimliBekliyor,
     staleSifirlandi: r.staleSifirlandi,

@@ -71,6 +71,7 @@
   <Folder Name="/src/Moduller/Licensing/">
     <Project Path="src/Moduller/Licensing/Domain/TupBayiProje.Moduller.Licensing.Domain.csproj" />
     <Project Path="src/Moduller/Licensing/Altyapi/TupBayiProje.Moduller.Licensing.Altyapi.csproj" />
+    <Project Path="src/Moduller/Licensing/Sozlesmeler/TupBayiProje.Moduller.Licensing.Sozlesmeler.csproj" />
   </Folder>
   <Folder Name="/src/Moduller/Billing/">
     <Project Path="src/Moduller/Billing/Domain/TupBayiProje.Moduller.Billing.Domain.csproj" />

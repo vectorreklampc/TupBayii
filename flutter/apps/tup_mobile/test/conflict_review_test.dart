@@ -148,6 +148,10 @@ class _FakeOutboxDeposu implements OutboxDeposu {
   );
 
   @override
+  Future<void> lisansBeklet(String komutId) async =>
+      _degistir(komutId, (z) => z.kopya(durum: ZarfDurumu.pending));
+
+  @override
   Future<void> discard(String komutId) async =>
       _degistir(komutId, (z) => z.kopya(discardZamani: DateTime.now()));
 

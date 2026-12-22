@@ -11,6 +11,7 @@ using TupBayiProje.Moduller.Fleet.Altyapi;
 using TupBayiProje.Moduller.Inventory.Altyapi;
 using TupBayiProje.Moduller.Identity.Altyapi;
 using TupBayiProje.Moduller.Licensing.Altyapi;
+using TupBayiProje.Moduller.Licensing.Sozlesmeler;
 using TupBayiProje.Moduller.Pricing.Altyapi;
 using TupBayiProje.Moduller.Orders.Altyapi;
 using TupBayiProje.Moduller.Sales.Altyapi;
@@ -49,6 +50,9 @@ builder.Services.AddScoped<ITenantKaydiDogrulayici, TenantKaydiDogrulayici>();
 builder.Services.AddScoped<OturumTenantBaglamiCozucusu>();
 builder.Services.AddScoped<OturumServisi>();
 builder.Services.AddScoped<OperatorOturumServisi>();
+// TBP-174 / SOT-LIC-001 §4: enforcement kararinin tek ureticisi;
+// sync intake endpoint baglandiginda scoped baglamdan cozulur.
+builder.Services.AddScoped<ILisansDenetimiSozlesmesi, LisansDenetimi>();
 // TBP-86: tenant migration isleyicisinin SQL uygulayicisi; DDL icerigi Tenant Operations katalogu.
 builder.Services.AddSingleton<ITenantMigrationUygulayici>(
     new SqlTenantMigrationUygulayici(

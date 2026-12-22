@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
+using TupBayiProje.Moduller.Licensing.Sozlesmeler;
 using TupBayiProje.Moduller.Sync.Domain;
 using TupBayiProje.Moduller.Sync.Sozlesmeler;
 
@@ -29,7 +30,8 @@ namespace TupBayiProje.Moduller.Sync.Altyapi;
 public sealed class SenkronKomutAlimi(
     SyncTenantVeritabaniBaglami baglam,
     TimeProvider zaman,
-    ISenkronKomutCozumleyiciKutugu? cozumKutugu = null) : ISenkronKomutSozlesmesi
+    ISenkronKomutCozumleyiciKutugu? cozumKutugu = null,
+    ILisansDenetimiSozlesmesi? lisansDenetimi = null) : ISenkronKomutSozlesmesi
 {
     public const int EksikSiraListUstSiniri = 256;
 
@@ -104,6 +106,27 @@ public sealed class SenkronKomutAlimi(
                 : Ret(SenkronKodlari.IdempotencyConflict, sonIslenen1);
             await islem.CommitAsync(iptal).ConfigureAwait(false);
             return sonuc1;
+        }
+
+        // SOT-LIC-001 §4 (TBP-174): enforcement karari tek noktada
+        // (Licensing) uretilir; dedupe'dan sonra, kayitdan once ve
+        // senkron-cihaz kontrolunden once gelir — LIC_*/DEV_REVOKED spec
+        // kodlari maskelenmez. Ret kalici kayitlanmaz: askidaki
+        // lisansin zardi outbox'ta bekleyip lisans Aktif'e donunce
+        // yeniden gonderilip normal akisa girer (§4 "kuyrukta kalir");
+        // terminal retler de deterministik yeniden hesaplanir.
+        if (lisansDenetimi is not null)
+        {
+            var denetim = await lisansDenetimi
+                .ErisimKontrolAsync(baglam.TenantBaglami.TenantId, zarf.CihazId, iptal)
+                .ConfigureAwait(false);
+            if (!denetim.Acik)
+            {
+                // Fail-closed: kodsuz ret sozlesme ihlalidir; kabul yoluna sokulamaz.
+                var sonIslenenL = await SonIslenenSiraAsync(zarf.CihazId, iptal).ConfigureAwait(false);
+                await islem.CommitAsync(iptal).ConfigureAwait(false);
+                return Ret(denetim.RetKodu ?? "LIC_DENETIM_GECERSIZ", sonIslenenL);
+            }
         }
 
         // §4: kapali alan + tenant/actor/cihaz yeniden dogrulamasi.
@@ -323,11 +346,15 @@ public sealed class SenkronKomutAlimi(
         {
             return SenkronKodlari.ZarfRevizyon;
         }
-        // §8: lisans gate'i TBP-172'de; bu fazda kayit+aktiflik yeter.
         var cihazKayitli = await baglam.SenkronCihazlar
             .AnyAsync(c => c.CihazId == zarf.CihazId && c.Aktif, iptal)
             .ConfigureAwait(false);
-        return cihazKayitli ? null : SenkronKodlari.Cihaz;
+        if (!cihazKayitli)
+        {
+            return SenkronKodlari.Cihaz;
+        }
+
+        return null;
     }
 
     // §4 dedupe-binding: replay yalnizca zarf alanlari birebir ayniysa

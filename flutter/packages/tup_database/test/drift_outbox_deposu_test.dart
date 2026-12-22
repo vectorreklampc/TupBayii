@@ -167,6 +167,20 @@ void main() {
   });
 
   test(
+    'lisansBeklet: Gonderiliyor -> Pending, denemeSayisi DEGISMEZ',
+    () async {
+      await depo.ekle(_zarf(_id(1), BigInt.from(1)));
+      await depo.gonderiliyorIsaretle(_id(1));
+      await depo.lisansBeklet(_id(1));
+
+      final zarf = await depo.zarfBul(_id(1));
+      expect(zarf!.durum, ZarfDurumu.pending);
+      expect(zarf.denemeSayisi, 0);
+      expect(zarf.sonDenemeZamani, isNotNull);
+    },
+  );
+
+  test(
     'denemeBasarisiz: Gonderiliyor -> Pending + denemeSayisi artar',
     () async {
       await depo.ekle(_zarf(_id(1), BigInt.from(1)));

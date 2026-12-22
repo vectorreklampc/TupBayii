@@ -195,6 +195,26 @@ her zaman uygulanır.
 | `Iptal`, `SuresiDoldu` | `GeriAlindi` | Read-only | Ret (`LIC_EXPIRED`) | Sonlandırma bilgisi |
 | (lisans hiç yok) | — | Kapalı | Ret (`LIC_YOK`) | Kurulum durumu |
 
+Uygulama notu (TBP-174): karar tek noktada `Licensing` üretilir
+(`ILisansDenetimiSozlesmesi`); sync intake (`SenkronKomutAlimi`) dedupe
+sonrası, `DogrulaAsync`/cihaz kontrolü öncesi uygular — `LIC_*`/
+`DEV_REVOKED` kodları sync-cihaz kontrolüyle maskelenmez. Ret kalıcı
+`senkron_komut` kaydı yazılmaz; deterministik yeniden hesaplanır —
+askıdaki zarf istemci outbox'ında bekler ve lisans `Aktif`'e dönünce aynı
+zarf yeniden gönderilip kabul edilir ("kuyrukta kalır"); önceden kabul
+edilmiş zarfın replay'i askıda bile replay sonucunu döner. İstemci tarafı
+`SyncLisansBeklet` varyantıyla `LIC_SUSPENDED`/`LIC_YOK`'u `Pending`'e
+çevirir — deneme bütçesi harcanmaz; `LIC_EXPIRED`/`DEV_REVOKED` terminal
+`SyncRet`'tir. Sıralama içinde: karar cihazdan `lisansId`'ye iner
+(tenant'ın `GeriAlindi` + yeni lisans satırları birlikte durabilir;
+cihazın bağlı olduğu lisans otoritedir), lisans yoksa `LIC_YOK`, cihaz
+yoksa `DEV_REVOKED`; `beklemede` lisans kapalıdır (`LIC_EXPIRED`) ve
+`DEV_REVOKED` kayıtsız/`Aktif` olmayan tüm cihaz durumlarını kapsar (asli
+state istemciye sızmaz). Denetim bağı isteğe bağlı parametredir — DI
+kaydı `Program.cs`'te yapıldı ama intake'in endpoint tüketicisi henüz
+yok; bağlanmadan intake gate'siz önceki davranışı sürdürür (bilinen
+ara-dönem sınırı, handoff riski).
+
 `Askida` iken read-only: yeni satış/teslimat/kasa komutu ret edilir;
 mevcut veri okunur ve outbox'a yazılmış bekleyen zarf kuyrukta kalır —
 silinmez, lisans `Aktif`'e döndüğünde normal akış sürer. `CIHAZ_LIMIT_ASIMI`

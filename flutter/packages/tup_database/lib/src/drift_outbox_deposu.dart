@@ -235,6 +235,25 @@ class DriftOutboxDeposu implements OutboxDeposu {
   });
 
   @override
+  Future<void> lisansBeklet(String komutId) => _db.transaction(() async {
+    final zarf = await _zorunluZarf(komutId);
+    ZarfDurumGecisi.dogrula(zarf.durum, ZarfDurumu.pending);
+    final yazilan =
+        await (_db.update(_tablo)..where(
+              (t) =>
+                  t.komutId.equals(komutId) &
+                  t.durum.equals(zarf.durum.dbDegeri),
+            ))
+            .write(
+              OutboxZarflariCompanion(
+                durum: Value(ZarfDurumu.pending.dbDegeri),
+                sonDenemeZamani: Value(DateTime.now()),
+              ),
+            );
+    _yazimKoruma(komutId, yazilan);
+  });
+
+  @override
   Future<void> discard(String komutId) async {
     final zarf = await _zorunluZarf(komutId);
     if (!(zarf.durum == ZarfDurumu.rejected ||
