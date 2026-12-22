@@ -116,21 +116,58 @@ public sealed class OdemeSaglayiciOlayAlimiTests
     // - BenzersizIhlalSayisi: 23505 SaveChanges batch hatasi olarak yukselir
     //   (DbUpdateException icinde) — komut-hook'lari bu yolu yakalamaz,
     //   SaveChangesFailed kanali izlenir.
-    private sealed class DedupOkumaBariyeri : DbCommandInterceptor, ISaveChangesInterceptor
+    private sealed class DedupOkumaBariyeri : DbCommandInterceptor, ISaveChangesInterceptor, IDbTransactionInterceptor
     {
-        private readonly TaskCompletionSource kapi =
+        private readonly TaskCompletionSource dedupKapi =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource niyetKapi =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int dedupOkumaSayisi;
+        private int niyetOkumaSayisi;
+        private int sonIslenenOkumaSayisi;
         private int benzersizIhlalSayisi;
+        private int concurrenciaSayisi;
 
         public int DedupOkumaSayisi => dedupOkumaSayisi;
 
+        public int NiyetOkumaSayisi => niyetOkumaSayisi;
+
+        public int SonIslenenOkumaSayisi => sonIslenenOkumaSayisi;
+
         public int BenzersizIhlalSayisi => benzersizIhlalSayisi;
 
+        public int ConcurrenciaSayisi => concurrenciaSayisi;
+
+        // Ikinci rendezvous: dedup kapisi tek basina yaris garantilemez —
+        // kapi acildiktan sonra ilk tx rakip okumadan once commit edip
+        // xmin'i uretmeyebilirdi. Niyet okumasinda da esitlenince her iki
+        // tx ayni stale state'le yazmaya kosar; kaybeden xmin alip
+        // deterministik retry okur.
         private static bool DedupSorgusuMu(DbCommand command, CommandEventData eventData) =>
-            eventData.CommandSource == CommandSource.LinqQuery
-            && command.CommandText.StartsWith("SELECT", StringComparison.Ordinal)
+            LinqSelectMi(command, eventData)
             && command.CommandText.Contains("saglayici_olay_id");
+
+        // Resolve okumasi SingleAsync'tir (LIMIT 2); beyan AnyAsync
+        // (EXISTS) da odeme_niyeti okur — ikisi karistirilip yanlis
+        // rendezvous kurulmasin diye LIMIT ile ayiklanir.
+        private static bool NiyetSorgusuMu(DbCommand command, CommandEventData eventData) =>
+            LinqSelectMi(command, eventData)
+            && command.CommandText.Contains("odeme_niyeti")
+            && command.CommandText.Contains("LIMIT");
+
+        // sonIslenen MaxAsync her UygulaVeyaKarantinala girisinde calisir —
+        // uygulanan VE karantinaya dusen olay ayni okumayi yapar; IkinciGecis
+        // (unique ihlali yolu) ise bu sorguya hic ulasmaz. Sayac bu yuzden
+        // kaybedenin retry'ini dal-seciminden bagimsiz ayirt eder.
+        private static bool SonIslenenSorgusuMu(DbCommand command, CommandEventData eventData) =>
+            LinqSelectMi(command, eventData)
+            && command.CommandText.Contains("odeme_saglayici_olayi")
+            && command.CommandText.Contains("max(", StringComparison.OrdinalIgnoreCase)
+            && command.CommandText.Contains("odeme_niyeti_id");
+
+        private static bool LinqSelectMi(DbCommand command, CommandEventData eventData) =>
+            eventData.CommandSource == CommandSource.LinqQuery
+            && command.CommandText.StartsWith("SELECT", StringComparison.Ordinal);
 
         public override async ValueTask<DbDataReader> ReaderExecutedAsync(
             DbCommand command,
@@ -143,17 +180,32 @@ public sealed class OdemeSaglayiciOlayAlimiTests
             {
                 if (dedupOkumaSayisi == 2)
                 {
-                    kapi.TrySetResult();
+                    dedupKapi.TrySetResult();
                 }
-                await kapi.Task.WaitAsync(cancellationToken);
+                await dedupKapi.Task.WaitAsync(cancellationToken);
+            }
+            else if (SonIslenenSorgusuMu(command, eventData))
+            {
+                Interlocked.Increment(ref sonIslenenOkumaSayisi);
+            }
+            else if (NiyetSorgusuMu(command, eventData)
+                && Interlocked.Increment(ref niyetOkumaSayisi) <= 2)
+            {
+                if (niyetOkumaSayisi == 2)
+                {
+                    niyetKapi.TrySetResult();
+                }
+                await niyetKapi.Task.WaitAsync(cancellationToken);
             }
             return result;
         }
 
         // 23505 komut veya SaveChanges katmaninda sarilmis gelebilir —
         // her iki hook da sayilir (idempotent: >=1 assert'i etkilenmez).
+        public string SonHataTipi = "";
         private void BenzersizIhlalMiSay(Exception hata)
         {
+            SonHataTipi += hata.GetType().Name + "|";
             for (var e = hata; e is not null; e = e.InnerException)
             {
                 if (e is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
@@ -161,6 +213,13 @@ public sealed class OdemeSaglayiciOlayAlimiTests
                     Interlocked.Increment(ref benzersizIhlalSayisi);
                     return;
                 }
+            }
+            // Uretim ConcurrenciaIhlaliMi'nin gozettigi iki sinyal:
+            // EF xmin kaybettiricisi veya serialization-failure (40001).
+            if (hata is DbUpdateConcurrencyException
+                || hata is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure })
+            {
+                Interlocked.Increment(ref concurrenciaSayisi);
             }
         }
 
@@ -194,6 +253,18 @@ public sealed class OdemeSaglayiciOlayAlimiTests
             InterceptionResult<int> result,
             CancellationToken cancellationToken = default) =>
             new(result);
+
+        // Commit hatasi (orn. serialization-failure) komut/SaveChanges
+        // kanalina dusmez — transaction hook'undan da sayilir.
+        public void TransactionFailed(DbTransaction transaction, TransactionErrorEventData eventData) =>
+            BenzersizIhlalMiSay(eventData.Exception);
+
+        public Task TransactionFailedAsync(
+            DbTransaction transaction, TransactionErrorEventData eventData, CancellationToken ct = default)
+        {
+            BenzersizIhlalMiSay(eventData.Exception);
+            return Task.CompletedTask;
+        }
 
         public int SavedChanges(SaveChangesCompletedEventData eventData, int result) => result;
 
@@ -320,6 +391,60 @@ public sealed class OdemeSaglayiciOlayAlimiTests
 
         await using var okuma = PostgreSqlKonteyneri.BillingBaglamiOlustur(baglantiDizesi);
         Assert.Equal(1, await okuma.OdemeSaglayiciOlaylari.CountAsync());
+    }
+
+    [Fact]
+    public async Task EszamanliIkiFarkliOlayAyniNiyette_TekIslendiTekKarantina()
+    {
+        // §5.4 advisory-lock strateji kaniti: niyet satiri xmin + bounded
+        // retry ile serilestirilir — iki FARKLI provider olayi ayni niyete
+        // yarissa bile dogal satir korumasi tek state etkisi uretir.
+        // Kazanan Islendi; kaybeden retry sonrasi ya eski (sira-disi) ya da
+        // gecis-uyumsuz olay olarak Karantina'ya duser. Iki artefakt da
+        // kalicidir; niyet tek terminal state'te kalir.
+        var baglantiDizesi = await postgreSql.BosVeritabaniOlusturAsync();
+        var niyet = IslemedekiNiyet();
+        await using (var kurulum = PostgreSqlKonteyneri.BillingBaglamiOlustur(baglantiDizesi))
+        {
+            await kurulum.Database.MigrateAsync();
+            kurulum.OdemeNiyetleri.Add(niyet);
+            await kurulum.SaveChangesAsync();
+        }
+
+        using var iptal = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var bariyer = new DedupOkumaBariyeri();
+        // Iki farkli olay id/icerik ayni niyete: dedup cakisir ama claim'ler
+        // farkli — insert cakismasi olmaz, serilestirme xmin'ten gelir.
+        var yeni = new SaglayiciOlayDogrulamaSonucu.Dogrulanmis(
+            Veri(niyet.Id, olayId: "evt-yeni", olayZamani: Simdi.AddMinutes(2)));
+        var eski = new SaglayiciOlayDogrulamaSonucu.Dogrulanmis(
+            Veri(niyet.Id, olayId: "evt-eski", olayZamani: Simdi));
+        var sonuclar = await Task.WhenAll(
+            AlAsync(baglantiDizesi, new SahteSaglayici(yeni), bariyer, iptal.Token),
+            AlAsync(baglantiDizesi, new SahteSaglayici(eski), bariyer, iptal.Token));
+
+        var islendi = Assert.Single(sonuclar, s => s.Durum == OdemeOlayAlimDurumu.Islendi);
+        var karantina = Assert.Single(sonuclar, s => s.Durum == OdemeOlayAlimDurumu.Karantina);
+        Assert.NotEqual(islendi.OlayId, karantina.OlayId);
+        // Niyet rendezvous'u iki tx'i ayni stale xmin ile yazmaya goturdu:
+        // kaybedenin UPDATE'i 0 satir dondurur, EF DbUpdateConcurrencyException
+        // firlatir ve ConcurrenciaIhlaliMi yakasi TAM ikinci gecis yapar.
+        // Kanit yapisal: retry'lanan BirinciGecis dedup(3.) VE sonIslenen(3.)
+        // okumasini tekrarlar; IkinciGecis dedup okur ama sonIslenen'e hic
+        // ulasmaz — sonIslenen>=3 yolu dal-seciminden bagimsiz ayirt eder
+        // (kaybeden olay sira-disi karantinada da uygulanabilirde de ayni
+        // okumayi yapar). Seri calismada her sayac 2'de kalir.
+        Assert.True(bariyer.DedupOkumaSayisi >= 3 && bariyer.SonIslenenOkumaSayisi >= 3,
+            $"dedup={bariyer.DedupOkumaSayisi} niyet={bariyer.NiyetOkumaSayisi} sonIslenen={bariyer.SonIslenenOkumaSayisi} xmin={bariyer.ConcurrenciaSayisi} uv={bariyer.BenzersizIhlalSayisi}");
+
+        await using var okuma = PostgreSqlKonteyneri.BillingBaglamiOlustur(baglantiDizesi);
+        Assert.Equal(2, await okuma.OdemeSaglayiciOlaylari.CountAsync());
+        Assert.Single(await okuma.OdemeSaglayiciOlaylari
+            .Where(o => o.IslemeDurumu == OdemeOlayIslemeDurumu.Islendi).ToListAsync());
+        Assert.Single(await okuma.OdemeSaglayiciOlaylari
+            .Where(o => o.IslemeDurumu == OdemeOlayIslemeDurumu.SirasiBelirsiz).ToListAsync());
+        Assert.Equal(OdemeNiyetiDurumu.Basarili,
+            (await okuma.OdemeNiyetleri.SingleAsync(n => n.Id == niyet.Id)).Durum);
     }
 
     [Fact]

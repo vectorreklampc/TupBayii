@@ -237,6 +237,25 @@ olarak döner.
 4. **İlk işleme**: dedup claim'i atomik insert ile yapılır (check-then-act
    yok); eşzamanlı webhook yarışında UNIQUE ihlali deterministik
    replay/conflict sonucudur (TBP-169/170/175).
+
+   **Eşzamanlılık stratejisi (TBP-175 kararı):** PostgreSQL advisory lock
+   **benimsenmiyor**. Kilit gereken her kaynak tek doğal satıra
+   indirgeniyor: `saglayici_olay_id` dedup claim'i unique constraint,
+   aynı niyete yarışan farklı olaylar `odeme_niyeti` satırının `xmin`
+   optimistic-concurrency + bounded retry'siyle serileşir — `xmin`
+   kaybedeni fresh state'le yeniden değerlendirilip sıra/geçiş kuralına
+   göre `Islendi` veya `SirasiBelirsiz` karantinaya düşer. §4.4
+   advisory-lock önkoşulu ("doğal row lock yoksa") karşılanmıyor;
+   session-scoped lock zaten yasaktır. Kanıt:
+   `EszamanliIkiFarkliOlayAyniNiyette_TekIslendiTekKarantina` — niyet
+   okumasında kurulan rendezvous iki tx'i aynı stale `xmin` ile yazmaya
+   götürür; kaybedenin ikinci tam geçişi (concurrencia retry yolu)
+   `DedupOkumaSayisi >= 3 && SonIslenenOkumaSayisi >= 3` ile gözlenir —
+   `sonIslenen` okuması uygulanan ve karantinaya düşen olayda ortaktır,
+   unique-ihlali ikinci geçişi ise bu sorguya hiç ulaşmaz; çift sayaç
+   retry'ı dal seçiminden bağımsız ayırt eder. Tetikleyici:
+   niyet başına birden çok kaynağı aynı anda tutan yeni bir akış eklenirse
+   strateji §4.4 koşullarıyla yeniden değerlendirilir.
 5. **Bilinmeyen event türü**: state'e uygulanmaz; append-only kayıt +
    telemetry ile görünür kalır.
 
@@ -277,7 +296,7 @@ ve mutating komutlar server'da fail-closed yakalanir.
 | TBP-172 Signed offline license | §6, `ADR-010` | İmza/revoke/clock-tamper negatif testleri |
 | TBP-173 Cihaz yaşam döngüsü | §2.3 | `DEV-T01..T04`, limit ve revoke testleri |
 | TBP-174 License enforcement | §4 | Erişim matrisi uçtan uca; `LIC_*`/`DEV_*` kararlı kodlar |
-| TBP-175 Payment concurrency | §5.4 | Atomik dedup claim + advisory-lock strateji kanıtı |
+| TBP-175 Payment concurrency | §5.4 | Atomik dedup claim + `xmin`/bounded-retry serileştirme kanıtı (advisory-lock benimsenmiyor, §5.4 karar notu) |
 | TBP-176 Negatif senaryolar | §2, §5 | `GS-TBP-176-*`: duplicate/out-of-order webhook, trial expiry, grace, revoke |
 
 ## 8. Ertelenenler / açık kararlar
