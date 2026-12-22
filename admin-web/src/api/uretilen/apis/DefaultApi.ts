@@ -60,6 +60,7 @@ import type {
   StokLokasyonTuru,
   TenantProvisioningBaslatmaIstegi,
   TenantProvisioningDurum,
+  TupAracStokRaporu,
   UrunFiyati,
   YoneticiDashboard,
 } from "../models/index";
@@ -156,6 +157,8 @@ import {
   TenantProvisioningBaslatmaIstegiToJSON,
   TenantProvisioningDurumFromJSON,
   TenantProvisioningDurumToJSON,
+  TupAracStokRaporuFromJSON,
+  TupAracStokRaporuToJSON,
   UrunFiyatiFromJSON,
   UrunFiyatiToJSON,
   YoneticiDashboardFromJSON,
@@ -1635,6 +1638,52 @@ export class DefaultApi extends runtime.BaseAPI {
       requestParameters,
       initOverrides,
     );
+    return await response.value();
+  }
+
+  /**
+   * Tup ve arac stok raporu: Reporting cross-domain anlik kompozisyonu (Inventory StokBakiye projection + Cylinders Aktif emanet). Response uretilmeZamani + kaynakVersiyon damgasi tasir; stok izi hic uretmediyse RAPOR_KAYNAK_YOK.
+   */
+  async getTupAracStokRaporuRaw(
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<TupAracStokRaporu>> {
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/envanter-raporlari/tup-arac`;
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "GET",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      TupAracStokRaporuFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Tup ve arac stok raporu: Reporting cross-domain anlik kompozisyonu (Inventory StokBakiye projection + Cylinders Aktif emanet). Response uretilmeZamani + kaynakVersiyon damgasi tasir; stok izi hic uretmediyse RAPOR_KAYNAK_YOK.
+   */
+  async getTupAracStokRaporu(
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<TupAracStokRaporu> {
+    const response = await this.getTupAracStokRaporuRaw(initOverrides);
     return await response.value();
   }
 

@@ -2538,3 +2538,30 @@ WORK_DONE TBP-179 (2026-12-22)
   deferred); detay raporlar TBP-181/182/184; fixture migration hedefi
   TumAdimlar max SurumId (hedef-secimi kapani diff'i disinda).
 - Siradaki: TBP-181 satis raporlari.
+
+### WORK_DONE | TBP-181 | 2026-12-22
+- GET /api/v1/satis-raporlari/gunluk?baslangic&bitis (<=92 gun, TenantOturumu
+  + DogrulanmisTenantBaglami): Sales domain projection'i rapor_satis_gun —
+  Taslak->Tamamlandi brut + satis_odeme kirilimi (Nakit/Kart/Banka/Cari),
+  ->Iptal ve ->Ters duzeltme gunleri ayri kolonlar; reversal 'satis-ters:%'
+  brut haric (prefix client anahtarina rezerve — SATIS_ANAHTAR_REZERVE).
+- rapor_satis_gun_beklenen tek kaynak kural: deterministik rebuild
+  (SHARE ROW EXCLUSIVE, now() yok) ve deger-denetimli direct-write
+  guard'i ayni fonksiyonu kullanir; gun atfi Europe/Istanbul sabitli.
+- rapor_satis_uyum append-only drift kaydi (Accounting rapor_uyum kalibi,
+  Sales-e ozel tablo — tur-1 P1 tablo cakismasi giderildi); sessiz onarim
+  yok — onarim yalniz rebuild; SatisRaporUyumlastirici kilit+fark+iz.
+- Response: uretilmeZamani + kaynakVersiyon (max guncelleme_zamani);
+  tenant'ta projection hic uretmediyse 404 RAPOR_KAYNAK_YOK; ParaTutari
+  konvansiyonu; openapi + regen flutter tup_api + admin-web client.
+- Kanit: PR #140 (squash 924557b), CI 6/6; odakli Entegrasyon 62/62
+  (rapor 7 + prefix-guard + migration gecmisi 36 + Accounting uyum
+  regresyonu), Mimari 83/83, format temiz, Release 0 hata, contracts
+  validate PASS. Tam suite CI'da 1144/1145 -> teslimat gecmis sayaci
+  36->37 duzeltildi, ikinci CI 6/6. Review: bagimsiz subagent 2 tur
+  -> TEMIZ.
+- Acik/deferred: SatisRaporUyumlastirici'nin cagirani yok (schedule ayrı
+  is, emsal de ayni); IptalVeTers_Eszamanli bir kez flaky (tek basina
+  yesil, diff disi); detay satis raporlari ve zaman serisi TBP-181
+  disinda.
+- Siradaki: TBP-182 tup ve arac envanter raporlari.

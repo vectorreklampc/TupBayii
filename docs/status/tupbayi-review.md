@@ -836,3 +836,20 @@ acildi.
 - Deferred: UI ekrani, tenant-timezone gun tanimi, detay raporlar
   (TBP-181/182/184), kalici dashboard projection, bildirimler.
 - Siradaki: TBP-181 satis raporlari.
+
+### REVIEW | TBP-181 | 2026-12-22 | ACCEPTED
+- Gunluk satis raporu: rapor_satis_gun trigger-beslemeli Sales domain
+  projection'i + GET /api/v1/satis-raporlari/gunluk (sozlesme 2/4 —
+  domain-ici rapor sahip domain'de, ledger-turetilmis, uyum damgali).
+- Reviewer: bagimsiz subagent, 2 tur -> TEMIZ. Tur-1 bulgulari
+  (giderildi): P1 tup.rapor_uyum tablo adi Accounting'inkiyle cakisip
+  CHECK'leri catisiyordu -> rapor_satis_uyum olarak ayrildi; P2 is_gunu
+  session TimeZone'a bagliydi -> AT TIME ZONE 'Europe/Istanbul' sabitli;
+  P2 'satis-ters:' idempotency prefix'i client-spoofable'di ->
+  SATIS_ANAHTAR_REZERVE guard'i + kanit testi; P3 UyumKalemi.Anahtar
+  cift-kodlama. Tur-2 yalniz yorum-nit (giderildi).
+- Kanit: PR #140 (squash 924557b), CI 6/6. Odakli kapsam: Entegrasyon
+  62/62, Mimari 83/83, format verify temiz, Release build 0 hata,
+  contracts validate PASS. Tam Entegrasyon suite'i CI'da kosuldu
+  (1144/1145 -> sayac fix sonrasi 6/6); tam Birim suite CI'da 595/595.
+- Siradaki: TBP-182 tup ve arac envanter raporlari.

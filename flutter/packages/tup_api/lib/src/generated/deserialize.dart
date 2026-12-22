@@ -3,6 +3,7 @@ import 'package:tup_api/src/generated/model/cari_hareket.dart';
 import 'package:tup_api/src/generated/model/cari_hareket_istegi.dart';
 import 'package:tup_api/src/generated/model/cari_ozet.dart';
 import 'package:tup_api/src/generated/model/dogrulama_detayi.dart';
+import 'package:tup_api/src/generated/model/emanet_rapor_satiri.dart';
 import 'package:tup_api/src/generated/model/gun_sonu_sayimi.dart';
 import 'package:tup_api/src/generated/model/gun_sonu_sayimi_istegi.dart';
 import 'package:tup_api/src/generated/model/gunluk_kasa_ozeti.dart';
@@ -52,8 +53,10 @@ import 'package:tup_api/src/generated/model/stok_duzeltme_istegi.dart';
 import 'package:tup_api/src/generated/model/stok_hareketi.dart';
 import 'package:tup_api/src/generated/model/stok_kalemi.dart';
 import 'package:tup_api/src/generated/model/stok_lokasyon.dart';
+import 'package:tup_api/src/generated/model/stok_rapor_satiri.dart';
 import 'package:tup_api/src/generated/model/tenant_provisioning_baslatma_istegi.dart';
 import 'package:tup_api/src/generated/model/tenant_provisioning_durum.dart';
+import 'package:tup_api/src/generated/model/tup_arac_stok_raporu.dart';
 import 'package:tup_api/src/generated/model/tup_turu.dart';
 import 'package:tup_api/src/generated/model/urun.dart';
 import 'package:tup_api/src/generated/model/urun_fiyati.dart';
@@ -99,6 +102,9 @@ ReturnType deserialize<ReturnType, BaseType>(
     case 'DegisimIzinSonucu':
     case 'DogrulamaDetayi':
       return DogrulamaDetayi.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
+    case 'EmanetRaporSatiri':
+      return EmanetRaporSatiri.fromJson(value as Map<String, dynamic>)
           as ReturnType;
     case 'GunSonuSayimi':
       return GunSonuSayimi.fromJson(value as Map<String, dynamic>)
@@ -248,6 +254,9 @@ ReturnType deserialize<ReturnType, BaseType>(
     case 'StokLokasyon':
       return StokLokasyon.fromJson(value as Map<String, dynamic>) as ReturnType;
     case 'StokLokasyonTuru':
+    case 'StokRaporSatiri':
+      return StokRaporSatiri.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
     case 'TenantProvisioningBaslatmaIstegi':
       return TenantProvisioningBaslatmaIstegi.fromJson(
             value as Map<String, dynamic>,
@@ -255,6 +264,9 @@ ReturnType deserialize<ReturnType, BaseType>(
           as ReturnType;
     case 'TenantProvisioningDurum':
       return TenantProvisioningDurum.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
+    case 'TupAracStokRaporu':
+      return TupAracStokRaporu.fromJson(value as Map<String, dynamic>)
           as ReturnType;
     case 'TupDurumu':
     case 'TupTuru':

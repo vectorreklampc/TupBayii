@@ -2876,6 +2876,50 @@
           }
         }
       }
+    },
+    "/api/v1/envanter-raporlari/tup-arac": {
+      "get": {
+        "operationId": "getTupAracStokRaporu",
+        "summary": "Tup ve arac stok raporu: Reporting cross-domain anlik kompozisyonu (Inventory StokBakiye projection + Cylinders Aktif emanet). Response uretilmeZamani + kaynakVersiyon damgasi tasir; stok izi hic uretmediyse RAPOR_KAYNAK_YOK.",
+        "x-collection": false,
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "200": {
+            "description": "Lokasyon bazli stok ve musteri emaneti ozeti.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TupAracStokRaporu"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "404": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      }
     }
   },
   "tags": [
@@ -4630,6 +4674,128 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SatisGunlukRaporSatiri"
+            }
+          }
+        }
+      },
+      "StokRaporSatiri": {
+        "type": "object",
+        "required": [
+          "lokasyonId",
+          "lokasyonTuru",
+          "tupTuruId",
+          "doluAdet",
+          "bosAdet"
+        ],
+        "properties": {
+          "lokasyonId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lokasyonTuru": {
+            "type": "string",
+            "enum": [
+              "Depo",
+              "Arac",
+              "Musteri"
+            ]
+          },
+          "depoId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "aracId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "musteriId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "tupTuruId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "doluAdet": {
+            "type": "integer"
+          },
+          "bosAdet": {
+            "type": "integer"
+          }
+        }
+      },
+      "EmanetRaporSatiri": {
+        "type": "object",
+        "required": [
+          "musteriId",
+          "tupTuruId",
+          "emanetAdet",
+          "depozitoBirimTutari",
+          "depozitoToplam"
+        ],
+        "properties": {
+          "musteriId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tupTuruId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "emanetAdet": {
+            "type": "integer"
+          },
+          "depozitoBirimTutari": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "depozitoToplam": {
+            "$ref": "#/components/schemas/ParaTutari"
+          }
+        }
+      },
+      "TupAracStokRaporu": {
+        "type": "object",
+        "required": [
+          "uretilmeZamani",
+          "kaynakVersiyon",
+          "lokasyonlar",
+          "emanetler"
+        ],
+        "properties": {
+          "uretilmeZamani": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "kaynakVersiyon": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Stok projectioninin son kaynak damgasi (stok_bakiye guncelleme_zamani max); hic iz yoksa null yerine endpoint 404 RAPOR_KAYNAK_YOK dondurur."
+          },
+          "lokasyonlar": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StokRaporSatiri"
+            }
+          },
+          "emanetler": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmanetRaporSatiri"
             }
           }
         }
