@@ -61,7 +61,12 @@
   </Folder>
   <Folder Name="/src/Moduller/Sales/">
     <Project Path="src/Moduller/Sales/Domain/TupBayiProje.Moduller.Sales.Domain.csproj" />
+    <Project Path="src/Moduller/Sales/Sozlesmeler/TupBayiProje.Moduller.Sales.Sozlesmeler.csproj" />
     <Project Path="src/Moduller/Sales/Altyapi/TupBayiProje.Moduller.Sales.Altyapi.csproj" />
+  </Folder>
+  <Folder Name="/src/Moduller/Reporting/">
+    <Project Path="src/Moduller/Reporting/Sozlesmeler/TupBayiProje.Moduller.Reporting.Sozlesmeler.csproj" />
+    <Project Path="src/Moduller/Reporting/Altyapi/TupBayiProje.Moduller.Reporting.Altyapi.csproj" />
   </Folder>
   <Folder Name="/src/Moduller/Sync/">
     <Project Path="src/Moduller/Sync/Domain/TupBayiProje.Moduller.Sync.Domain.csproj" />

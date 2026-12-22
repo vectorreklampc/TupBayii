@@ -55,6 +55,11 @@ import 'package:tup_api/src/generated/model/tenant_provisioning_durum.dart';
 import 'package:tup_api/src/generated/model/tup_turu.dart';
 import 'package:tup_api/src/generated/model/urun.dart';
 import 'package:tup_api/src/generated/model/urun_fiyati.dart';
+import 'package:tup_api/src/generated/model/yonetici_dashboard.dart';
+import 'package:tup_api/src/generated/model/yonetici_dashboard_finans.dart';
+import 'package:tup_api/src/generated/model/yonetici_dashboard_satis.dart';
+import 'package:tup_api/src/generated/model/yonetici_dashboard_stok.dart';
+import 'package:tup_api/src/generated/model/yonetici_dashboard_teslimat.dart';
 
 final _regList = RegExp(r'^List<(.*)>$');
 final _regSet = RegExp(r'^Set<(.*)>$');
@@ -251,6 +256,21 @@ ReturnType deserialize<ReturnType, BaseType>(
     case 'UrunFiyati':
       return UrunFiyati.fromJson(value as Map<String, dynamic>) as ReturnType;
     case 'VadeAsimDilimi':
+    case 'YoneticiDashboard':
+      return YoneticiDashboard.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
+    case 'YoneticiDashboardFinans':
+      return YoneticiDashboardFinans.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
+    case 'YoneticiDashboardSatis':
+      return YoneticiDashboardSatis.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
+    case 'YoneticiDashboardStok':
+      return YoneticiDashboardStok.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
+    case 'YoneticiDashboardTeslimat':
+      return YoneticiDashboardTeslimat.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
     default:
       RegExpMatch? match;
 

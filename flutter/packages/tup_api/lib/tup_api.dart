@@ -77,3 +77,8 @@ export 'package:tup_api/src/generated/model/tup_turu.dart';
 export 'package:tup_api/src/generated/model/urun.dart';
 export 'package:tup_api/src/generated/model/urun_fiyati.dart';
 export 'package:tup_api/src/generated/model/vade_asim_dilimi.dart';
+export 'package:tup_api/src/generated/model/yonetici_dashboard.dart';
+export 'package:tup_api/src/generated/model/yonetici_dashboard_finans.dart';
+export 'package:tup_api/src/generated/model/yonetici_dashboard_satis.dart';
+export 'package:tup_api/src/generated/model/yonetici_dashboard_stok.dart';
+export 'package:tup_api/src/generated/model/yonetici_dashboard_teslimat.dart';
