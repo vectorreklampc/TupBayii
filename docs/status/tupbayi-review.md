@@ -792,3 +792,13 @@ acildi.
   donmesi (kilit sonrasi ReloadAsync), kirli baglamda sessiz veri kaybi
   (fail-closed ret), zayif rollback kaniti (commit veto + calisan UPDATE
   sayaci). Kanit: GS-TBP-176-01..11, CI 6/6.
+
+### REVIEW | TBP-177 | 2026-12-22 | ACCEPTED (insan onayi)
+- P13-GATE: faz cikisi insan onayi ile kapatildi. 11/11 is Done
+  (TBP-166..176, PR #127-137, her biri CI 6/6 + codex/agy temiz tur);
+  sozlesme §7 dogrulama matrisi per-ticket kanitla karsilandi; §8 defer
+  kayitlari acik ve belgeli.
+- Bilinen sinirlar beyan edildi: worker hosting wiring, sync intake
+  endpoint tuketicisi, Flutter offline dogrulayici, provider vendor
+  secimi — sonraki fazlarin/ayri ticket'larin kapsami.
+- Siradaki: P14 giris GATE'leri karsili — TBP-178'den devam.
