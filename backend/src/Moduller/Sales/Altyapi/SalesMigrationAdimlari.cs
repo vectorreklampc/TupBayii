@@ -18,6 +18,8 @@ public static class SalesMigrationAdimlari
 
     public const string SatisFiyatYetkiSurumu = "20261221200000_SatisFiyatYetki";
 
+    public const string SatisRaporSurumu = "20261222150000_SatisRapor";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         new TenantMigrationAdimi(
@@ -519,6 +521,270 @@ public static class SalesMigrationAdimlari
                 "END IF; " +
                 "RETURN NEW; " +
                 "END $$",
+            ]),
+        new TenantMigrationAdimi(
+            SatisRaporSurumu,
+            [
+                // TBP-181 / SOT-REP-001: gunluk satis rapor projection'i.
+                // Kova (isletme, is_gunu): brut tamamlananlar
+                // tamamlanma_zamani gununde (reversal satirlari
+                // 'satis-ters:%' idempotency kalibiyla haric tutulur);
+                // iptal/ters duzeltmeleri kendi gecis gununde ayri
+                // kolonlara yazilir — brut netlestirilmez.
+                "CREATE TABLE IF NOT EXISTS tup.rapor_satis_gun (" +
+                "isletme_id uuid NOT NULL, " +
+                "is_gunu date NOT NULL, " +
+                "tamamlanan_adet integer NOT NULL, " +
+                "tamamlanan_tutar numeric(19,4) NOT NULL, " +
+                "nakit_tutar numeric(19,4) NOT NULL, " +
+                "kart_tutar numeric(19,4) NOT NULL, " +
+                "banka_tutar numeric(19,4) NOT NULL, " +
+                "cari_tutar numeric(19,4) NOT NULL, " +
+                "iptal_adet integer NOT NULL, " +
+                "iptal_tutar numeric(19,4) NOT NULL, " +
+                "ters_adet integer NOT NULL, " +
+                "ters_tutar numeric(19,4) NOT NULL, " +
+                "guncelleme_zamani timestamptz NOT NULL, " +
+                "CONSTRAINT pk_rapor_satis_gun " +
+                "PRIMARY KEY (isletme_id, is_gunu), " +
+                "CONSTRAINT ck_rsg_adetler CHECK (tamamlanan_adet >= 0 AND " +
+                "iptal_adet >= 0 AND ters_adet >= 0), " +
+                "CONSTRAINT fk_rsg_isletme FOREIGN KEY (isletme_id) " +
+                "REFERENCES tup.isletme (id))",
+
+                // Besleme: satis durum gecisleri ayni tx'te kovaya toplar.
+                // Taslak->Tamamlandi: tamamlanma gunune brut + odeme
+                // kirilimi (satis_odeme satirlari gecis aninda mevcut —
+                // kilit trigger'i onu zorlar). Tamamlandi->Iptal: iptal
+                // gunune duzeltme. Tamamlandi->Ters: ters gunune
+                // duzeltme. Reversal satirin kendi Tamamlandi gecisi
+                // brut sayilmaz (idempotency_key 'satis-ters:%').
+                "CREATE OR REPLACE FUNCTION tup.rapor_satis_gun_uygula() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "DECLARE v_gun date; v_nakit numeric; v_kart numeric; " +
+                "v_banka numeric; v_cari numeric; " +
+                "BEGIN " +
+                "IF NEW.durum = 'Tamamlandi' AND OLD.durum = 'Taslak' AND " +
+                "NEW.idempotency_key NOT LIKE 'satis-ters:%' THEN " +
+                "v_gun := (NEW.tamamlanma_zamani AT TIME ZONE 'Europe/Istanbul')::date; " +
+                "SELECT COALESCE(sum(o.tutar) FILTER (WHERE o.odeme_turu = 'Nakit'), 0), " +
+                "COALESCE(sum(o.tutar) FILTER (WHERE o.odeme_turu = 'Kart'), 0), " +
+                "COALESCE(sum(o.tutar) FILTER (WHERE o.odeme_turu = 'Banka'), 0), " +
+                "COALESCE(sum(o.tutar) FILTER (WHERE o.odeme_turu = 'Cari'), 0) " +
+                "INTO v_nakit, v_kart, v_banka, v_cari " +
+                "FROM tup.satis_odeme o WHERE o.satis_id = NEW.id; " +
+                "INSERT INTO tup.rapor_satis_gun " +
+                "(isletme_id, is_gunu, tamamlanan_adet, tamamlanan_tutar, " +
+                "nakit_tutar, kart_tutar, banka_tutar, cari_tutar, " +
+                "iptal_adet, iptal_tutar, ters_adet, ters_tutar, guncelleme_zamani) " +
+                "VALUES (NEW.isletme_id, v_gun, 1, NEW.genel_toplam, " +
+                "v_nakit, v_kart, v_banka, v_cari, 0, 0, 0, 0, " +
+                "NEW.tamamlanma_zamani) " +
+                "ON CONFLICT (isletme_id, is_gunu) DO UPDATE SET " +
+                "tamamlanan_adet = tup.rapor_satis_gun.tamamlanan_adet + 1, " +
+                "tamamlanan_tutar = tup.rapor_satis_gun.tamamlanan_tutar + EXCLUDED.tamamlanan_tutar, " +
+                "nakit_tutar = tup.rapor_satis_gun.nakit_tutar + EXCLUDED.nakit_tutar, " +
+                "kart_tutar = tup.rapor_satis_gun.kart_tutar + EXCLUDED.kart_tutar, " +
+                "banka_tutar = tup.rapor_satis_gun.banka_tutar + EXCLUDED.banka_tutar, " +
+                "cari_tutar = tup.rapor_satis_gun.cari_tutar + EXCLUDED.cari_tutar, " +
+                "guncelleme_zamani = GREATEST(tup.rapor_satis_gun.guncelleme_zamani, " +
+                "EXCLUDED.guncelleme_zamani); " +
+                "ELSIF NEW.durum = 'Iptal' AND OLD.durum = 'Tamamlandi' THEN " +
+                "v_gun := (NEW.iptal_zamani AT TIME ZONE 'Europe/Istanbul')::date; " +
+                "INSERT INTO tup.rapor_satis_gun " +
+                "(isletme_id, is_gunu, tamamlanan_adet, tamamlanan_tutar, " +
+                "nakit_tutar, kart_tutar, banka_tutar, cari_tutar, " +
+                "iptal_adet, iptal_tutar, ters_adet, ters_tutar, guncelleme_zamani) " +
+                "VALUES (NEW.isletme_id, v_gun, 0, 0, 0, 0, 0, 0, 1, " +
+                "NEW.genel_toplam, 0, 0, NEW.iptal_zamani) " +
+                "ON CONFLICT (isletme_id, is_gunu) DO UPDATE SET " +
+                "iptal_adet = tup.rapor_satis_gun.iptal_adet + 1, " +
+                "iptal_tutar = tup.rapor_satis_gun.iptal_tutar + EXCLUDED.iptal_tutar, " +
+                "guncelleme_zamani = GREATEST(tup.rapor_satis_gun.guncelleme_zamani, " +
+                "EXCLUDED.guncelleme_zamani); " +
+                "ELSIF NEW.durum = 'Ters' AND OLD.durum = 'Tamamlandi' THEN " +
+                "v_gun := (NEW.ters_zamani AT TIME ZONE 'Europe/Istanbul')::date; " +
+                "INSERT INTO tup.rapor_satis_gun " +
+                "(isletme_id, is_gunu, tamamlanan_adet, tamamlanan_tutar, " +
+                "nakit_tutar, kart_tutar, banka_tutar, cari_tutar, " +
+                "iptal_adet, iptal_tutar, ters_adet, ters_tutar, guncelleme_zamani) " +
+                "VALUES (NEW.isletme_id, v_gun, 0, 0, 0, 0, 0, 0, 0, 0, 1, " +
+                "NEW.genel_toplam, NEW.ters_zamani) " +
+                "ON CONFLICT (isletme_id, is_gunu) DO UPDATE SET " +
+                "ters_adet = tup.rapor_satis_gun.ters_adet + 1, " +
+                "ters_tutar = tup.rapor_satis_gun.ters_tutar + EXCLUDED.ters_tutar, " +
+                "guncelleme_zamani = GREATEST(tup.rapor_satis_gun.guncelleme_zamani, " +
+                "EXCLUDED.guncelleme_zamani); " +
+                "END IF; " +
+                "RETURN NEW; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_rsg_satis ON tup.satis",
+                "CREATE TRIGGER trg_rsg_satis AFTER UPDATE " +
+                "ON tup.satis FOR EACH ROW " +
+                "EXECUTE FUNCTION tup.rapor_satis_gun_uygula()",
+
+                // Ledger'dan beklenen kovayi hesaplar — rebuild ve
+                // dogrudan-yazim guard'i ayni fonksiyonu kullanir;
+                // iki kaynak kural uretmez.
+                "CREATE OR REPLACE FUNCTION tup.rapor_satis_gun_beklenen(" +
+                "p_isletme_id uuid, p_gun date) " +
+                "RETURNS TABLE (tamamlanan_adet integer, tamamlanan_tutar numeric, " +
+                "nakit_tutar numeric, kart_tutar numeric, banka_tutar numeric, " +
+                "cari_tutar numeric, iptal_adet integer, iptal_tutar numeric, " +
+                "ters_adet integer, ters_tutar numeric, guncelleme_zamani timestamptz) " +
+                "LANGUAGE sql STABLE AS $$ " +
+                "SELECT COALESCE(t.adet, 0), COALESCE(t.tutar, 0), " +
+                "COALESCE(o.nakit, 0), COALESCE(o.kart, 0), " +
+                "COALESCE(o.banka, 0), COALESCE(o.cari, 0), " +
+                "COALESCE(i.adet, 0), COALESCE(i.tutar, 0), " +
+                "COALESCE(r.adet, 0), COALESCE(r.tutar, 0), " +
+                "GREATEST(t.son_zaman, i.son_zaman, r.son_zaman) " +
+                "FROM (SELECT count(*)::int AS adet, COALESCE(sum(s.genel_toplam), 0) AS tutar, " +
+                "max(s.tamamlanma_zamani) AS son_zaman FROM tup.satis s " +
+                "WHERE s.isletme_id = p_isletme_id AND " +
+                "(s.tamamlanma_zamani AT TIME ZONE 'Europe/Istanbul')::date = p_gun AND " +
+                "s.idempotency_key NOT LIKE 'satis-ters:%') t " +
+                "LEFT JOIN (SELECT sum(p.tutar) FILTER (WHERE p.odeme_turu = 'Nakit') AS nakit, " +
+                "sum(p.tutar) FILTER (WHERE p.odeme_turu = 'Kart') AS kart, " +
+                "sum(p.tutar) FILTER (WHERE p.odeme_turu = 'Banka') AS banka, " +
+                "sum(p.tutar) FILTER (WHERE p.odeme_turu = 'Cari') AS cari " +
+                "FROM tup.satis_odeme p JOIN tup.satis s ON s.id = p.satis_id " +
+                "WHERE s.isletme_id = p_isletme_id AND " +
+                "(s.tamamlanma_zamani AT TIME ZONE 'Europe/Istanbul')::date = p_gun AND " +
+                "s.idempotency_key NOT LIKE 'satis-ters:%') o ON true " +
+                "LEFT JOIN (SELECT count(*)::int AS adet, COALESCE(sum(s.genel_toplam), 0) AS tutar, " +
+                "max(s.iptal_zamani) AS son_zaman FROM tup.satis s " +
+                "WHERE s.isletme_id = p_isletme_id AND s.durum = 'Iptal' AND " +
+                "s.tamamlanma_zamani IS NOT NULL AND " +
+                "(s.iptal_zamani AT TIME ZONE 'Europe/Istanbul')::date = p_gun) i ON true " +
+                "LEFT JOIN (SELECT count(*)::int AS adet, COALESCE(sum(s.genel_toplam), 0) AS tutar, " +
+                "max(s.ters_zamani) AS son_zaman FROM tup.satis s " +
+                "WHERE s.isletme_id = p_isletme_id AND s.durum = 'Ters' AND " +
+                "(s.ters_zamani AT TIME ZONE 'Europe/Istanbul')::date = p_gun) r ON true $$",
+
+                // Rebuild deterministiktir: SHARE ROW EXCLUSIVE kilit
+                // kaynak tablolari dondurur, ayni ledger'dan ayni
+                // projection uretilir (zaman kaynak satirlardan
+                // turetilir, now() kullanilmaz).
+                "CREATE OR REPLACE FUNCTION tup.rapor_satis_gun_rebuild(p_isletme_id uuid) " +
+                "RETURNS void LANGUAGE plpgsql AS $$ " +
+                "BEGIN " +
+                "LOCK TABLE tup.satis, tup.satis_odeme IN SHARE ROW EXCLUSIVE MODE; " +
+                "DELETE FROM tup.rapor_satis_gun b " +
+                "WHERE b.isletme_id = p_isletme_id AND ( " +
+                "SELECT e.guncelleme_zamani FROM tup.rapor_satis_gun_beklenen(" +
+                "b.isletme_id, b.is_gunu) e) IS NULL; " +
+                "INSERT INTO tup.rapor_satis_gun " +
+                "(isletme_id, is_gunu, tamamlanan_adet, tamamlanan_tutar, " +
+                "nakit_tutar, kart_tutar, banka_tutar, cari_tutar, " +
+                "iptal_adet, iptal_tutar, ters_adet, ters_tutar, guncelleme_zamani) " +
+                "SELECT p_isletme_id, gunleri.gun, e.tamamlanan_adet, " +
+                "e.tamamlanan_tutar, e.nakit_tutar, e.kart_tutar, " +
+                "e.banka_tutar, e.cari_tutar, e.iptal_adet, e.iptal_tutar, " +
+                "e.ters_adet, e.ters_tutar, e.guncelleme_zamani " +
+                "FROM (SELECT DISTINCT gun FROM ( " +
+                "SELECT (s.tamamlanma_zamani AT TIME ZONE 'Europe/Istanbul')::date AS gun FROM tup.satis s " +
+                "WHERE s.isletme_id = p_isletme_id AND s.tamamlanma_zamani IS NOT NULL " +
+                "UNION ALL " +
+                "SELECT (s.iptal_zamani AT TIME ZONE 'Europe/Istanbul')::date FROM tup.satis s " +
+                "WHERE s.isletme_id = p_isletme_id AND s.iptal_zamani IS NOT NULL " +
+                "UNION ALL " +
+                "SELECT (s.ters_zamani AT TIME ZONE 'Europe/Istanbul')::date FROM tup.satis s " +
+                "WHERE s.isletme_id = p_isletme_id AND s.ters_zamani IS NOT NULL) g) gunleri " +
+                "CROSS JOIN LATERAL (SELECT * FROM tup.rapor_satis_gun_beklenen(" +
+                "p_isletme_id, gunleri.gun)) e " +
+                // Taslak->Iptal gunleri (taslak silme) kaynak katki
+                // uretmez; sifir-NULL zamani kova yazilmaz.
+                "WHERE e.guncelleme_zamani IS NOT NULL " +
+                "ON CONFLICT (isletme_id, is_gunu) DO UPDATE SET " +
+                "tamamlanan_adet = EXCLUDED.tamamlanan_adet, " +
+                "tamamlanan_tutar = EXCLUDED.tamamlanan_tutar, " +
+                "nakit_tutar = EXCLUDED.nakit_tutar, " +
+                "kart_tutar = EXCLUDED.kart_tutar, " +
+                "banka_tutar = EXCLUDED.banka_tutar, " +
+                "cari_tutar = EXCLUDED.cari_tutar, " +
+                "iptal_adet = EXCLUDED.iptal_adet, " +
+                "iptal_tutar = EXCLUDED.iptal_tutar, " +
+                "ters_adet = EXCLUDED.ters_adet, " +
+                "ters_tutar = EXCLUDED.ters_tutar, " +
+                "guncelleme_zamani = EXCLUDED.guncelleme_zamani; " +
+                "END $$",
+
+                // Dogrudan-yazim guard'i deger denetimidir: derinlik
+                // 0'da ancak ledger-turetilmis beklenen satirla birebir
+                // ayni yazim gecer (rebuild'in urettigi satirlar);
+                // drift uretebilecek her yazim ve anahtar tasimasi
+                // reddedilir. DELETE ancak kovada kaynak satiri
+                // kalmadiginda serbesttir.
+                "CREATE OR REPLACE FUNCTION tup.rapor_satis_gun_dogrudan_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "DECLARE e record; v_zaman timestamptz; " +
+                "BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "SELECT e.guncelleme_zamani INTO v_zaman FROM " +
+                "tup.rapor_satis_gun_beklenen(OLD.isletme_id, OLD.is_gunu) e; " +
+                "IF v_zaman IS NULL THEN RETURN OLD; END IF; " +
+                "ELSE " +
+                "IF TG_OP = 'INSERT' OR ( " +
+                "NEW.isletme_id IS NOT DISTINCT FROM OLD.isletme_id AND " +
+                "NEW.is_gunu IS NOT DISTINCT FROM OLD.is_gunu) THEN " +
+                "SELECT * INTO e FROM tup.rapor_satis_gun_beklenen(" +
+                "NEW.isletme_id, NEW.is_gunu); " +
+                "IF e.tamamlanan_adet = NEW.tamamlanan_adet AND " +
+                "e.tamamlanan_tutar IS NOT DISTINCT FROM NEW.tamamlanan_tutar AND " +
+                "e.nakit_tutar IS NOT DISTINCT FROM NEW.nakit_tutar AND " +
+                "e.kart_tutar IS NOT DISTINCT FROM NEW.kart_tutar AND " +
+                "e.banka_tutar IS NOT DISTINCT FROM NEW.banka_tutar AND " +
+                "e.cari_tutar IS NOT DISTINCT FROM NEW.cari_tutar AND " +
+                "e.iptal_adet = NEW.iptal_adet AND " +
+                "e.iptal_tutar IS NOT DISTINCT FROM NEW.iptal_tutar AND " +
+                "e.ters_adet = NEW.ters_adet AND " +
+                "e.ters_tutar IS NOT DISTINCT FROM NEW.ters_tutar AND " +
+                "e.guncelleme_zamani IS NOT DISTINCT FROM NEW.guncelleme_zamani THEN " +
+                "RETURN NEW; END IF; " +
+                "END IF; " +
+                "END IF; " +
+                "RAISE EXCEPTION 'rapor_satis_gun yalniz satis gecisleri uzerinden yazilir'; " +
+                "END $$",
+                "DROP TRIGGER IF EXISTS trg_rsg_dogrudan ON tup.rapor_satis_gun",
+                "CREATE TRIGGER trg_rsg_dogrudan BEFORE INSERT OR UPDATE OR DELETE " +
+                "ON tup.rapor_satis_gun FOR EACH ROW WHEN (pg_trigger_depth() = 0) " +
+                "EXECUTE FUNCTION tup.rapor_satis_gun_dogrudan_engelle()",
+
+                // Uyum calisma kaydi — Accounting rapor_uyum kalibi;
+                // kaynak tek deger 'satis_gun'.
+                "CREATE TABLE IF NOT EXISTS tup.rapor_satis_uyum (" +
+                "id uuid NOT NULL, " +
+                "isletme_id uuid NOT NULL, " +
+                "kaynak varchar(16) NOT NULL, " +
+                "drift_var boolean NOT NULL, " +
+                "kalem_sayisi integer NOT NULL, " +
+                "onarildi boolean NOT NULL, " +
+                "detay varchar(4000) NOT NULL, " +
+                "calisma_zamani timestamptz NOT NULL, " +
+                "CONSTRAINT pk_rapor_satis_uyum PRIMARY KEY (id), " +
+                "CONSTRAINT ck_ru_kaynak CHECK (kaynak IN ('satis_gun')), " +
+                "CONSTRAINT ck_ru_kalem CHECK (kalem_sayisi >= 0), " +
+                "CONSTRAINT ck_ru_drift_tutarli CHECK (drift_var = (kalem_sayisi > 0)), " +
+                "CONSTRAINT ck_ru_onarim CHECK (onarildi = false OR drift_var), " +
+                "CONSTRAINT fk_ru_isletme FOREIGN KEY (isletme_id) " +
+                "REFERENCES tup.isletme (id))",
+                "CREATE INDEX IF NOT EXISTS ix_rapor_satis_uyum_isletme " +
+                "ON tup.rapor_satis_uyum (isletme_id, calisma_zamani)",
+                "DROP TRIGGER IF EXISTS trg_rsu_append_only ON tup.rapor_satis_uyum",
+                "CREATE TRIGGER trg_rsu_append_only BEFORE UPDATE OR DELETE " +
+                "ON tup.rapor_satis_uyum FOR EACH ROW EXECUTE FUNCTION tup.append_only_engelle()",
+                "DROP TRIGGER IF EXISTS trg_rsu_truncate ON tup.rapor_satis_uyum",
+                "CREATE TRIGGER trg_rsu_truncate BEFORE TRUNCATE " +
+                "ON tup.rapor_satis_uyum FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
+
+                // Backfill: kaynak tablolar onceki surumlerden geldigi
+                // icin mevcut tenant'larda tarihsel satirlar vardir;
+                // trigger'lar yalniz sonraki yazimlari besler.
+                // Rebuild'in urettigi satirlar ledger-turetilmis
+                // oldugundan deger-denetimli direct-write guard'indan
+                // gecer.
+                "SELECT tup.rapor_satis_gun_rebuild(i.id) FROM tup.isletme i",
             ]),
     ];
 }

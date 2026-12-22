@@ -49,6 +49,7 @@ import type {
   ParolaDegistirmeYaniti,
   Satis,
   SatisDurumu,
+  SatisGunlukRapor,
   SatisIptalIstegi,
   SatisTamamlamaIstegi,
   SatisTaslakTamamlamaIstegi,
@@ -133,6 +134,8 @@ import {
   SatisToJSON,
   SatisDurumuFromJSON,
   SatisDurumuToJSON,
+  SatisGunlukRaporFromJSON,
+  SatisGunlukRaporToJSON,
   SatisIptalIstegiFromJSON,
   SatisIptalIstegiToJSON,
   SatisTamamlamaIstegiFromJSON,
@@ -226,6 +229,11 @@ export interface GetDailyCashSummaryRequest {
 
 export interface GetSaleRequest {
   satisId: string;
+}
+
+export interface GetSatisGunlukRaporRequest {
+  baslangic: Date;
+  bitis: Date;
 }
 
 export interface GetTenantProvisioningDurumRequest {
@@ -1490,6 +1498,79 @@ export class DefaultApi extends runtime.BaseAPI {
     initOverrides?: RequestInit | runtime.InitOverrideFunction,
   ): Promise<Satis> {
     const response = await this.getSaleRaw(requestParameters, initOverrides);
+    return await response.value();
+  }
+
+  /**
+   * Gunluk satis raporu: Sales domain projectioni (rapor_satis_gun). Response uretilmeZamani + kaynakVersiyon damgasi tasir; projection hic uretmediyse RAPOR_KAYNAK_YOK.
+   */
+  async getSatisGunlukRaporRaw(
+    requestParameters: GetSatisGunlukRaporRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<SatisGunlukRapor>> {
+    if (requestParameters["baslangic"] == null) {
+      throw new runtime.RequiredError(
+        "baslangic",
+        'Required parameter "baslangic" was null or undefined when calling getSatisGunlukRapor().',
+      );
+    }
+
+    if (requestParameters["bitis"] == null) {
+      throw new runtime.RequiredError(
+        "bitis",
+        'Required parameter "bitis" was null or undefined when calling getSatisGunlukRapor().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    if (requestParameters["baslangic"] != null) {
+      queryParameters["baslangic"] = requestParameters["baslangic"];
+    }
+
+    if (requestParameters["bitis"] != null) {
+      queryParameters["bitis"] = requestParameters["bitis"];
+    }
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/satis-raporlari/gunluk`;
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "GET",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      SatisGunlukRaporFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Gunluk satis raporu: Sales domain projectioni (rapor_satis_gun). Response uretilmeZamani + kaynakVersiyon damgasi tasir; projection hic uretmediyse RAPOR_KAYNAK_YOK.
+   */
+  async getSatisGunlukRapor(
+    requestParameters: GetSatisGunlukRaporRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<SatisGunlukRapor> {
+    const response = await this.getSatisGunlukRaporRaw(
+      requestParameters,
+      initOverrides,
+    );
     return await response.value();
   }
 

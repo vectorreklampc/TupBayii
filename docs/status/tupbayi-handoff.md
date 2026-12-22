@@ -2516,3 +2516,25 @@ WORK_DONE TBP-179 (2026-12-22)
   QUESTION cozulmeden endpoint yok, INV-REP/INV-NOT kaydi ayri Change
   Request, operator bildirim SOT/whitelist karari.
 - Siradaki: TBP-180 yonetici dashboard'u.
+
+### WORK_DONE | TBP-180 | 2026-12-22
+- GET /api/v1/yonetici-dashboard: TenantOturumu + DogrulanmisTenantBaglami
+  + tek tenant baglantisi; Reporting.Altyapi YoneticiDashboardUretici 4
+  sahip domain query contract'indan anlik kompozisyon (kalici projection
+  yok — sozlesme 3.2-b). Kartlar: satis (tamamlananAdet/tutar/iptalAdet),
+  stok (dolu/bos), finans (son RaporKasaGun + RaporCariBakiye neti +
+  nullable kaynakVersiyon), teslimat (acik anlik + kapali gun-araligi).
+- 4 domain Sozlesmeler/Altyapi: ISatisGunOzetSozlesmesi (yeni
+  Sales.Sozlesmeler projesi), IStokOzetSozlesmesi, IFinansOzetSozlesmesi,
+  ITeslimatGunOzetSozlesmesi + uyarlayicilar (caller DbConnection,
+  AsNoTracking, isletmeId filtreli).
+- openapi.json + regen: flutter tup_api + admin-web uretilen client
+  (CI deterministik kapi). Para alanlari ParaTutari konvansiyonu.
+- Kanit: PR #139, CI 6/6; Entegrasyon 4/4+fikstur, Birim 2/2, Mimari
+  83/83, format temiz, Release 0 hata. Tam suite'ler kosulmadi
+  (odakli kapsam; onceki konteyner timeout'lari). Review: bagimsiz
+  subagent 3 tur -> TEMIZ.
+- Acik/deferred: UI ekrani yok; gun sunucu UTC (tenant-timezone
+  deferred); detay raporlar TBP-181/182/184; fixture migration hedefi
+  TumAdimlar max SurumId (hedef-secimi kapani diff'i disinda).
+- Siradaki: TBP-181 satis raporlari.

@@ -108,6 +108,7 @@ app.MapMusteriCariUclari();
 app.MapSatisUclari();
 app.MapPosUclari();
 app.MapYoneticiDashboardUclari();
+app.MapSatisRaporUclari();
 
 app.Run();
 

@@ -818,3 +818,21 @@ acildi.
 - Kanit: PR #138 (squash 5cc0956), CI 6/6. Test/harness kapsami yok
   (doc-only; calistirilmadi).
 - Siradaki: TBP-180 yonetici dashboard'u.
+
+### REVIEW | TBP-180 | 2026-12-22 | ACCEPTED
+- Yonetici dashboard'u: GET /api/v1/yonetici-dashboard — TenantOturumu +
+  DogrulanmisTenantBaglami, tek tenant baglantisinda 4 sahip domain query
+  contract'indan anlik kompozisyon (SOT-REP-001, kalici projection yok).
+- Reviewer: bagimsiz subagent (kullanici talimatiyla codex yerine), 3 tur
+  -> TEMIZ. Tur-1 bulgulari (giderildi): para alanlari ham decimal
+  donuyordu — ParaTutari contract'iyla uyumsuz (ParaYanit kalibina
+  gecildi); entegrasyon testleri buggy sekli kanitliyordu (ParaKontrol
+  helper'i ile tutar+paraBirimi assert edildi); teslimat durum sorgusuna
+  acik-durum filtresi eklendi.
+- Kanit: PR #139 (squash 077c511), CI 6/6. Odakli kapsam: Entegrasyon
+  dashboard 4/4 + fikstur, Birim Reporting 2/2, Mimari 83/83, format
+  verify temiz, Release build 0 hata. Tam Entegrasyon/Birim suite'leri
+  kosulmadi (onceki kosularda konteyner Npgsql timeout'lari).
+- Deferred: UI ekrani, tenant-timezone gun tanimi, detay raporlar
+  (TBP-181/182/184), kalici dashboard projection, bildirimler.
+- Siradaki: TBP-181 satis raporlari.

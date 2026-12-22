@@ -80,6 +80,7 @@ public sealed class SatisServisi(
         Guid? fiyatOnayKullaniciId = null,
         CancellationToken iptal = default)
     {
+        RezerveAnahtarReddet(idempotencyAnahtari);
         var istekOzeti = IstekOzetiHesapla(
             musteriId, kalemler, odemeler, indirimTutari, indirimGerekcesi,
             fiyatOnayKullaniciId);
@@ -135,6 +136,7 @@ public sealed class SatisServisi(
         // farkli kasa baglami tasiyan retry sessiz replay yerine
         // SATIS_IDEMPOTENCY_CONFLICT uretir (odeme ilk kasaya
         // kitaplanmistir).
+        RezerveAnahtarReddet(idempotencyAnahtari);
         var istekOzeti = IstekOzetiHesapla(
             musteriId, kalemler, odemeler, indirimTutari, indirimGerekcesi,
             fiyatOnayKullaniciId, kasaId, subeId);
@@ -839,6 +841,20 @@ public sealed class SatisServisi(
             .SingleOrDefaultAsync(
                 satis => satis.IsletmeId == isletmeId && satis.IdempotencyAnahtari == anahtar,
                 iptal);
+    }
+
+    // 'satis-ters:' prefix'i reversal satislarinin sistem anahtaridir;
+    // client anahtari bu prefix'i tasiyamaz — rapor_satis_gun brut
+    // filtresi ('satis-ters:%') spooflanip tamamlanan satisin rapordan
+    // dusmesi engellenir.
+    private static void RezerveAnahtarReddet(string idempotencyAnahtari)
+    {
+        if (idempotencyAnahtari.TrimStart().StartsWith(
+                "satis-ters:", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "SATIS_ANAHTAR_REZERVE: idempotency anahtari rezerve 'satis-ters:' prefix'ini tasiyamaz.");
+        }
     }
 
     private static Satis ReplayVeyaCakis(Satis mevcut, string istekOzeti)

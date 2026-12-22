@@ -35,6 +35,8 @@ import 'package:tup_api/src/generated/model/para_tutari.dart';
 import 'package:tup_api/src/generated/model/parola_degistirme_istegi.dart';
 import 'package:tup_api/src/generated/model/parola_degistirme_yaniti.dart';
 import 'package:tup_api/src/generated/model/satis.dart';
+import 'package:tup_api/src/generated/model/satis_gunluk_rapor.dart';
+import 'package:tup_api/src/generated/model/satis_gunluk_rapor_satiri.dart';
 import 'package:tup_api/src/generated/model/satis_iptal_istegi.dart';
 import 'package:tup_api/src/generated/model/satis_kalemi_istegi.dart';
 import 'package:tup_api/src/generated/model/satis_kalemi_sonucu.dart';
@@ -196,6 +198,12 @@ ReturnType deserialize<ReturnType, BaseType>(
     case 'Satis':
       return Satis.fromJson(value as Map<String, dynamic>) as ReturnType;
     case 'SatisDurumu':
+    case 'SatisGunlukRapor':
+      return SatisGunlukRapor.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
+    case 'SatisGunlukRaporSatiri':
+      return SatisGunlukRaporSatiri.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
     case 'SatisIptalIstegi':
       return SatisIptalIstegi.fromJson(value as Map<String, dynamic>)
           as ReturnType;

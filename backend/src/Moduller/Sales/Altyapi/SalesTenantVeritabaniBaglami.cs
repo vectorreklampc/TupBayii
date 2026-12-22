@@ -29,6 +29,10 @@ public sealed class SalesTenantVeritabaniBaglami : DbContext
 
     public DbSet<SatisOdeme> SatisOdemeleri => Set<SatisOdeme>();
 
+    public DbSet<RaporSatisGun> RaporSatisGunler => Set<RaporSatisGun>();
+
+    public DbSet<RaporUyum> RaporUyumlar => Set<RaporUyum>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Sema);
@@ -190,6 +194,58 @@ public sealed class SalesTenantVeritabaniBaglami : DbContext
             varlik.Property(odeme => odeme.Tutar)
                 .HasColumnName("tutar")
                 .HasColumnType("numeric(19,4)");
+        });
+
+        modelBuilder.Entity<RaporSatisGun>(varlik =>
+        {
+            varlik.ToTable("rapor_satis_gun");
+            varlik.HasKey(rapor => new { rapor.IsletmeId, rapor.IsGunu })
+                .HasName("pk_rapor_satis_gun");
+            varlik.Property(rapor => rapor.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(rapor => rapor.IsGunu).HasColumnName("is_gunu");
+            varlik.Property(rapor => rapor.TamamlananAdet).HasColumnName("tamamlanan_adet");
+            varlik.Property(rapor => rapor.TamamlananTutar)
+                .HasColumnName("tamamlanan_tutar")
+                .HasColumnType("numeric(19,4)");
+            varlik.Property(rapor => rapor.NakitTutar)
+                .HasColumnName("nakit_tutar")
+                .HasColumnType("numeric(19,4)");
+            varlik.Property(rapor => rapor.KartTutar)
+                .HasColumnName("kart_tutar")
+                .HasColumnType("numeric(19,4)");
+            varlik.Property(rapor => rapor.BankaTutar)
+                .HasColumnName("banka_tutar")
+                .HasColumnType("numeric(19,4)");
+            varlik.Property(rapor => rapor.CariTutar)
+                .HasColumnName("cari_tutar")
+                .HasColumnType("numeric(19,4)");
+            varlik.Property(rapor => rapor.IptalAdet).HasColumnName("iptal_adet");
+            varlik.Property(rapor => rapor.IptalTutar)
+                .HasColumnName("iptal_tutar")
+                .HasColumnType("numeric(19,4)");
+            varlik.Property(rapor => rapor.TersAdet).HasColumnName("ters_adet");
+            varlik.Property(rapor => rapor.TersTutar)
+                .HasColumnName("ters_tutar")
+                .HasColumnType("numeric(19,4)");
+            varlik.Property(rapor => rapor.GuncellemeZamani).HasColumnName("guncelleme_zamani");
+        });
+
+        modelBuilder.Entity<RaporUyum>(varlik =>
+        {
+            varlik.ToTable("rapor_satis_uyum");
+            varlik.HasKey(uyum => uyum.Id).HasName("pk_rapor_satis_uyum");
+            varlik.Property(uyum => uyum.Id).HasColumnName("id").ValueGeneratedNever();
+            varlik.Property(uyum => uyum.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(uyum => uyum.Kaynak)
+                .HasColumnName("kaynak")
+                .HasMaxLength(16);
+            varlik.Property(uyum => uyum.DriftVar).HasColumnName("drift_var");
+            varlik.Property(uyum => uyum.KalemSayisi).HasColumnName("kalem_sayisi");
+            varlik.Property(uyum => uyum.Onarildi).HasColumnName("onarildi");
+            varlik.Property(uyum => uyum.Detay)
+                .HasColumnName("detay")
+                .HasMaxLength(4000);
+            varlik.Property(uyum => uyum.CalismaZamani).HasColumnName("calisma_zamani");
         });
     }
 }
