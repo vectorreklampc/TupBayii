@@ -773,3 +773,14 @@ acildi.
   degilse intake eski davranisi surdurur (secilen ara-donem tasarlama —
   sozlesme notu + handoff).
 - Kanit: PR #135 (squash ea3a72f), CI 6/6, codex 5 tur -> TEMIZ.
+
+### REVIEW | TBP-175 | 2026-12-22 | ACCEPTED
+- Deterministik kanit: niyet-resolve rendezvous iki tx'i ayni stale
+  xmin ile yazdiriyor — kaybedenin UPDATE'i 0 satir, retry sonucu tek
+  {Islendi, SirasiBelirsiz} kumesi + 2 artefakt + tek terminal state.
+- Yol ayirt edici sayac dogru: sonIslenen okumasi iki dalda da ortak,
+  IkinciGecis'e ulasmaz — seri calismada sayac 2'de kalir.
+- Karar kaydi: advisory lock benimsenmiyor (§4.4 onkosulu yok); spec
+  §5.4 notu ve §7 satiri kodla uyumlu.
+- Reviewer: codex, 2 tur -> TEMIZ. Kanit: PR #136 (squash 209f290),
+  CI 6/6.

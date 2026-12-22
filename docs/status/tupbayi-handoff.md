@@ -2422,3 +2422,30 @@ WORK_DONE TBP-167 (2026-12-21)
   83/83, Licensing birim 61/61, tup_sync 60/60, tup_database 40/40,
   dart+dotnet format temiz.
 - Siradaki: TBP-175 odeme eszamanlilik/advisory-lock dogrulamasi.
+
+### WORK_DONE | TBP-175 | 2026-12-22
+- §5.4 eszamanlilik kaniti: ayni niyete iki FARKLI provider olayi
+  eszamanli — sonuc kumesi deterministik {Islendi, SirasiBelirsiz},
+  iki artefakt kalici, niyet tek terminal state.
+- DedupOkumaBariyeri: dedup + niyet-resolve (LIMIT 2) SELECT'lerinde
+  rendezvous — iki tx ayni stale xmin ile yazar; kaybeden xmin/
+  bounded-retry ile TAM ikinci gecis yapar. Yol ayirt edici kanit:
+  DedupOkumaSayisi>=3 && SonIslenenOkumaSayisi>=3 — sonIslenen
+  MaxAsync hem uygulanan hem karantinaya dusen olayda ortaktir,
+  IkinciGecis (unique-ihlali yolu) bu sorguya hic ulasmaz.
+- Karar: advisory lock benimsenmiyor — §4.4 onkosulu ("dogal row lock
+  yoksa") saglanmiyor; dedup unique claim + xmin + bounded retry dogal
+  satir korumasi yeterli. Spec §5.4'e gerekce + yeniden-degerlendirme
+  tetikleyicisi yazildi; §7 izlenebilirlik satiri guncellendi.
+- Reviewer: codex, 2 tur -> TEMIZ (tur-1: niyet sayaci yalanci-kirmizi
+  + spec satiri uyumsuzlugu — sonIslenen sayacina gecildi).
+- Kanit: PR #136 (squash 209f290), CI 6/6; odakli Entegrasyon 24/24
+  (yaris testi 5x deterministik), Mimari 83/83, format temiz, Release
+  build 0 hata.
+- Calistirilmayan: tam Entegrasyon suite (1122) — 44 hata, tamami
+  Npgsql baglanti timeout'u (konteyner kaynak tukenmesi, diff disi);
+  tam Birim suite kosulmadi (degisiklik test-only).
+- Acik risk: xmin istisnasi EF interceptor hook'larina dusmuyor —
+  retry kaniti yapisal sayaclarla saglaniyor, istisna tipi dogrudan
+  gozlenemiyor.
+- Siradaki: TBP-176 negatif senaryolar (GS-TBP-176-*).
