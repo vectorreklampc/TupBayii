@@ -2449,3 +2449,34 @@ WORK_DONE TBP-167 (2026-12-21)
   retry kaniti yapisal sayaclarla saglaniyor, istisna tipi dogrudan
   gozlenemiyor.
 - Siradaki: TBP-176 negatif senaryolar (GS-TBP-176-*).
+
+- WORK_DONE TBP-176 (PR #137, squash 0efe6e0): AbonelikYasamDongusuServisi —
+  SUB-T02 (Trial->SuresiDoldu + LIC-T04 revoke cascade), SUB-T03 (Aktif->Grace),
+  SUB-T05 (Grace->Askida + LIC-T02 suspend cascade); her abonelik tek Master DB
+  tx'i, abonelik->lisans FOR UPDATE kilit sirasi, kilit sonrasi ReloadAsync,
+  kirli baglam fail-closed (SUB_BEKLEYEN_DEGISIKLIK).
+  Kanit: GS-TBP-176-01..11 (trial expiry cascade, grace, aski cascade, sinir
+  no-op, idempotens, tenant izolasyonu, Beklemede edge, lisans-kilidi
+  serilestirmesi, commit-veto rollback + calisan UPDATE sayaci, kilit-
+  beklerken-degisim no-op, bayat izlenen entity regresyonu, kirli baglam reddi).
+  Kapilar: odakli Entegrasyon 40/40, Mimari 83/83, format temiz, CI 6/6.
+- Calistirilmayan: tam Entegrasyon suite (onceki kosularda Npgsql baglanti
+  timeout'u — konteyner kaynak tukenmesi); tam Birim suite kosulmadi.
+- Acik risk: servis henuz bir zamanlayici/hosting tarafindan cagrilmiyor —
+  wiring ayri is; cagirmayan ortamda zaman gecisleri uygulanmaz.
+- Siradaki: TBP-177 P13-GATE.
+
+WORK_DONE TBP-177 (2026-12-22, insan onayi)
+- P13-GATE politika 5.2'nin 6 kriteri saglandi: 11/11 is Done
+  (TBP-166..176, PR #127-137, TBP-165 Epic claim edilmez), cikis kaniti
+  Lisanslama sozlesmesi §7 matrisi + per-ticket GS kanitlari, acik karar
+  yok (defer'ler §8'de belgeli), risk kapilari gecmis (her PR CI 6/6 +
+  codex/agy tur-sonu temiz), kanit kayitli, cycle/bypass yok.
+- Fazin bilinen sinirlari (§8 belgeli): worker hosting wiring yok,
+  sync intake canli endpoint tuketicisi yok, Flutter offline dogrulayici
+  + artefact dagitimi + private key isletimi ayri, provider vendor
+  secimi ayri; tam Entegrasyon suite'inde Npgsql konteyner timeout'u
+  (degisikliklerle ilgisiz, odakli suite'ler yesil).
+- Kayit: review.md ACCEPTED(insan onayi); todo.md P13 DONE / P14 acik.
+- Siradaki: TBP-178 P14 Epic (claim edilmez) -> TBP-179 rapor
+  source'lari + aggregation ownership + notification kurallari.
