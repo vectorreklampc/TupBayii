@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using TupBayiProje.Moduller.Customers.Altyapi;
+using TupBayiProje.Moduller.Licensing.Sozlesmeler;
 using TupBayiProje.Moduller.Pricing.Altyapi;
 using TupBayiProje.Moduller.Sync.Altyapi;
 using TupBayiProje.Moduller.Sync.Domain;
@@ -579,6 +580,108 @@ public sealed class SenkronVeritabaniTests(PostgreSqlKonteyneri postgreSql)
             }));
     }
 
+
+    private sealed class SahteLisansDenetimi(LisansDenetimSonucu sonuc) : ILisansDenetimiSozlesmesi
+    {
+        public Task<LisansDenetimSonucu> ErisimKontrolAsync(
+            Guid tenantId, Guid cihazId, CancellationToken iptal) => Task.FromResult(sonuc);
+    }
+
+    // TBP-174 / SOT-LIC-001 §4: lisans ret'i kalici kayitlanmaz — askidaki
+    // lisansin zardi istemci outbox'unda bekler; lisans Aktif'e donunce ayni
+    // zarf yeniden gonderilip normal akisa girer (§4 "kuyrukta kalir").
+    [Fact]
+    public async Task LisansAskidayken_RetKayitlanmazVeAktiflesinceKabulEdilir()
+    {
+        var (dize, tenantBaglami, cihazId, kullaniciId) = await SahneAsync();
+        var zarf = Zarf(cihazId, kullaniciId, tenantBaglami, 1);
+        var sonuc = await Alim(dize, tenantBaglami,
+                denetim: new SahteLisansDenetimi(LisansDenetimSonucu.Ret("LIC_SUSPENDED")))
+            .KomutAlAsync(zarf, kullaniciId);
+
+        Assert.Equal("Rejected", sonuc.Durum);
+        Assert.Equal("LIC_SUSPENDED", sonuc.TerminalKod);
+        Assert.False(sonuc.Replay);
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        Assert.Empty(await oku.SenkronKomutlar.ToListAsync());
+
+        // Lisans aktiflesti: ayni zarf kuyruktan tekrar geldi — kabul.
+        var sonraki = await Alim(dize, tenantBaglami,
+                denetim: new SahteLisansDenetimi(LisansDenetimSonucu.TamErisim))
+            .KomutAlAsync(zarf, kullaniciId);
+        Assert.Equal("KabulEdildi", sonraki.Durum);
+        Assert.Single(await oku.SenkronKomutlar.ToListAsync());
+    }
+
+    [Fact]
+    public async Task LisansLisExpiredVeYok_AyniKayitsizRetKalibi()
+    {
+        var (dize, tenantBaglami, cihazId, kullaniciId) = await SahneAsync();
+        var expired = await Alim(dize, tenantBaglami,
+                denetim: new SahteLisansDenetimi(LisansDenetimSonucu.Ret("LIC_EXPIRED")))
+            .KomutAlAsync(Zarf(cihazId, kullaniciId, tenantBaglami, 1, anahtar: "e-1"), kullaniciId);
+        var yok = await Alim(dize, tenantBaglami,
+                denetim: new SahteLisansDenetimi(LisansDenetimSonucu.Ret("LIC_YOK")))
+            .KomutAlAsync(Zarf(cihazId, kullaniciId, tenantBaglami, 2, anahtar: "e-2"), kullaniciId);
+
+        Assert.Equal("LIC_EXPIRED", expired.TerminalKod);
+        Assert.Equal("LIC_YOK", yok.TerminalKod);
+    }
+
+    [Fact]
+    public async Task DenetimBagliDegilse_EskiDavranisKorunur()
+    {
+        var (dize, tenantBaglami, cihazId, kullaniciId) = await SahneAsync();
+        var sonuc = await Alim(dize, tenantBaglami)
+            .KomutAlAsync(Zarf(cihazId, kullaniciId, tenantBaglami, 1), kullaniciId);
+
+        Assert.Equal("KabulEdildi", sonuc.Durum);
+    }
+
+    [Fact]
+    public async Task LisansAcik_KomutKabulEdilir()
+    {
+        var (dize, tenantBaglami, cihazId, kullaniciId) = await SahneAsync();
+        var sonuc = await Alim(dize, tenantBaglami,
+                denetim: new SahteLisansDenetimi(LisansDenetimSonucu.TamErisim))
+            .KomutAlAsync(Zarf(cihazId, kullaniciId, tenantBaglami, 1), kullaniciId);
+
+        Assert.Equal("KabulEdildi", sonuc.Durum);
+    }
+
+
+    [Fact]
+    public async Task KodsuzLisansRet_FailClosedGecersizKodu()
+    {
+        var (dize, tenantBaglami, cihazId, kullaniciId) = await SahneAsync();
+        var sonuc = await Alim(dize, tenantBaglami,
+                denetim: new SahteLisansDenetimi(new LisansDenetimSonucu(false, null)))
+            .KomutAlAsync(Zarf(cihazId, kullaniciId, tenantBaglami, 1), kullaniciId);
+
+        Assert.Equal("Rejected", sonuc.Durum);
+        Assert.Equal("LIC_DENETIM_GECERSIZ", sonuc.TerminalKod);
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        Assert.Empty(await oku.SenkronKomutlar.ToListAsync());
+    }
+
+    // Replay + aski: once kabul edilmis zarf lisans askidayken tekrar
+    // gelirse dedupe replay'i kazanir — kabul karari geri alinmaz.
+    [Fact]
+    public async Task AskidaykenOncekiKabulunReplayiYineKabulDoner()
+    {
+        var (dize, tenantBaglami, cihazId, kullaniciId) = await SahneAsync();
+        var zarf = Zarf(cihazId, kullaniciId, tenantBaglami, 1);
+        await Alim(dize, tenantBaglami).KomutAlAsync(zarf, kullaniciId);
+
+        var replay = await Alim(dize, tenantBaglami,
+                denetim: new SahteLisansDenetimi(LisansDenetimSonucu.Ret("LIC_SUSPENDED")))
+            .KomutAlAsync(zarf, kullaniciId);
+        Assert.True(replay.Replay);
+        Assert.Equal("KabulEdildi", replay.Durum);
+    }
+
     private sealed class SahteCozumleyici(KomutCozumSonuc sonuc) : ISenkronKomutCozumleyici
     {
         public Task<KomutCozumSonuc> CozAsync(SenkronZarf zarf, CancellationToken iptal) =>
@@ -605,8 +708,9 @@ public sealed class SenkronVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     private static SenkronKomutAlimi Alim(
         string dize,
         DogrulanmisTenantBaglami tenantBaglami,
-        ISenkronKomutCozumleyiciKutugu? kutugu = null) =>
-        new(BaglamOlustur(dize, tenantBaglami), new SabitZaman(Simdi), kutugu);
+        ISenkronKomutCozumleyiciKutugu? kutugu = null,
+        ILisansDenetimiSozlesmesi? denetim = null) =>
+        new(BaglamOlustur(dize, tenantBaglami), new SabitZaman(Simdi), kutugu, denetim);
 
     private static SenkronZarf Zarf(
         Guid cihazId,

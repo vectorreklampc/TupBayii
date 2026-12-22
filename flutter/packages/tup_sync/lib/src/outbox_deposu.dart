@@ -139,6 +139,11 @@ abstract interface class OutboxDeposu {
   /// `denemeSayisi` artar.
   Future<void> denemeBasarisiz(String komutId);
 
+  /// TBP-174 gecici lisans beklemesi: `Gonderiliyor` -> `Pending`,
+  /// `denemeSayisi` DEGISMEZ (askida gecirilen sure retry butcesini
+  /// harcamaz); `sonDenemeZamani` guncellenir.
+  Future<void> lisansBeklet(String komutId);
+
   /// §6 discard: yalniz `Rejected`/`Conflicted` icinde; kayit korunur,
   /// `discardZamani` yazilir, zarf aksiyon listesinden cikar.
   Future<void> discard(String komutId);

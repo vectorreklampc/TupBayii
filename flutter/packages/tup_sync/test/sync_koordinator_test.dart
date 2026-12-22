@@ -162,6 +162,12 @@ class _BellekDepo implements OutboxDeposu {
   }
 
   @override
+  Future<void> lisansBeklet(String komutId) async {
+    final z = _zarflar[komutId]!;
+    _zarflar[komutId] = z.kopya(durum: ZarfDurumu.pending);
+  }
+
+  @override
   Future<void> denemeBasarisiz(String komutId) async {
     final z = _zarflar[komutId]!;
     _zarflar[komutId] = OutboxZarf(
@@ -316,6 +322,30 @@ void main() {
     expect(rapor.geciciHata, 1);
     expect(rapor.durum, SyncDurumu.kismi);
   });
+
+  test(
+    'lisansBeklet: zarf pending kalir, butce harcanmaz, aktiflesince kabul',
+    () async {
+      await depo.ekle(_zarf(1));
+      gonderici.sonuclar.add(const SyncLisansBeklet('LIC_SUSPENDED'));
+      var rapor = await koor.senkronize(tenantId: _tenant, cihazId: _cihaz);
+      expect(rapor.lisansBeklet, 1);
+      expect(rapor.durum, SyncDurumu.kismi);
+      var zarf = await depo.zarfBul(_id(1));
+      expect(zarf!.durum, ZarfDurumu.pending);
+      expect(zarf.denemeSayisi, 0);
+
+      // Aski uzun surse de retry butcesi harcanmaz — kuyrukta kalir (§4).
+      gonderici.sonuclar.add(const SyncLisansBeklet('LIC_SUSPENDED'));
+      await koor.senkronize(tenantId: _tenant, cihazId: _cihaz);
+      expect((await depo.zarfBul(_id(1)))!.denemeSayisi, 0);
+
+      gonderici.sonuclar.add(const SyncKabul());
+      rapor = await koor.senkronize(tenantId: _tenant, cihazId: _cihaz);
+      expect(rapor.kabulEdildi, 1);
+      expect((await depo.zarfBul(_id(1)))!.durum, ZarfDurumu.kabulEdildi);
+    },
+  );
 
   test('bounded retry: maksDeneme ustu zarf atlanir', () async {
     await depo.ekle(_zarf(1, denemeSayisi: 5));

@@ -38,6 +38,15 @@ final class SyncConflict extends SyncSonuc {
   final String? mesaj;
 }
 
+/// Gecici lisans beklemesi (TBP-174, sozlesme §4): server `LIC_SUSPENDED`
+/// veya `LIC_YOK` dondurdugunde zarf terminale gitmez — `Pending`'e doner
+/// ve deneme bütcesi harcanmaz; lisans Aktif'e donunce normal akis surer.
+/// `LIC_EXPIRED`/`DEV_REVOKED` terminaldir ve [SyncRet] olarak tasinir.
+final class SyncLisansBeklet extends SyncSonuc {
+  const SyncLisansBeklet(this.kod);
+  final String kod;
+}
+
 /// Gecici hata (timeout, 5xx, ag): zarf `Pending`'e doner, backoff uygulanir.
 final class SyncGeciciHata extends SyncSonuc {
   const SyncGeciciHata([this.mesaj]);
