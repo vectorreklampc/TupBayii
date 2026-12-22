@@ -62,8 +62,8 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         Assert.True(await TabloVarMiAsync(dize, "satis_kalemi"));
         Assert.True(await TabloVarMiAsync(dize, "satis_odeme"));
         // TenantOps 8 + Customers 5 + Pricing 1 + Cylinders 4 +
-        // Inventory 6 + Accounting 6 + Sales 4.
-        Assert.Equal(35, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
+        // Inventory 6 + Accounting 6 + Sales 5.
+        Assert.Equal(36, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
     }
 
     [Fact]
@@ -2645,6 +2645,27 @@ public sealed class SatisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
             baglanti, null, fikstur.IsletmeId, fikstur.KasaId,
             KasaHareket.IsGunuTuret(Simdi));
         Assert.Equal(0m, ozet.BeklenenNakit);
+    }
+
+    [Fact]
+    public async Task TaslakOlusturAsync_RezerveTersPrefixliAnahtar_KararliHataIleReddedilir()
+    {
+        // TBP-181: client anahtari 'satis-ters:' prefix'ini tasiyamaz —
+        // rapor_satis_gun brut filtresi ('satis-ters:%') spooflanip
+        // tamamlanan satisin rapordan dusmesi engellenir.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami);
+
+        await using var baglam = BaglamOlustur(dize, tenantBaglami);
+        var servis = ServisOlustur(baglam, tenantBaglami);
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await servis.TaslakOlusturAsync(
+                fikstur.IsletmeId, fikstur.MusteriId,
+                [new SatisServisi.SatisKalemiGirdisi(fikstur.TupTuruId, 1, 500m)],
+                [new SatisServisi.SatisOdemeGirdisi(OdemeTuru.Nakit, 500m)],
+                $"satis-ters:{Guid.NewGuid()}", Simdi));
+        Assert.StartsWith("SATIS_ANAHTAR_REZERVE", hata.Message);
     }
 
     private sealed record Fikstur(

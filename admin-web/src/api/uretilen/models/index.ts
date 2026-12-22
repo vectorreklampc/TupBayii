@@ -42,6 +42,8 @@ export * from "./ParolaDegistirmeIstegi";
 export * from "./ParolaDegistirmeYaniti";
 export * from "./Satis";
 export * from "./SatisDurumu";
+export * from "./SatisGunlukRapor";
+export * from "./SatisGunlukRaporSatiri";
 export * from "./SatisIptalIstegi";
 export * from "./SatisKalemiIstegi";
 export * from "./SatisKalemiSonucu";

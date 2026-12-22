@@ -2810,6 +2810,72 @@
           }
         }
       }
+    },
+    "/api/v1/satis-raporlari/gunluk": {
+      "get": {
+        "operationId": "getSatisGunlukRapor",
+        "summary": "Gunluk satis raporu: Sales domain projectioni (rapor_satis_gun). Response uretilmeZamani + kaynakVersiyon damgasi tasir; projection hic uretmediyse RAPOR_KAYNAK_YOK.",
+        "x-collection": false,
+        "parameters": [
+          {
+            "name": "baslangic",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Kapali aralik baslangici (YYYY-MM-DD); en fazla 92 gunluk pencere."
+          },
+          {
+            "name": "bitis",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Kapali aralik bitisi (YYYY-MM-DD)."
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Gunluk satis rapor satirlari.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SatisGunlukRapor"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "404": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      }
     }
   },
   "tags": [
@@ -4478,6 +4544,93 @@
           },
           "teslimat": {
             "$ref": "#/components/schemas/YoneticiDashboardTeslimat"
+          }
+        }
+      },
+      "SatisGunlukRaporSatiri": {
+        "type": "object",
+        "required": [
+          "isGunu",
+          "tamamlananAdet",
+          "tamamlananTutar",
+          "nakitTutar",
+          "kartTutar",
+          "bankaTutar",
+          "cariTutar",
+          "iptalAdet",
+          "iptalTutar",
+          "tersAdet",
+          "tersTutar"
+        ],
+        "properties": {
+          "isGunu": {
+            "type": "string",
+            "format": "date"
+          },
+          "tamamlananAdet": {
+            "type": "integer"
+          },
+          "tamamlananTutar": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "nakitTutar": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "kartTutar": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "bankaTutar": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "cariTutar": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "iptalAdet": {
+            "type": "integer"
+          },
+          "iptalTutar": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "tersAdet": {
+            "type": "integer"
+          },
+          "tersTutar": {
+            "$ref": "#/components/schemas/ParaTutari"
+          }
+        }
+      },
+      "SatisGunlukRapor": {
+        "type": "object",
+        "required": [
+          "uretilmeZamani",
+          "kaynakVersiyon",
+          "baslangic",
+          "bitis",
+          "satirlar"
+        ],
+        "properties": {
+          "uretilmeZamani": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "kaynakVersiyon": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Projectionin en son kaynak gecis zamani (rapor_satis_gun.guncelleme_zamani max)."
+          },
+          "baslangic": {
+            "type": "string",
+            "format": "date"
+          },
+          "bitis": {
+            "type": "string",
+            "format": "date"
+          },
+          "satirlar": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SatisGunlukRaporSatiri"
+            }
           }
         }
       }

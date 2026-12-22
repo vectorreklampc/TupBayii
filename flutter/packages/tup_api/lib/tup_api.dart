@@ -53,6 +53,8 @@ export 'package:tup_api/src/generated/model/parola_degistirme_istegi.dart';
 export 'package:tup_api/src/generated/model/parola_degistirme_yaniti.dart';
 export 'package:tup_api/src/generated/model/satis.dart';
 export 'package:tup_api/src/generated/model/satis_durumu.dart';
+export 'package:tup_api/src/generated/model/satis_gunluk_rapor.dart';
+export 'package:tup_api/src/generated/model/satis_gunluk_rapor_satiri.dart';
 export 'package:tup_api/src/generated/model/satis_iptal_istegi.dart';
 export 'package:tup_api/src/generated/model/satis_kalemi_istegi.dart';
 export 'package:tup_api/src/generated/model/satis_kalemi_sonucu.dart';

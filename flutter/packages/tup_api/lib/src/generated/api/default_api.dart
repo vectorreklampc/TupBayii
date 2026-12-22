@@ -44,6 +44,7 @@ import 'package:tup_api/src/generated/model/parola_degistirme_istegi.dart';
 import 'package:tup_api/src/generated/model/parola_degistirme_yaniti.dart';
 import 'package:tup_api/src/generated/model/satis.dart';
 import 'package:tup_api/src/generated/model/satis_durumu.dart';
+import 'package:tup_api/src/generated/model/satis_gunluk_rapor.dart';
 import 'package:tup_api/src/generated/model/satis_iptal_istegi.dart';
 import 'package:tup_api/src/generated/model/satis_tamamlama_istegi.dart';
 import 'package:tup_api/src/generated/model/satis_taslak_tamamlama_istegi.dart';
@@ -1510,6 +1511,91 @@ class DefaultApi {
     }
 
     return Response<Satis>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
+  /// Gunluk satis raporu: Sales domain projectioni (rapor_satis_gun). Response uretilmeZamani + kaynakVersiyon damgasi tasir; projection hic uretmediyse RAPOR_KAYNAK_YOK.
+  ///
+  ///
+  /// Parameters:
+  /// * [baslangic] - Kapali aralik baslangici (YYYY-MM-DD); en fazla 92 gunluk pencere.
+  /// * [bitis] - Kapali aralik bitisi (YYYY-MM-DD).
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [SatisGunlukRapor] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<SatisGunlukRapor>> getSatisGunlukRapor({
+    required DateTime baslangic,
+    required DateTime bitis,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/api/v1/satis-raporlari/gunluk';
+    final _options = Options(
+      method: r'GET',
+      headers: <String, dynamic>{...?headers},
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      validateStatus: validateStatus,
+    );
+
+    final _queryParameters = <String, dynamic>{
+      r'baslangic': baslangic,
+      r'bitis': bitis,
+    };
+
+    final _response = await _dio.request<Object>(
+      _path,
+      options: _options,
+      queryParameters: _queryParameters,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    SatisGunlukRapor? _responseData;
+
+    try {
+      final rawData = _response.data;
+      _responseData = rawData == null
+          ? null
+          : deserialize<SatisGunlukRapor, SatisGunlukRapor>(
+              rawData,
+              'SatisGunlukRapor',
+              growable: true,
+            );
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<SatisGunlukRapor>(
       data: _responseData,
       headers: _response.headers,
       isRedirect: _response.isRedirect,
