@@ -112,6 +112,25 @@ kararı olarak kullanılmaz.
 | `DEV-T03` | `Askida` | `Aktif` | Operatör command'ı veya lisans `Aktif` | `DEV-T01` guard'ları yeniden doğrulanır (limit dahil) |
 | `DEV-T04` | `Kayitli`, `Aktif`, `Askida` | `GeriAlindi` | Operatör revoke veya lisans `GeriAlindi` | Terminaldir; cihaz kaydı yeniden aktive edilemez — yeni kayıt yeni `Cihaz` satırıdır |
 
+Uygulama notu (TBP-173): `aktifCihazSayisi` yalnız `Aktif` cihazları sayar
+(`Kayitli`, `Askida`, `GeriAlindi` saymaz). Aktivasyon, askı ve revoke
+komutları tek Master DB transaction'ında çalışır; aynı lisansa ait tüm
+komutlar `lisans` satırını `SELECT ... FOR UPDATE` ile sıralar, böylece limit
+sayımı kilit altında yapılır ve eşzamanlı aktivasyonlar limiti aşamaz.
+Lisans/cihaz komutları aynı `DbContext` üzerinde çağıranın hazırladığı
+abonelik geçişiyle tek `SaveChanges`'te commit edilir (`LIC-T02` atomikliği:
+çağıran `abonelik.AskiyaAl` + lisans komutunu aynı context'te yapar);
+lisans/cihaz kayıtlarında bekleyen değişiklik varken komut
+`DEV_BEKLEYEN_DEGISIKLIK` ile fail-closed reddedilir. Cihaz geçişlerinin
+control-plane audit kaydı (aktör/correlation) endpoint ve audit kompozisyonu
+gelince ayrı iş olarak bağlanır; bu ticket audit yazmaz.
+Lisans askısı `Aktif` cihazları, lisans revoke'u tüm canlı cihazları aynı
+transaction'da toplu geçirir. Lisans `Aktif`'e dönünce cihazlar otomatik
+aktive edilmez; her cihaz için `DEV-T03` operatör komutu ve limit
+doğrulaması gerekir (fail-closed). Kararlı kodlar: `CIHAZ_LIMIT_ASIMI`,
+`DEV_LISANS_AKTIF_DEGIL`, `DEV_LISANS_GERI_ALINDI`, `DEV_BULUNAMADI`,
+`DEV_GECIS_GECERSIZ`, `LIC_GECIS_GECERSIZ`.
+
 `cihazLimiti`, `trialSuresi`, `graceSuresi` ve `donemSuresi` plan
 parametresidir — değerler `Abonelik`/plan kaydında taşınır, bu sözleşme
 mekanizmayı sabitler; sayısal değerler operatör/politika kararıdır (§8).
