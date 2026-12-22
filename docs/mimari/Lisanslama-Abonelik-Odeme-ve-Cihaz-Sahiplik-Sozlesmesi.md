@@ -68,6 +68,16 @@ joker transition yoktur.
 `Trial`/`Aktif`/`Grace` yazma erişimi açık; `Askida`, `Iptal`,
 `SuresiDoldu` erişim etkisi §4 matrisindedir.
 
+**Zaman-tabanlı orkestrasyon (TBP-176):** `SUB-T02/T03/T05` geçişleri
+`AbonelikYasamDongusuServisi.ZamanlanmisGecisleriUygulaAsync` ile uygulanır
+(gerçek zamanlayıcı/hosting ayrı iş). Her abonelik `FOR UPDATE` kilitlenir,
+koşul kilit altında yeniden doğrulanır; `SUB-T02` LIC-T04 cascade'ini
+(lisans `GeriAlindi` + canlı cihazlar `GeriAlindi`), `SUB-T05` LIC-T02
+cascade'ini (Aktif lisans `Askida` + Aktif cihazlar `Askida`) abonelik
+geçişiyle aynı commit'te uygular. Lisans grafiği `Beklemede→Askida`
+tanımlamadığı için `Beklemede` lisans `SUB-T05`'te dokunulmaz kalır.
+Kanıt: `GS_TBP_176_01..06`.
+
 ### 2.2 `SM-LIC-001` — Lisans
 
 | Alan | Değer |

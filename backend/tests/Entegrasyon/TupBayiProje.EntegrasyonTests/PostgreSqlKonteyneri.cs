@@ -71,9 +71,12 @@ public sealed class PostgreSqlKonteyneri : IAsyncLifetime
             .UseNpgsql(baglantiDizesi)
             .Options);
 
-    public static LicensingMasterVeritabaniBaglami LicensingBaglamiOlustur(string baglantiDizesi) =>
+    public static LicensingMasterVeritabaniBaglami LicensingBaglamiOlustur(
+        string baglantiDizesi,
+        params IInterceptor[] yakalayicilar) =>
         new(new DbContextOptionsBuilder<LicensingMasterVeritabaniBaglami>()
             .UseNpgsql(baglantiDizesi)
+            .AddInterceptors(yakalayicilar)
             .Options);
 
     public static BillingMasterVeritabaniBaglami BillingBaglamiOlustur(string baglantiDizesi) =>
