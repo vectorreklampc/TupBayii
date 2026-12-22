@@ -784,3 +784,11 @@ acildi.
   §5.4 notu ve §7 satiri kodla uyumlu.
 - Reviewer: codex, 2 tur -> TEMIZ. Kanit: PR #136 (squash 209f290),
   CI 6/6.
+
+- ACCEPTED TBP-176 (PR #137). Reviewer: codex, 4 tur -> TEMIZ.
+  Tur bulgulari (giderildi): cascade'de lisans FOR UPDATE eksikligi (eszamanli
+  aktivasyon sizintisi), tam-cihaz-taramasi, eszamanli revoke catismasi
+  (lisans komutu state kosullu oldu), izlenen entity'nin EF onbelleginden
+  donmesi (kilit sonrasi ReloadAsync), kirli baglamda sessiz veri kaybi
+  (fail-closed ret), zayif rollback kaniti (commit veto + calisan UPDATE
+  sayaci). Kanit: GS-TBP-176-01..11, CI 6/6.

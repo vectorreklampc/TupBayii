@@ -2449,3 +2449,19 @@ WORK_DONE TBP-167 (2026-12-21)
   retry kaniti yapisal sayaclarla saglaniyor, istisna tipi dogrudan
   gozlenemiyor.
 - Siradaki: TBP-176 negatif senaryolar (GS-TBP-176-*).
+
+- WORK_DONE TBP-176 (PR #137, squash 0efe6e0): AbonelikYasamDongusuServisi —
+  SUB-T02 (Trial->SuresiDoldu + LIC-T04 revoke cascade), SUB-T03 (Aktif->Grace),
+  SUB-T05 (Grace->Askida + LIC-T02 suspend cascade); her abonelik tek Master DB
+  tx'i, abonelik->lisans FOR UPDATE kilit sirasi, kilit sonrasi ReloadAsync,
+  kirli baglam fail-closed (SUB_BEKLEYEN_DEGISIKLIK).
+  Kanit: GS-TBP-176-01..11 (trial expiry cascade, grace, aski cascade, sinir
+  no-op, idempotens, tenant izolasyonu, Beklemede edge, lisans-kilidi
+  serilestirmesi, commit-veto rollback + calisan UPDATE sayaci, kilit-
+  beklerken-degisim no-op, bayat izlenen entity regresyonu, kirli baglam reddi).
+  Kapilar: odakli Entegrasyon 40/40, Mimari 83/83, format temiz, CI 6/6.
+- Calistirilmayan: tam Entegrasyon suite (onceki kosularda Npgsql baglanti
+  timeout'u — konteyner kaynak tukenmesi); tam Birim suite kosulmadi.
+- Acik risk: servis henuz bir zamanlayici/hosting tarafindan cagrilmiyor —
+  wiring ayri is; cagirmayan ortamda zaman gecisleri uygulanmaz.
+- Siradaki: TBP-177 P13-GATE.
