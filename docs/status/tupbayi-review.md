@@ -739,3 +739,48 @@ acildi.
   farkli-niyet senaryosunda assert ediliyor; ayni-niyet yolu
   DedupOkumaSayisi >= 3 ile kanitlaniyor.
 - Kanit: PR #132 (squash 0d9d822), CI 6/6, codex 3 tur sonrasi TEMIZ.
+
+### REVIEW | TBP-172 | 2026-12-22 | ACCEPTED
+- Offline lisans kaniti Licensing uretimli, cihaza/tenant'a bagli, imzali
+  ve dogrulama fail-closed; istemci otorite degil. Imza, kid bilinmiyor,
+  sure, cihaz/tenant uyumsuzlugu, saat geri ve askida/geri alindi negatif
+  testleri mevcut.
+- Sure karari ilerleyen zamanla (max(sonGorulen, simdi)) verildiginden
+  bitis aninda tolerans icinde saat geri alma yeniden gecerlilik uretmez.
+- Acik risk: sonGorulen kalici saklamasi ve Flutter dogrulayici kapsam disi.
+- Kanit: PR #133 (squash 5c86aac), CI 6/6, codex 3 tur sonrasi TEMIZ.
+
+### REVIEW | TBP-173 | 2026-12-22 | ACCEPTED
+- Limit guard'i kilitsiz check-then-act degil: FOR UPDATE altinda sayim;
+  deterministik yaris testi (pg_stat_activity ile tum komutlarin kilitte
+  beklemesi kanitli; kilit kaldirilinca test duser).
+- Tenant siniri: kilit ve tum transaction ici sorgular tenant_id ile sinirli;
+  cross-tenant kayit DEV_BULUNAMADI.
+- Atomiclik: abonelik+lisans+cihaz gecisleri tek SaveChanges; kirli context
+  sessiz commit yerine fail-closed.
+- Acik risk: control-plane audit kaydi henuz yazilmiyor (endpoint/aktor
+  kompozisyonu gelince ayri is; handoff'ta kayitli).
+- Kanit: PR #134 (squash e5f0aa4), CI 6/6, codex tur-1 bulgulari kapali,
+  agy tur-2 TEMIZ.
+
+### REVIEW | TBP-174 | 2026-12-22 | ACCEPTED
+- Tek karar noktasi: matris Licensing'de uretilir, Sync yalniz port tasir;
+  Sozlesmeler yalniz primitif — modul siniri korunur (Mimari 83/83).
+- 'Kuyrukta kalir' kanitli: lisans ret'i kayitlanmaz; LIC_SUSPENDED
+  istemcide Pending + deneme butcesi harcanmaz; aktiflesince ayni zarf
+  kabul (server + istemci testleri).
+- Acik risk: sync intake'in canli endpoint tuketici yok; denetim bagli
+  degilse intake eski davranisi surdurur (secilen ara-donem tasarlama —
+  sozlesme notu + handoff).
+- Kanit: PR #135 (squash ea3a72f), CI 6/6, codex 5 tur -> TEMIZ.
+
+### REVIEW | TBP-175 | 2026-12-22 | ACCEPTED
+- Deterministik kanit: niyet-resolve rendezvous iki tx'i ayni stale
+  xmin ile yazdiriyor — kaybedenin UPDATE'i 0 satir, retry sonucu tek
+  {Islendi, SirasiBelirsiz} kumesi + 2 artefakt + tek terminal state.
+- Yol ayirt edici sayac dogru: sonIslenen okumasi iki dalda da ortak,
+  IkinciGecis'e ulasmaz — seri calismada sayac 2'de kalir.
+- Karar kaydi: advisory lock benimsenmiyor (§4.4 onkosulu yok); spec
+  §5.4 notu ve §7 satiri kodla uyumlu.
+- Reviewer: codex, 2 tur -> TEMIZ. Kanit: PR #136 (squash 209f290),
+  CI 6/6.

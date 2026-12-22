@@ -2359,3 +2359,93 @@ WORK_DONE TBP-167 (2026-12-21)
 - Kanit: PR #132 (squash 0d9d822), CI 6/6, Entegrasyon tam 39/39,
   format temiz.
 - Siradaki: TBP-172 signed offline license ve clock-tamper korumasi.
+
+### WORK_DONE | TBP-172 | 2026-12-22
+- Signed offline license: ECDSA P-256 / SHA-256 / IEEE P1363, 7 gun
+  gecerlilik, monoton sonGorulen + 5 dk skew, kid ile coklu aktif public
+  key (rotasyon). Human Gate kararlari ADR-010 ve sozlesmeye islendi;
+  ADR-010 durumu Onerildi kaldi.
+- Domain: OfflineLisansArtefakti (kanonik bayt), OfflineLisansDogrulayici
+  (fail-closed, kararli OFFLINE_* kodlari). Altyapi: OfflineLisansUretici
+  (yalniz Aktif cihaz+lisans; private key IOfflineLisansImzalayici arkasinda).
+- Reviewer: codex 3 tur -> TEMIZ (sure dolunca saat geri alma, 7 gun ust
+  siniri, P-256 egri zorunlulugu uretici+dogrulayici, tolerans icinde
+  geri alma).
+- Kanit: PR #133 (squash 5c86aac), CI 6/6, Licensing birim 61/61,
+  uretici entegrasyon 9/9, Mimari 83/83, format temiz. Tam entegrasyon
+  suite'i calistirilmadi (kullanici kapsami: yalniz degisenler).
+- Kapsam disi/kalan risk: Flutter dogrulayici, dagitim endpoint'i, private
+  key saklama/rotasyon operasyonu ve sonGorulen kalici saklama ayri ticket;
+  offline revoke gecikmesi en fazla 7 gun, sunucu sync kabulu bagimsiz.
+- Siradaki: TBP-173 cihaz aktivasyon, limit ve revoke yasam dongusu.
+
+### WORK_DONE | TBP-173 | 2026-12-22
+- SM-DEV-001 DEV-T01..T04: CihazYasamDongusuServisi — kaydet/aktiflestir/
+  askiya al/geri al + lisans askisi ve revoke'unda cihazlara toplu yayilim,
+  hepsi tek Master DB transaction'inda.
+- Limit yarisi: lisans satirini tenant_id ile sinirli SELECT ... FOR UPDATE
+  ile kilitleyip Aktif cihaz sayimi kilit altinda (CIHAZ_LIMIT_ASIMI).
+- Gecis gecerliligi guard'lardan once (standardi §4); kirli Lisans/Cihaz
+  context'i DEV_BEKLEYEN_DEGISIKLIK ile fail-closed; abonelik gecisi +
+  lisans komutu ayni context'te tek SaveChanges (LIC-T02 atomikligi).
+- Reviewer: codex tur-1 (3 P1, 2 P2), agy tur-2 TEMIZ. Codex kotasi
+  dolunca kullanici karariyla agy'ye gecildi.
+- Kanit: PR #134 (squash e5f0aa4), CI 6/6 (ilk backend run'inda
+  DockerWrappedSecretTeslimTests runner imaji eksikligiyle dustu, rerun
+  gecti — diff disi), odakli entegrasyon 29/29, Mimari 83/83, Licensing
+  birim 61/61, format temiz. Yaris testleri kilit kaldirilarak duser
+  (mutasyonla dogrulandi).
+- Acik risk: cihaz gecislerinin control-plane audit'i yazilmiyor —
+  Audit modulu Sunum kompozisyon kokunde baglaniyor, aktor/correlation
+  endpoint olmadan yok; sozlesme notunda belgelendi.
+- Siradaki: TBP-174 lisans enforcement ve read-only politikasi.
+
+### WORK_DONE | TBP-174 | 2026-12-22
+- §4 lisans enforcement: tek karar noktasi Licensing
+  (ILisansDenetimiSozlesmesi + LisansDenetimi; yeni Sozlesmeler projesi).
+  Karar cihazdan lisansId'ye iner — GeriAlindi + yeni lisans birlikte
+  kalabilir. Matris: Aktif->Acik, Askida->LIC_SUSPENDED,
+  Beklemede/GeriAlindi->LIC_EXPIRED, lisans yok->LIC_YOK, cihaz Aktif
+  degil/kayitsiz->DEV_REVOKED.
+- Sync intake: dedupe sonrasi non-recorded enforcement ret'i — askidaki
+  zarf istemci outbox'inda bekler (§4 'kuyrukta kalir'); replay-dedupe
+  askida bile replay kazanir. Kodsuz ret LIC_DENETIM_GECERSIZ fail-closed.
+- Istemci SyncLisansBeklet: LIC_SUSPENDED/LIC_YOK Pending + deneme butcesi
+  korunur (OutboxDeposu.lisansBeklet + Drift impl + SyncRapor sayaci);
+  LIC_EXPIRED/DEV_REVOKED terminal SyncRet. HTTP gonderici endpoint
+  ticket'inda eslemeyi yapacak.
+- DI: Program.cs ILisansDenetimiSozlesmesi->LisansDenetimi. Intake'in
+  endpoint tuketici hala yok — bilinen ara-donem sinir (sozlesme §4 notu).
+- Reviewer: codex, 5 tur -> TEMIZ (coklu-lisans, kuyruk-hayatta-kalma,
+  kod-maskesi, kodsuz-ret, doc uyumsuzlugu hepsi kapali).
+- Kanit: PR #135 (squash ea3a72f), CI 6/6; Entegrasyon 41/41, Mimari
+  83/83, Licensing birim 61/61, tup_sync 60/60, tup_database 40/40,
+  dart+dotnet format temiz.
+- Siradaki: TBP-175 odeme eszamanlilik/advisory-lock dogrulamasi.
+
+### WORK_DONE | TBP-175 | 2026-12-22
+- §5.4 eszamanlilik kaniti: ayni niyete iki FARKLI provider olayi
+  eszamanli — sonuc kumesi deterministik {Islendi, SirasiBelirsiz},
+  iki artefakt kalici, niyet tek terminal state.
+- DedupOkumaBariyeri: dedup + niyet-resolve (LIMIT 2) SELECT'lerinde
+  rendezvous — iki tx ayni stale xmin ile yazar; kaybeden xmin/
+  bounded-retry ile TAM ikinci gecis yapar. Yol ayirt edici kanit:
+  DedupOkumaSayisi>=3 && SonIslenenOkumaSayisi>=3 — sonIslenen
+  MaxAsync hem uygulanan hem karantinaya dusen olayda ortaktir,
+  IkinciGecis (unique-ihlali yolu) bu sorguya hic ulasmaz.
+- Karar: advisory lock benimsenmiyor — §4.4 onkosulu ("dogal row lock
+  yoksa") saglanmiyor; dedup unique claim + xmin + bounded retry dogal
+  satir korumasi yeterli. Spec §5.4'e gerekce + yeniden-degerlendirme
+  tetikleyicisi yazildi; §7 izlenebilirlik satiri guncellendi.
+- Reviewer: codex, 2 tur -> TEMIZ (tur-1: niyet sayaci yalanci-kirmizi
+  + spec satiri uyumsuzlugu — sonIslenen sayacina gecildi).
+- Kanit: PR #136 (squash 209f290), CI 6/6; odakli Entegrasyon 24/24
+  (yaris testi 5x deterministik), Mimari 83/83, format temiz, Release
+  build 0 hata.
+- Calistirilmayan: tam Entegrasyon suite (1122) — 44 hata, tamami
+  Npgsql baglanti timeout'u (konteyner kaynak tukenmesi, diff disi);
+  tam Birim suite kosulmadi (degisiklik test-only).
+- Acik risk: xmin istisnasi EF interceptor hook'larina dusmuyor —
+  retry kaniti yapisal sayaclarla saglaniyor, istisna tipi dogrudan
+  gozlenemiyor.
+- Siradaki: TBP-176 negatif senaryolar (GS-TBP-176-*).
