@@ -802,3 +802,19 @@ acildi.
   endpoint tuketicisi, Flutter offline dogrulayici, provider vendor
   secimi — sonraki fazlarin/ayri ticket'larin kapsami.
 - Siradaki: P14 giris GATE'leri karsili — TBP-178'den devam.
+
+### REVIEW | TBP-179 | 2026-12-22 | ACCEPTED
+- Doc-only sozlesme ticket'i: rapor source'lari, aggregation ownership,
+  notification kurallari. Reviewer: codex, 7 tur -> TEMIZ.
+- Tur bulgulari (giderildi): INV-REP/INV-NOT ilani kayit-defteri paritesi +
+  INV-GOV-002 yetkisi gerektiriyordu (Global_Invariantlar eklentisi geri
+  alindi, kayit deferred); operator bildiriminin Master DB vaadi kapali
+  whitelist'i ihlal ediyordu (ayri SOT kararina deferred); SOT-INV-003
+  projection authoritative sutundan cikarildi; SOT-OBS-001 fiziksel kaynagi
+  Telemetry store olarak ayrildi; damga kurallari kalici projection vs
+  anlik kompozisyon icin tutarli hale getirildi; ayrı report store'a
+  INV-TEN-001 paritesi eklendi; dis kanal at-least-once + idempotency-key
+  kurali yazildi; Susturuldu terminal state'i Karantina'dan ayrildi.
+- Kanit: PR #138 (squash 5cc0956), CI 6/6. Test/harness kapsami yok
+  (doc-only; calistirilmadi).
+- Siradaki: TBP-180 yonetici dashboard'u.

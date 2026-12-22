@@ -2769,6 +2769,47 @@
           }
         }
       }
+    },
+    "/api/v1/yonetici-dashboard": {
+      "get": {
+        "operationId": "getYoneticiDashboard",
+        "summary": "Yonetici dashboard kompozisyonu: Reporting modulunun cross-domain anlik query response ciktisi (SOT-REP-001). Her kart uretilmeZamani tasir; finans karti ayrica kaynakVersiyon tasir.",
+        "x-collection": false,
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Yonetici dashboard kartlari.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YoneticiDashboard"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      }
     }
   },
   "tags": [
@@ -4268,6 +4309,175 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          }
+        }
+      },
+      "YoneticiDashboardSatis": {
+        "type": "object",
+        "required": [
+          "tamamlananAdet",
+          "tamamlananTutar",
+          "iptalAdet",
+          "uretilmeZamani"
+        ],
+        "properties": {
+          "tamamlananAdet": {
+            "type": "integer",
+            "description": "Gun icinde TamamlanmaZamani dusen satis adedi."
+          },
+          "tamamlananTutar": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "iptalAdet": {
+            "type": "integer",
+            "description": "Gun icinde IptalZamani dusen iptal adedi."
+          },
+          "uretilmeZamani": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "YoneticiDashboardStok": {
+        "type": "object",
+        "required": [
+          "doluAdet",
+          "bosAdet",
+          "uretilmeZamani"
+        ],
+        "properties": {
+          "doluAdet": {
+            "type": "integer"
+          },
+          "bosAdet": {
+            "type": "integer"
+          },
+          "uretilmeZamani": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "YoneticiDashboardFinans": {
+        "type": "object",
+        "required": [
+          "sonIsGunu",
+          "nakitGiris",
+          "nakitCikis",
+          "kartToplam",
+          "bankaToplam",
+          "kasaGunSatirSayisi",
+          "cariNetBakiye",
+          "cariMusteriSayisi",
+          "uretilmeZamani"
+        ],
+        "properties": {
+          "sonIsGunu": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "En yeni RaporKasaGun is gunu; projection henuz uretmediyse null."
+          },
+          "nakitGiris": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "nakitCikis": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "kartToplam": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "bankaToplam": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "kasaGunSatirSayisi": {
+            "type": "integer"
+          },
+          "cariNetBakiye": {
+            "$ref": "#/components/schemas/ParaTutari",
+            "description": "RaporCariBakiye toplami; otorite cari ledger (SOT-ACC-001)."
+          },
+          "cariMusteriSayisi": {
+            "type": "integer"
+          },
+          "uretilmeZamani": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "kaynakVersiyon": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Kaynak projection damgasi (sozlesme 4)."
+          }
+        }
+      },
+      "YoneticiDashboardTeslimat": {
+        "type": "object",
+        "required": [
+          "bekleyenAdet",
+          "yuklenenAdet",
+          "yoldaAdet",
+          "teslimEdilenAdet",
+          "basarisizAdet",
+          "uretilmeZamani"
+        ],
+        "properties": {
+          "bekleyenAdet": {
+            "type": "integer",
+            "description": "Planlandi durumundaki teslimatlar (anlik)."
+          },
+          "yuklenenAdet": {
+            "type": "integer"
+          },
+          "yoldaAdet": {
+            "type": "integer"
+          },
+          "teslimEdilenAdet": {
+            "type": "integer",
+            "description": "KapanisZamani gun icinde dusen TeslimEdildi adedi."
+          },
+          "basarisizAdet": {
+            "type": "integer",
+            "description": "KapanisZamani gun icinde dusen Basarisiz adedi."
+          },
+          "uretilmeZamani": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "YoneticiDashboard": {
+        "type": "object",
+        "required": [
+          "uretilmeZamani",
+          "gun",
+          "satis",
+          "stok",
+          "finans",
+          "teslimat"
+        ],
+        "properties": {
+          "uretilmeZamani": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "gun": {
+            "type": "string",
+            "format": "date",
+            "description": "Dashboardun raporladigi is gunu (sunucu UTC)."
+          },
+          "satis": {
+            "$ref": "#/components/schemas/YoneticiDashboardSatis"
+          },
+          "stok": {
+            "$ref": "#/components/schemas/YoneticiDashboardStok"
+          },
+          "finans": {
+            "$ref": "#/components/schemas/YoneticiDashboardFinans"
+          },
+          "teslimat": {
+            "$ref": "#/components/schemas/YoneticiDashboardTeslimat"
           }
         }
       }

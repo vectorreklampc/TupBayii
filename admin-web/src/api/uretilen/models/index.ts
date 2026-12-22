@@ -66,3 +66,8 @@ export * from "./TupTuru";
 export * from "./Urun";
 export * from "./UrunFiyati";
 export * from "./VadeAsimDilimi";
+export * from "./YoneticiDashboard";
+export * from "./YoneticiDashboardFinans";
+export * from "./YoneticiDashboardSatis";
+export * from "./YoneticiDashboardStok";
+export * from "./YoneticiDashboardTeslimat";
