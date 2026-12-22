@@ -2480,3 +2480,39 @@ WORK_DONE TBP-177 (2026-12-22, insan onayi)
 - Kayit: review.md ACCEPTED(insan onayi); todo.md P13 DONE / P14 acik.
 - Siradaki: TBP-178 P14 Epic (claim edilmez) -> TBP-179 rapor
   source'lari + aggregation ownership + notification kurallari.
+
+WORK_DONE TBP-179 (2026-12-22)
+- Spec-only ticket: kod degisikligi yok; test/harness kapsami yok
+  (calistirilmadi — calistirilacak test bulunmuyor).
+- PR: #138 (squash 5cc0956), branch feature/tbp-179-rapor-bildirim-sozlesmesi,
+  worktree .worktrees/tbp-179 (temizlendi).
+- Teslim: docs/mimari/Rapor-ve-Bildirim-Sahiplik-ve-Durum-Sozlesmesi.md (yeni);
+  SOT-REP-001/SOT-NOT-001 satirlari daraltilip sozlesmeye baglandi.
+- Kararlar: hibrit aggregation (domain-ici rapor sahip domain'de — Accounting
+  RaporKasaGun/RaporCariBakiye/RaporUyum emsali; Reporting yalniz cross-domain
+  kompozisyon); eventual + uyum damgasi (uretilmeZamani her cikti,
+  kaynakVersiyon yalniz projection-tabanli). Kalici projection vs anlik query
+  response kompozisyonu ayrimi; damgasiz bilesen kalici projection girdisi
+  olamaz.
+- Rapor envanteri: TBP-180..187 satirlari SOT-bazli authoritative kaynak +
+  aggregation sahibi + tazelik ile sabitlendi; SOT-OBS-001 fiziksel kaynagi
+  Telemetry store (Master'a kopya yok).
+- Notification: SOT-NOT-001 state makinesi (Planlandi/Gonderiliyor/Iletildi/
+  Susturuldu/Karantina); dedup (kaynakOlayId, aliciKimligi, kanal) atomik
+  unique claim; durable claim + lease recovery (process-local yasak); dis
+  kanal at-least-once, dedup anahtari kanala idempotency-key.
+- Tenant siniri: raporlar DogrulanmisTenantBaglami Tenant DB veya
+  INV-TEN-001-pariteli tenant-scoped report store; merkezi gorunum yalniz
+  control-plane + maskelenmis health/telemetry.
+- Dogrulama: codex bagimsiz review 7 tur -> TEMIZ (tur-1: 2xP1 + 3xP2 —
+  INV kayit paritesi ihlali (Global_Invariantlar eklentisi geri alindi,
+  INV-GOV-002 yetkisi deferred), operator bildirimi Master DB vaadi
+  kaldirildi, SOT-INV-003 authoritative sutundan cikti, crash recovery +
+  Susturuldu ayrimi; tur-2..6: telemetry kaynagi, cok-kaynakli damga,
+  at-least-once, damga kurali celiskileri, report store fiziksel izolasyonu —
+  hepsi giderildi). CI 6/6.
+- Deferred (sozlesme §8): Reporting/Notifications modul iskeletleri
+  (TBP-180+/185), kanal listesi + retry butcesi (TBP-185), operator authz
+  QUESTION cozulmeden endpoint yok, INV-REP/INV-NOT kaydi ayri Change
+  Request, operator bildirim SOT/whitelist karari.
+- Siradaki: TBP-180 yonetici dashboard'u.
