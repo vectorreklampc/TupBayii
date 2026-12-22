@@ -2399,3 +2399,26 @@ WORK_DONE TBP-167 (2026-12-21)
   Audit modulu Sunum kompozisyon kokunde baglaniyor, aktor/correlation
   endpoint olmadan yok; sozlesme notunda belgelendi.
 - Siradaki: TBP-174 lisans enforcement ve read-only politikasi.
+
+### WORK_DONE | TBP-174 | 2026-12-22
+- §4 lisans enforcement: tek karar noktasi Licensing
+  (ILisansDenetimiSozlesmesi + LisansDenetimi; yeni Sozlesmeler projesi).
+  Karar cihazdan lisansId'ye iner — GeriAlindi + yeni lisans birlikte
+  kalabilir. Matris: Aktif->Acik, Askida->LIC_SUSPENDED,
+  Beklemede/GeriAlindi->LIC_EXPIRED, lisans yok->LIC_YOK, cihaz Aktif
+  degil/kayitsiz->DEV_REVOKED.
+- Sync intake: dedupe sonrasi non-recorded enforcement ret'i — askidaki
+  zarf istemci outbox'inda bekler (§4 'kuyrukta kalir'); replay-dedupe
+  askida bile replay kazanir. Kodsuz ret LIC_DENETIM_GECERSIZ fail-closed.
+- Istemci SyncLisansBeklet: LIC_SUSPENDED/LIC_YOK Pending + deneme butcesi
+  korunur (OutboxDeposu.lisansBeklet + Drift impl + SyncRapor sayaci);
+  LIC_EXPIRED/DEV_REVOKED terminal SyncRet. HTTP gonderici endpoint
+  ticket'inda eslemeyi yapacak.
+- DI: Program.cs ILisansDenetimiSozlesmesi->LisansDenetimi. Intake'in
+  endpoint tuketici hala yok — bilinen ara-donem sinir (sozlesme §4 notu).
+- Reviewer: codex, 5 tur -> TEMIZ (coklu-lisans, kuyruk-hayatta-kalma,
+  kod-maskesi, kodsuz-ret, doc uyumsuzlugu hepsi kapali).
+- Kanit: PR #135 (squash ea3a72f), CI 6/6; Entegrasyon 41/41, Mimari
+  83/83, Licensing birim 61/61, tup_sync 60/60, tup_database 40/40,
+  dart+dotnet format temiz.
+- Siradaki: TBP-175 odeme eszamanlilik/advisory-lock dogrulamasi.

@@ -762,3 +762,14 @@ acildi.
   kompozisyonu gelince ayri is; handoff'ta kayitli).
 - Kanit: PR #134 (squash e5f0aa4), CI 6/6, codex tur-1 bulgulari kapali,
   agy tur-2 TEMIZ.
+
+### REVIEW | TBP-174 | 2026-12-22 | ACCEPTED
+- Tek karar noktasi: matris Licensing'de uretilir, Sync yalniz port tasir;
+  Sozlesmeler yalniz primitif — modul siniri korunur (Mimari 83/83).
+- 'Kuyrukta kalir' kanitli: lisans ret'i kayitlanmaz; LIC_SUSPENDED
+  istemcide Pending + deneme butcesi harcanmaz; aktiflesince ayni zarf
+  kabul (server + istemci testleri).
+- Acik risk: sync intake'in canli endpoint tuketici yok; denetim bagli
+  degilse intake eski davranisi surdurur (secilen ara-donem tasarlama —
+  sozlesme notu + handoff).
+- Kanit: PR #135 (squash ea3a72f), CI 6/6, codex 5 tur -> TEMIZ.
