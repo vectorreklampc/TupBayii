@@ -2566,9 +2566,8 @@ WORK_DONE TBP-179 (2026-12-22)
   disinda.
 - Siradaki: TBP-182 tup ve arac envanter raporlari.
 
-### WORK_DONE (TASLAK) | TBP-102 duzeltme: para tutari istek bicimi | 2026-12-24
-- Dal: claude/inspiring-hermann-c071d6 (main 8b58102 uzeri); push ve PR
-  insan onayi bekliyor.
+### WORK_DONE | TBP-102 duzeltme: para tutari istek bicimi | 2026-12-24
+- Dal: claude/inspiring-hermann-c071d6 (main 8b58102 uzeri); PR: #144.
 - Hata: ParaCoz istek tutarini yalniz decimal.TryParse(NumberStyles.Number)
   ile cozuyordu; sozlesmedeki ParaTutari.tutar deseni (tam iki ondalik)
   uygulanmiyordu. `10.005`, `10`, `1,000.00` 201/200 aliyordu; kurus alti
@@ -2591,8 +2590,8 @@ WORK_DONE TBP-179 (2026-12-22)
   17/17 (sozlesme desenini openapi.json'dan karsilastiran test dahil),
   SatisApi 16/16, Birim 595/595, Mimari 83/83, dotnet format temiz, Release
   build 0 hata 0 uyari.
-- Kosulmadi: diger entegrasyon testleri (CI'da kosar), Flutter, admin-web,
-  contracts (degismedi).
+- CI (PR #144, aacc889): 6/6; tam Entegrasyon 1170/1170. Yerelde yalniz
+  yukaridaki odakli kapsam kosuldu.
 - Acik: deftere onceden girmis kurus alti kayitlar taranmadi; duzeltme
   gerekirse INV-FIN-002 geregi reversal/correction ile yapilir.
 - Kapsam disi, onceden var (kod okunarak bulundu, kosulmadi): satista

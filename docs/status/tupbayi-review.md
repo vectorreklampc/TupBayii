@@ -854,12 +854,16 @@ acildi.
   (1144/1145 -> sayac fix sonrasi 6/6); tam Birim suite CI'da 595/595.
 - Siradaki: TBP-182 tup ve arac envanter raporlari.
 
-### REVIEW (TASLAK) | TBP-102 duzeltme: para tutari istek bicimi | 2026-12-24 | BEKLIYOR
+### REVIEW | TBP-102 duzeltme: para tutari istek bicimi | 2026-12-24 | ACCEPTED
 - Kapsam: TenantUcYardimcilari.ParaCoz sozlesme deseni kontrolu,
   ParaTutariBicimTests, MusteriCariApi ve SatisApi 400 testleri.
-- Reviewer: bagimsiz subagent, 1 tur, statik okuma -> uretim kodu TEMIZ
-  (P1/P2 yok). P3 (desen sozlesmeyle karsilastirilmiyor) ve yaniltici test
-  yorumu giderildi; giderme sonrasi ikinci tur yapilmadi.
+- Reviewer: bagimsiz subagent, 2 tur, statik okuma -> TEMIZ. Tur-1: uretim
+  kodunda P1/P2 yok; P3 (desen sozlesmeyle karsilastirilmiyor) ve yaniltici
+  test yorumu giderildi. Tur-2: ikisi de kapandi, yalniz bu kaydin guncelligi
+  icin P3 (giderildi). Codex kullanim limiti nedeniyle inceleme yapamadi;
+  insan karari: bagimsiz incelemeyi alt ajan yapar.
 - Diff disi, onceden var olan bulgular handoff kaydinda.
-- ACCEPTED icin acik kapi: commit/PR ve CI'da tam entegrasyon paketi.
-- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.
+- Kanit: PR #144, aacc889 CI 6/6: Entegrasyon 1170/1170, Birim 595/595,
+  Mimari 83/83. Factory job'i ilk denemede diff disi kararsiz test
+  TEST-TBP-238-LOCK-01 ile dustu (348/349), ikinci denemede gecti; test
+  ayri is olarak ele aliniyor. Ayrinti: tupbayi-handoff.md.
