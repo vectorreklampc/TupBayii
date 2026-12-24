@@ -2596,7 +2596,7 @@ WORK_DONE TBP-179 (2026-12-22)
 - Siradaki: TBP-182 tup ve arac envanter raporlari.
 
 ### WORK_DONE (TASLAK) | TBP-126 duzeltme: POS Turkce tutar girisi | 2026-12-24
-- Dal: claude/exciting-leavitt-6aae40; PR: (acilmadi).
+- Dal: claude/exciting-leavitt-6aae40; PR: #146.
 - Hata: POS masaustunde `1.000` girisi 1,00 TL okunuyordu; ekran ise bin
   lirayi `₺1.000` gosteriyor. `1.000,50` ve diger okunamayan girislerde birim
   fiyat/depozito eski degerinde, indirim/parcali odeme 0'da sessizce
