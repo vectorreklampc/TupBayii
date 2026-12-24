@@ -2539,7 +2539,7 @@ WORK_DONE TBP-179 (2026-12-22)
   TumAdimlar max SurumId (hedef-secimi kapani diff'i disinda).
 - Siradaki: TBP-181 satis raporlari.
 
-### WORK_DONE (TASLAK) | TBP-180 duzeltme: OpenAPI 3.1 null yazimi | 2026-12-24
+### WORK_DONE | TBP-180 duzeltme: OpenAPI 3.1 null yazimi | 2026-12-24
 - Dal: claude/cranky-taussig-f1a71b; PR: #142.
 - Hata: contracts/openapi.json 3.1.0 belgesi, 21 property 3.0 yazimi
   `nullable: true` kullaniyordu; 3.1 bu anahtari yok sayar, generator
@@ -2656,4 +2656,5 @@ WORK_DONE TBP-179 (2026-12-22)
   zamanlanmasi kapsam disi. Rapor uclari onarilmamis rapor_uyum
   drift'ine bakmaz (diger domain raporlariyla ayni). ParaCoz iki ondalik
   siniri uygulamiyor (onceden var); ayri is.
-- Commit/PR: henuz yok; dal feature/tbp-183-cari-finans-raporlari.
+- PR: #143, dal feature/tbp-183-cari-finans-raporlari (is commit'i 3864b86);
+  #142 sonrasi main alindi, client uretimi farksiz.

@@ -837,12 +837,16 @@ acildi.
   (TBP-181/182/184), kalici dashboard projection, bildirimler.
 - Siradaki: TBP-181 satis raporlari.
 
-### REVIEW (TASLAK) | TBP-180 duzeltme: OpenAPI 3.1 null yazimi | 2026-12-24 | BEKLIYOR
+### REVIEW | TBP-180 duzeltme: OpenAPI 3.1 null yazimi | 2026-12-24 | ACCEPTED
 - Kapsam: 21 `nullable: true` -> 3.1 null yazimi, `nullable` yasagi
   (dogrula.mjs), yeniden uretilen Flutter ve admin-web client'lari.
-- Reviewer: (atanmadi). Bagimsiz inceleme yapilmadan ACCEPTED yazilmaz.
-- Acik kapi: oasdiff kirici=true; PR'da yazar disi GitHub onayi gerekir.
-- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.
+- Reviewer: bagimsiz subagent, 1 tur -> P0/P1/P2 yok, 2 P3 ertelendi
+  (kaynak: o isin oturum raporu). Codex kota siniri nedeniyle kosmadi.
+- Merge: PR #142 (squash 989487a), CI 5/6. Kirmizi kalan sozlesme job'i
+  oasdiff kirici=true oldugu icin yazar disi GitHub onayi arar; proje
+  sahibi bu job kirmiziyken merge kararini 2026-12-24'te acikca verdi
+  (Human Gate). Sunucunun dondurdugu JSON degismedi.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi.
 
 ### REVIEW | TBP-181 | 2026-12-22 | ACCEPTED
 - Gunluk satis raporu: rapor_satis_gun trigger-beslemeli Sales domain
@@ -886,14 +890,16 @@ acildi.
   Giderilen P3: istemci anahtariyla vade dilimi kaydirma, kasa raporunda
   satir/damga snapshot'i, dashboard alan aciklamasi, yaniltici yorum.
   Ertelenen P3: ParaCoz iki ondalik siniri (onceden var, ayri is). Tur-2:
-  iki metin bulgusu (arayuz yorumu, belge noktalamasi) giderildi.
+  iki metin bulgusu (arayuz yorumu, belge noktalamasi) giderildi. Codex
+  review'u kota siniri nedeniyle tamamlanmadi (PR #143 yorumu).
 - Reviewer'in kendi olcumu (gecici PostgreSQL): migration ve rebuild
   rastgele veride bagimsiz hesapla ayni; cari mahsup SQL'i 373 musteride 0
   fark; yukseltme sirasinda eszamanli yazimda deadlock yok.
 - Kanit (yerel, odakli): Entegrasyon 171/171, Birim 595/595, Mimari 83/83,
-  format temiz, Release build 0 hata, contracts validate PASS + 52/52,
-  tup_api 5/5. Tam suite ve kontrat uyumluluk kapisi PR CI'inda kosacak;
-  paket CI yesil olmadan DONE yapilmaz.
+  format temiz, Release build 0 hata. PR #143 CI'i 3864b86 icin 6/6.
+  #142 sonrasi main alindi: client'lar yeniden uretildi (fark yok), ayni
+  odakli kapsam yesil, contracts 54/54, tup_api 9/9. Paket, guncel head'in
+  CI'i yesil olup merge edilmeden DONE yapilmaz.
 - Bilinen sinir: kasa raporunun snapshot duzeltmesi icin yaris testi yok
   (kod incelemesiyle dogrulandi); ayrilmis onekli anahtarla onceden kabul
   edilmis istegin tekrari artik 400 alir.
