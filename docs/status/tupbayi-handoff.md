@@ -2689,9 +2689,8 @@ WORK_DONE TBP-179 (2026-12-22)
 - Deferred: Satis ve SatisKalemiSonucu'nda null donebilen opsiyonel alanlar
   sozlesmede non-null. Sozlesme degisikligi oldugu icin ayri is.
 
-### WORK_DONE (TASLAK) | TBP-102 duzeltme: para tutari istek bicimi | 2026-12-24
-- Dal: claude/inspiring-hermann-c071d6 (main 8b58102 uzeri); push ve PR
-  insan onayi bekliyor.
+### WORK_DONE | TBP-102 duzeltme: para tutari istek bicimi | 2026-12-24
+- Dal: claude/inspiring-hermann-c071d6 (main 8b58102 uzeri); PR: #144.
 - Hata: ParaCoz istek tutarini yalniz decimal.TryParse(NumberStyles.Number)
   ile cozuyordu; sozlesmedeki ParaTutari.tutar deseni (tam iki ondalik)
   uygulanmiyordu. `10.005`, `10`, `1,000.00` 201/200 aliyordu; kurus alti
@@ -2714,8 +2713,8 @@ WORK_DONE TBP-179 (2026-12-22)
   17/17 (sozlesme desenini openapi.json'dan karsilastiran test dahil),
   SatisApi 16/16, Birim 595/595, Mimari 83/83, dotnet format temiz, Release
   build 0 hata 0 uyari.
-- Kosulmadi: diger entegrasyon testleri (CI'da kosar), Flutter, admin-web,
-  contracts (degismedi).
+- CI (PR #144, aacc889): 6/6; tam Entegrasyon 1170/1170. Yerelde yalniz
+  yukaridaki odakli kapsam kosuldu.
 - Acik: deftere onceden girmis kurus alti kayitlar taranmadi; duzeltme
   gerekirse INV-FIN-002 geregi reversal/correction ile yapilir.
 - Kapsam disi, onceden var (kod okunarak bulundu, kosulmadi): satista
@@ -2723,14 +2722,14 @@ WORK_DONE TBP-179 (2026-12-22)
   tutar (numeric(19,4) tasmasi) 400/422 yerine 500 uretir; POS paraCoz
   `1.000` girisini 1,00 TL okur. Ayri is olarak onerildi.
 - Rollback: commit revert; migration ve veri degisikligi yok.
-- TBP-183 ile cakisma: ayni test dosyasina farkli yerlerde ekleme ve bu
-  kayit dosyasinin sonu; MusteriCariUclari.cs'e dokunulmadi.
+- #143 ve #145 sonrasi main alindi; cakisma yalniz docs/status
+  kayitlarindaydi, iki tarafin kaydi da korundu.
 - Siradaki is secilmedi.
 
 ### WORK_DONE (TASLAK) | TBP-126 / TBP-102 duzeltme: gecersiz tutar degeri 500 yerine 400 | 2026-12-24
-- Dal: claude/interesting-bardeen-385bb0; claude/inspiring-hermann-c071d6
-  (aacc889, tutar bicimi duzeltmesi, PR #144) uzerine kurulu, ondan sonra
-  merge edilmeli. Push ve PR insan onayi bekliyor.
+- Dal: claude/interesting-bardeen-385bb0; PR: #148. Uzerine kuruldugu
+  tutar bicimi duzeltmesi (PR #144) main'e girdi; #143, #144 ve #145
+  sonrasi main bu dala alindi.
 - Hata: sozlesme desenine uyan ama degeri gecersiz tutarlar 500 uretiyordu.
   (1) Satista negatif birimFiyat / listeBirimFiyati / depozitoBirimTutari,
   sifir veya negatif odeme ve gerekcesiz pozitif indirim domain'de kodsuz
@@ -2762,7 +2761,8 @@ WORK_DONE TBP-179 (2026-12-22)
   gorulerek dogrulandi.
 - Kanit (odakli kapsam, yerel): SatisApi 23/23, MusteriCariApi 23/23, bicim
   22/22, Birim 595/595, Mimari 83/83, dotnet format temiz, Release build
-  0 hata 0 uyari.
+  0 hata 0 uyari. Main birlesiminden sonra ayni kapsam yeniden kosuldu:
+  SatisApi 26/26, MusteriCariApi 26/26, digerleri ayni.
 - Kosulmadi: diger entegrasyon testleri (CI'da kosar), Flutter, admin-web,
   contracts (degismedi).
 - Davranis farki: zaten reddedilen bazi isteklerin kodu degisti. Gerekceli
