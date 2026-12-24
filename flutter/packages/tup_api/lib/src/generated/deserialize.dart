@@ -1,4 +1,6 @@
 import 'package:tup_api/src/generated/model/adres_olusturma_istegi.dart';
+import 'package:tup_api/src/generated/model/cari_acik_borc_kirilimi.dart';
+import 'package:tup_api/src/generated/model/cari_bakiye_rapor_satiri.dart';
 import 'package:tup_api/src/generated/model/cari_hareket.dart';
 import 'package:tup_api/src/generated/model/cari_hareket_istegi.dart';
 import 'package:tup_api/src/generated/model/cari_ozet.dart';
@@ -10,8 +12,11 @@ import 'package:tup_api/src/generated/model/gunluk_kasa_ozeti.dart';
 import 'package:tup_api/src/generated/model/hata.dart';
 import 'package:tup_api/src/generated/model/kasa_acilis_istegi.dart';
 import 'package:tup_api/src/generated/model/kasa_acilisi.dart';
+import 'package:tup_api/src/generated/model/kasa_gunluk_rapor.dart';
+import 'package:tup_api/src/generated/model/kasa_gunluk_rapor_satiri.dart';
 import 'package:tup_api/src/generated/model/kredi_sarti.dart';
 import 'package:tup_api/src/generated/model/kredi_sarti_istegi.dart';
+import 'package:tup_api/src/generated/model/list_cari_bakiye_rapor200_response.dart';
 import 'package:tup_api/src/generated/model/list_customer_addresses200_response.dart';
 import 'package:tup_api/src/generated/model/list_customer_cari_hareketler200_response.dart';
 import 'package:tup_api/src/generated/model/list_products200_response.dart';
@@ -91,6 +96,12 @@ ReturnType deserialize<ReturnType, BaseType>(
     case 'AdresOlusturmaIstegi':
       return AdresOlusturmaIstegi.fromJson(value as Map<String, dynamic>)
           as ReturnType;
+    case 'CariAcikBorcKirilimi':
+      return CariAcikBorcKirilimi.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
+    case 'CariBakiyeRaporSatiri':
+      return CariBakiyeRaporSatiri.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
     case 'CariHareket':
       return CariHareket.fromJson(value as Map<String, dynamic>) as ReturnType;
     case 'CariHareketIstegi':
@@ -106,6 +117,7 @@ ReturnType deserialize<ReturnType, BaseType>(
     case 'EmanetRaporSatiri':
       return EmanetRaporSatiri.fromJson(value as Map<String, dynamic>)
           as ReturnType;
+    case 'GunSonuDurumu':
     case 'GunSonuSayimi':
       return GunSonuSayimi.fromJson(value as Map<String, dynamic>)
           as ReturnType;
@@ -122,11 +134,22 @@ ReturnType deserialize<ReturnType, BaseType>(
           as ReturnType;
     case 'KasaAcilisi':
       return KasaAcilisi.fromJson(value as Map<String, dynamic>) as ReturnType;
+    case 'KasaGunlukRapor':
+      return KasaGunlukRapor.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
+    case 'KasaGunlukRaporSatiri':
+      return KasaGunlukRaporSatiri.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
     case 'KrediDurumu':
     case 'KrediSarti':
       return KrediSarti.fromJson(value as Map<String, dynamic>) as ReturnType;
     case 'KrediSartiIstegi':
       return KrediSartiIstegi.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
+    case 'ListCariBakiyeRapor200Response':
+      return ListCariBakiyeRapor200Response.fromJson(
+            value as Map<String, dynamic>,
+          )
           as ReturnType;
     case 'ListCustomerAddresses200Response':
       return ListCustomerAddresses200Response.fromJson(

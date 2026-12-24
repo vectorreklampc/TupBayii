@@ -2392,6 +2392,7 @@
       },
       "post": {
         "operationId": "postCustomerCariHareket",
+        "description": "Idempotency-Key satis-cari:, satis-ters: veya tahsilat: ile baslayamaz (400); bu onekler satis, teslimat ve tahsilat kayitlarina ayrilmistir.",
         "summary": "Cari hareket (borc/alacak) yaz (TBP-102)",
         "security": [
           {
@@ -2496,6 +2497,7 @@
       ],
       "post": {
         "operationId": "reverseCustomerCariHareket",
+        "description": "Idempotency-Key satis-cari:, satis-ters: veya tahsilat: ile baslayamaz (400); bu onekler satis, teslimat ve tahsilat kayitlarina ayrilmistir.",
         "summary": "Cari hareket icin bagli ters kayit yaz (INV-FIN-002) (TBP-102)",
         "security": [
           {
@@ -2905,6 +2907,158 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "404": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      }
+    },
+    "/api/v1/finans-raporlari/kasa-gunluk": {
+      "get": {
+        "operationId": "getKasaGunlukRapor",
+        "summary": "Kasa ve gun bazinda finans raporu: Accounting domain projectioni (rapor_kasa_gun, TBP-183). Projection hic uretmediyse RAPOR_KAYNAK_YOK.",
+        "x-collection": false,
+        "parameters": [
+          {
+            "name": "baslangic",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Kapali aralik baslangici (YYYY-MM-DD); en fazla 92 gunluk pencere."
+          },
+          {
+            "name": "bitis",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Kapali aralik bitisi (YYYY-MM-DD)."
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Kasa ve gun bazinda rapor satirlari.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KasaGunlukRapor"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "404": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      }
+    },
+    "/api/v1/finans-raporlari/cari-bakiye": {
+      "get": {
+        "operationId": "listCariBakiyeRapor",
+        "summary": "Musteri bazinda cari bakiye ve vade raporu (TBP-183); net bakiye azalan. Hic cari kayit yoksa RAPOR_KAYNAK_YOK.",
+        "x-collection": true,
+        "x-retry-semantics": "Salt-okunur.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cari bakiye rapor sayfasi.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "uretilmeZamani",
+                    "kaynakVersiyon",
+                    "hesapGunu",
+                    "data",
+                    "pagination"
+                  ],
+                  "properties": {
+                    "uretilmeZamani": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "kaynakVersiyon": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Son cari kaydin zamani."
+                    },
+                    "hesapGunu": {
+                      "type": "string",
+                      "format": "date",
+                      "description": "Gecikme gununun hesaplandigi gun (UTC)."
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CariBakiyeRaporSatiri"
+                      }
+                    },
+                    "pagination": {
+                      "$ref": "#/components/schemas/Sayfalama"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
           },
           "401": {
             "$ref": "#/components/responses/Hata"
@@ -4495,10 +4649,12 @@
             "$ref": "#/components/schemas/ParaTutari"
           },
           "kartToplam": {
-            "$ref": "#/components/schemas/ParaTutari"
+            "$ref": "#/components/schemas/ParaTutari",
+            "description": "Kart tahsilati eksi ters kayitlari; duzeltmenin dustugu gunde negatif olabilir."
           },
           "bankaToplam": {
-            "$ref": "#/components/schemas/ParaTutari"
+            "$ref": "#/components/schemas/ParaTutari",
+            "description": "Banka tahsilati eksi ters kayitlari; duzeltmenin dustugu gunde negatif olabilir."
           },
           "kasaGunSatirSayisi": {
             "type": "integer"
@@ -4797,6 +4953,211 @@
             "items": {
               "$ref": "#/components/schemas/EmanetRaporSatiri"
             }
+          }
+        }
+      },
+      "GunSonuDurumu": {
+        "type": "string",
+        "enum": [
+          "ACIK",
+          "FARK_ONAYI_BEKLIYOR",
+          "KAPALI"
+        ]
+      },
+      "KasaGunlukRaporSatiri": {
+        "type": "object",
+        "required": [
+          "kasaId",
+          "kasaAdi",
+          "isGunu",
+          "nakitGiris",
+          "nakitCikis",
+          "kartNet",
+          "bankaNet",
+          "sayimFarki",
+          "hareketSayisi",
+          "gunSonuDurumu",
+          "sayilanTutar",
+          "beklenenTutar",
+          "fark"
+        ],
+        "properties": {
+          "kasaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kasaAdi": {
+            "type": "string"
+          },
+          "isGunu": {
+            "type": "string",
+            "format": "date"
+          },
+          "nakitGiris": {
+            "$ref": "#/components/schemas/ParaTutari",
+            "description": "Acilis dahil gunun nakit girisleri."
+          },
+          "nakitCikis": {
+            "$ref": "#/components/schemas/ParaTutari",
+            "description": "Gunun nakit cikislari; pozitif tutar."
+          },
+          "kartNet": {
+            "$ref": "#/components/schemas/ParaTutari",
+            "description": "Kart tahsilati eksi ters kayitlari; duzeltmenin dustugu gunde negatif olabilir."
+          },
+          "bankaNet": {
+            "$ref": "#/components/schemas/ParaTutari",
+            "description": "Banka tahsilati eksi ters kayitlari; duzeltmenin dustugu gunde negatif olabilir."
+          },
+          "sayimFarki": {
+            "$ref": "#/components/schemas/ParaTutari",
+            "description": "Gun sonu sayiminin deftere yazilan farki; negatif kasa eksigidir."
+          },
+          "hareketSayisi": {
+            "type": "integer"
+          },
+          "gunSonuDurumu": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GunSonuDurumu"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Gun sonu kaydi yoksa null."
+          },
+          "sayilanTutar": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ParaTutari"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sayim kaydedilmeden once null."
+          },
+          "beklenenTutar": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ParaTutari"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sayim kaydedilmeden once null."
+          },
+          "fark": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ParaTutari"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "sayilanTutar - beklenenTutar; sayim kaydedilmeden once null."
+          }
+        }
+      },
+      "KasaGunlukRapor": {
+        "type": "object",
+        "required": [
+          "uretilmeZamani",
+          "kaynakVersiyon",
+          "baslangic",
+          "bitis",
+          "satirlar"
+        ],
+        "properties": {
+          "uretilmeZamani": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "kaynakVersiyon": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Projectionin en son kaynak gecis zamani; araliktan bagimsizdir."
+          },
+          "baslangic": {
+            "type": "string",
+            "format": "date"
+          },
+          "bitis": {
+            "type": "string",
+            "format": "date"
+          },
+          "satirlar": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KasaGunlukRaporSatiri"
+            }
+          }
+        }
+      },
+      "CariAcikBorcKirilimi": {
+        "type": "object",
+        "required": [
+          "vadesiz",
+          "vadesiGelmemis",
+          "gecikme1Ve30",
+          "gecikme31Ve60",
+          "gecikme61Ve90",
+          "gecikme90Uzeri"
+        ],
+        "properties": {
+          "vadesiz": {
+            "$ref": "#/components/schemas/ParaTutari",
+            "description": "Vade tarihi tasimayan borcun acik kalan kismi."
+          },
+          "vadesiGelmemis": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "gecikme1Ve30": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "gecikme31Ve60": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "gecikme61Ve90": {
+            "$ref": "#/components/schemas/ParaTutari"
+          },
+          "gecikme90Uzeri": {
+            "$ref": "#/components/schemas/ParaTutari"
+          }
+        },
+        "description": "Alti alanin toplami max(0, netBakiye). Mahsup yalniz rapor hesabidir: satis veya teslimat aninda alinan odeme once kendi borcunu, kalan alacak en eski vadeli borcu kapatir; vadesiz borc siraya kayit gunuyle girer. Terslenmis kayitlar hesaba girmez."
+      },
+      "CariBakiyeRaporSatiri": {
+        "type": "object",
+        "required": [
+          "musteriId",
+          "borcToplam",
+          "alacakToplam",
+          "netBakiye",
+          "acikBorc"
+        ],
+        "properties": {
+          "musteriId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "borcToplam": {
+            "$ref": "#/components/schemas/ParaTutari",
+            "description": "Ters kayitlar dahil brut borc."
+          },
+          "alacakToplam": {
+            "$ref": "#/components/schemas/ParaTutari",
+            "description": "Ters kayitlar dahil brut alacak."
+          },
+          "netBakiye": {
+            "$ref": "#/components/schemas/ParaTutari",
+            "description": "borcToplam - alacakToplam; pozitif musteri borclu."
+          },
+          "acikBorc": {
+            "$ref": "#/components/schemas/CariAcikBorcKirilimi"
           }
         }
       }

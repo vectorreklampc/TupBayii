@@ -868,3 +868,26 @@ acildi.
 - Kayit notu: merge sonrasi, 2026-12-24'te PR ve CI kanitindan yazildi;
   yerel test kosusu tekrarlanmadi.
 - Siradaki: TBP-183 cari ve finans raporlari.
+
+### REVIEW | TBP-183 | 2026-12-24 | ACCEPTED
+- Cari ve finans raporlari: kart/banka net kirilimi migration'i, GET
+  /api/v1/finans-raporlari/kasa-gunluk ve /cari-bakiye, contract + iki
+  client (SOT-ACC-001/002, INV-FIN-001/002/004, INV-TEN-001/004).
+- Reviewer: bagimsiz subagent, 2 tur -> P1/P2 yok. Tur-1: P1 yok, 2 P2, 5
+  P3. Giderilen P2: duvar saatine bagli test beklentisi; migration'in
+  projection'i rapor_uyum kaydi birakmadan ezmesi (sozlesme 3.3).
+  Giderilen P3: istemci anahtariyla vade dilimi kaydirma, kasa raporunda
+  satir/damga snapshot'i, dashboard alan aciklamasi, yaniltici yorum.
+  Ertelenen P3: ParaCoz iki ondalik siniri (onceden var, ayri is). Tur-2:
+  iki metin bulgusu (arayuz yorumu, belge noktalamasi) giderildi.
+- Reviewer'in kendi olcumu (gecici PostgreSQL): migration ve rebuild
+  rastgele veride bagimsiz hesapla ayni; cari mahsup SQL'i 373 musteride 0
+  fark; yukseltme sirasinda eszamanli yazimda deadlock yok.
+- Kanit (yerel, odakli): Entegrasyon 171/171, Birim 595/595, Mimari 83/83,
+  format temiz, Release build 0 hata, contracts validate PASS + 52/52,
+  tup_api 5/5. Tam suite ve kontrat uyumluluk kapisi PR CI'inda kosacak;
+  paket CI yesil olmadan DONE yapilmaz.
+- Bilinen sinir: kasa raporunun snapshot duzeltmesi icin yaris testi yok
+  (kod incelemesiyle dogrulandi); ayrilmis onekli anahtarla onceden kabul
+  edilmis istegin tekrari artik 400 alir.
+- Siradaki: TBP-183 PR ve CI; ardindan TBP-184.

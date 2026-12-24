@@ -46,13 +46,13 @@ export interface YoneticiDashboardFinans {
    */
   nakitCikis: ParaTutari;
   /**
-   *
+   * Kart tahsilati eksi ters kayitlari; duzeltmenin dustugu gunde negatif olabilir.
    * @type {ParaTutari}
    * @memberof YoneticiDashboardFinans
    */
   kartToplam: ParaTutari;
   /**
-   *
+   * Banka tahsilati eksi ters kayitlari; duzeltmenin dustugu gunde negatif olabilir.
    * @type {ParaTutari}
    * @memberof YoneticiDashboardFinans
    */

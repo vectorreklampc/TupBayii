@@ -2591,3 +2591,40 @@ WORK_DONE TBP-179 (2026-12-22)
 - Kayit notu: bu kayit merge sonrasi, 2026-12-24'te PR #141 ve CI
   kanitindan yazildi.
 - Siradaki: TBP-183 cari ve finans raporlari.
+
+### WORK_DONE | TBP-183 | 2026-12-24
+- Kart/banka toplami yonune gore net (SOT-ACC-002): migration
+  20261231080000_RaporKasaNetKirilim — trigger, guard ve rebuild
+  tup.rapor_kasa_gun_beklenen fonksiyonunu ortak kullanir; uyumlastirici
+  ayni kurala gecti. Onceki surum ters kaydi dusmek yerine topluyordu
+  (70 kart + tersi = 140; gun sonu 0). Mevcut satirlar ledger'dan yeniden
+  uretilir; degisen her deger once rapor_uyum'a yazilir (sozlesme 3.3).
+- GET /api/v1/finans-raporlari/kasa-gunluk: kasa x is gunu, en fazla 92
+  gun, gun sonu durumu ve sayim farkiyla.
+- GET /api/v1/finans-raporlari/cari-bakiye: musteri basina borc, alacak,
+  net ve acik borc kirilimi (vadesiz + 5 dilim); sayfali. Mahsup yalniz
+  rapor hesabidir, ledger'a eslestirme yazilmaz: satis/teslimat aninda
+  alinan odeme once kendi borcunu, kalan alacak en eski borcu kapatir
+  (urun karari 2026-12-24). Vadesiz borc siraya kayit gunuyle girer.
+- Iki uc: TenantOturumu, uretilmeZamani + kaynakVersiyon, tek snapshot
+  okuma, no-store; kaynak yoksa 404 RAPOR_KAYNAK_YOK.
+- Davranis degisikligi: cari hareket ve ters kayit POST uclari satis-cari:,
+  satis-ters: ve tahsilat: onekli Idempotency-Key'i 400 ile reddeder;
+  rapor belge kimligini bu oneklerden tanir. Dashboard kartToplam ve
+  bankaToplam da net oldu, negatif olabilir.
+- openapi + regen flutter tup_api + admin-web client; mimari
+  sozlesmelerde net kurali ve mahsup satiri.
+- Kanit (yerel, odakli; kullanici onayli kapsam): Entegrasyon 171/171
+  (AccountingVeritabani, KasaRaporUyum, FinansRaporApi, MusteriCariApi,
+  Dashboard, SatisRapor, EnvanterRapor, SatisApi), Birim 595/595, Mimari
+  83/83, Release build 0 hata, dotnet format temiz; contracts validate
+  PASS + 52/52; flutter analyze/format temiz, tup_api 5/5; admin-web
+  format/lint/typecheck temiz. Tam suite CI'da kosacak.
+- Rollback: uclar PR revert ile kalkar. Migration forward-only; geri
+  donus yeni bir adimla yapilir, ledger'a dokunulmadigi icin projection
+  her zaman yeniden uretilebilir.
+- Acik/deferred: UI ekrani, gider turu kirilimi ve uyum denetiminin
+  zamanlanmasi kapsam disi. Rapor uclari onarilmamis rapor_uyum
+  drift'ine bakmaz (diger domain raporlariyla ayni). ParaCoz iki ondalik
+  siniri uygulamiyor (onceden var); ayri is.
+- Commit/PR: henuz yok; dal feature/tbp-183-cari-finans-raporlari.

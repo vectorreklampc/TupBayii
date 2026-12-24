@@ -48,9 +48,11 @@ class YoneticiDashboardFinans {
   @JsonKey(name: r'nakitCikis', required: true, includeIfNull: false)
   final ParaTutari nakitCikis;
 
+  /// Kart tahsilati eksi ters kayitlari; duzeltmenin dustugu gunde negatif olabilir.
   @JsonKey(name: r'kartToplam', required: true, includeIfNull: false)
   final ParaTutari kartToplam;
 
+  /// Banka tahsilati eksi ters kayitlari; duzeltmenin dustugu gunde negatif olabilir.
   @JsonKey(name: r'bankaToplam', required: true, includeIfNull: false)
   final ParaTutari bankaToplam;
 
