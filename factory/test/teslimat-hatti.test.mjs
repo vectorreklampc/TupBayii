@@ -624,37 +624,30 @@ describe("TBP-238 kontrollu teslimat hatti", () => {
     hat.kapat();
   });
 
-  test("TEST-TBP-238-LOCK-01 ayni ortama eszamanli ikinci dagitimi reddeder", async () => {
+  // Kilit hic calismazsa iki dagitim da bekler; zaman asimi CI'yi asili birakmaz.
+  test("TEST-TBP-238-LOCK-01 ayni ortama eszamanli ikinci dagitimi reddeder", { timeout: 30_000 }, async () => {
     const { artefaktYolu, depoYolu } = kurulum();
     let stagingSerbestBirak;
     const stagingBeklet = new Promise((resolve) => { stagingSerbestBirak = resolve; });
-    const ilkHat = new TeslimatHatti({
-      depoYolu,
-      komutCalistir: async (ad, _komut, komutBaglami) => {
-        if (ad === "stagingDeploy") await stagingBeklet;
-        return {
-          cikisKodu: 0,
-          ...(ad === "stagingArtifactVerify"
-            ? {
-              dagitilanArtefaktSha256: komutBaglami.artefaktSha256,
-              kilitKimligi: komutBaglami.kilitKimligi,
-              fencingNesli: komutBaglami.fencingNesli,
-              idempotencyAnahtari: komutBaglami.idempotencyAnahtari,
-            }
-            : {}),
-        };
-      },
-    });
-    const ikinciHat = new TeslimatHatti({
-      depoYolu,
-      komutCalistir: basariliCalistirici([]),
-    });
+    const komutCalistir = async (ad, komut, komutBaglami) => {
+      if (ad === "stagingDeploy") await stagingBeklet;
+      return basariliCalistirici([])(ad, komut, komutBaglami);
+    };
+    const ilkHat = new TeslimatHatti({ depoYolu, komutCalistir });
+    const ikinciHat = new TeslimatHatti({ depoYolu, komutCalistir });
     const releasePlani = plan(artefaktYolu);
     await ilkHat.calistir("candidate", releasePlani, baglam());
-    const ilkDagitim = ilkHat.calistir("staging", releasePlani, baglam({
-      zamanDamgasi: "2026-10-08T10:05:00.000Z",
-    }));
-    await new Promise((resolve) => setImmediate(resolve));
+    // Ayni tikte baslayan iki hat da ADAY_HAZIR okur; kilidi hangisi once alirsa
+    // digeri ortam kilidinde reddedilir. Kazanan, artefakt okuma hizina baglidir.
+    const dagitimlar = [ilkHat, ikinciHat].map((hat) => (
+      hat.calistir("staging", releasePlani, baglam({
+        zamanDamgasi: "2026-10-08T10:05:00.000Z",
+      }))
+    ));
+    await assert.rejects(
+      Promise.race(dagitimlar),
+      (hata) => hata.kod === "RELEASE_DEPLOYMENT_LOCKED",
+    );
 
     await assert.rejects(
       ikinciHat.calistir("staging", releasePlani, baglam({
@@ -664,7 +657,8 @@ describe("TBP-238 kontrollu teslimat hatti", () => {
       (hata) => hata.kod === "RELEASE_DEPLOYMENT_LOCKED",
     );
     stagingSerbestBirak();
-    await ilkDagitim;
+    const sonuclar = await Promise.allSettled(dagitimlar);
+    assert.deepEqual(sonuclar.map(({ status }) => status).sort(), ["fulfilled", "rejected"]);
     ilkHat.kapat();
     ikinciHat.kapat();
   });

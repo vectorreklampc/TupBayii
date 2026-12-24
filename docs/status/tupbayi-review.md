@@ -920,3 +920,17 @@ acildi.
 - Acik: PR riski MEDIUM; standardin HIGH satiri dis API contract etkisini
   sayar. Seviyeyi insan teyit eder.
 - Deferred: satis yanitinda null beyanlari (ayri is).
+
+### REVIEW | TBP-238 (test bakimi) | 2026-12-24 | ACCEPTED
+- TEST-TBP-238-LOCK-01 yarisi giderildi; yalniz test dosyasi degisti.
+- Reviewer: bagimsiz subagent, 2 tur -> ACCEPTED. Tur-1 BLOCKED (P2):
+  baslama sinyali ayni release'in kilitAl yarisini sinamaz hale
+  getiriyordu -> iki hat ayni tikte baslatilacak sekilde yeniden yazildi.
+  Tur-2 uc P3: iki koruma birden bozulunca test asili kaliyordu -> 30 sn
+  zaman asimi; handoff'ta okuma sayisi ve gecikme siniri ifadesi
+  duzeltildi. P3 duzeltmeleri ayrica incelenmedi, yerel kosuyla kanitli.
+- Kanit (reviewer): test dosyasi 20/20; LOCK-01 rastgele okuma gecikmesiyle
+  20/20, 6 okuma x 4 gecikme 24/24; kilit ve durum korumasi mutantlari
+  testi dusuruyor.
+- Acik: farkli release'ler arasi ortam kilidi dogrudan sinanmiyor
+  (onceden de yoktu).
