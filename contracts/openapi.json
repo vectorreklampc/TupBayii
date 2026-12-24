@@ -3810,14 +3810,21 @@
             "minimum": 0
           },
           "iadeTupTuruId": {
-            "type": "string",
+            "type": ["string", "null"],
             "format": "uuid"
           },
           "birimFiyat": {
             "$ref": "#/components/schemas/ParaTutari"
           },
           "listeBirimFiyati": {
-            "$ref": "#/components/schemas/ParaTutari"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ParaTutari"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "tutar": {
             "$ref": "#/components/schemas/ParaTutari"
@@ -3829,13 +3836,20 @@
             "$ref": "#/components/schemas/ParaTutari"
           },
           "iadeMarka": {
-            "type": "string"
+            "type": ["string", "null"]
           },
           "iadeKapasiteKg": {
-            "type": "number"
+            "type": ["number", "null"]
           },
           "degisimSonucu": {
-            "$ref": "#/components/schemas/DegisimIzinSonucu"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DegisimIzinSonucu"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -3876,14 +3890,14 @@
             "format": "uuid"
           },
           "belgeNo": {
-            "type": "string",
+            "type": ["string", "null"],
             "description": "SAT-YYYY-NNNNNN; yalniz Tamamlandi/Ters satislarda vardir."
           },
           "durum": {
             "$ref": "#/components/schemas/SatisDurumu"
           },
           "musteriId": {
-            "type": "string",
+            "type": ["string", "null"],
             "format": "uuid"
           },
           "genelToplam": {
@@ -3894,14 +3908,14 @@
             "$ref": "#/components/schemas/ParaTutari"
           },
           "indirimGerekcesi": {
-            "type": "string"
+            "type": ["string", "null"]
           },
           "fiyatOnayKullaniciId": {
-            "type": "string",
+            "type": ["string", "null"],
             "format": "uuid"
           },
           "tersSatisId": {
-            "type": "string",
+            "type": ["string", "null"],
             "format": "uuid",
             "description": "Cift yonlu bag: reversal satista orijinalin, Ters satista reversal'in id'si."
           },
@@ -3922,15 +3936,15 @@
             "format": "date-time"
           },
           "tamamlanmaZamaniUtc": {
-            "type": "string",
+            "type": ["string", "null"],
             "format": "date-time"
           },
           "iptalZamaniUtc": {
-            "type": "string",
+            "type": ["string", "null"],
             "format": "date-time"
           },
           "tersZamaniUtc": {
-            "type": "string",
+            "type": ["string", "null"],
             "format": "date-time"
           }
         }
