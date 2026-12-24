@@ -14,7 +14,7 @@ public sealed class ParaTutariBicimTests
     [InlineData("0.00")]
     [InlineData("10.00")]
     [InlineData("1234567.89")]
-    [InlineData("-5.00")] // Sozlesme deseni isareti kabul eder; isaret kurali domain'indir.
+    [InlineData("-5.00")] // Sozlesme deseni isareti kabul eder; isaret kuralini alana gore uc veya domain koyar.
     public void ParaCoz_SozlesmeBicimi_DegeriAynenCozer(string metin)
     {
         Assert.True(Coz(metin, out var tutar));
@@ -37,6 +37,18 @@ public sealed class ParaTutariBicimTests
     public void ParaCoz_SozlesmeDisiBicim_Reddeder(string? metin)
     {
         Assert.False(Coz(metin, out _));
+    }
+
+    // Ust sinir sozlesmede yazmaz; tutar sutunlari numeric(19,4), yani en
+    // fazla 15 tam hane tasir.
+    [Theory]
+    [InlineData("999999999999999.99", true)]
+    [InlineData("-999999999999999.99", true)]
+    [InlineData("1000000000000000.00", false)]
+    [InlineData("-1000000000000000.00", false)]
+    public void ParaCoz_VeriSiniri_OnBesTamHaneyeKadarKabulEder(string metin, bool kabul)
+    {
+        Assert.Equal(kabul, Coz(metin, out _));
     }
 
     [Fact]

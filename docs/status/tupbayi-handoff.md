@@ -2603,3 +2603,52 @@ WORK_DONE TBP-179 (2026-12-22)
 - TBP-183 ile cakisma: ayni test dosyasina farkli yerlerde ekleme ve bu
   kayit dosyasinin sonu; MusteriCariUclari.cs'e dokunulmadi.
 - Siradaki is secilmedi.
+
+### WORK_DONE (TASLAK) | TBP-126 / TBP-102 duzeltme: gecersiz tutar degeri 500 yerine 400 | 2026-12-24
+- Dal: claude/interesting-bardeen-385bb0; claude/inspiring-hermann-c071d6
+  (aacc889, tutar bicimi duzeltmesi, PR #144) uzerine kurulu, ondan sonra
+  merge edilmeli. Push ve PR insan onayi bekliyor.
+- Hata: sozlesme desenine uyan ama degeri gecersiz tutarlar 500 uretiyordu.
+  (1) Satista negatif birimFiyat / listeBirimFiyati / depozitoBirimTutari,
+  sifir veya negatif odeme ve gerekcesiz pozitif indirim domain'de kodsuz
+  ArgumentException atiyor, SatisHatasi yalniz "KOD: mesaj" on ekini
+  esliyordu. (2) 10^15 ve uzeri tutar numeric(19,4) sutununda PostgreSQL
+  22003 uretiyor, hicbir uc yakalamiyordu. (3) Tek tek sinir icindeki
+  tutarlarin satir tutari veya cari toplami da ayni sekilde tasabiliyordu.
+- Degisiklik: isaret ve indirim gerekcesi kurallari SatisUclari girisinde
+  denetlenir; ParaCoz |tutar| < 10^15 ister (para alan dort uc);
+  completeSale, completeDraftSale ve postCustomerCariHareket yalniz
+  SqlState 22003'u yakalar. Hepsi 400 VALIDATION_FAILED: negatif indirim ve
+  cari hareketin var olan davranisi. 22003 dali uyari logu yazar (uc adi +
+  traceId; tutar ve musteri kimligi yok).
+- ArgumentException topluca 400'e cevrilmedi: stok, kasa ve belge no
+  adaptorlerinin ic hatalarini gizlerdi. Beklenmeyen veritabani kisiti
+  hatasinin 500 kaldigi testli.
+- Insan kararlari (2026-12-24): yanit 400; ust sinir yalniz API'de,
+  contracts/openapi.json ve client'lar degismez; test kapsami odakli.
+- Invariant: INV-FIN-001, INV-FIN-003. Reddedilen istekte satis, cari ve
+  kasa kaydi yok, stok degismemis; idempotency anahtari harcanmiyor.
+- Test-first kanit: duzeltmeden once satista iki modda (taslak / dogrudan)
+  12/12 girdi, cari ve kredi sartinda 2/2 girdi ve iki birikimli toplam
+  testi 500; ikinci turda gerekce girdileri 500 -> hepsi 400.
+- Kanit (odakli kapsam, yerel): SatisApi 22/22, MusteriCariApi 23/23, bicim
+  21/21, Birim 595/595, Mimari 83/83, dotnet format temiz, Release build
+  0 hata 0 uyari.
+- Kosulmadi: diger entegrasyon testleri (CI'da kosar), Flutter, admin-web,
+  contracts (degismedi). Uyari logu test ciktisinda goruldu, assertion yok.
+- Davranis farki: zaten reddedilen iki istegin kodu degisti; gerekceli
+  10^15 ve uzeri indirim 422 -> 400, limitli musteride 10^15 ve uzeri BORC
+  409 -> 400.
+- Acik risk (onceden var): birikimli rapor toplamlari yalniz buyur.
+  10^15'e yakin tek hatali kayit, o musterinin sonraki BORC'larini veya o
+  gunun satislarini reddettirir; ters kayit toplami dusurmez ve
+  reverseCustomerCariHareket'in kendisi tasarsa 500 kalir. gun_sonu
+  tutarlari numeric(14,2) oldugundan 10^12 ustu nakit gun sonunda tasabilir
+  (kod okunarak bulundu). Kalici cozum daha dusuk bir is siniridir:
+  SPEC_REQUIRED.
+- Kapsam disi, onceden var (kod okunarak bulundu, kosulmadi): tutar disi
+  gecersiz girdiler satista hala 500 uretir; bosIadeMiktari > miktar, iade
+  adedi olmadan iadeTupTuruId, bos GUID kimlikler, ayni arac ve musteri
+  lokasyonu, null kalem veya odeme satiri.
+- Rollback: commit revert; migration ve veri degisikligi yok.
+- Siradaki is secilmedi.

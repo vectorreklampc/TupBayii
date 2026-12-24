@@ -12,7 +12,7 @@ namespace TupBayiProje.Api;
 
 // Tenant oturumuyla calisan uc'larin ortak istek/baglanti yardimcilari
 // (TBP-102 MusteriCariUclari + TBP-126 SatisUclari).
-internal static class TenantUcYardimcilari
+internal static partial class TenantUcYardimcilari
 {
     internal const int IdempotencyAnahtariAzamiUzunlugu = 64;
     internal const string TekParaBirimi = "TRY";
@@ -21,6 +21,10 @@ internal static class TenantUcYardimcilari
     // satir sonundan once de eslestigi icin '\z' kullanilir.
     private static readonly Regex ParaBicimi = new(
         @"^-?(0|[1-9][0-9]*)\.[0-9]{2}\z", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    // Tutar sutunlari numeric(19,4): en fazla 15 tam hane. Sozlesme bu
+    // siniri yazmaz; asan tutar veritabanina inmeden 400 alir.
+    private const decimal TutarUstSiniri = 1_000_000_000_000_000m;
 
     // Zorunlu, null olmayan, tekrarsiz alanlar; bilinmeyen alan 400.
     internal static readonly JsonSerializerOptions IstekSecenekleri = new(JsonSerializerDefaults.Web)
@@ -104,6 +108,27 @@ internal static class TenantUcYardimcilari
         pg.SqlState == PostgresErrorCodes.UniqueViolation &&
         pg.ConstraintName == kisitAdi;
 
+    // Tek tek sinir icindeki tutarlarin carpimi veya birikimli toplami
+    // (satir tutari, genel toplam, rapor projection'i) yine sutuna
+    // sigmayabilir. Yalniz tutar kabul eden yazma uclari istemci hatasi
+    // sayar; baska yerde 22003 ic hatadir.
+    internal static bool SayisalSinirAsimiMi(DbUpdateException ex) =>
+        ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.NumericValueOutOfRange };
+
+    // Dolmus bir birikimli toplam sonraki gecerli istekleri de reddettirir;
+    // 400 bunu operasyondan gizlemesin diye uyari yazilir. Tutar ve musteri
+    // kimligi loglanmaz, kayit traceId ile bulunur.
+    internal static IResult SayisalSinirYaniti(HttpContext baglam)
+    {
+        var log = baglam.RequestServices.GetRequiredService<ILoggerFactory>()
+            .CreateLogger(typeof(TenantUcYardimcilari));
+        SayisalSinirAsildi(log, baglam.GetEndpoint()?.DisplayName, baglam.TraceIdentifier);
+        return HataYaniti.Dogrulama(baglam);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Tutar veri sinirini asti: {Uc} {TraceId}")]
+    private static partial void SayisalSinirAsildi(ILogger log, string? uc, string traceId);
+
     internal static object Sayfalama(int page, int pageSize, int toplam) => new
     {
         page,
@@ -123,7 +148,8 @@ internal static class TenantUcYardimcilari
         tutar = 0;
         return para is { paraBirimi: TekParaBirimi, tutar: { } metin } &&
             ParaBicimi.IsMatch(metin) &&
-            decimal.TryParse(metin, NumberStyles.Number, CultureInfo.InvariantCulture, out tutar);
+            decimal.TryParse(metin, NumberStyles.Number, CultureInfo.InvariantCulture, out tutar) &&
+            Math.Abs(tutar) < TutarUstSiniri;
     }
 
     internal static decimal ParaDeger(ParaTutari para) =>

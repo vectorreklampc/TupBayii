@@ -863,3 +863,19 @@ acildi.
 - Diff disi, onceden var olan bulgular handoff kaydinda.
 - ACCEPTED icin acik kapi: commit/PR ve CI'da tam entegrasyon paketi.
 - Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.
+
+### REVIEW (TASLAK) | TBP-126 / TBP-102 duzeltme: gecersiz tutar degeri 400 | 2026-12-24 | BEKLIYOR
+- Kapsam: SatisUclari giris kurallari, TenantUcYardimcilari ust siniri ve
+  22003 yaniti, MusteriCariUclari cari hareket yolu, SatisApi /
+  MusteriCariApi / ParaTutariBicim testleri.
+- Reviewer: bagimsiz subagent, 1 tur, statik okuma -> P1 yok, P2 bir,
+  P3 bes baslik.
+- P2 (gerekcesiz indirim hala 500) giderildi, test-first.
+- Giderilen P3: /tamamla indirim degeri testi, 22003 icin uyari logu, ic
+  hatanin 500 kaldiginin testi, eskimis test yorumu.
+- Acik P3: tutar disi gecersiz girdiler, tasan ters kayit ve birikimli
+  toplam dolunca gecerli isteklerin reddi; rapor_satis_gun ve kasa
+  toplamlarinin tasmasi ayrica testli degil. Ayrinti handoff kaydinda.
+- Bulgular giderildikten sonra ikinci tur yapilmadi.
+- ACCEPTED icin acik kapi: commit/PR ve CI'da tam entegrasyon paketi.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.

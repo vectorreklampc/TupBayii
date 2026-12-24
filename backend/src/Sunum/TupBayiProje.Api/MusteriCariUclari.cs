@@ -524,6 +524,10 @@ internal static class MusteriCariUclari
                 baglam, await OncekiHareketAsync(cariDb, anahtar, baglam.RequestAborted),
                 saat, AyniKayitMi);
         }
+        catch (DbUpdateException ex) when (SayisalSinirAsimiMi(ex))
+        {
+            return SayisalSinirYaniti(baglam);
+        }
 
         await transaction.CommitAsync(baglam.RequestAborted);
         return Results.Json(
