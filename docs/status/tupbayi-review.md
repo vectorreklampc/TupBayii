@@ -853,3 +853,9 @@ acildi.
   contracts validate PASS. Tam Entegrasyon suite'i CI'da kosuldu
   (1144/1145 -> sayac fix sonrasi 6/6); tam Birim suite CI'da 595/595.
 - Siradaki: TBP-182 tup ve arac envanter raporlari.
+
+### REVIEW (TASLAK) | TBP-126 duzeltme: Satis yaniti zaman alani adlari | 2026-12-24 | BEKLIYOR
+- Kapsam: SatisUclari.SatisYanit'ta uc alan adi (...ZamaniUtc) ve
+  SatisApiEntegrasyonTests'e 3 test. Sozlesme ve client'lar degismedi.
+- Reviewer: (atanmadi). Bagimsiz inceleme yapilmadan ACCEPTED yazilmaz.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.

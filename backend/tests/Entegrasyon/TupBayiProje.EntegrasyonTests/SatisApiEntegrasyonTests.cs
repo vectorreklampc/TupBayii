@@ -294,6 +294,63 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         Assert.Equal(tersId, (await GovdeAsync(replay)).GetProperty("satisId").GetGuid());
     }
 
+    // Zaman alanlari contract'ta opsiyoneldir: yanlis adla yazilirsa istemci
+    // hata vermez, degeri sessizce bos okur. Bu yuzden ad ve deger birlikte
+    // dogrulanir; saat adimlar arasinda ilerler ki alanlar karismasin.
+    [Fact]
+    public async Task SatisTamamlama_TamamlanmaZamaniUtcDoluGelir()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec, SatisIstegi(f), "sat-zaman");
+        Assert.Equal(HttpStatusCode.Created, yanit.StatusCode);
+        var govde = await GovdeAsync(yanit);
+        ZamanDogrula(govde, "tamamlanmaZamaniUtc", Simdi);
+
+        var detay = await ortam.SatisDetayAsync(belirtec, govde.GetProperty("satisId").GetGuid());
+        ZamanDogrula(detay, "tamamlanmaZamaniUtc", Simdi);
+    }
+
+    [Fact]
+    public async Task SatisIptal_IptalZamaniUtcDoluGelir()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+        var satisId = await ortam.SatisTamamlaAsync(belirtec, f);
+        ortam.Saat.Ilerlet(TimeSpan.FromMinutes(5));
+
+        using var iptal = await ortam.IstekAsync(
+            HttpMethod.Post, $"{SatislarYolu}/{satisId}/iptal", belirtec, null, "sat-iptal-zaman");
+        Assert.Equal(HttpStatusCode.OK, iptal.StatusCode);
+        ZamanDogrula(await GovdeAsync(iptal), "iptalZamaniUtc", Simdi.AddMinutes(5));
+
+        var detay = await ortam.SatisDetayAsync(belirtec, satisId);
+        ZamanDogrula(detay, "iptalZamaniUtc", Simdi.AddMinutes(5));
+        ZamanDogrula(detay, "tamamlanmaZamaniUtc", Simdi);
+    }
+
+    [Fact]
+    public async Task SatisTers_OrijinalSatistaTersZamaniUtcDoluGelir()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+        var satisId = await ortam.SatisTamamlaAsync(belirtec, f);
+        ortam.Saat.Ilerlet(TimeSpan.FromMinutes(5));
+
+        using var ters = await ortam.IstekAsync(
+            HttpMethod.Post, $"{SatislarYolu}/{satisId}/ters", belirtec, null, "sat-ters-zaman");
+        Assert.Equal(HttpStatusCode.Created, ters.StatusCode);
+
+        var orijinal = await ortam.SatisDetayAsync(belirtec, satisId);
+        ZamanDogrula(orijinal, "tersZamaniUtc", Simdi.AddMinutes(5));
+        ZamanDogrula(orijinal, "tamamlanmaZamaniUtc", Simdi);
+    }
+
     [Fact]
     public async Task PosLookup_TupTurleriVeStokLokasyonlar()
     {
@@ -467,7 +524,7 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
             $"{hedef.Host}:{hedef.Port}",
             hedef.Password!,
             saat);
-        return new Ortam(postgreSql, masterDize, fabrika, fabrika.CreateClient());
+        return new Ortam(postgreSql, masterDize, fabrika, fabrika.CreateClient(), saat);
     }
 
     private static async Task<JsonElement> GovdeAsync(HttpResponseMessage yanit)
@@ -475,6 +532,12 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         Assert.Equal("application/json", yanit.Content.Headers.ContentType?.MediaType);
         using var belge = JsonDocument.Parse(await yanit.Content.ReadAsStringAsync());
         return belge.RootElement.Clone();
+    }
+
+    private static void ZamanDogrula(JsonElement govde, string alan, DateTimeOffset beklenen)
+    {
+        Assert.True(govde.TryGetProperty(alan, out var deger), $"{alan} yanitta yok: {govde}");
+        Assert.Equal(beklenen, deger.GetDateTimeOffset());
     }
 
     private static async Task<string> TekDegerSorAsync(string dize, string sql)
@@ -538,9 +601,12 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         PostgreSqlKonteyneri postgreSql,
         string masterDize,
         TenantApiFabrikasi fabrika,
-        HttpClient istemci) : IAsyncDisposable
+        HttpClient istemci,
+        AyarlanabilirSaat saat) : IAsyncDisposable
     {
         public HttpClient Istemci { get; } = istemci;
+
+        public AyarlanabilirSaat Saat { get; } = saat;
 
         private sealed record TenantHazirligi(
             Guid TenantId, string TenantDize, DogrulanmisTenantBaglami TenantBaglami);
@@ -706,6 +772,13 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
             var govdeMetin = await yanit.Content.ReadAsStringAsync();
             Assert.True(yanit.StatusCode == HttpStatusCode.Created, $"{yanit.StatusCode}: {govdeMetin}");
             return (await GovdeAsync(yanit)).GetProperty("satisId").GetGuid();
+        }
+
+        public async Task<JsonElement> SatisDetayAsync(string belirtec, Guid satisId)
+        {
+            using var yanit = await IstekAsync(HttpMethod.Get, $"{SatislarYolu}/{satisId}", belirtec);
+            Assert.Equal(HttpStatusCode.OK, yanit.StatusCode);
+            return await GovdeAsync(yanit);
         }
 
         public static async Task<int> BakiyeAsync(SatisFiksturu f, Guid lokasyonId, StokDurumu durum)

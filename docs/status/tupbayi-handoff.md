@@ -2565,3 +2565,28 @@ WORK_DONE TBP-179 (2026-12-22)
   yesil, diff disi); detay satis raporlari ve zaman serisi TBP-181
   disinda.
 - Siradaki: TBP-182 tup ve arac envanter raporlari.
+
+### WORK_DONE (TASLAK) | TBP-126 duzeltme: Satis yaniti zaman alani adlari | 2026-12-24
+- Dal: claude/vigorous-cray-295724; commit/PR: (yok, onay bekliyor).
+- Hata: SatisUclari.SatisYanit uc zaman alanini ad vermeden yaziyordu; JSON'da
+  tamamlanmaZamani, iptalZamani, tersZamani cikiyordu. contracts/openapi.json
+  Satis semasi ...ZamaniUtc bekler. Alanlar opsiyonel oldugu icin uretilen
+  client'lar hata vermez, degeri bos okur. PR #93'ten (99d3a11) beri vardi;
+  PR #142 incelemesinde bulundu.
+- Degisiklik: SatisYanit'ta uc alan sozlesme adiyla yazilir. KalemYanit,
+  OdemeYanit, ParaYanit ve Sayfalama adlari sozlesmeyle ayni, degismedi.
+  contracts/openapi.json ve uretilen client'lar degismedi.
+- Test-first kanit: SatisApiEntegrasyonTests'e 3 test (tamamlama, iptal, ters;
+  saat adimlar arasinda ilerler) 3 kirmizi -> yesil. Kirmizi kosuda gercek
+  yanit eski adlari ve dolu degerleri gosterdi.
+- Kanit (odakli kapsam, yerel): SatisApiEntegrasyonTests 17/17, Mimari 83/83,
+  dotnet format --verify-no-changes temiz, Release build 0 uyari 0 hata.
+- Kosulmadi: Birim suite, Entegrasyon'un kalani, contracts/Flutter/admin-web
+  kapilari (bu dosyalar degismedi). Uygulanan ayri harness yok.
+- Uyumluluk: eski uc ad yanittan kalkar. backend, flutter ve admin-web'de
+  okuyan kod bulunmadi; repo disi tuketici bu aramayla gorulmez. Satista
+  olmayan zaman alanlari artik sozlesme adiyla null doner; iki client da
+  null'i bos okur (uretilen kod okunarak dogrulandi, testi yok).
+- Rollback: commit revert; migration ve veri etkisi yok.
+- Deferred: Satis ve SatisKalemiSonucu'nda null donebilen opsiyonel alanlar
+  sozlesmede non-null. Sozlesme degisikligi oldugu icin ayri is.
