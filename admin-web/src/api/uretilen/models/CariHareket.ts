@@ -70,31 +70,31 @@ export interface CariHareket {
    * @type {string}
    * @memberof CariHareket
    */
-  belgeNo?: string;
+  belgeNo?: string | null;
   /**
    *
    * @type {string}
    * @memberof CariHareket
    */
-  aciklama?: string;
+  aciklama?: string | null;
   /**
    * Yalniz borc kaydinda; posting aninda musteri kredi sartindan hesaplanir.
    * @type {Date}
    * @memberof CariHareket
    */
-  vadeTarihi?: Date;
+  vadeTarihi?: Date | null;
   /**
    *
    * @type {VadeAsimDilimi}
    * @memberof CariHareket
    */
-  vadeAsimDilimi?: VadeAsimDilimi;
+  vadeAsimDilimi?: VadeAsimDilimi | null;
   /**
    * Bu kayit bir reversal ise bagli oldugu orijinal hareket.
    * @type {string}
    * @memberof CariHareket
    */
-  tersKayitId?: string;
+  tersKayitId?: string | null;
   /**
    *
    * @type {Date}

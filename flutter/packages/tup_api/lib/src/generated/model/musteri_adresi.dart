@@ -81,11 +81,11 @@ class MusteriAdresi {
       adresId.hashCode +
       musteriId.hashCode +
       baslik.hashCode +
-      mahalle.hashCode +
+      (mahalle == null ? 0 : mahalle.hashCode) +
       adresSatiri.hashCode +
-      ilce.hashCode +
-      il.hashCode +
-      teslimatNotu.hashCode +
+      (ilce == null ? 0 : ilce.hashCode) +
+      (il == null ? 0 : il.hashCode) +
+      (teslimatNotu == null ? 0 : teslimatNotu.hashCode) +
       birincilMi.hashCode;
 
   factory MusteriAdresi.fromJson(Map<String, dynamic> json) =>

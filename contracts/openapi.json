@@ -3252,8 +3252,7 @@
             "description": "Kanonik rakam bicimi (10-15 rakam)."
           },
           "vergiNumarasi": {
-            "type": "string",
-            "nullable": true
+            "type": ["string", "null"]
           },
           "aktifMi": {
             "type": "boolean"
@@ -4121,23 +4120,19 @@
             "type": "string"
           },
           "mahalle": {
-            "type": "string",
-            "nullable": true
+            "type": ["string", "null"]
           },
           "adresSatiri": {
             "type": "string"
           },
           "ilce": {
-            "type": "string",
-            "nullable": true
+            "type": ["string", "null"]
           },
           "il": {
-            "type": "string",
-            "nullable": true
+            "type": ["string", "null"]
           },
           "teslimatNotu": {
-            "type": "string",
-            "nullable": true
+            "type": ["string", "null"]
           },
           "birincilMi": {
             "type": "boolean"
@@ -4232,27 +4227,29 @@
             "$ref": "#/components/schemas/ParaTutari"
           },
           "belgeNo": {
-            "type": "string",
-            "nullable": true
+            "type": ["string", "null"]
           },
           "aciklama": {
-            "type": "string",
-            "nullable": true
+            "type": ["string", "null"]
           },
           "vadeTarihi": {
-            "type": "string",
+            "type": ["string", "null"],
             "format": "date",
-            "nullable": true,
             "description": "Yalniz borc kaydinda; posting aninda musteri kredi sartindan hesaplanir."
           },
           "vadeAsimDilimi": {
-            "$ref": "#/components/schemas/VadeAsimDilimi",
-            "nullable": true
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VadeAsimDilimi"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "tersKayitId": {
-            "type": "string",
+            "type": ["string", "null"],
             "format": "uuid",
-            "nullable": true,
             "description": "Bu kayit bir reversal ise bagli oldugu orijinal hareket."
           },
           "kayitZamaniUtc": {
@@ -4302,13 +4299,18 @@
             "description": "Ledger toplami (borc-alacak); otorite cari_hareket defteridir (INV-FIN-001)."
           },
           "krediLimiti": {
-            "$ref": "#/components/schemas/ParaTutari",
-            "nullable": true
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ParaTutari"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "vadeGunu": {
-            "type": "integer",
-            "minimum": 1,
-            "nullable": true
+            "type": ["integer", "null"],
+            "minimum": 1
           },
           "krediDurumu": {
             "$ref": "#/components/schemas/KrediDurumu"
@@ -4324,14 +4326,19 @@
         ],
         "properties": {
           "krediLimiti": {
-            "$ref": "#/components/schemas/ParaTutari",
-            "nullable": true,
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ParaTutari"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "null = limitsiz."
           },
           "vadeGunu": {
-            "type": "integer",
+            "type": ["integer", "null"],
             "minimum": 1,
-            "nullable": true,
             "description": "null = pesin (vadesiz)."
           }
         }
@@ -4349,13 +4356,18 @@
             "format": "uuid"
           },
           "krediLimiti": {
-            "$ref": "#/components/schemas/ParaTutari",
-            "nullable": true
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ParaTutari"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "vadeGunu": {
-            "type": "integer",
-            "minimum": 1,
-            "nullable": true
+            "type": ["integer", "null"],
+            "minimum": 1
           }
         }
       },
@@ -4406,19 +4418,16 @@
             "$ref": "#/components/schemas/StokLokasyonTuru"
           },
           "depoId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
+            "type": ["string", "null"],
+            "format": "uuid"
           },
           "aracId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
+            "type": ["string", "null"],
+            "format": "uuid"
           },
           "musteriId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
+            "type": ["string", "null"],
+            "format": "uuid"
           }
         }
       },
@@ -4483,9 +4492,8 @@
         ],
         "properties": {
           "sonIsGunu": {
-            "type": "string",
+            "type": ["string", "null"],
             "format": "date",
-            "nullable": true,
             "description": "En yeni RaporKasaGun is gunu; projection henuz uretmediyse null."
           },
           "nakitGiris": {
@@ -4515,9 +4523,8 @@
             "format": "date-time"
           },
           "kaynakVersiyon": {
-            "type": "string",
+            "type": ["string", "null"],
             "format": "date-time",
-            "nullable": true,
             "description": "Kaynak projection damgasi (sozlesme 4)."
           }
         }

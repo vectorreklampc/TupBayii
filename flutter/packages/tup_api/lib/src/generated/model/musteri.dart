@@ -78,7 +78,7 @@ class Musteri {
       turu.hashCode +
       ad.hashCode +
       telefon.hashCode +
-      vergiNumarasi.hashCode +
+      (vergiNumarasi == null ? 0 : vergiNumarasi.hashCode) +
       aktifMi.hashCode +
       version.hashCode;
 
