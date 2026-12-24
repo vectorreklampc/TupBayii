@@ -19,8 +19,10 @@ import 'package:tup_api/src/generated/model/gunluk_kasa_ozeti.dart';
 import 'package:tup_api/src/generated/model/hata.dart';
 import 'package:tup_api/src/generated/model/kasa_acilis_istegi.dart';
 import 'package:tup_api/src/generated/model/kasa_acilisi.dart';
+import 'package:tup_api/src/generated/model/kasa_gunluk_rapor.dart';
 import 'package:tup_api/src/generated/model/kredi_sarti.dart';
 import 'package:tup_api/src/generated/model/kredi_sarti_istegi.dart';
+import 'package:tup_api/src/generated/model/list_cari_bakiye_rapor200_response.dart';
 import 'package:tup_api/src/generated/model/list_customer_addresses200_response.dart';
 import 'package:tup_api/src/generated/model/list_customer_cari_hareketler200_response.dart';
 import 'package:tup_api/src/generated/model/list_products200_response.dart';
@@ -1445,6 +1447,91 @@ class DefaultApi {
     );
   }
 
+  /// Kasa ve gun bazinda finans raporu: Accounting domain projectioni (rapor_kasa_gun, TBP-183). Projection hic uretmediyse RAPOR_KAYNAK_YOK.
+  ///
+  ///
+  /// Parameters:
+  /// * [baslangic] - Kapali aralik baslangici (YYYY-MM-DD); en fazla 92 gunluk pencere.
+  /// * [bitis] - Kapali aralik bitisi (YYYY-MM-DD).
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [KasaGunlukRapor] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<KasaGunlukRapor>> getKasaGunlukRapor({
+    required DateTime baslangic,
+    required DateTime bitis,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/api/v1/finans-raporlari/kasa-gunluk';
+    final _options = Options(
+      method: r'GET',
+      headers: <String, dynamic>{...?headers},
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      validateStatus: validateStatus,
+    );
+
+    final _queryParameters = <String, dynamic>{
+      r'baslangic': baslangic,
+      r'bitis': bitis,
+    };
+
+    final _response = await _dio.request<Object>(
+      _path,
+      options: _options,
+      queryParameters: _queryParameters,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    KasaGunlukRapor? _responseData;
+
+    try {
+      final rawData = _response.data;
+      _responseData = rawData == null
+          ? null
+          : deserialize<KasaGunlukRapor, KasaGunlukRapor>(
+              rawData,
+              'KasaGunlukRapor',
+              growable: true,
+            );
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<KasaGunlukRapor>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
   /// Satis detayi (TBP-126)
   ///
   ///
@@ -1829,6 +1916,90 @@ class DefaultApi {
     }
 
     return Response<YoneticiDashboard>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
+  /// Musteri bazinda cari bakiye ve vade raporu (TBP-183); net bakiye azalan. Hic cari kayit yoksa RAPOR_KAYNAK_YOK.
+  ///
+  ///
+  /// Parameters:
+  /// * [page] - Bir tabanli sayfa numarasi.
+  /// * [pageSize] - Sunucunun sinirladigi sayfa boyutu.
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [ListCariBakiyeRapor200Response] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<ListCariBakiyeRapor200Response>> listCariBakiyeRapor({
+    int? page,
+    int? pageSize,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/api/v1/finans-raporlari/cari-bakiye';
+    final _options = Options(
+      method: r'GET',
+      headers: <String, dynamic>{...?headers},
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      validateStatus: validateStatus,
+    );
+
+    final _queryParameters = <String, dynamic>{
+      if (page != null) r'page': page,
+      if (pageSize != null) r'pageSize': pageSize,
+    };
+
+    final _response = await _dio.request<Object>(
+      _path,
+      options: _options,
+      queryParameters: _queryParameters,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    ListCariBakiyeRapor200Response? _responseData;
+
+    try {
+      final rawData = _response.data;
+      _responseData = rawData == null
+          ? null
+          : deserialize<
+              ListCariBakiyeRapor200Response,
+              ListCariBakiyeRapor200Response
+            >(rawData, 'ListCariBakiyeRapor200Response', growable: true);
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<ListCariBakiyeRapor200Response>(
       data: _responseData,
       headers: _response.headers,
       isRedirect: _response.isRedirect,
@@ -3037,7 +3208,7 @@ class DefaultApi {
   }
 
   /// Cari hareket (borc/alacak) yaz (TBP-102)
-  ///
+  /// Idempotency-Key satis-cari:, satis-ters: veya tahsilat: ile baslayamaz (400); bu onekler satis, teslimat ve tahsilat kayitlarina ayrilmistir.
   ///
   /// Parameters:
   /// * [idempotencyKey] - Ayni logical islem retry'larinda ayni kalan client anahtari; kapsam sunucuda (tenant, operasyon, anahtar) olarak cozulur. Ayni anahtar ve ayni payload kayitli sonucu ikinci etki olmadan doner. Ayni anahtar farkli payload ile 409 IDEMPOTENCY_CONFLICT doner. Ilk istek islenirken gelen kopya ikinci yurutme baslatmaz, 409 IDEMPOTENCY_IN_PROGRESS doner; client ayni anahtar ve payload ile daha sonra tekrar dener.
@@ -3224,7 +3395,7 @@ class DefaultApi {
   }
 
   /// Cari hareket icin bagli ters kayit yaz (INV-FIN-002) (TBP-102)
-  ///
+  /// Idempotency-Key satis-cari:, satis-ters: veya tahsilat: ile baslayamaz (400); bu onekler satis, teslimat ve tahsilat kayitlarina ayrilmistir.
   ///
   /// Parameters:
   /// * [idempotencyKey] - Ayni logical islem retry'larinda ayni kalan client anahtari; kapsam sunucuda (tenant, operasyon, anahtar) olarak cozulur. Ayni anahtar ve ayni payload kayitli sonucu ikinci etki olmadan doner. Ayni anahtar farkli payload ile 409 IDEMPOTENCY_CONFLICT doner. Ilk istek islenirken gelen kopya ikinci yurutme baslatmaz, 409 IDEMPOTENCY_IN_PROGRESS doner; client ayni anahtar ve payload ile daha sonra tekrar dener.
