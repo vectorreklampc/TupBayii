@@ -319,8 +319,10 @@ Rapor projection'lari (authoritative degil — ledger'dan turetilir):
 
 - `tup.rapor_kasa_gun`: `(isletme, kasa, is_gunu)` bazinda nakit
   giris/cikis (beklenen filtresiyle ayni kural: Nakit-etkili ve
-  SayimFarki olmayan satirlar), kart/banka ayri kirilim, isaretli
-  sayim farki, satir sayisi ve `gun_sonu` snapshot'i. `kasa_hareket`
+  SayimFarki olmayan satirlar), yone gore net kart/banka kirilimi
+  (§2.6 gun sonu kirilimiyla ayni kural: Giris +tutar, Cikis -tutar;
+  kapali gun duzeltmesinin dustugu gunde negatif olabilir — TBP-183),
+  isaretli sayim farki, satir sayisi ve `gun_sonu` snapshot'i. `kasa_hareket`
   ve `gun_sonu` trigger'lariyla ayni tx'te beslenir.
 - `tup.rapor_cari_bakiye`: `(isletme, musteri)` bazinda borc/alacak
   toplami, satir sayisi ve son kayit zamani. `cari_hareket` INSERT

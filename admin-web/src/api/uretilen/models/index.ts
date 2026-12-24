@@ -1,6 +1,8 @@
 /* tslint:disable */
 /* eslint-disable */
 export * from "./AdresOlusturmaIstegi";
+export * from "./CariAcikBorcKirilimi";
+export * from "./CariBakiyeRaporSatiri";
 export * from "./CariHareket";
 export * from "./CariHareketIstegi";
 export * from "./CariHareketTuru";
@@ -8,15 +10,19 @@ export * from "./CariOzet";
 export * from "./DegisimIzinSonucu";
 export * from "./DogrulamaDetayi";
 export * from "./EmanetRaporSatiri";
+export * from "./GunSonuDurumu";
 export * from "./GunSonuSayimi";
 export * from "./GunSonuSayimiIstegi";
 export * from "./GunlukKasaOzeti";
 export * from "./Hata";
 export * from "./KasaAcilisIstegi";
 export * from "./KasaAcilisi";
+export * from "./KasaGunlukRapor";
+export * from "./KasaGunlukRaporSatiri";
 export * from "./KrediDurumu";
 export * from "./KrediSarti";
 export * from "./KrediSartiIstegi";
+export * from "./ListCariBakiyeRapor200Response";
 export * from "./ListCustomerAddresses200Response";
 export * from "./ListCustomerCariHareketler200Response";
 export * from "./ListProducts200Response";
