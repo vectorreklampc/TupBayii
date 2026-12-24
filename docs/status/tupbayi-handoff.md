@@ -2566,8 +2566,8 @@ WORK_DONE TBP-179 (2026-12-22)
   disinda.
 - Siradaki: TBP-182 tup ve arac envanter raporlari.
 
-### WORK_DONE (TASLAK) | TBP-126 duzeltme: Satis yaniti zaman alani adlari | 2026-12-24
-- Dal: claude/vigorous-cray-295724; commit/PR: (yok, onay bekliyor).
+### WORK_DONE | TBP-126 duzeltme: Satis yaniti zaman alani adlari | 2026-12-24
+- Dal: claude/vigorous-cray-295724; duzeltme commit'i 4461dc4; PR #145.
 - Hata: SatisUclari.SatisYanit uc zaman alanini ad vermeden yaziyordu; JSON'da
   tamamlanmaZamani, iptalZamani, tersZamani cikiyordu. contracts/openapi.json
   Satis semasi ...ZamaniUtc bekler. Alanlar opsiyonel oldugu icin uretilen
@@ -2579,10 +2579,15 @@ WORK_DONE TBP-179 (2026-12-22)
 - Test-first kanit: SatisApiEntegrasyonTests'e 3 test (tamamlama, iptal, ters;
   saat adimlar arasinda ilerler) 3 kirmizi -> yesil. Kirmizi kosuda gercek
   yanit eski adlari ve dolu degerleri gosterdi.
+- Inceleme sonrasi: TaslakKaydetTamamla_VeListeFiltresi artik saati ilerletip
+  olusturma ve tamamlanma zamanini ayri dogrular. tamamlanmaZamaniUtc gecici
+  olarak OlusturmaZamani'ndan beslenince kirmizi, geri alininca yesil.
 - Kanit (odakli kapsam, yerel): SatisApiEntegrasyonTests 17/17, Mimari 83/83,
   dotnet format --verify-no-changes temiz, Release build 0 uyari 0 hata.
-- Kosulmadi: Birim suite, Entegrasyon'un kalani, contracts/Flutter/admin-web
-  kapilari (bu dosyalar degismedi). Uygulanan ayri harness yok.
+- Kanit (CI, 4461dc4): 6/6 is yesil; Entegrasyon 1152/1152, Birim 595/595,
+  Mimari 83/83.
+- Yerelde kosulmadi: Birim suite, Entegrasyon'un kalani, contracts/Flutter/
+  admin-web kapilari. Uygulanan ayri harness yok.
 - Uyumluluk: eski uc ad yanittan kalkar. backend, flutter ve admin-web'de
   okuyan kod bulunmadi; repo disi tuketici bu aramayla gorulmez. Satista
   olmayan zaman alanlari artik sozlesme adiyla null doner; iki client da

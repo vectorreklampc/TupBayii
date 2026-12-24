@@ -213,6 +213,9 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         Assert.Equal(taslakId, Assert.Single(liste.GetProperty("data").EnumerateArray())
             .GetProperty("satisId").GetGuid());
 
+        // Olusturma ve tamamlanma ani yalniz taslak akisinda ayrisir; saat
+        // ilerlemezse iki alanin karismasi gorunmez.
+        ortam.Saat.Ilerlet(TimeSpan.FromMinutes(5));
         using var tamamla = await ortam.IstekAsync(
             HttpMethod.Post, $"{SatislarYolu}/{taslakId}/tamamla", belirtec,
             new
@@ -226,6 +229,8 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         var tamamGovde = await GovdeAsync(tamamla);
         Assert.Equal("TAMAMLANDI", tamamGovde.GetProperty("durum").GetString());
         Assert.StartsWith("SAT-", tamamGovde.GetProperty("belgeNo").GetString());
+        ZamanDogrula(tamamGovde, "olusturmaZamaniUtc", Simdi);
+        ZamanDogrula(tamamGovde, "tamamlanmaZamaniUtc", Simdi.AddMinutes(5));
 
         // Ikinci tamamlama kor tekrar degil durum cakismasidir.
         using var tekrar = await ortam.IstekAsync(
