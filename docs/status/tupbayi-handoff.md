@@ -2659,6 +2659,36 @@ WORK_DONE TBP-179 (2026-12-22)
 - PR: #143, dal feature/tbp-183-cari-finans-raporlari (is commit'i 3864b86);
   #142 sonrasi main alindi, client uretimi farksiz.
 
+### WORK_DONE | TBP-126 duzeltme: Satis yaniti zaman alani adlari | 2026-12-24
+- Dal: claude/vigorous-cray-295724; duzeltme commit'i 4461dc4; PR #145.
+- Hata: SatisUclari.SatisYanit uc zaman alanini ad vermeden yaziyordu; JSON'da
+  tamamlanmaZamani, iptalZamani, tersZamani cikiyordu. contracts/openapi.json
+  Satis semasi ...ZamaniUtc bekler. Alanlar opsiyonel oldugu icin uretilen
+  client'lar hata vermez, degeri bos okur. PR #93'ten (99d3a11) beri vardi;
+  PR #142 incelemesinde bulundu.
+- Degisiklik: SatisYanit'ta uc alan sozlesme adiyla yazilir. KalemYanit,
+  OdemeYanit, ParaYanit ve Sayfalama adlari sozlesmeyle ayni, degismedi.
+  contracts/openapi.json ve uretilen client'lar degismedi.
+- Test-first kanit: SatisApiEntegrasyonTests'e 3 test (tamamlama, iptal, ters;
+  saat adimlar arasinda ilerler) 3 kirmizi -> yesil. Kirmizi kosuda gercek
+  yanit eski adlari ve dolu degerleri gosterdi.
+- Inceleme sonrasi: TaslakKaydetTamamla_VeListeFiltresi artik saati ilerletip
+  olusturma ve tamamlanma zamanini ayri dogrular. tamamlanmaZamaniUtc gecici
+  olarak OlusturmaZamani'ndan beslenince kirmizi, geri alininca yesil.
+- Kanit (odakli kapsam, yerel): SatisApiEntegrasyonTests 17/17, Mimari 83/83,
+  dotnet format --verify-no-changes temiz, Release build 0 uyari 0 hata.
+- Kanit (CI, 4461dc4): 6/6 is yesil; Entegrasyon 1152/1152, Birim 595/595,
+  Mimari 83/83.
+- Yerelde kosulmadi: Birim suite, Entegrasyon'un kalani, contracts/Flutter/
+  admin-web kapilari. Uygulanan ayri harness yok.
+- Uyumluluk: eski uc ad yanittan kalkar. backend, flutter ve admin-web'de
+  okuyan kod bulunmadi; repo disi tuketici bu aramayla gorulmez. Satista
+  olmayan zaman alanlari artik sozlesme adiyla null doner; iki client da
+  null'i bos okur (uretilen kod okunarak dogrulandi, testi yok).
+- Rollback: commit revert; migration ve veri etkisi yok.
+- Deferred: Satis ve SatisKalemiSonucu'nda null donebilen opsiyonel alanlar
+  sozlesmede non-null. Sozlesme degisikligi oldugu icin ayri is.
+
 ### WORK_DONE | TBP-102 duzeltme: para tutari istek bicimi | 2026-12-24
 - Dal: claude/inspiring-hermann-c071d6 (main 8b58102 uzeri); PR: #144.
 - Hata: ParaCoz istek tutarini yalniz decimal.TryParse(NumberStyles.Number)
@@ -2692,6 +2722,6 @@ WORK_DONE TBP-179 (2026-12-22)
   tutar (numeric(19,4) tasmasi) 400/422 yerine 500 uretir; POS paraCoz
   `1.000` girisini 1,00 TL okur. Ayri is olarak onerildi.
 - Rollback: commit revert; migration ve veri degisikligi yok.
-- TBP-183 (#143) sonrasi main alindi; cakisma yalniz docs/status
+- #143 ve #145 sonrasi main alindi; cakisma yalniz docs/status
   kayitlarindaydi, iki tarafin kaydi da korundu.
 - Siradaki is secilmedi.

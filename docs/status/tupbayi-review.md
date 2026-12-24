@@ -905,6 +905,22 @@ acildi.
   edilmis istegin tekrari artik 400 alir.
 - Siradaki: TBP-183 PR ve CI; ardindan TBP-184.
 
+### REVIEW | TBP-126 duzeltme: Satis yaniti zaman alani adlari | 2026-12-24 | ACCEPTED
+- Kapsam: SatisUclari.SatisYanit'ta uc alan adi (...ZamaniUtc) ve
+  SatisApiEntegrasyonTests'e 3 test. Sozlesme ve client'lar degismedi.
+- Reviewer: bagimsiz subagent (Codex kullanim limiti nedeniyle inceleyemedi),
+  1 tur, 4461dc4 -> TEMIZ; P0/P1/P2 yok.
+- P3-1 (giderildi): testler tamamlanmaZamaniUtc'nin OlusturmaZamani'ndan
+  beslenmesini yakalamiyordu; taslak tamamlama testi iki ani ayirir. Kaniti
+  yazarin mutasyon kosusu; bu test eki yeniden incelenmedi.
+- P3-2 (giderildi): handoff kaydindaki eski commit/PR satiri guncellendi.
+- Kanit: inceleyen yeniden kostu: SatisApiEntegrasyonTests 17/17, Mimari
+  83/83, format temiz, Release build 0/0; tum satis yanitlarinin anahtarlari
+  openapi.json ile ayni. CI 6/6 (4461dc4).
+- Acik: PR riski MEDIUM; standardin HIGH satiri dis API contract etkisini
+  sayar. Seviyeyi insan teyit eder.
+- Deferred: satis yanitinda null beyanlari (ayri is).
+
 ### REVIEW | TBP-102 duzeltme: para tutari istek bicimi | 2026-12-24 | ACCEPTED
 - Kapsam: TenantUcYardimcilari.ParaCoz sozlesme deseni kontrolu,
   ParaTutariBicimTests, MusteriCariApi ve SatisApi 400 testleri.
