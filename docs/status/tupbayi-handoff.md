@@ -2689,6 +2689,43 @@ WORK_DONE TBP-179 (2026-12-22)
 - Deferred: Satis ve SatisKalemiSonucu'nda null donebilen opsiyonel alanlar
   sozlesmede non-null. Sozlesme degisikligi oldugu icin ayri is.
 
+### WORK_DONE | TBP-102 duzeltme: para tutari istek bicimi | 2026-12-24
+- Dal: claude/inspiring-hermann-c071d6 (main 8b58102 uzeri); PR: #144.
+- Hata: ParaCoz istek tutarini yalniz decimal.TryParse(NumberStyles.Number)
+  ile cozuyordu; sozlesmedeki ParaTutari.tutar deseni (tam iki ondalik)
+  uygulanmiyordu. `10.005`, `10`, `1,000.00` 201/200 aliyordu; kurus alti
+  tutar numeric(19,4) deftere girip iki haneli rapor toplamlarini
+  saptirabiliyordu. TBP-183 bagimsiz incelemesinde bulundu, TBP-102'den beri
+  var. Ilgili invariant: INV-FIN-001.
+- Degisiklik: TenantUcYardimcilari.ParaCoz once sozlesme desenini dogrular
+  (`\z` ile; .NET'te `$` sondaki satir sonunu da esler). Para alan dort ucun
+  hepsi buradan gecer: completeSale, completeDraftSale,
+  postCustomerCariHareket, setCustomerKrediSarti. openCashDay ve
+  submitDayEndCount backend'de henuz yok; yazilinca ayni cozucuyu kullanmali.
+- Sozlesme ve uretilen client'lar degismedi. Istemci kontrolu: para gonderen
+  tek istemci POS masaustu, paraMetni = toStringAsFixed(2) ile uyumlu.
+- Test-first kanit: ParaTutariBicimTests 10 kirmizi, API testleri 4 kirmizi
+  (satista bes para alaninin besi de 201 aliyordu) -> hepsi yesil.
+- CariHareket_SifirTutarVeGecersizTuru_400 satirlari 0.00 / -5.00 / 10.00
+  yapildi: her satir yine kendi sebebiyle (domain tutar kurali, turu, para
+  birimi) 400 alir; ParaCoz'un 0.00 ve -5.00'i kabul ettigi ayrica testli.
+- Kanit (odakli kapsam, insan secimi, yerel): MusteriCariApi 20/20, bicim
+  17/17 (sozlesme desenini openapi.json'dan karsilastiran test dahil),
+  SatisApi 16/16, Birim 595/595, Mimari 83/83, dotnet format temiz, Release
+  build 0 hata 0 uyari.
+- CI (PR #144, aacc889): 6/6; tam Entegrasyon 1170/1170. Yerelde yalniz
+  yukaridaki odakli kapsam kosuldu.
+- Acik: deftere onceden girmis kurus alti kayitlar taranmadi; duzeltme
+  gerekirse INV-FIN-002 geregi reversal/correction ile yapilir.
+- Kapsam disi, onceden var (kod okunarak bulundu, kosulmadi): satista
+  negatif birimFiyat veya sifir odeme tutari, ayrica 10^15 ve uzeri
+  tutar (numeric(19,4) tasmasi) 400/422 yerine 500 uretir; POS paraCoz
+  `1.000` girisini 1,00 TL okur. Ayri is olarak onerildi.
+- Rollback: commit revert; migration ve veri degisikligi yok.
+- #143 ve #145 sonrasi main alindi; cakisma yalniz docs/status
+  kayitlarindaydi, iki tarafin kaydi da korundu.
+- Siradaki is secilmedi.
+
 ### WORK_DONE | TBP-238 (test bakimi) | 2026-12-24
 - Dal: `claude/angry-chatterjee-8efc41`. Yalniz
   factory/test/teslimat-hatti.test.mjs; uretim kodu degismedi.
