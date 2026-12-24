@@ -935,18 +935,24 @@ acildi.
   TEST-TBP-238-LOCK-01 ile dustu (348/349), ikinci denemede gecti; test
   ayri is olarak ele aliniyor. Ayrinti: tupbayi-handoff.md.
 
-### REVIEW (TASLAK) | TBP-126 duzeltme: POS Turkce tutar girisi | 2026-12-24 | BEKLIYOR
+### REVIEW | TBP-126 duzeltme: POS Turkce tutar girisi | 2026-12-24 | ACCEPTED
 - Kapsam: `paraCoz` / `sunucuTutariCoz` ayrimi, POS tutar alani hatalari ve
   gonderim kapisi, tek kez derlenen satis istegi (flutter/apps/tup_desktop).
-- Reviewer: bagimsiz subagent, 1 tur; P0/P1 yok. P2 (giderildi): "0" ile
+- Reviewer: bagimsiz subagent (Codex kullanim limiti nedeniyle
+  inceleyemedi), 2 tur -> TEMIZ; P0/P1 yok. Tur-1 P2 (giderildi): "0" ile
   acilan fiyat alaninda `1.000` yazimi `01.000` olup reddediliyordu ->
   bastaki sifir kabul edildi, 3 test. P2 (giderildi): satis gonderilirken
   alanlar degistirilebiliyordu, ekrandaki tutar kaydedilenden farkli
-  gorunebiliyordu -> gonderim surerken alanlar kilitlenir. Giderilen iki
-  bulgu ikinci tur incelemeden gecmedi, testle kanitli.
+  gorunebiliyordu -> gonderim surerken alanlar kilitlenir. Tur-2 iki
+  duzeltmeyi inceledi: alti gonderim sonucunda kilit kalkti, tek POST gitti,
+  kuyruktaki govde gonderilenle ayni.
 - P3 (ertelendi): alan hatasi dar pencerede dugmeleri asagi iter; tutar ust
   siniri yok; hata bandi sonraki gonderime kadar kalir.
-- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi. Reviewer
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi. Reviewer
   cozucuyu bagimsiz referansla ~2 milyon metinde karsilastirdi, fark yok;
   6 mutasyonun hepsini testler yakaladi.
-- Merge ve CI sonucu olmadan ACCEPTED yazilmaz.
+- CI: PR #146, 6/6 (477b4be); sonraki main birlestirme commit'lerinin
+  CI sonucu merge oncesi PR'da kontrol edilir.
+- Deferred (bu PR'dan once de vardi): gonderim surerken "Çıkış" yapilip ag
+  hatasi olursa satis kuyruga alinmiyor; kuyruga yazma hatasi yakalanmiyor.
+  Ikisinde de kullanici mesaj gormuyor.

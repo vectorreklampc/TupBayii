@@ -2726,7 +2726,7 @@ WORK_DONE TBP-179 (2026-12-22)
   kayitlarindaydi, iki tarafin kaydi da korundu.
 - Siradaki is secilmedi.
 
-### WORK_DONE (TASLAK) | TBP-126 duzeltme: POS Turkce tutar girisi | 2026-12-24
+### WORK_DONE | TBP-126 duzeltme: POS Turkce tutar girisi | 2026-12-24
 - Dal: claude/exciting-leavitt-6aae40; PR: #146.
 - Hata: POS masaustunde `1.000` girisi 1,00 TL okunuyordu; ekran ise bin
   lirayi `₺1.000` gosteriyor. `1.000,50` ve diger okunamayan girislerde birim
