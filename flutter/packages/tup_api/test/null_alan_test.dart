@@ -58,4 +58,59 @@ void main() {
       'vadeGunu': 30,
     });
   });
+
+  test('musterisiz taslak satis yaniti null alanlarla okunur', () {
+    final satis = Satis.fromJson({
+      'satisId': '11111111-1111-1111-1111-111111111111',
+      'belgeNo': null,
+      'durum': 'TASLAK',
+      'musteriId': null,
+      'genelToplam': sifir,
+      'indirimTutari': sifir,
+      'indirimGerekcesi': null,
+      'fiyatOnayKullaniciId': null,
+      'tersSatisId': null,
+      'kalemler': [
+        {
+          'sira': 1,
+          'tupTuruId': '22222222-2222-2222-2222-222222222222',
+          'miktar': 1,
+          'bosIadeMiktari': 0,
+          'iadeTupTuruId': null,
+          'birimFiyat': sifir,
+          'listeBirimFiyati': null,
+          'tutar': sifir,
+          'depozitoBirimTutari': sifir,
+          'depozitoTutari': sifir,
+          'iadeMarka': null,
+          'iadeKapasiteKg': null,
+          'degisimSonucu': null,
+        },
+      ],
+      'odemeler': <Object>[],
+      'olusturmaZamaniUtc': '2026-12-24T09:00:00Z',
+      'tamamlanmaZamaniUtc': null,
+      'iptalZamaniUtc': null,
+      'tersZamaniUtc': null,
+    });
+
+    expect([
+      satis.belgeNo,
+      satis.musteriId,
+      satis.indirimGerekcesi,
+      satis.fiyatOnayKullaniciId,
+      satis.tersSatisId,
+      satis.tamamlanmaZamaniUtc,
+      satis.iptalZamaniUtc,
+      satis.tersZamaniUtc,
+    ], everyElement(isNull));
+    final kalem = satis.kalemler.single;
+    expect([
+      kalem.iadeTupTuruId,
+      kalem.listeBirimFiyati,
+      kalem.iadeMarka,
+      kalem.iadeKapasiteKg,
+      kalem.degisimSonucu,
+    ], everyElement(isNull));
+  });
 }
