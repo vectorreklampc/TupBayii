@@ -2565,3 +2565,29 @@ WORK_DONE TBP-179 (2026-12-22)
   yesil, diff disi); detay satis raporlari ve zaman serisi TBP-181
   disinda.
 - Siradaki: TBP-182 tup ve arac envanter raporlari.
+
+### WORK_DONE | TBP-182 | 2026-12-22
+- GET /api/v1/envanter-raporlari/tup-arac (TenantOturumu +
+  DogrulanmisTenantBaglami): Reporting TupAracStokRaporuUretici, iki sahip
+  domain query contract'indan anlik kompozisyon (SOT-REP-001; sozlesme
+  3.2-b — kalici projection ve migration yok).
+- Inventory IStokLokasyonDetaySozlesmesi: lokasyon x tup turu dolu/bos
+  bakiye; hareketsiz lokasyon da listelenir (tupTuruId null, 0/0).
+  Cylinders IMusteriEmanetOzetSozlesmesi: yalniz Aktif emanet; emanet adedi
+  musteri lokasyon bakiyesinden, depozito toplami birim x adet
+  (SOT-CYL-003).
+- Response: uretilmeZamani + kaynakVersiyon (max stok_bakiye
+  guncelleme_zamani); stok izi yoksa 404 RAPOR_KAYNAK_YOK; deterministik
+  siralama; ParaTutari konvansiyonu; openapi + regen flutter tup_api +
+  admin-web client.
+- Kanit: PR #141 (squash 8b58102), CI 6/6. Main CI (8b58102) 6/6:
+  Entegrasyon 1149/1149, Birim 595/595, Mimari 83/83. Odakli
+  EnvanterRaporApiEntegrasyonTests 4/4 (veri + damga + bakiyesiz lokasyon,
+  RAPOR_KAYNAK_YOK, 401/403, cross-tenant).
+- Rollback: PR revert yeterli; sema veya veri degisikligi yok.
+- Acik/deferred: UI ekrani yok; etiket/ad cozumu endpoint'te yapilmaz;
+  Cylinders contract'i surum damgasi sunmaz, emanet bileseni yalniz
+  uretilmeZamani ile temsil edilir (sozlesme 4).
+- Kayit notu: bu kayit merge sonrasi, 2026-12-24'te PR #141 ve CI
+  kanitindan yazildi.
+- Siradaki: TBP-183 cari ve finans raporlari.

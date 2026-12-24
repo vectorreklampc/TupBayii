@@ -853,3 +853,18 @@ acildi.
   contracts validate PASS. Tam Entegrasyon suite'i CI'da kosuldu
   (1144/1145 -> sayac fix sonrasi 6/6); tam Birim suite CI'da 595/595.
 - Siradaki: TBP-182 tup ve arac envanter raporlari.
+
+### REVIEW | TBP-182 | 2026-12-22 | ACCEPTED
+- Tup ve arac stok raporu: GET /api/v1/envanter-raporlari/tup-arac —
+  Inventory lokasyon-detay ve Cylinders Aktif emanet query contract'larindan
+  Reporting anlik kompozisyonu (sozlesme 2/3.2-b/4).
+- Reviewer: bagimsiz subagent, 2 tur -> TEMIZ (kaynak: PR #141 aciklamasi).
+  Tur-1 bulgulari (giderildi): lokasyon left join'i, deterministik
+  siralama, kenar durum testi. Codex review'u kota siniri nedeniyle
+  tamamlanmadi (PR #141 yorumu); inline bulgu yok.
+- Kanit: PR #141 (squash 8b58102), CI 6/6; main CI 6/6 — Entegrasyon
+  1149/1149, Birim 595/595, Mimari 83/83. Odakli kapsam: Entegrasyon 4/4,
+  format verify temiz, Release build 0 hata, contracts validate PASS.
+- Kayit notu: merge sonrasi, 2026-12-24'te PR ve CI kanitindan yazildi;
+  yerel test kosusu tekrarlanmadi.
+- Siradaki: TBP-183 cari ve finans raporlari.
