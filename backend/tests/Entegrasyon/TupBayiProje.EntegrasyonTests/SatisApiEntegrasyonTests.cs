@@ -590,6 +590,36 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
     }
 
     [Fact]
+    public async Task TaslakTamamlama_GerekceliIndirim_ToplamiDusurupTamamlar()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+        using var taslak = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec,
+            ParaliSatisIstegi(f, odemeTutari: "990.00"), "sat-taslak");
+        var taslakId = (await GovdeAsync(taslak)).GetProperty("satisId").GetGuid();
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Post, $"{SatislarYolu}/{taslakId}/tamamla", belirtec,
+            new
+            {
+                aracLokasyonId = f.AracLokasyonId,
+                musteriLokasyonId = f.MusteriLokasyonId,
+                indirimTutari = Para("10.00"),
+                indirimGerekcesi = "Kampanya",
+                fiyatOnayKullaniciId = Guid.CreateVersion7(),
+                kasaId = f.KasaId,
+                subeId = f.SubeId,
+            },
+            "sat-tamamla");
+        Assert.Equal(HttpStatusCode.OK, yanit.StatusCode);
+        Assert.Equal(
+            "990.00",
+            (await GovdeAsync(yanit)).GetProperty("genelToplam").GetProperty("tutar").GetString());
+    }
+
+    [Fact]
     public async Task SatisYazma_TutarDisiVeritabaniHatasi_500Kalir()
     {
         // Yalniz sayisal sinir asimi istemci hatasidir; beklenmeyen kisit

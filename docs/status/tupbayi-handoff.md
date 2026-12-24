@@ -2620,7 +2620,7 @@ WORK_DONE TBP-179 (2026-12-22)
   completeSale, completeDraftSale ve postCustomerCariHareket yalniz
   SqlState 22003'u yakalar. Hepsi 400 VALIDATION_FAILED: negatif indirim ve
   cari hareketin var olan davranisi. 22003 dali uyari logu yazar (uc adi +
-  traceId; tutar ve musteri kimligi yok).
+  tenantId + traceId; tutar ve musteri kimligi yok).
 - ArgumentException topluca 400'e cevrilmedi: stok, kasa ve belge no
   adaptorlerinin ic hatalarini gizlerdi. Beklenmeyen veritabani kisiti
   hatasinin 500 kaldigi testli.
@@ -2629,16 +2629,25 @@ WORK_DONE TBP-179 (2026-12-22)
 - Invariant: INV-FIN-001, INV-FIN-003. Reddedilen istekte satis, cari ve
   kasa kaydi yok, stok degismemis; idempotency anahtari harcanmiyor.
 - Test-first kanit: duzeltmeden once satista iki modda (taslak / dogrudan)
-  12/12 girdi, cari ve kredi sartinda 2/2 girdi ve iki birikimli toplam
-  testi 500; ikinci turda gerekce girdileri 500 -> hepsi 400.
-- Kanit (odakli kapsam, yerel): SatisApi 22/22, MusteriCariApi 23/23, bicim
-  21/21, Birim 595/595, Mimari 83/83, dotnet format temiz, Release build
+  testin ilk halindeki 12/12 girdi, cari ve kredi sartinda 2/2 girdi ve iki
+  birikimli toplam testi 500; sonra gerekce girdileri 500 -> hepsi 400.
+  Ilk halde buyuk-indirim girdisi gerekcesizdi; commit'teki gerekceli hali
+  eski kodda 500 degil 422 SATIS_INDIRIM verir.
+- Inceleme 2. turundan sonra: uyari logunda tenantId testi once kirmizi,
+  sonra yesil. /tamamla'da gerekceli indirimin 200 aldigi test eski kodda da
+  yesildir; uc her pozitif indirimi reddedecek sekilde bozulunca kirildigi
+  gorulerek dogrulandi.
+- Kanit (odakli kapsam, yerel): SatisApi 23/23, MusteriCariApi 23/23, bicim
+  22/22, Birim 595/595, Mimari 83/83, dotnet format temiz, Release build
   0 hata 0 uyari.
 - Kosulmadi: diger entegrasyon testleri (CI'da kosar), Flutter, admin-web,
-  contracts (degismedi). Uyari logu test ciktisinda goruldu, assertion yok.
-- Davranis farki: zaten reddedilen iki istegin kodu degisti; gerekceli
-  10^15 ve uzeri indirim 422 -> 400, limitli musteride 10^15 ve uzeri BORC
-  409 -> 400.
+  contracts (degismedi).
+- Davranis farki: zaten reddedilen bazi isteklerin kodu degisti. Gerekceli
+  10^15 ve uzeri indirim 422 -> 400; limitli musteride 10^15 ve uzeri BORC
+  409 -> 400. Tutar denetimi artik durum denetiminden once calisir: gecersiz
+  indirim tamamlanmis satisin /tamamla'sinda 409 -> 400, olmayan satista
+  404 -> 400; gecersiz tutar kullanilmis anahtarla satista 409 -> 400 (bu uc
+  durum kod okunarak bulundu, ayrica testli degil).
 - Acik risk (onceden var): birikimli rapor toplamlari yalniz buyur.
   10^15'e yakin tek hatali kayit, o musterinin sonraki BORC'larini veya o
   gunun satislarini reddettirir; ters kayit toplami dusurmez ve

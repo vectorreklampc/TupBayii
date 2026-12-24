@@ -369,8 +369,8 @@ internal static class SatisUclari
         return ok;
     }
 
-    // Sozlesme: indirimTutari > 0 iken gerekce zorunludur. Sifir indirim
-    // gerekceyi zaten yok sayar (Satis.IndirimYaz).
+    // Satis.IndirimYaz kurali: pozitif indirim gerekce ister, sifir indirim
+    // gerekceyi yok sayar. Sozlesme bunu yalniz completeSale'de yazar.
     private static bool IndirimGecerliMi(decimal tutar, string? gerekce) =>
         tutar == 0 ||
         (tutar > 0 && gerekce?.Trim().Length is >= 1 and <= Satis.IndirimGerekcesiAzamiUzunlugu);

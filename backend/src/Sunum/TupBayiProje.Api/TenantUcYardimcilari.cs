@@ -116,18 +116,22 @@ internal static partial class TenantUcYardimcilari
         ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.NumericValueOutOfRange };
 
     // Dolmus bir birikimli toplam sonraki gecerli istekleri de reddettirir;
-    // 400 bunu operasyondan gizlemesin diye uyari yazilir. Tutar ve musteri
-    // kimligi loglanmaz, kayit traceId ile bulunur.
+    // 400 bunu operasyondan gizlemesin diye tenant'i gosteren bir uyari
+    // yazilir. Tutar ve musteri kimligi loglanmaz.
     internal static IResult SayisalSinirYaniti(HttpContext baglam)
     {
         var log = baglam.RequestServices.GetRequiredService<ILoggerFactory>()
             .CreateLogger(typeof(TenantUcYardimcilari));
-        SayisalSinirAsildi(log, baglam.GetEndpoint()?.DisplayName, baglam.TraceIdentifier);
+        SayisalSinirAsildi(
+            log, baglam.GetEndpoint()?.DisplayName,
+            OturumKimlikDogrulamaIsleyicisi.TenantBaglami(baglam).TenantId, baglam.TraceIdentifier);
         return HataYaniti.Dogrulama(baglam);
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Tutar veri sinirini asti: {Uc} {TraceId}")]
-    private static partial void SayisalSinirAsildi(ILogger log, string? uc, string traceId);
+    [LoggerMessage(
+        Level = LogLevel.Warning, Message = "Tutar veri sinirini asti: {Uc} {TenantId} {TraceId}")]
+    private static partial void SayisalSinirAsildi(
+        ILogger log, string? uc, Guid tenantId, string traceId);
 
     internal static object Sayfalama(int page, int pageSize, int toplam) => new
     {

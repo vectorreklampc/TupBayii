@@ -1,6 +1,11 @@
 using System.Globalization;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using TupBayiProje.Api;
+using TupBayiProje.Moduller.Tenancy.Domain;
+using TupBayiProje.Moduller.Tenancy.Uygulama;
 using Xunit;
 
 namespace TupBayiProje.EntegrasyonTests;
@@ -49,6 +54,28 @@ public sealed class ParaTutariBicimTests
     public void ParaCoz_VeriSiniri_OnBesTamHaneyeKadarKabulEder(string metin, bool kabul)
     {
         Assert.Equal(kabul, Coz(metin, out _));
+    }
+
+    [Fact]
+    public void SayisalSinirYaniti_UyariTenantVeTraceIdTasir()
+    {
+        // Dolmus toplam bir tenant'in gecerli isteklerini de reddettirir;
+        // uyaridan hangi tenant oldugu bulunabilmelidir.
+        using var kayitlar = new KayitToplayici();
+        var tenant = Tenant.Olustur();
+        var baglam = new DefaultHttpContext
+        {
+            TraceIdentifier = "iz-1",
+            RequestServices = new ServiceCollection()
+                .AddLogging(log => log.AddProvider(kayitlar)).BuildServiceProvider(),
+        };
+        baglam.Features.Set(SentetikTenantBaglamiCozucu.Coz(tenant));
+
+        TenantUcYardimcilari.SayisalSinirYaniti(baglam);
+
+        Assert.Contains("Warning", kayitlar.TumMetin, StringComparison.Ordinal);
+        Assert.Contains("iz-1", kayitlar.TumMetin, StringComparison.Ordinal);
+        Assert.Contains(tenant.Id.ToString(), kayitlar.TumMetin, StringComparison.Ordinal);
     }
 
     [Fact]
