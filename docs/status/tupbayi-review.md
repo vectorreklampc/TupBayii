@@ -846,6 +846,19 @@ acildi.
   oasdiff kirici=true oldugu icin yazar disi GitHub onayi arar; proje
   sahibi bu job kirmiziyken merge kararini 2026-12-24'te acikca verdi
   (Human Gate). Sunucunun dondurdugu JSON degismedi.
+- Risk: HIGH (dis API contract'i); PR'a once MEDIUM yazilmis, merge
+  sonrasi duzeltildi. HIGH kapilari merge sonrasi degerlendirildi
+  (2026-12-24):
+  - Build/lint, unit, integration: PR CI'i Birim 595/595, Mimari 83/83,
+    Entegrasyon 1149/1149. Contract: validate PASS, 54/54.
+  - Test Oracle: beklenen degeri sabit null_alan_test.dart ve
+    dogrula.test.mjs, once kirmizi sonra yesil.
+  - Rollback: migration yok. Revert, TBP-183 sonrasi main'e karsi
+    merge-tree ile denendi; kod ve contract cakismasiz, yalniz iki
+    docs/status dosyasi cakisiyor.
+  - Security, concurrency, idempotency, audit, observability, E2E: N/A;
+    PR backend'e dokunmadi, degisiklik contract ve uretilen client
+    tipleriyle sinirli.
 - Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi.
 
 ### REVIEW | TBP-181 | 2026-12-22 | ACCEPTED
@@ -898,8 +911,13 @@ acildi.
 - Kanit (yerel, odakli): Entegrasyon 171/171, Birim 595/595, Mimari 83/83,
   format temiz, Release build 0 hata. PR #143 CI'i 3864b86 icin 6/6.
   #142 sonrasi main alindi: client'lar yeniden uretildi (fark yok), ayni
-  odakli kapsam yesil, contracts 54/54, tup_api 9/9. Paket, guncel head'in
-  CI'i yesil olup merge edilmeden DONE yapilmaz.
+  odakli kapsam yesil, contracts 54/54, tup_api 9/9.
+- Kapanis: PR #143 CI'i son head e52ee26 icin 6/6 (Entegrasyon 1180/1180,
+  Birim 595/595, Mimari 83/83); squash merge 562aed5, agaci e52ee26 ile
+  ayni. Bagimsiz incelemenin Codex yerine alt ajanla yapilmasi proje
+  sahibinin karari (2026-12-24).
+- Observability siniri: iki rapor ucu ortak TraceId header'ini ve
+  rapor_uyum kayitlarini kullanir; uca ozel gecikme olcumu yok.
 - Bilinen sinir: kasa raporunun snapshot duzeltmesi icin yaris testi yok
   (kod incelemesiyle dogrulandi); ayrilmis onekli anahtarla onceden kabul
   edilmis istegin tekrari artik 400 alir.
