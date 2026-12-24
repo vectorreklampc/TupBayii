@@ -2540,7 +2540,7 @@ WORK_DONE TBP-179 (2026-12-22)
 - Siradaki: TBP-181 satis raporlari.
 
 ### WORK_DONE (TASLAK) | TBP-180 duzeltme: OpenAPI 3.1 null yazimi | 2026-12-24
-- Dal: claude/cranky-taussig-f1a71b; PR: (acilmadi).
+- Dal: claude/cranky-taussig-f1a71b; PR: #142.
 - Hata: contracts/openapi.json 3.1.0 belgesi, 21 property 3.0 yazimi
   `nullable: true` kullaniyordu; 3.1 bu anahtari yok sayar, generator
   non-null uretti. required olan 5 alan (YoneticiDashboardFinans.sonIsGunu,
