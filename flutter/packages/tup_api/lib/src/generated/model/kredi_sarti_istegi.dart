@@ -18,14 +18,13 @@ class KrediSartiIstegi {
   /// Returns a new [KrediSartiIstegi] instance.
   KrediSartiIstegi({required this.krediLimiti, required this.vadeGunu});
 
-  /// null = limitsiz.
-  @JsonKey(name: r'krediLimiti', required: true, includeIfNull: false)
-  final ParaTutari krediLimiti;
+  @JsonKey(name: r'krediLimiti', required: true, includeIfNull: true)
+  final ParaTutari? krediLimiti;
 
   /// null = pesin (vadesiz).
   // minimum: 1
-  @JsonKey(name: r'vadeGunu', required: true, includeIfNull: false)
-  final int vadeGunu;
+  @JsonKey(name: r'vadeGunu', required: true, includeIfNull: true)
+  final int? vadeGunu;
 
   @override
   bool operator ==(Object other) =>
@@ -35,7 +34,9 @@ class KrediSartiIstegi {
           other.vadeGunu == vadeGunu;
 
   @override
-  int get hashCode => krediLimiti.hashCode + vadeGunu.hashCode;
+  int get hashCode =>
+      (krediLimiti == null ? 0 : krediLimiti.hashCode) +
+      (vadeGunu == null ? 0 : vadeGunu.hashCode);
 
   factory KrediSartiIstegi.fromJson(Map<String, dynamic> json) =>
       _$KrediSartiIstegiFromJson(json);

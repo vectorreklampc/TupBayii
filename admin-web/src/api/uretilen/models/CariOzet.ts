@@ -51,13 +51,13 @@ export interface CariOzet {
    * @type {ParaTutari}
    * @memberof CariOzet
    */
-  krediLimiti?: ParaTutari;
+  krediLimiti?: ParaTutari | null;
   /**
    *
    * @type {number}
    * @memberof CariOzet
    */
-  vadeGunu?: number;
+  vadeGunu?: number | null;
   /**
    *
    * @type {KrediDurumu}

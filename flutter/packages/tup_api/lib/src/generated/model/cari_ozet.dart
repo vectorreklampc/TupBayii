@@ -65,8 +65,8 @@ class CariOzet {
   int get hashCode =>
       musteriId.hashCode +
       acikBakiye.hashCode +
-      krediLimiti.hashCode +
-      vadeGunu.hashCode +
+      (krediLimiti == null ? 0 : krediLimiti.hashCode) +
+      (vadeGunu == null ? 0 : vadeGunu.hashCode) +
       krediDurumu.hashCode;
 
   factory CariOzet.fromJson(Map<String, dynamic> json) =>

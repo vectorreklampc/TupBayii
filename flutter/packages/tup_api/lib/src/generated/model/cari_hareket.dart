@@ -103,11 +103,11 @@ class CariHareket {
       musteriId.hashCode +
       turu.hashCode +
       tutar.hashCode +
-      belgeNo.hashCode +
-      aciklama.hashCode +
-      vadeTarihi.hashCode +
-      vadeAsimDilimi.hashCode +
-      tersKayitId.hashCode +
+      (belgeNo == null ? 0 : belgeNo.hashCode) +
+      (aciklama == null ? 0 : aciklama.hashCode) +
+      (vadeTarihi == null ? 0 : vadeTarihi.hashCode) +
+      (vadeAsimDilimi == null ? 0 : vadeAsimDilimi.hashCode) +
+      (tersKayitId == null ? 0 : tersKayitId.hashCode) +
       kayitZamaniUtc.hashCode;
 
   factory CariHareket.fromJson(Map<String, dynamic> json) =>

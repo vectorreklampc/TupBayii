@@ -34,9 +34,21 @@ function semaKontrol(sema, yol) {
   }
 }
 
+// 3.1 bu anahtari yok sayar; generator alani sessizce non-null uretir.
+function nullableYasakla(dugum, yol) {
+  if (!dugum || typeof dugum !== 'object') return;
+  for (const [ad, alt] of Object.entries(dugum)) {
+    dogrulaKosul(ad !== 'nullable' || typeof alt !== 'boolean',
+      `${yol}: nullable OpenAPI 3.1'de gecersiz; type: [..., "null"] veya oneOf + null kullanin`);
+    nullableYasakla(alt, `${yol}.${ad}`);
+  }
+}
+
 export async function contractDogrula(belge) {
   await SwaggerParser.validate(structuredClone(belge));
   dogrulaKosul(belge.openapi.startsWith('3.1.'), 'OpenAPI 3.1 gerekli');
+  nullableYasakla(belge.paths, 'paths');
+  nullableYasakla(belge.components, 'components');
   const { schemas, responses, headers, parameters } = belge.components ?? {};
   dogrulaKosul(schemas?.Hata && schemas?.DogrulamaDetayi && schemas?.Sayfalama &&
     responses?.Hata?.content?.['application/json']?.schema?.$ref === '#/components/schemas/Hata' &&

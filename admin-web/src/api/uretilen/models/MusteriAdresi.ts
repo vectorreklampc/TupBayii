@@ -42,7 +42,7 @@ export interface MusteriAdresi {
    * @type {string}
    * @memberof MusteriAdresi
    */
-  mahalle?: string;
+  mahalle?: string | null;
   /**
    *
    * @type {string}
@@ -54,19 +54,19 @@ export interface MusteriAdresi {
    * @type {string}
    * @memberof MusteriAdresi
    */
-  ilce?: string;
+  ilce?: string | null;
   /**
    *
    * @type {string}
    * @memberof MusteriAdresi
    */
-  il?: string;
+  il?: string | null;
   /**
    *
    * @type {string}
    * @memberof MusteriAdresi
    */
-  teslimatNotu?: string;
+  teslimatNotu?: string | null;
   /**
    *
    * @type {boolean}
