@@ -417,7 +417,97 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
                 $"WHERE kasa_id = '{f.KasaId}' AND ters_kayit_id IS NOT NULL"));
     }
 
+    [Fact]
+    public async Task SatisYazma_SozlesmeDisiTutarBicimi_HerParaAlaninda400()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+
+        // Degerler gecerli taslakla sayisal olarak ayni, yalniz ondalik
+        // yazimi farkli: 400'un tek nedeni bicimdir.
+        var istekler = new Dictionary<string, object>
+        {
+            ["birimFiyat"] = ParaliTaslakIstegi(f, birimFiyat: "500"),
+            ["listeBirimFiyati"] = ParaliTaslakIstegi(f, listeBirimFiyati: "500.000"),
+            ["depozitoBirimTutari"] = ParaliTaslakIstegi(f, depozitoBirimTutari: "0"),
+            ["odemeTutari"] = ParaliTaslakIstegi(f, odemeTutari: "1,000.00"),
+            ["indirimTutari"] = ParaliTaslakIstegi(f, indirimTutari: "0.000"),
+        };
+        await Assert.AllAsync(istekler, async istek =>
+        {
+            using var yanit = await ortam.IstekAsync(
+                HttpMethod.Post, SatislarYolu, belirtec, istek.Value, $"sat-bicim-{istek.Key}");
+            await HataDogrulaAsync(yanit, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+        });
+
+        using var gecerli = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec, ParaliTaslakIstegi(f), "sat-bicim-gecerli");
+        Assert.Equal(HttpStatusCode.Created, gecerli.StatusCode);
+    }
+
+    [Fact]
+    public async Task TaslakTamamlama_SozlesmeDisiIndirimBicimi_400VeTaslakKalir()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+        using var taslak = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec, ParaliTaslakIstegi(f), "sat-taslak");
+        var taslakId = (await GovdeAsync(taslak)).GetProperty("satisId").GetGuid();
+
+        using var yanit = await TamamlaAsync("0", "sat-tamamla-1");
+        await HataDogrulaAsync(yanit, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+
+        // Ayni istek sozlesme bicimiyle taslagi tamamlar.
+        using var gecerli = await TamamlaAsync("0.00", "sat-tamamla-2");
+        Assert.Equal(HttpStatusCode.OK, gecerli.StatusCode);
+
+        Task<HttpResponseMessage> TamamlaAsync(string indirimTutari, string anahtar) =>
+            ortam.IstekAsync(
+                HttpMethod.Post, $"{SatislarYolu}/{taslakId}/tamamla", belirtec,
+                new
+                {
+                    aracLokasyonId = f.AracLokasyonId,
+                    musteriLokasyonId = f.MusteriLokasyonId,
+                    indirimTutari = Para(indirimTutari),
+                    kasaId = f.KasaId,
+                    subeId = f.SubeId,
+                },
+                anahtar);
+    }
+
     // ---------------- ortam ----------------
+
+    private static object Para(string tutar) => new { tutar, paraBirimi = "TRY" };
+
+    // Istekteki butun para alanlarini tasiyan gecerli taslak.
+    private static object ParaliTaslakIstegi(
+        SatisFiksturu f,
+        string birimFiyat = "500.00",
+        string listeBirimFiyati = "500.00",
+        string depozitoBirimTutari = "0.00",
+        string odemeTutari = "1000.00",
+        string indirimTutari = "0.00") => new
+        {
+            taslak = true,
+            musteriId = f.MusteriId,
+            aracLokasyonId = (Guid?)null,
+            musteriLokasyonId = (Guid?)null,
+            kalemler = new[]
+            {
+                new
+                {
+                    tupTuruId = f.TupTuruId,
+                    miktar = 2,
+                    birimFiyat = Para(birimFiyat),
+                    listeBirimFiyati = Para(listeBirimFiyati),
+                    depozitoBirimTutari = Para(depozitoBirimTutari),
+                },
+            },
+            odemeler = new[] { new { odemeTuru = "NAKIT", tutar = Para(odemeTutari) } },
+            indirimTutari = Para(indirimTutari),
+        };
 
     private static object SatisIstegi(
         SatisFiksturu f, int miktar = 2,

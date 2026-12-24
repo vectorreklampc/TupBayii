@@ -35,6 +35,10 @@ public sealed class MusteriCariApiEntegrasyonTests(PostgreSqlKonteyneri postgreS
 
     private static readonly DateTimeOffset Simdi = new(2026, 12, 14, 9, 0, 0, TimeSpan.Zero);
 
+    // ParaTutari.tutar deseni tam iki ondalik ister; tam bicim tablosu
+    // ParaTutariBicimTests'tedir.
+    private static readonly string[] SozlesmeDisiTutarlar = ["10.005", "10", "1,000.00"];
+
     private static readonly IReadOnlyList<TenantMigrationAdimi> TumAdimlar =
     [
         .. TenantOperationsMigrationAdimlari.Adimlar,
@@ -302,10 +306,10 @@ public sealed class MusteriCariApiEntegrasyonTests(PostgreSqlKonteyneri postgreS
         // tutar > 0 zorunlu (ck_cari_tutar'in API karsiligi); turu kapali kume.
         foreach (var govde in new object[]
         {
-            new { turu = "BORC", tutar = new { tutar = "0", paraBirimi = "TRY" } },
-            new { turu = "BORC", tutar = new { tutar = "-5", paraBirimi = "TRY" } },
-            new { turu = "KREDI", tutar = new { tutar = "10", paraBirimi = "TRY" } },
-            new { turu = "BORC", tutar = new { tutar = "10", paraBirimi = "USD" } },
+            new { turu = "BORC", tutar = new { tutar = "0.00", paraBirimi = "TRY" } },
+            new { turu = "BORC", tutar = new { tutar = "-5.00", paraBirimi = "TRY" } },
+            new { turu = "KREDI", tutar = new { tutar = "10.00", paraBirimi = "TRY" } },
+            new { turu = "BORC", tutar = new { tutar = "10.00", paraBirimi = "USD" } },
         })
         {
             using var yanit = await ortam.IstekAsync(
@@ -313,6 +317,41 @@ public sealed class MusteriCariApiEntegrasyonTests(PostgreSqlKonteyneri postgreS
                 govde, Guid.NewGuid().ToString("N"));
             await HataDogrulaAsync(yanit, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
         }
+    }
+
+    [Fact]
+    public async Task CariHareket_SozlesmeDisiTutarBicimi_400VeDeftereYazmaz()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("saha.gorev");
+        var musteriId = await ortam.MusteriOlusturAsync(belirtec, "Kara Market", "03125554433");
+
+        await Assert.AllAsync(SozlesmeDisiTutarlar, async tutar =>
+        {
+            using var yanit = await ortam.CariHareketAsync(
+                belirtec, musteriId, "BORC", tutar, Guid.NewGuid().ToString("N"));
+            await HataDogrulaAsync(yanit, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+        });
+
+        using var hareketler = await ortam.IstekAsync(
+            HttpMethod.Get, $"{MusterilerYolu}/{musteriId}/cari-hareketler", belirtec);
+        Assert.Empty((await GovdeAsync(hareketler)).GetProperty("data").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task KrediSarti_SozlesmeDisiLimitBicimi_400()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("saha.gorev");
+        var musteriId = await ortam.MusteriOlusturAsync(belirtec, "Kara Market", "03125554433");
+
+        await Assert.AllAsync(SozlesmeDisiTutarlar, async tutar =>
+        {
+            using var yanit = await ortam.IstekAsync(
+                HttpMethod.Put, $"{MusterilerYolu}/{musteriId}/kredi-sarti", belirtec,
+                new { krediLimiti = new { tutar, paraBirimi = "TRY" }, vadeGunu = (int?)null });
+            await HataDogrulaAsync(yanit, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+        });
     }
 
     [Fact]

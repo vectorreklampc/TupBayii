@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using TupBayiProje.Moduller.Tenancy.Altyapi;
@@ -15,6 +16,11 @@ internal static class TenantUcYardimcilari
 {
     internal const int IdempotencyAnahtariAzamiUzunlugu = 64;
     internal const string TekParaBirimi = "TRY";
+
+    // contracts/openapi.json ParaTutari.tutar deseni. .NET'te '$' sondaki
+    // satir sonundan once de eslestigi icin '\z' kullanilir.
+    private static readonly Regex ParaBicimi = new(
+        @"^-?(0|[1-9][0-9]*)\.[0-9]{2}\z", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     // Zorunlu, null olmayan, tekrarsiz alanlar; bilinmeyen alan 400.
     internal static readonly JsonSerializerOptions IstekSecenekleri = new(JsonSerializerDefaults.Web)
@@ -115,8 +121,9 @@ internal static class TenantUcYardimcilari
     internal static bool ParaCoz(ParaTutari? para, out decimal tutar)
     {
         tutar = 0;
-        return para?.paraBirimi == TekParaBirimi &&
-            decimal.TryParse(para.tutar, NumberStyles.Number, CultureInfo.InvariantCulture, out tutar);
+        return para is { paraBirimi: TekParaBirimi, tutar: { } metin } &&
+            ParaBicimi.IsMatch(metin) &&
+            decimal.TryParse(metin, NumberStyles.Number, CultureInfo.InvariantCulture, out tutar);
     }
 
     internal static decimal ParaDeger(ParaTutari para) =>

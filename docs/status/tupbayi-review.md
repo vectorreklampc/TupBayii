@@ -853,3 +853,13 @@ acildi.
   contracts validate PASS. Tam Entegrasyon suite'i CI'da kosuldu
   (1144/1145 -> sayac fix sonrasi 6/6); tam Birim suite CI'da 595/595.
 - Siradaki: TBP-182 tup ve arac envanter raporlari.
+
+### REVIEW (TASLAK) | TBP-102 duzeltme: para tutari istek bicimi | 2026-12-24 | BEKLIYOR
+- Kapsam: TenantUcYardimcilari.ParaCoz sozlesme deseni kontrolu,
+  ParaTutariBicimTests, MusteriCariApi ve SatisApi 400 testleri.
+- Reviewer: bagimsiz subagent, 1 tur, statik okuma -> uretim kodu TEMIZ
+  (P1/P2 yok). P3 (desen sozlesmeyle karsilastirilmiyor) ve yaniltici test
+  yorumu giderildi; giderme sonrasi ikinci tur yapilmadi.
+- Diff disi, onceden var olan bulgular handoff kaydinda.
+- ACCEPTED icin acik kapi: commit/PR ve CI'da tam entegrasyon paketi.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.
