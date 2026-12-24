@@ -2726,6 +2726,49 @@ WORK_DONE TBP-179 (2026-12-22)
   kayitlarindaydi, iki tarafin kaydi da korundu.
 - Siradaki is secilmedi.
 
+### WORK_DONE (TASLAK) | TBP-126 duzeltme: Satis yaniti null beyanlari | 2026-12-24
+- Dal: claude/competent-albattani-bc710f (taban f63059c, PR #144 ve #145 sonrasi).
+- Hata: SatisYanit ve KalemYanit 13 alani null yazabiliyor; contracts/
+  openapi.json bunlari opsiyonel ama non-null beyan ediyordu. PR #142
+  incelemesinde bulundu, PR #145'te ertelendi.
+- Karar (kullanici, 2026-12-24): sozlesmede nullable beyan. Backend'in null
+  alani hic yazmamasi secenegi elendi: API davranisini degistirir ve satisi
+  null yazan diger uclardan ayirir.
+- Degisiklik: Satis (belgeNo, musteriId, indirimGerekcesi,
+  fiyatOnayKullaniciId, tersSatisId, tamamlanmaZamaniUtc, iptalZamaniUtc,
+  tersZamaniUtc) ve SatisKalemiSonucu (iadeTupTuruId, listeBirimFiyati,
+  iadeMarka, iadeKapasiteKg, degisimSonucu): 11 alan type: [..., "null"], 2
+  $ref alani oneOf + null. Flutter tup_api ve admin-web client'lari generator
+  ile yeniden uretildi. backend/src degismedi.
+- Test-first kanit: SozlesmeSemasi gercek HTTP yanitini openapi.json bilesen
+  semasiyla karsilastirir. PerakendeTaslak testi 13 alanin tumunu null
+  dondurur; IadeliIndirimliSatis testi dolu hallerini dogrular; satis detay
+  okuyan 3 zaman testi de ayni kontrolden gecer. Sozlesme degismeden 5
+  kirmizi, ihlaller yalniz bu 13 alan; degisiklikten sonra yesil.
+- Kirmizi gorulmeyen test: null_alan_test.dart'taki satis testi eski client'ta
+  da gecerdi (Dart alanlari zaten nullable'di); yalniz regresyon kilididir.
+- Inceleme sonrasi: SozlesmeSemasi beyan edilmemis alani da ihlal sayar.
+  tersZamaniUtc gecici olarak sozlesmeden silinince kirmizi, geri alininca
+  yesil.
+- Kanit (odakli kapsam, yerel): SatisApiEntegrasyonTests 21/21, Mimari 83/83,
+  dotnet format temiz, Release build 0 uyari 0 hata; contracts validate PASS,
+  test 54/54; tup_api 10/10, flutter analyze ve dart format temiz; admin-web
+  format, lint, typecheck, build temiz, test 4/4.
+- Yerelde kosulmadi: Birim suite, Entegrasyon'un kalani, tup_mobile ve
+  tup_desktop testleri, npm audit. Uygulanan ayri harness yok.
+- Uyumluluk: tel uzerindeki JSON degismez. oasdiff 6 satis operasyonunda
+  breaking bildirir (alanlar nullable oldu). admin-web tipleri T | null olur;
+  Flutter alanlari zaten nullable'di, yalniz hashCode uretimi degisti.
+- Risk: HIGH (dis API contract degisir). Rollback: commit revert; migration ve
+  veri etkisi yok.
+- Ayni PR'da kayit duzeltmesi: PR #145 review kaydinin riski HIGH yazildi
+  (kullanici karari, diger oturumdan iletildi).
+- Acik: CI'daki sozlesme kapisi breaking degisiklik icin PR yazarindan farkli
+  bir hesabin guncel onayini ister.
+- Acik (onceden var, ayri is): POST /api/v1/satislar, iadeTupTuruId satilan
+  turle ayni verilince (tamamlama) veya katalogda yokken (taslak) 4xx yerine
+  500 INTERNAL_ERROR doner.
+
 ### WORK_DONE | TBP-238 (test bakimi) | 2026-12-24
 - Dal: `claude/angry-chatterjee-8efc41`. Yalniz
   factory/test/teslimat-hatti.test.mjs; uretim kodu degismedi.

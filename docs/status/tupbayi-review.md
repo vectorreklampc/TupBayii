@@ -917,8 +917,8 @@ acildi.
 - Kanit: inceleyen yeniden kostu: SatisApiEntegrasyonTests 17/17, Mimari
   83/83, format temiz, Release build 0/0; tum satis yanitlarinin anahtarlari
   openapi.json ile ayni. CI 6/6 (4461dc4).
-- Acik: PR riski MEDIUM; standardin HIGH satiri dis API contract etkisini
-  sayar. Seviyeyi insan teyit eder.
+- Risk: HIGH (dis API contract etkisi; kullanici karari 2026-12-24). Rollback
+  calistirilarak denenmedi, observability icin ayri dogrulama yapilmadi.
 - Deferred: satis yanitinda null beyanlari (ayri is).
 
 ### REVIEW | TBP-102 duzeltme: para tutari istek bicimi | 2026-12-24 | ACCEPTED
@@ -934,6 +934,25 @@ acildi.
   Mimari 83/83. Factory job'i ilk denemede diff disi kararsiz test
   TEST-TBP-238-LOCK-01 ile dustu (348/349), ikinci denemede gecti; test
   ayri is olarak ele aliniyor. Ayrinti: tupbayi-handoff.md.
+
+### REVIEW (TASLAK) | TBP-126 duzeltme: Satis yaniti null beyanlari | 2026-12-24 | BEKLIYOR
+- Kapsam: openapi.json Satis ve SatisKalemiSonucu'nda 13 null beyani, yeniden
+  uretilen iki client, SozlesmeSemasi ve sozlesme uyum testleri.
+- Reviewer: bagimsiz subagent (Codex yerine; kullanici karari), 1 tur, commit
+  oncesi diff -> P0/P1 yok; 1 P2, 4 P3.
+- P2 (acik, insan karari): oasdiff degisikligi breaking sayar; CI kapisi PR
+  yazarindan farkli bir hesabin guncel onayini ister.
+- P3-1 (giderildi): SozlesmeSemasi beyan edilmemis alani geciriyordu; artik
+  ihlal sayar. Kaniti yazarin mutasyon kosusu; bu ek yeniden incelenmedi.
+- P3-2 (kabul edilen sinir): SozlesmeSemasi ofsetsiz date-time'i ve sonu satir
+  sonlu para metnini gecerli sayar; bugunku cikti etkilenmez.
+- P3-3 (giderildi): yeni Flutter testinin red-green kaniti olmadigi handoff'a
+  yazildi.
+- P3-4 (giderildi): PR #144 sonrasi main alindi, satis testleri yeniden kosuldu.
+- Reviewer kaniti: alan listesi tam (8 + 5), fazla nullable yok; eski
+  sozlesmeyle 5/5 kirmizi; dolu tipler bozulunca kirmizi. SatisApi 19/19,
+  contracts validate PASS, test 54/54. Generator'i calistirmadi.
+- Risk: HIGH (dis API contract etkisi).
 
 ### REVIEW | TBP-238 (test bakimi) | 2026-12-24 | ACCEPTED
 - TEST-TBP-238-LOCK-01 yarisi giderildi; yalniz test dosyasi degisti.
