@@ -2539,6 +2539,35 @@ WORK_DONE TBP-179 (2026-12-22)
   TumAdimlar max SurumId (hedef-secimi kapani diff'i disinda).
 - Siradaki: TBP-181 satis raporlari.
 
+### WORK_DONE | TBP-180 duzeltme: OpenAPI 3.1 null yazimi | 2026-12-24
+- Dal: claude/cranky-taussig-f1a71b; PR: #142.
+- Hata: contracts/openapi.json 3.1.0 belgesi, 21 property 3.0 yazimi
+  `nullable: true` kullaniyordu; 3.1 bu anahtari yok sayar, generator
+  non-null uretti. required olan 5 alan (YoneticiDashboardFinans.sonIsGunu,
+  KrediSarti ve KrediSartiIstegi krediLimiti/vadeGunu) null yanitta
+  Flutter'da CheckedFromJsonException verdi. PR #139 Codex P2 bulgusu.
+- Degisiklik: 17 skaler `type: [..., "null"]`, 4 $ref `oneOf` + null
+  (emsal GunlukKasaOzeti.sayimFarki). dogrula.mjs boolean `nullable`
+  anahtarini paths/components altinda her konumda reddeder. Flutter tup_api
+  ve admin-web client'lari generator komutlariyla yeniden uretildi. Backend
+  degismedi (null'i zaten kabul edip donduruyor); cagiran kod degismedi.
+- Test-first kanit: null_alan_test.dart 3 kirmizi -> yesil; dogrula.test.mjs
+  nullable reddi 1 kirmizi -> yesil.
+- Kanit (odakli kapsam, yerel): contracts validate PASS, npm test 54/54;
+  flutter analyze 0 sorun, dart format temiz, tup_api 9/9, pos_ekrani 5/5,
+  kurye_akisi 12/12; admin-web typecheck, lint, format:check temiz.
+- Kosulmadi: backend testleri, admin-web vitest ve build, diger Flutter
+  paketleri, npm audit. admin-web null davranisi uretilen kod okunarak
+  dogrulandi, testi yok.
+- API breaking etkisi: oasdiff kirici=true (listCustomerCariHareketler,
+  postCustomerCariHareket, reverseCustomerCariHareket, getCustomerCariOzet,
+  setCustomerKrediSarti). Tel uzerindeki JSON degismez; uretilen client
+  tipleri nullable olur. PR'da etki + gecis plani ve yazar disi onay gerekir.
+- Gecis: sunucu degismedigi icin deploy sirasi onemsiz; client'lar ayni
+  PR'da yeniden uretildi. Rollback: commit revert.
+- TBP-183 ayni dosyalari degistirir: sonra merge edilen dal main'i alip iki
+  client'i yeniden uretmeli.
+
 ### WORK_DONE | TBP-181 | 2026-12-22
 - GET /api/v1/satis-raporlari/gunluk?baslangic&bitis (<=92 gun, TenantOturumu
   + DogrulanmisTenantBaglami): Sales domain projection'i rapor_satis_gun —
@@ -2565,6 +2594,70 @@ WORK_DONE TBP-179 (2026-12-22)
   yesil, diff disi); detay satis raporlari ve zaman serisi TBP-181
   disinda.
 - Siradaki: TBP-182 tup ve arac envanter raporlari.
+
+### WORK_DONE | TBP-182 | 2026-12-22
+- GET /api/v1/envanter-raporlari/tup-arac (TenantOturumu +
+  DogrulanmisTenantBaglami): Reporting TupAracStokRaporuUretici, iki sahip
+  domain query contract'indan anlik kompozisyon (SOT-REP-001; sozlesme
+  3.2-b — kalici projection ve migration yok).
+- Inventory IStokLokasyonDetaySozlesmesi: lokasyon x tup turu dolu/bos
+  bakiye; hareketsiz lokasyon da listelenir (tupTuruId null, 0/0).
+  Cylinders IMusteriEmanetOzetSozlesmesi: yalniz Aktif emanet; emanet adedi
+  musteri lokasyon bakiyesinden, depozito toplami birim x adet
+  (SOT-CYL-003).
+- Response: uretilmeZamani + kaynakVersiyon (max stok_bakiye
+  guncelleme_zamani); stok izi yoksa 404 RAPOR_KAYNAK_YOK; deterministik
+  siralama; ParaTutari konvansiyonu; openapi + regen flutter tup_api +
+  admin-web client.
+- Kanit: PR #141 (squash 8b58102), CI 6/6. Main CI (8b58102) 6/6:
+  Entegrasyon 1149/1149, Birim 595/595, Mimari 83/83. Odakli
+  EnvanterRaporApiEntegrasyonTests 4/4 (veri + damga + bakiyesiz lokasyon,
+  RAPOR_KAYNAK_YOK, 401/403, cross-tenant).
+- Rollback: PR revert yeterli; sema veya veri degisikligi yok.
+- Acik/deferred: UI ekrani yok; etiket/ad cozumu endpoint'te yapilmaz;
+  Cylinders contract'i surum damgasi sunmaz, emanet bileseni yalniz
+  uretilmeZamani ile temsil edilir (sozlesme 4).
+- Kayit notu: bu kayit merge sonrasi, 2026-12-24'te PR #141 ve CI
+  kanitindan yazildi.
+- Siradaki: TBP-183 cari ve finans raporlari.
+
+### WORK_DONE | TBP-183 | 2026-12-24
+- Kart/banka toplami yonune gore net (SOT-ACC-002): migration
+  20261231080000_RaporKasaNetKirilim — trigger, guard ve rebuild
+  tup.rapor_kasa_gun_beklenen fonksiyonunu ortak kullanir; uyumlastirici
+  ayni kurala gecti. Onceki surum ters kaydi dusmek yerine topluyordu
+  (70 kart + tersi = 140; gun sonu 0). Mevcut satirlar ledger'dan yeniden
+  uretilir; degisen her deger once rapor_uyum'a yazilir (sozlesme 3.3).
+- GET /api/v1/finans-raporlari/kasa-gunluk: kasa x is gunu, en fazla 92
+  gun, gun sonu durumu ve sayim farkiyla.
+- GET /api/v1/finans-raporlari/cari-bakiye: musteri basina borc, alacak,
+  net ve acik borc kirilimi (vadesiz + 5 dilim); sayfali. Mahsup yalniz
+  rapor hesabidir, ledger'a eslestirme yazilmaz: satis/teslimat aninda
+  alinan odeme once kendi borcunu, kalan alacak en eski borcu kapatir
+  (urun karari 2026-12-24). Vadesiz borc siraya kayit gunuyle girer.
+- Iki uc: TenantOturumu, uretilmeZamani + kaynakVersiyon, tek snapshot
+  okuma, no-store; kaynak yoksa 404 RAPOR_KAYNAK_YOK.
+- Davranis degisikligi: cari hareket ve ters kayit POST uclari satis-cari:,
+  satis-ters: ve tahsilat: onekli Idempotency-Key'i 400 ile reddeder;
+  rapor belge kimligini bu oneklerden tanir. Dashboard kartToplam ve
+  bankaToplam da net oldu, negatif olabilir.
+- openapi + regen flutter tup_api + admin-web client; mimari
+  sozlesmelerde net kurali ve mahsup satiri.
+- Kanit (yerel, odakli; kullanici onayli kapsam): Entegrasyon 171/171
+  (AccountingVeritabani, KasaRaporUyum, FinansRaporApi, MusteriCariApi,
+  Dashboard, SatisRapor, EnvanterRapor, SatisApi), Birim 595/595, Mimari
+  83/83, Release build 0 hata, dotnet format temiz; contracts validate
+  PASS + 52/52; flutter analyze/format temiz, tup_api 5/5; admin-web
+  format/lint/typecheck temiz. Tam suite CI'da kosacak.
+- Rollback: uclar PR revert ile kalkar. Migration forward-only; geri
+  donus yeni bir adimla yapilir, ledger'a dokunulmadigi icin projection
+  her zaman yeniden uretilebilir.
+- Acik/deferred: UI ekrani, gider turu kirilimi ve uyum denetiminin
+  zamanlanmasi kapsam disi. Rapor uclari onarilmamis rapor_uyum
+  drift'ine bakmaz (diger domain raporlariyla ayni). ParaCoz iki ondalik
+  siniri uygulamiyor (onceden var); ayri is.
+- PR: #143, dal feature/tbp-183-cari-finans-raporlari (is commit'i 3864b86);
+  #142 sonrasi main alindi, client uretimi farksiz.
 
 ### WORK_DONE | TBP-102 duzeltme: para tutari istek bicimi | 2026-12-24
 - Dal: claude/inspiring-hermann-c071d6 (main 8b58102 uzeri); PR: #144.
@@ -2599,6 +2692,6 @@ WORK_DONE TBP-179 (2026-12-22)
   tutar (numeric(19,4) tasmasi) 400/422 yerine 500 uretir; POS paraCoz
   `1.000` girisini 1,00 TL okur. Ayri is olarak onerildi.
 - Rollback: commit revert; migration ve veri degisikligi yok.
-- TBP-183 ile cakisma: ayni test dosyasina farkli yerlerde ekleme ve bu
-  kayit dosyasinin sonu; MusteriCariUclari.cs'e dokunulmadi.
+- TBP-183 (#143) sonrasi main alindi; cakisma yalniz docs/status
+  kayitlarindaydi, iki tarafin kaydi da korundu.
 - Siradaki is secilmedi.

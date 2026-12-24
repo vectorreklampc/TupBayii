@@ -24,7 +24,10 @@ YoneticiDashboardFinans _$YoneticiDashboardFinansFromJson(
     ],
   );
   final val = YoneticiDashboardFinans(
-    sonIsGunu: $checkedConvert('sonIsGunu', (v) => DateTime.parse(v as String)),
+    sonIsGunu: $checkedConvert(
+      'sonIsGunu',
+      (v) => v == null ? null : DateTime.parse(v as String),
+    ),
     nakitGiris: $checkedConvert(
       'nakitGiris',
       (v) => ParaTutari.fromJson(v as Map<String, dynamic>),
@@ -68,7 +71,7 @@ YoneticiDashboardFinans _$YoneticiDashboardFinansFromJson(
 Map<String, dynamic> _$YoneticiDashboardFinansToJson(
   YoneticiDashboardFinans instance,
 ) => <String, dynamic>{
-  'sonIsGunu': instance.sonIsGunu.toIso8601String(),
+  'sonIsGunu': instance.sonIsGunu?.toIso8601String(),
   'nakitGiris': instance.nakitGiris.toJson(),
   'nakitCikis': instance.nakitCikis.toJson(),
   'kartToplam': instance.kartToplam.toJson(),

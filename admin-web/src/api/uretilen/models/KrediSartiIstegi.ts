@@ -28,17 +28,17 @@ import {
  */
 export interface KrediSartiIstegi {
   /**
-   * null = limitsiz.
+   *
    * @type {ParaTutari}
    * @memberof KrediSartiIstegi
    */
-  krediLimiti: ParaTutari;
+  krediLimiti: ParaTutari | null;
   /**
    * null = pesin (vadesiz).
    * @type {number}
    * @memberof KrediSartiIstegi
    */
-  vadeGunu: number;
+  vadeGunu: number | null;
 }
 
 /**

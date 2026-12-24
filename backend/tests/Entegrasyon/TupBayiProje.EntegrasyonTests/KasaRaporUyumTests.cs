@@ -77,6 +77,79 @@ public sealed class KasaRaporUyumTests(PostgreSqlKonteyneri postgreSql)
         Assert.Equal(0m, satir.Fark);
     }
 
+    [Theory]
+    [InlineData("Kart")]
+    [InlineData("Banka")]
+    public async Task RaporKasaGun_NakitDisiTahsilatTerslenince_GunSonuKirilimiylaAyniNetiTasir(
+        string odemeTuru)
+    {
+        // TBP-183: ayni metrigin iki farkli hesabi yasaktir (rapor
+        // sozlesmesi 3.4). 100 tahsilat + tersi → net 0; gun sonu
+        // kirilimi ve projection ayni degeri tasimalidir.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, kasaId, vardiyaId) = await AcikKasaKurAsync(dize, tenantBaglami);
+        var isGunu = KasaHareket.IsGunuTuret(Simdi);
+        var kasaSozlesme = new KasaHareketSozlesmeUyarlayici(tenantBaglami);
+
+        BeklenenKasaSonucu gunSonuKirilimi;
+        await using (var baglanti = new NpgsqlConnection(dize))
+        {
+            await baglanti.OpenAsync();
+            await using var islem = await baglanti.BeginTransactionAsync();
+            await kasaSozlesme.SatisTahsilatYazAsync(
+                baglanti, islem, isletme.Id, kasaId, vardiyaId, 100m, odemeTuru, "SAT-1",
+                "kasa-satis:s1:1", Simdi);
+            await kasaSozlesme.TersKayitAnahtarlaYazAsync(
+                baglanti, islem, isletme.Id, "kasa-satis:s1:1", "kasa-satis:s1:1:ters", Simdi);
+            gunSonuKirilimi = await new GunSonuSozlesmeUyarlayici().BeklenenKasaAsync(
+                baglanti, islem, isletme.Id, kasaId, isGunu);
+            await islem.CommitAsync();
+        }
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        var satir = await oku.RaporKasaGunler.AsNoTracking()
+            .SingleAsync(r => r.KasaId == kasaId);
+
+        Assert.Equal(0m, satir.KartToplam);
+        Assert.Equal(0m, satir.BankaToplam);
+        Assert.Equal(gunSonuKirilimi.KartToplami, satir.KartToplam);
+        Assert.Equal(gunSonuKirilimi.BankaToplami, satir.BankaToplam);
+    }
+
+    [Fact]
+    public async Task RaporKasaGun_KapaliGunDuzeltmesiErtesiGuneYazilinca_ErtesiGunNegatifNetTasir()
+    {
+        // Sozlesme §3: kapali gunun duzeltmesi acik gune TersKayit olarak
+        // duser. Kapali gun 70 kart ile degismez, ertesi gun -70 tasir;
+        // iki gunun toplami sifirdir.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var sahne = await KasaSahnesiKurAsync(dize, tenantBaglami);
+        var ertesiGun = Simdi.AddDays(1);
+        var orijinalId = Guid.Parse(await TekDegerSorAsync(dize,
+            "SELECT id::text FROM tup.kasa_hareket WHERE idempotency_key = 'kasa-satis:s1:2'"));
+
+        await using (var baglanti = new NpgsqlConnection(dize))
+        {
+            await baglanti.OpenAsync();
+            await using var islem = await baglanti.BeginTransactionAsync();
+            await new KasaHareketSozlesmeUyarlayici(tenantBaglami).DuzeltmeKaydiYazAsync(
+                baglanti, islem, sahne.Isletme.Id, orijinalId, "DUZ-1", "yanlis kart cekimi",
+                "duzeltme-1", ertesiGun);
+            await islem.CommitAsync();
+        }
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        var gunler = await oku.RaporKasaGunler.AsNoTracking()
+            .Where(r => r.KasaId == sahne.KasaId)
+            .OrderBy(r => r.IsGunu)
+            .ToListAsync();
+
+        Assert.Equal([70m, -70m], gunler.Select(g => g.KartToplam));
+        Assert.Equal(KasaHareket.IsGunuTuret(ertesiGun), gunler[1].IsGunu);
+    }
+
     [Fact]
     public async Task DenetimIz_KaynakYazimVeGuncelleme_IzUretirVeAppendOnlyKalir()
     {
@@ -405,6 +478,110 @@ public sealed class KasaRaporUyumTests(PostgreSqlKonteyneri postgreSql)
     }
 
     [Fact]
+    public async Task UygulaAsync_RaporKasaNetSurumu_YonsuzToplanmisEskiSatirlariDuzeltir()
+    {
+        // TBP-183: onceki surumde 70 kart + tersi 140 olarak birikmistir;
+        // yukseltme projection'i ledger'dan net 0'a getirir ve uyum
+        // denetimi fark gormez.
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
+        await uygulayici.UygulaAsync(dize, AccountingMigrationAdimlari.RaporProjectionSurumu);
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, kasaId, vardiyaId) = await AcikKasaKurAsync(dize, tenantBaglami);
+        var kasaSozlesme = new KasaHareketSozlesmeUyarlayici(tenantBaglami);
+        await using (var baglanti = new NpgsqlConnection(dize))
+        {
+            await baglanti.OpenAsync();
+            await using var islem = await baglanti.BeginTransactionAsync();
+            await kasaSozlesme.SatisTahsilatYazAsync(
+                baglanti, islem, isletme.Id, kasaId, vardiyaId, 70m, "Kart", "SAT-1",
+                "kasa-satis:s1:1", Simdi);
+            await kasaSozlesme.TersKayitAnahtarlaYazAsync(
+                baglanti, islem, isletme.Id, "kasa-satis:s1:1", "kasa-satis:s1:1:ters", Simdi);
+            await islem.CommitAsync();
+        }
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        var once = await oku.RaporKasaGunler.AsNoTracking().SingleAsync(r => r.KasaId == kasaId);
+        Assert.Equal(140m, once.KartToplam);
+
+        await uygulayici.UygulaAsync(dize, AccountingMigrationAdimlari.RaporKasaNetSurumu);
+
+        var sonra = await oku.RaporKasaGunler.AsNoTracking().SingleAsync(r => r.KasaId == kasaId);
+        Assert.Equal(0m, sonra.KartToplam);
+        Assert.Equal(once.NakitGiris, sonra.NakitGiris);
+        Assert.Equal(once.SatirSayisi, sonra.SatirSayisi);
+        Assert.Equal(once.GuncellemeZamani, sonra.GuncellemeZamani);
+
+        // Rapor sozlesmesi 3.3: ustune yazilan deger iz birakir.
+        var iz = await oku.RaporUyumlar.AsNoTracking().SingleAsync();
+        Assert.Equal(isletme.Id, iz.IsletmeId);
+        Assert.Equal(RaporUyum.KaynakKasaGun, iz.Kaynak);
+        Assert.True(iz.DriftVar);
+        Assert.True(iz.Onarildi);
+        Assert.Equal(1, iz.KalemSayisi);
+        Assert.Equal(
+            $"kasa_gun:{kasaId}:{KasaHareket.IsGunuTuret(Simdi):yyyy-MM-dd}:kart_toplam 140.0000->0.0000",
+            iz.Detay);
+
+        var uyum = await new KasaCariRaporUyumlastirici(BaglamOlustur(dize, tenantBaglami))
+            .UyumlaAsync(isletme.Id, RaporUyum.KaynakKasaGun, onar: false);
+        Assert.False(uyum.DriftVar);
+    }
+
+    [Fact]
+    public async Task UygulaAsync_RaporKasaNetSurumu_CokFarkliGunde_DetayKisalirSayiTamKalir()
+    {
+        // 60 gunun detayi varchar(4000)'e sigmaz; yukseltme bu yuzden
+        // dusmemeli, kalem sayisi eksilmemeli.
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
+        await uygulayici.UygulaAsync(dize, AccountingMigrationAdimlari.RaporProjectionSurumu);
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var (isletme, kasaId, vardiyaId) = await AcikKasaKurAsync(dize, tenantBaglami);
+        var kasaSozlesme = new KasaHareketSozlesmeUyarlayici(tenantBaglami);
+        await using (var baglanti = new NpgsqlConnection(dize))
+        {
+            await baglanti.OpenAsync();
+            await using var islem = await baglanti.BeginTransactionAsync();
+            for (var gun = 0; gun < 60; gun++)
+            {
+                var zaman = Simdi.AddDays(-gun);
+                await kasaSozlesme.SatisTahsilatYazAsync(
+                    baglanti, islem, isletme.Id, kasaId, vardiyaId, 70m, "Banka", "SAT-1",
+                    $"kasa-satis:s{gun}:1", zaman);
+                await kasaSozlesme.TersKayitAnahtarlaYazAsync(
+                    baglanti, islem, isletme.Id, $"kasa-satis:s{gun}:1", $"kasa-satis:s{gun}:1:ters", zaman);
+            }
+
+            await islem.CommitAsync();
+        }
+
+        await uygulayici.UygulaAsync(dize, AccountingMigrationAdimlari.RaporKasaNetSurumu);
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        var iz = await oku.RaporUyumlar.AsNoTracking().SingleAsync();
+        Assert.Equal(60, iz.KalemSayisi);
+        Assert.InRange(iz.Detay.Length, 3000, 4000);
+        var yazilan = iz.Detay.Split("; ").Length;
+        Assert.EndsWith($"->0.0000 +{60 - yazilan} fark daha", iz.Detay);
+    }
+
+    [Fact]
+    public async Task UygulaAsync_RaporKasaNetSurumu_FarkYoksa_UyumKaydiYazmaz()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
+        await uygulayici.UygulaAsync(dize, AccountingMigrationAdimlari.RaporProjectionSurumu);
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        await KasaSahnesiKurAsync(dize, tenantBaglami);
+
+        await uygulayici.UygulaAsync(dize, AccountingMigrationAdimlari.RaporKasaNetSurumu);
+
+        Assert.Equal(0, await KayitSayisiAsync(dize, "tup.rapor_uyum"));
+    }
+
+    [Fact]
     public async Task Uyum_GecersizKaynak_ArgumentHatasiVerir()
     {
         var dize = await BosTenantVeritabaniAsync();
@@ -455,6 +632,20 @@ public sealed class KasaRaporUyumTests(PostgreSqlKonteyneri postgreSql)
         }
 
         return (isletme, kasa.Id, isGunu);
+    }
+
+    // Gun kapatilmadan acik vardiyali kasa; hareketleri cagiran yazar.
+    private static async Task<(Isletme Isletme, Guid KasaId, Guid VardiyaId)> AcikKasaKurAsync(
+        string dize,
+        TupBayiProje.Moduller.Tenancy.Sozlesmeler.DogrulanmisTenantBaglami tenantBaglami)
+    {
+        var (isletme, sube) = await IsletmeVeSubeKurAsync(dize, tenantBaglami);
+        await OperasyonAyarlariKurAsync(dize, tenantBaglami, isletme);
+        var servis = new KasaServisi(BaglamOlustur(dize, tenantBaglami));
+        var kasa = await servis.KasaTanimlaAsync(isletme.Id, sube.Id, "Ana Kasa", Simdi);
+        var vardiya = await servis.KasaAcisAsync(
+            isletme.Id, kasa.Id, 100m, Guid.CreateVersion7(), "acis-1", Simdi);
+        return (isletme, kasa.Id, vardiya.Id);
     }
 
     private static async Task<string> RaporGoruntusuAsync(string dize, Guid isletmeId)
@@ -536,7 +727,7 @@ public sealed class KasaRaporUyumTests(PostgreSqlKonteyneri postgreSql)
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         await new SqlTenantMigrationUygulayici(TumAdimlar)
-            .UygulaAsync(dize, AccountingMigrationAdimlari.RaporProjectionSurumu);
+            .UygulaAsync(dize, AccountingMigrationAdimlari.RaporKasaNetSurumu);
         return dize;
     }
 
