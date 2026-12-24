@@ -127,3 +127,25 @@ test('kritik yazmada idempotency key ve conflict gerektirir', async () => {
   belge.paths['/api/satislar'].post.parameters = [];
   await assert.rejects(contractDogrula(belge), /Idempotency-Key/);
 });
+
+test('OpenAPI 3.0 nullable anahtarini her konumda reddeder', async () => {
+  const skaler = kopyala();
+  skaler.components.schemas.Hata.properties.code.nullable = true;
+  await assert.rejects(contractDogrula(skaler), /Hata\.properties\.code: nullable/);
+
+  const referans = kopyala();
+  referans.components.schemas.KrediSarti.properties.krediLimiti = {
+    $ref: '#/components/schemas/ParaTutari', nullable: true
+  };
+  await assert.rejects(contractDogrula(referans), /KrediSarti\.properties\.krediLimiti: nullable/);
+
+  const parametre = kopyala();
+  parametre.components.parameters.Page.schema.nullable = false;
+  await assert.rejects(contractDogrula(parametre), /Page\.schema: nullable/);
+});
+
+test('nullable adli property 3.0 anahtari sayilmaz', async () => {
+  const belge = kopyala();
+  belge.components.schemas.Hata.properties.nullable = { type: 'boolean' };
+  assert.equal(await contractDogrula(belge), true);
+});

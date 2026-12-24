@@ -56,7 +56,7 @@ export interface Musteri {
    * @type {string}
    * @memberof Musteri
    */
-  vergiNumarasi?: string;
+  vergiNumarasi?: string | null;
   /**
    *
    * @type {boolean}

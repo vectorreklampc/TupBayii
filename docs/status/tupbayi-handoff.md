@@ -2539,6 +2539,35 @@ WORK_DONE TBP-179 (2026-12-22)
   TumAdimlar max SurumId (hedef-secimi kapani diff'i disinda).
 - Siradaki: TBP-181 satis raporlari.
 
+### WORK_DONE (TASLAK) | TBP-180 duzeltme: OpenAPI 3.1 null yazimi | 2026-12-24
+- Dal: claude/cranky-taussig-f1a71b; PR: #142.
+- Hata: contracts/openapi.json 3.1.0 belgesi, 21 property 3.0 yazimi
+  `nullable: true` kullaniyordu; 3.1 bu anahtari yok sayar, generator
+  non-null uretti. required olan 5 alan (YoneticiDashboardFinans.sonIsGunu,
+  KrediSarti ve KrediSartiIstegi krediLimiti/vadeGunu) null yanitta
+  Flutter'da CheckedFromJsonException verdi. PR #139 Codex P2 bulgusu.
+- Degisiklik: 17 skaler `type: [..., "null"]`, 4 $ref `oneOf` + null
+  (emsal GunlukKasaOzeti.sayimFarki). dogrula.mjs boolean `nullable`
+  anahtarini paths/components altinda her konumda reddeder. Flutter tup_api
+  ve admin-web client'lari generator komutlariyla yeniden uretildi. Backend
+  degismedi (null'i zaten kabul edip donduruyor); cagiran kod degismedi.
+- Test-first kanit: null_alan_test.dart 3 kirmizi -> yesil; dogrula.test.mjs
+  nullable reddi 1 kirmizi -> yesil.
+- Kanit (odakli kapsam, yerel): contracts validate PASS, npm test 54/54;
+  flutter analyze 0 sorun, dart format temiz, tup_api 9/9, pos_ekrani 5/5,
+  kurye_akisi 12/12; admin-web typecheck, lint, format:check temiz.
+- Kosulmadi: backend testleri, admin-web vitest ve build, diger Flutter
+  paketleri, npm audit. admin-web null davranisi uretilen kod okunarak
+  dogrulandi, testi yok.
+- API breaking etkisi: oasdiff kirici=true (listCustomerCariHareketler,
+  postCustomerCariHareket, reverseCustomerCariHareket, getCustomerCariOzet,
+  setCustomerKrediSarti). Tel uzerindeki JSON degismez; uretilen client
+  tipleri nullable olur. PR'da etki + gecis plani ve yazar disi onay gerekir.
+- Gecis: sunucu degismedigi icin deploy sirasi onemsiz; client'lar ayni
+  PR'da yeniden uretildi. Rollback: commit revert.
+- TBP-183 ayni dosyalari degistirir: sonra merge edilen dal main'i alip iki
+  client'i yeniden uretmeli.
+
 ### WORK_DONE | TBP-181 | 2026-12-22
 - GET /api/v1/satis-raporlari/gunluk?baslangic&bitis (<=92 gun, TenantOturumu
   + DogrulanmisTenantBaglami): Sales domain projection'i rapor_satis_gun —

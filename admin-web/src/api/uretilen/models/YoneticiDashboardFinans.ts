@@ -32,7 +32,7 @@ export interface YoneticiDashboardFinans {
    * @type {Date}
    * @memberof YoneticiDashboardFinans
    */
-  sonIsGunu: Date;
+  sonIsGunu: Date | null;
   /**
    *
    * @type {ParaTutari}
@@ -86,7 +86,7 @@ export interface YoneticiDashboardFinans {
    * @type {Date}
    * @memberof YoneticiDashboardFinans
    */
-  kaynakVersiyon?: Date;
+  kaynakVersiyon?: Date | null;
 }
 
 /**
@@ -135,7 +135,7 @@ export function YoneticiDashboardFinansFromJSONTyped(
     return json;
   }
   return {
-    sonIsGunu: new Date(json["sonIsGunu"]),
+    sonIsGunu: json["sonIsGunu"] == null ? null : new Date(json["sonIsGunu"]),
     nakitGiris: ParaTutariFromJSON(json["nakitGiris"]),
     nakitCikis: ParaTutariFromJSON(json["nakitCikis"]),
     kartToplam: ParaTutariFromJSON(json["kartToplam"]),
@@ -166,7 +166,10 @@ export function YoneticiDashboardFinansToJSONTyped(
   }
 
   return {
-    sonIsGunu: value["sonIsGunu"].toISOString().substring(0, 10),
+    sonIsGunu:
+      value["sonIsGunu"] == null
+        ? value["sonIsGunu"]
+        : value["sonIsGunu"].toISOString().substring(0, 10),
     nakitGiris: ParaTutariToJSON(value["nakitGiris"]),
     nakitCikis: ParaTutariToJSON(value["nakitCikis"]),
     kartToplam: ParaTutariToJSON(value["kartToplam"]),

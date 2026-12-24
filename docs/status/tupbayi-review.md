@@ -837,6 +837,13 @@ acildi.
   (TBP-181/182/184), kalici dashboard projection, bildirimler.
 - Siradaki: TBP-181 satis raporlari.
 
+### REVIEW (TASLAK) | TBP-180 duzeltme: OpenAPI 3.1 null yazimi | 2026-12-24 | BEKLIYOR
+- Kapsam: 21 `nullable: true` -> 3.1 null yazimi, `nullable` yasagi
+  (dogrula.mjs), yeniden uretilen Flutter ve admin-web client'lari.
+- Reviewer: (atanmadi). Bagimsiz inceleme yapilmadan ACCEPTED yazilmaz.
+- Acik kapi: oasdiff kirici=true; PR'da yazar disi GitHub onayi gerekir.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.
+
 ### REVIEW | TBP-181 | 2026-12-22 | ACCEPTED
 - Gunluk satis raporu: rapor_satis_gun trigger-beslemeli Sales domain
   projection'i + GET /api/v1/satis-raporlari/gunluk (sozlesme 2/4 —
