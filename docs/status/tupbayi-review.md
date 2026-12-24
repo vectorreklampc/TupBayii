@@ -956,3 +956,23 @@ acildi.
 - Deferred (bu PR'dan once de vardi): gonderim surerken "Çıkış" yapilip ag
   hatasi olursa satis kuyruga alinmiyor; kuyruga yazma hatasi yakalanmiyor.
   Ikisinde de kullanici mesaj gormuyor.
+### REVIEW (TASLAK) | TBP-162 duzeltme: POS ag hatasinda satis kaybi | 2026-12-24 | BEKLIYOR
+- Kapsam: gonderim/cikis kilidi, ekran kapaliyken kuyruga yazma, kuyruga
+  yazim hatasinin gosterimi (flutter/apps/tup_desktop).
+- Reviewer: bagimsiz subagent, 2 tur; P0/P1 yok. 1. tur REQUEST_CHANGES,
+  2. tur ACCEPTED.
+- P2 (giderildi): oturum sahibi bilinmiyorken ekran kapanirsa satis sessizce
+  kayboluyordu -> hata yayilir. Ayni desen kuyruk bagli degilken de vardi,
+  o da giderildi. 2 test, once kirmizi.
+- P2 (giderildi, onceden de vardi): yanitsiz istekte "Satış tamamlanamadı" ve
+  "Oturum sahibi doğrulanamadı" metinleri satisin sunucuya islenmis
+  olabilecegini soylemiyordu; bastan girilen satis yeni anahtarla iki kez
+  islenebilirdi -> metin duzeltildi. 2 test, once kirmizi. Bu metin
+  duzeltmesinin bagimsiz incelemesi (3. tur) henuz sonuclanmadi.
+- P3 (giderildi): cikis sonrasi davranisi fazla vaat eden yorum/test adi; ayni
+  karede cift dokunus ve uyari govdesi testleri. P3 (ertelendi): ekran
+  kapaliyken yazilan zarfin gonderimi sonraki senkrona kalir; uygulamada
+  genel hata isleyicisi yok.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi. Ilk turda kacan
+  mutasyonlar yeni testlerle yakalaniyor.
+- Merge ve CI sonucu olmadan ACCEPTED yazilmaz.

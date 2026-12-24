@@ -2759,3 +2759,49 @@ WORK_DONE TBP-179 (2026-12-22)
   tutar ust siniri yok (17+ hane); hata bandi alan duzelince degil sonraki
   gonderimde silinir.
 - Rollback: commit revert; veri veya sozlesme gecisi yok.
+### WORK_DONE (TASLAK) | TBP-162 duzeltme: POS ag hatasinda satis kaybi | 2026-12-24
+- Dal: claude/confident-pike-2ced78; taban: PR #146 dali
+  (claude/exciting-leavitt-6aae40), once o merge edilir.
+- Hata: ag hatasi alan satis iki yolda sessizce kayboluyordu. (1) Gonderim
+  surerken "Cikis" acikti; ekran kapaninca `_gonder` `mounted` kontrolunde
+  donuyor, kuyruga yazma ondan sonra geldigi icin zarf uretilmiyor, mesaj
+  cikmiyordu. (2) `uretici.urete` firlatirsa hata yakalanmiyor, ekranda hicbir
+  sey gorunmuyordu. Incelemede bulunan ucuncu yol: cikis baslayip sunucu
+  yaniti beklenirken satis dugmeleri acikti, ayni kayip ters sirayla oluyordu.
+- Kok neden: kuyruga yazma ekranin acik olmasina bagliydi ve gonderim ile
+  cikis birbirini dislamiyordu.
+- Insan karari (2026-12-24): gonderim surerken Cikis, cikis surerken satis
+  dugmeleri kapali; ekran baska yolla kapanirsa zarf yine kuyruga yazilir.
+  Yalniz arkada tamamlama secilmedi: `main.dart` PosEkrani'na `senkron`
+  gecirmedigi icin bugunku masaustunde kuyruk devrede degil, tek koruma
+  ekrandaki hata mesajidir.
+- Degisiklik (yalniz flutter/apps/tup_desktop): `_mesgul` kilidi, `_cikisYap`,
+  kuyruga yazmanin `mounted` kontrolunden once calismasi, yazim hatasinda
+  "Satış kuyruğa alınamadı" / "Taslak kuyruğa alınamadı" uyarisi. Yazim
+  hatasinda form ve idempotency anahtari korunur; zarf gonderilen anahtari ve
+  govdeyi tasir, yeni anahtar uretilmez (§9). Ekran kapaliyken gosterilemeyen
+  hata yutulmaz, yayilir. tup_auth, tup_sync, API sozlesmesi ve backend
+  degismedi.
+- Ayni yolda duzelen metin (insan karari 2026-12-24): yanitsiz satista uyari
+  "Sunucuya bağlanılamadı; yeniden deneyin." diyordu; satis islenmis olabilir
+  ve bastan girilirse yeni anahtarla iki kez kaydolabilir. Uc uyari da artik
+  "Kayıt sunucuya işlenmiş olabilir; değiştirmeden ve ekrandan çıkmadan
+  yeniden deneyin." der.
+- Test-first kanit: yeni pos_satis_kaybi_test.dart, cikis gercek GirisKabugu +
+  OturumYoneticisi uzerinden. Ilk 9 testin 8'i duzeltmeden once kirmizi;
+  inceleme bulgulari icin 4 test daha kirmizi -> yesil, 2 test ayni karedeki
+  cift dokunusu korur. Son durum 15/15; tup_desktop 98/98, flutter analyze 0
+  sorun, dart format temiz (219 dosya).
+- Kosulmadi: diger Flutter paketleri, backend, contracts, admin-web (odakli
+  kapsam, kullanici secimi). Ayri harness yok. Gercek uygulamada elle
+  denenmedi.
+- Acik/deferred: masaustunde `senkron` baglantisi yok, ag hatasi kuyruga degil
+  hata mesajina duser; istek surerken pencere veya uygulama kapatilirsa satis
+  ne kuyrukta ne ekranda kalir (gonderimden once kalici kayit gerekir);
+  uygulamada genel hata isleyicisi yok, kapali ekranda yayilan hata yalniz
+  konsola duser (isleyici eklenirse SqliteException metni ve DioException
+  nesnesi ham loglanmaz: govde, anahtar ve token tasiyabilir); ekran kapaliyken yazilan zarfin gonderimi bir sonraki
+  senkrona kalir; yanitli 5xx veya ag gecidi hatasinda da sonuc belirsiz
+  olabilir, uyari metni bunu soylemez; Cikis zaman asimina kadar (baglanti 5 sn + yanit 3 sn)
+  kapali kalabilir.
+- Rollback: commit revert; veri veya sozlesme gecisi yok.

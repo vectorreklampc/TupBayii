@@ -80,10 +80,21 @@ class _PosEkraniState extends State<PosEkrani> {
   final _indirimGerekcesi = TextEditingController();
 
   var _gonderiliyor = false;
+  var _cikisYapiliyor = false;
   var _satisAnahtari = idempotencyAnahtariUret();
   String? _sonBelgeNo;
   String? _actorId;
   ({String? baslik, String mesaj, TupUyariTuru tur})? _uyari;
+
+  /// Satis gonderimi ile cikis ayni anda surmez: gonderim surerken ekran
+  /// kapanirsa satisin sonucu kullaniciya gosterilemez.
+  bool get _mesgul => _gonderiliyor || _cikisYapiliyor;
+
+  /// Yanitsiz satis isteginin commit sonucu bilinmez. Form ve anahtar
+  /// korunur: ayni satisi buradan yeniden denemek ikinci kayit uretmez (§9).
+  static const _belirsizSonuc =
+      'Kayıt sunucuya işlenmiş olabilir; değiştirmeden ve ekrandan çıkmadan '
+      'yeniden deneyin.';
 
   Map<String, String> get _yetki => widget.oturum.yetkiBasligi;
 
@@ -372,8 +383,19 @@ class _PosEkraniState extends State<PosEkrani> {
     return null;
   }
 
+  /// Cikis tamamlanamazsa POS acik kalir; dugmeler yeniden acilir.
+  Future<void> _cikisYap() async {
+    if (_mesgul) return;
+    setState(() => _cikisYapiliyor = true);
+    try {
+      await widget.onCikis();
+    } finally {
+      if (mounted) setState(() => _cikisYapiliyor = false);
+    }
+  }
+
   Future<void> _gonder({required bool taslak}) async {
-    if (_gonderiliyor) return;
+    if (_mesgul) return;
     if (_kalemler.isEmpty) {
       setState(
         () => _uyari = (
@@ -443,17 +465,21 @@ class _PosEkraniState extends State<PosEkrani> {
         }
       });
     } on DioException catch (hata) {
-      if (!mounted) return;
       // Yanitsiz istek (ag hatasi / timeout): commit sonucu bilinmiyor —
       // kor tekrar yerine ayni idempotency anahtariyla durable zarf
       // kuyruga alinir; server dedupe ilk karari replay eder (§9).
+      // Kuyruk ekrana bagli degildir: ekran kapansa da zarf yazilir.
+      // Kapali ekranda gosterilemeyen hata yutulmaz, yayilir.
       if (hata.response == null && widget.senkron != null) {
         await _offlineKuyrugaAl(istek, taslak: taslak);
       } else {
+        if (!mounted) rethrow;
         setState(
           () => _uyari = (
             baslik: taslak ? 'Taslak kaydedilemedi' : 'Satış tamamlanamadı',
-            mesaj: _hataMesaji(hata),
+            mesaj: hata.response == null
+                ? 'Sunucuya bağlanılamadı veya yanıt gelmedi. $_belirsizSonuc'
+                : _hataMesaji(hata),
             tur: TupUyariTuru.hata,
           ),
         );
@@ -474,21 +500,43 @@ class _PosEkraniState extends State<PosEkrani> {
     final baglam = widget.senkron!;
     final actorId = _actorId;
     if (actorId == null) {
+      if (!mounted) {
+        throw StateError('oturum sahibi bilinmiyor; satis kuyruga alinamadi');
+      }
       setState(
         () => _uyari = (
           baslik: null,
-          mesaj: 'Oturum sahibi doğrulanamadı; satış kuyruğa alınamadı.',
+          mesaj:
+              'Oturum sahibi doğrulanamadı; satış kuyruğa alınamadı. '
+              '$_belirsizSonuc',
           tur: TupUyariTuru.hata,
         ),
       );
       return;
     }
-    final sonuc = await baglam.uretici.urete(
-      komutTipi: taslak ? 'satis-taslak-olustur' : 'satis-tamamla',
-      actorKullaniciId: actorId,
-      idempotencyKey: _satisAnahtari,
-      payloadJson: jsonEncode(istek.toJson()),
-    );
+    final KomutUretimSonuc sonuc;
+    try {
+      sonuc = await baglam.uretici.urete(
+        komutTipi: taslak ? 'satis-taslak-olustur' : 'satis-tamamla',
+        actorKullaniciId: actorId,
+        idempotencyKey: _satisAnahtari,
+        payloadJson: jsonEncode(istek.toJson()),
+      );
+    } on Object {
+      if (!mounted) rethrow;
+      setState(
+        () => _uyari = (
+          baslik: taslak
+              ? 'Taslak kuyruğa alınamadı'
+              : 'Satış kuyruğa alınamadı',
+          mesaj:
+              'Sunucudan yanıt gelmedi ve kayıt bu cihaza da yazılamadı. '
+              '$_belirsizSonuc',
+          tur: TupUyariTuru.hata,
+        ),
+      );
+      return;
+    }
     if (!mounted) return;
     switch (sonuc) {
       case KomutKuyrugaAlindi():
@@ -617,7 +665,7 @@ class _PosEkraniState extends State<PosEkrani> {
           _cip('SİSTEM AKTİF', zemin: _yesilZemin, metin: _yesil),
           const SizedBox(width: 10),
           TextButton.icon(
-            onPressed: widget.onCikis,
+            onPressed: _mesgul ? null : _cikisYap,
             icon: const Icon(Icons.logout, size: 18),
             label: const Text('Çıkış'),
           ),
@@ -1305,7 +1353,7 @@ class _PosEkraniState extends State<PosEkrani> {
           children: [
             Expanded(
               child: OutlinedButton(
-                onPressed: _gonderiliyor ? null : () => _gonder(taslak: true),
+                onPressed: _mesgul ? null : () => _gonder(taslak: true),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(0, 44),
                   shape: RoundedRectangleBorder(
@@ -1319,7 +1367,7 @@ class _PosEkraniState extends State<PosEkrani> {
             Expanded(
               flex: 2,
               child: FilledButton(
-                onPressed: _gonderiliyor ? null : () => _gonder(taslak: false),
+                onPressed: _mesgul ? null : () => _gonder(taslak: false),
                 style: FilledButton.styleFrom(
                   backgroundColor: _marka,
                   minimumSize: const Size(0, 44),
