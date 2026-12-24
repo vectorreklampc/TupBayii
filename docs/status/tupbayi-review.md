@@ -942,9 +942,16 @@ acildi.
   getiriyordu -> iki hat ayni tikte baslatilacak sekilde yeniden yazildi.
   Tur-2 uc P3: iki koruma birden bozulunca test asili kaliyordu -> 30 sn
   zaman asimi; handoff'ta okuma sayisi ve gecikme siniri ifadesi
-  duzeltildi. P3 duzeltmeleri ayrica incelenmedi, yerel kosuyla kanitli.
-- Kanit (reviewer): test dosyasi 20/20; LOCK-01 rastgele okuma gecikmesiyle
-  20/20, 6 okuma x 4 gecikme 24/24; kilit ve durum korumasi mutantlari
-  testi dusuruyor.
+  duzeltildi.
+- Son inceleme (PR #147, 9e5114c): konuyu gormemis yeni bir subagent ->
+  ACCEPTED, iki P3. Yarisan iki dagitimin sahibi ayni olmustu, eski testin
+  yakaladigi "yalniz ayni sahip reddedilir" mutanti kaciyordu -> sahipler
+  yeniden farkli (ship.sh / ship.sh-2). Zaman asimi yorumu duzeltildi.
+  Bu iki duzeltme mutasyonla kanitli, ayrica incelenmedi.
+- Codex incelemesi kota dolu oldugu icin tamamlanmadi; kullanici karariyla
+  yerini alt ajan aldi (2026-12-24).
+- Kanit (reviewer): test dosyasi 20/20; tek okuma gecikmesi 32/32, rastgele
+  gecikme 60/60 yesil (eski test 5/32 ve 20/30 kirmizi); kilit ve durum
+  korumasi mutantlari testi dusuruyor. PR CI 6/6 (9e5114c).
 - Acik: farkli release'ler arasi ortam kilidi dogrudan sinanmiyor
   (onceden de yoktu).

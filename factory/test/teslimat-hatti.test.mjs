@@ -624,7 +624,8 @@ describe("TBP-238 kontrollu teslimat hatti", () => {
     hat.kapat();
   });
 
-  // Kilit hic calismazsa iki dagitim da bekler; zaman asimi CI'yi asili birakmaz.
+  // Kilit ve durum gecisi birlikte bozulursa iki dagitim da bekler; zaman asimi
+  // CI'yi asili birakmaz.
   test("TEST-TBP-238-LOCK-01 ayni ortama eszamanli ikinci dagitimi reddeder", { timeout: 30_000 }, async () => {
     const { artefaktYolu, depoYolu } = kurulum();
     let stagingSerbestBirak;
@@ -639,8 +640,9 @@ describe("TBP-238 kontrollu teslimat hatti", () => {
     await ilkHat.calistir("candidate", releasePlani, baglam());
     // Ayni tikte baslayan iki hat da ADAY_HAZIR okur; kilidi hangisi once alirsa
     // digeri ortam kilidinde reddedilir. Kazanan, artefakt okuma hizina baglidir.
-    const dagitimlar = [ilkHat, ikinciHat].map((hat) => (
+    const dagitimlar = [[ilkHat, "ship.sh"], [ikinciHat, "ship.sh-2"]].map(([hat, calistirici]) => (
       hat.calistir("staging", releasePlani, baglam({
+        calistirici,
         zamanDamgasi: "2026-10-08T10:05:00.000Z",
       }))
     ));

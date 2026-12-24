@@ -2747,9 +2747,10 @@ WORK_DONE TBP-179 (2026-12-22)
   dagitim hep STAGING_DAGITILIYOR durum kontrolunde reddediliyor,
   kilitAl hic sinanmiyordu (kilitAl reddi kaldirilan kopyada 20/20 yesil).
 - Kanit: 6 snapshot okumasi x 1/2/5/100/1000 ms gecikme 30/30 yesil;
-  LOCK-01 40/40 tekrar yesil. Gecici kopyada uc mutant da LOCK-01'i
-  dusurur (kilitAl reddi yok; ayni release'e kilit acik; durum kontrolu
-  yok — sonuncuyu eski test kaciriyordu). factory `npm run check` cikis 0,
+  LOCK-01 40/40 tekrar yesil. Gecici kopyada dort mutant da LOCK-01'i
+  5/5 dusurur (kilitAl reddi yok; ayni release'e kilit acik; yalniz ayni
+  sahip reddedilir; durum kontrolu yok — sonuncuyu eski test
+  kaciriyordu). factory `npm run check` cikis 0,
   `npm test` 349/349, skip 0 (yerel Node 26.13; CI Node 24).
 - Kosulmadi: backend, flutter, admin-web, contracts, event-contracts
   (degisiklik factory testiyle sinirli).
@@ -2758,4 +2759,7 @@ WORK_DONE TBP-179 (2026-12-22)
   RECOVERY-01 100 ms heartbeat'i 150 ms bekler).
 - Acik: ortam kilidinin farkli release'ler arasinda da reddettigi hicbir
   testte dogrudan sinanmiyor (onceden de yoktu, kapsam disi birakildi).
+- Acik (diff disi): is-sahiplenme "eszamanli claim" testi yerel Windows'ta
+  bir kez EPERM ile dustu; afterEach, worker kapanmadan gecici dizini
+  siliyor. Ardindan uc tam kosu 349/349.
 - Rollback: test dosyasi revert edilir; veri/runtime etkisi yok.
