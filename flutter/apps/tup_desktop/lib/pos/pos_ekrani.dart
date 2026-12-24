@@ -173,6 +173,32 @@ class _PosEkraniState extends State<PosEkrani> {
             .fold(0.0, (t, d) => t + d)
       : _ozet.genelToplam;
 
+  /// Tutar alaninin altinda gosterilecek hata; gecerliyse null. Bos alan
+  /// yalniz [zorunlu] ise hatadir, digerlerinde 0 demektir.
+  String? _tutarHatasi(String metin, {bool zorunlu = false}) {
+    if (metin.trim().isEmpty) return zorunlu ? 'Tutar girin' : null;
+    return paraCoz(metin) == null ? 'Geçersiz tutar' : null;
+  }
+
+  /// Ekranda gorunen tutar alanlarindan biri okunamiyor mu. Okunamayan
+  /// tutar hesaba 0 girdigi icin taslak dahil hicbir kayit gonderilmez.
+  bool get _hataliTutarVar =>
+      _tutarHatasi(_indirim.text) != null ||
+      _kalemler.any(
+        (kalem) =>
+            _tutarHatasi(
+                  _fiyatDenetleyicileri[kalem.tupTuruId]!.text,
+                  zorunlu: true,
+                ) !=
+                null ||
+            _tutarHatasi(_depozitoDenetleyicileri[kalem.tupTuruId]!.text) !=
+                null,
+      ) ||
+      _yontem == _Yontem.parcali &&
+          _parcaliDenetleyicileri.values.any(
+            (d) => _tutarHatasi(d.text) != null,
+          );
+
   StokLokasyon? get _musteriLokasyon {
     if (_musteri == null) return null;
     for (final lokasyon in _musteriLokasyonlar) {
@@ -358,6 +384,16 @@ class _PosEkraniState extends State<PosEkrani> {
       );
       return;
     }
+    if (_hataliTutarVar) {
+      setState(
+        () => _uyari = (
+          baslik: null,
+          mesaj: 'Hatalı tutar alanı var; işaretli alanı düzeltin.',
+          tur: TupUyariTuru.hata,
+        ),
+      );
+      return;
+    }
     if (!taslak) {
       final engel = _tamamlamaEngeli();
       if (engel != null) {
@@ -367,6 +403,9 @@ class _PosEkraniState extends State<PosEkrani> {
         return;
       }
     }
+    // Istek bir kez derlenir: ag hatasinda kuyruga ayni idempotency
+    // anahtariyla ayni govde girer (§9).
+    final istek = _istekDerle(taslak: taslak);
     setState(() {
       _gonderiliyor = true;
       _uyari = null;
@@ -374,7 +413,7 @@ class _PosEkraniState extends State<PosEkrani> {
     try {
       final yanit = await widget.api.completeSale(
         idempotencyKey: _satisAnahtari,
-        satisTamamlamaIstegi: _istekDerle(taslak: taslak),
+        satisTamamlamaIstegi: istek,
         headers: _yetki,
       );
       if (!mounted) return;
@@ -409,7 +448,7 @@ class _PosEkraniState extends State<PosEkrani> {
       // kor tekrar yerine ayni idempotency anahtariyla durable zarf
       // kuyruga alinir; server dedupe ilk karari replay eder (§9).
       if (hata.response == null && widget.senkron != null) {
-        await _offlineKuyrugaAl(taslak: taslak);
+        await _offlineKuyrugaAl(istek, taslak: taslak);
       } else {
         setState(
           () => _uyari = (
@@ -428,7 +467,10 @@ class _PosEkraniState extends State<PosEkrani> {
   /// yazar (§3 `satis-tamamla`/`satis-taslak-olustur` Acik). Pending
   /// etkili: belge olusmus gosterilmez; sonuc Senkron/Conflict Review
   /// akisinda izlenir.
-  Future<void> _offlineKuyrugaAl({required bool taslak}) async {
+  Future<void> _offlineKuyrugaAl(
+    SatisTamamlamaIstegi istek, {
+    required bool taslak,
+  }) async {
     final baglam = widget.senkron!;
     final actorId = _actorId;
     if (actorId == null) {
@@ -445,7 +487,7 @@ class _PosEkraniState extends State<PosEkrani> {
       komutTipi: taslak ? 'satis-taslak-olustur' : 'satis-tamamla',
       actorKullaniciId: actorId,
       idempotencyKey: _satisAnahtari,
-      payloadJson: jsonEncode(_istekDerle(taslak: taslak).toJson()),
+      payloadJson: jsonEncode(istek.toJson()),
     );
     if (!mounted) return;
     switch (sonuc) {
@@ -699,14 +741,22 @@ class _PosEkraniState extends State<PosEkrani> {
             ],
           ),
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 16,
-              children: [
-                SizedBox(width: 470, child: _urunlerKarti()),
-                SizedBox(width: 470, child: _odemeKarti()),
-                Expanded(child: _musteriKarti()),
-              ],
+            // Gonderim surerken satis kilitlidir: ekrandaki tutar gonderilen
+            // govdeden farklilasamaz. Tiklama ve klavye birlikte kapanir.
+            child: ExcludeFocus(
+              excluding: _gonderiliyor,
+              child: AbsorbPointer(
+                absorbing: _gonderiliyor,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 16,
+                  children: [
+                    SizedBox(width: 470, child: _urunlerKarti()),
+                    SizedBox(width: 470, child: _odemeKarti()),
+                    Expanded(child: _musteriKarti()),
+                  ],
+                ),
+              ),
             ),
           ),
         ],
@@ -933,13 +983,15 @@ class _PosEkraniState extends State<PosEkrani> {
             ],
           ),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: _miniAlan(
                   etiket: 'Birim fiyat ₺',
                   denetleyici: fiyat,
+                  hata: _tutarHatasi(fiyat.text, zorunlu: true),
                   degistiginde: (deger) =>
-                      kalem.birimFiyat = paraCoz(deger) ?? kalem.birimFiyat,
+                      kalem.birimFiyat = paraCoz(deger) ?? 0,
                 ),
               ),
               const SizedBox(width: 8),
@@ -947,8 +999,9 @@ class _PosEkraniState extends State<PosEkrani> {
                 child: _miniAlan(
                   etiket: 'Depozito/brm ₺',
                   denetleyici: depozito,
-                  degistiginde: (deger) => kalem.depozitoBirim =
-                      paraCoz(deger) ?? kalem.depozitoBirim,
+                  hata: _tutarHatasi(depozito.text),
+                  degistiginde: (deger) =>
+                      kalem.depozitoBirim = paraCoz(deger) ?? 0,
                 ),
               ),
             ],
@@ -995,10 +1048,11 @@ class _PosEkraniState extends State<PosEkrani> {
   Widget _miniAlan({
     required String etiket,
     required TextEditingController denetleyici,
+    String? hata,
     ValueChanged<String>? degistiginde,
   }) {
     return SizedBox(
-      height: 36,
+      height: hata == null ? 36 : null,
       child: TextField(
         controller: denetleyici,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -1009,6 +1063,8 @@ class _PosEkraniState extends State<PosEkrani> {
         decoration: InputDecoration(
           labelText: etiket,
           labelStyle: const TextStyle(fontSize: 11),
+          errorText: hata,
+          errorStyle: const TextStyle(fontSize: 11),
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 10,
@@ -1064,6 +1120,7 @@ class _PosEkraniState extends State<PosEkrani> {
                       child: _miniAlan(
                         etiket: 'Tutar ₺',
                         denetleyici: giris.value,
+                        hata: _tutarHatasi(giris.value.text),
                       ),
                     ),
                   ],
@@ -1290,12 +1347,15 @@ class _PosEkraniState extends State<PosEkrani> {
   double? get _kullanilabilir {
     final ozet = _cariOzet;
     if (ozet?.krediLimiti == null) return null;
-    return _paraCoz(ozet!.krediLimiti!) - _paraCoz(ozet.acikBakiye);
+    final limit = sunucuTutariCoz(ozet!.krediLimiti!.tutar);
+    final bakiye = sunucuTutariCoz(ozet.acikBakiye.tutar);
+    return limit == null || bakiye == null ? null : limit - bakiye;
   }
 
-  double _paraCoz(ParaTutari para) => paraCoz(para.tutar) ?? 0;
-
-  String _paraMetin(ParaTutari para) => paraGoster(_paraCoz(para));
+  String _paraMetin(ParaTutari para) {
+    final deger = sunucuTutariCoz(para.tutar);
+    return deger == null ? 'okunamadı' : paraGoster(deger);
+  }
 
   Widget _degisimKutusu(PosOzet ozet) {
     return Container(
@@ -1350,7 +1410,11 @@ class _PosEkraniState extends State<PosEkrani> {
               ),
               SizedBox(
                 width: 110,
-                child: _miniAlan(etiket: '₺', denetleyici: _indirim),
+                child: _miniAlan(
+                  etiket: '₺',
+                  denetleyici: _indirim,
+                  hata: _tutarHatasi(_indirim.text),
+                ),
               ),
             ],
           ),

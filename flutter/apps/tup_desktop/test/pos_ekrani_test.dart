@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -18,6 +19,10 @@ class _SahtePosSunucu implements HttpClientAdapter {
   final govder = <Map<String, dynamic>>[];
   var satisHataKodu = '';
   var agHatasi = false;
+  var acikBakiye = '-250.50';
+
+  /// Verilirse satis istegi tamamlanana kadar yanit bekletilir.
+  Completer<void>? satisBekletme;
 
   static const _sayfalama = {
     'page': 1,
@@ -73,7 +78,31 @@ class _SahtePosSunucu implements HttpClientAdapter {
             .toIso8601String(),
       });
     }
+    if (yol == 'GET /api/v1/musteriler') {
+      return _json(200, {
+        'data': [
+          {
+            'musteriId': 'musteri-1',
+            'turu': 'BIREYSEL',
+            'ad': 'Ayşe Yılmaz',
+            'telefon': '05321234567',
+            'aktifMi': true,
+            'version': 1,
+          },
+        ],
+        'pagination': _sayfalama,
+      });
+    }
+    if (yol == 'GET /api/v1/musteriler/musteri-1/cari-ozet') {
+      return _json(200, {
+        'musteriId': 'musteri-1',
+        'acikBakiye': {'tutar': acikBakiye, 'paraBirimi': 'TRY'},
+        'krediLimiti': {'tutar': '1000.00', 'paraBirimi': 'TRY'},
+        'krediDurumu': 'LIMIT_DAHILINDE',
+      });
+    }
     if (yol == 'POST /api/v1/satislar') {
+      await satisBekletme?.future;
       if (agHatasi) {
         throw DioException(
           requestOptions: options,
@@ -195,14 +224,56 @@ Future<void> _posYukle(
   await tester.pumpAndSettle();
 }
 
-Future<void> _kalemEkleFiyatla(WidgetTester tester) async {
+Future<void> _alanaYaz(WidgetTester tester, String etiket, String metin) async {
+  await tester.enterText(find.widgetWithText(TextField, etiket), metin);
+  await tester.pump();
+}
+
+Future<void> _kalemEkleFiyatla(
+  WidgetTester tester, {
+  String fiyat = '680',
+}) async {
   await tester.tap(find.text('+ 12 KG Ev Tüpü'));
   await tester.pump();
+  await _alanaYaz(tester, 'Birim fiyat ₺', fiyat);
+}
+
+Future<void> _musteriSec(WidgetTester tester) async {
   await tester.enterText(
-    find.widgetWithText(TextField, 'Birim fiyat ₺'),
-    '680',
+    find.widgetWithText(TextField, 'Telefon ile müşteri ara'),
+    '05321234567',
   );
-  await tester.pump();
+  await tester.tap(find.text('Ara'));
+  await tester.pumpAndSettle();
+  // Aday listesindeki ListTile renkli kart icinde oldugundan Flutter debug
+  // kipinde murekkep uyarisi uretir; tutar gosterimiyle ilgisizdir. Baska
+  // hicbir hataya izin verilmez.
+  expect(
+    tester.takeException(),
+    anyOf(
+      isNull,
+      isA<FlutterError>().having(
+        (hata) => hata.message,
+        'message',
+        contains('ListTile background color or ink splashes'),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Ayşe Yılmaz'));
+  await tester.pumpAndSettle();
+}
+
+/// Dugmeye basar ve satis isteginin hic gitmedigini, nedenin de ekranda
+/// gorundugunu dogrular.
+Future<void> _gonderimEngellenir(
+  WidgetTester tester,
+  _SahtePosSunucu sunucu,
+  String dugme,
+) async {
+  await tester.tap(find.text(dugme));
+  await tester.pumpAndSettle();
+  expect(sunucu.istekler, isNot(contains('POST /api/v1/satislar')));
+  expect(find.textContaining('Hatalı tutar alanı var'), findsOneWidget);
 }
 
 void main() {
@@ -306,4 +377,168 @@ void main() {
     expect(find.text('Satış tamamlanamadı'), findsOneWidget);
     expect(find.textContaining('bağlanılamadı'), findsOneWidget);
   });
+
+  // ---------- Turkce tutar girisi ----------
+
+  for (final (giris, gonderilen, gosterilen) in [
+    ('1.000', '1000.00', '₺1.000'),
+    ('1.000,50', '1000.50', '₺1.000,50'),
+    ('300.50', '300.50', '₺300,50'),
+  ]) {
+    testWidgets('birim fiyat "$giris" ekranda $gosterilen gorunur ve '
+        '$gonderilen gider', (tester) async {
+      final sunucu = _SahtePosSunucu();
+      await _posYukle(tester, sunucu);
+      // Test fontunda her harf font boyu kadar genistir; uzun tutar Genel
+      // Toplam satirina yalniz daha genis yuzeyde sigar.
+      tester.view.physicalSize = const Size(1800, 900);
+      await tester.pump();
+      await _kalemEkleFiyatla(tester, fiyat: giris);
+      expect(find.text(gosterilen), findsWidgets);
+
+      await tester.tap(find.text('Satışı Tamamla'));
+      await tester.pumpAndSettle();
+
+      final istek = sunucu.govder.single;
+      final kalem = (istek['kalemler'] as List).single as Map<String, dynamic>;
+      final odeme = (istek['odemeler'] as List).single as Map<String, dynamic>;
+      expect((kalem['birimFiyat'] as Map)['tutar'], gonderilen);
+      expect((odeme['tutar'] as Map)['tutar'], gonderilen);
+    });
+  }
+
+  for (final dugme in ['Satışı Tamamla', 'Taslağa Kaydet']) {
+    testWidgets('gecersiz birim fiyat eski fiyati korumaz; "$dugme" istegi '
+        'gondermez', (tester) async {
+      final sunucu = _SahtePosSunucu();
+      await _posYukle(tester, sunucu);
+      await _kalemEkleFiyatla(tester);
+      expect(find.text('₺680'), findsWidgets);
+
+      await _alanaYaz(tester, 'Birim fiyat ₺', '680abc');
+
+      expect(find.text('Geçersiz tutar'), findsOneWidget);
+      expect(find.text('₺680'), findsNothing);
+      await _gonderimEngellenir(tester, sunucu, dugme);
+    });
+  }
+
+  testWidgets('silinen birim fiyat eski degeri korumaz, tutar istenir', (
+    tester,
+  ) async {
+    final sunucu = _SahtePosSunucu();
+    await _posYukle(tester, sunucu);
+    await _kalemEkleFiyatla(tester);
+
+    await _alanaYaz(tester, 'Birim fiyat ₺', '');
+
+    expect(find.text('Tutar girin'), findsOneWidget);
+    expect(find.text('₺680'), findsNothing);
+    await _gonderimEngellenir(tester, sunucu, 'Taslağa Kaydet');
+  });
+
+  testWidgets('gecersiz depozito gonderimi engeller, silinen depozito 0 olur', (
+    tester,
+  ) async {
+    final sunucu = _SahtePosSunucu();
+    await _posYukle(tester, sunucu);
+    await _kalemEkleFiyatla(tester);
+    await _alanaYaz(tester, 'Depozito/brm ₺', '1.000');
+    expect(find.text('₺1.680'), findsWidgets);
+
+    await _alanaYaz(tester, 'Depozito/brm ₺', '-5');
+    expect(find.text('Geçersiz tutar'), findsOneWidget);
+    await _gonderimEngellenir(tester, sunucu, 'Satışı Tamamla');
+
+    await _alanaYaz(tester, 'Depozito/brm ₺', '');
+    expect(find.text('Geçersiz tutar'), findsNothing);
+    await tester.tap(find.text('Satışı Tamamla'));
+    await tester.pumpAndSettle();
+
+    final kalem =
+        (sunucu.govder.single['kalemler'] as List).single
+            as Map<String, dynamic>;
+    expect((kalem['depozitoBirimTutari'] as Map)['tutar'], '0.00');
+  });
+
+  testWidgets('gecersiz indirim sessizce dusmez, gonderimi engeller', (
+    tester,
+  ) async {
+    final sunucu = _SahtePosSunucu();
+    await _posYukle(tester, sunucu);
+    await _kalemEkleFiyatla(tester);
+
+    await _alanaYaz(tester, '₺', '1,000');
+
+    expect(find.text('Geçersiz tutar'), findsOneWidget);
+    await _gonderimEngellenir(tester, sunucu, 'Satışı Tamamla');
+  });
+
+  testWidgets('gecersiz parcali odeme gonderimi engeller; yontem degisince '
+      'gizlenen alan engellemez', (tester) async {
+    final sunucu = _SahtePosSunucu();
+    await _posYukle(tester, sunucu);
+    await _kalemEkleFiyatla(tester);
+    await tester.tap(find.text('Parçalı'));
+    await tester.pump();
+    final tutarlar = find.widgetWithText(TextField, 'Tutar ₺');
+    await tester.enterText(tutarlar.at(0), '680');
+    await tester.enterText(tutarlar.at(1), '10x');
+    await tester.pump();
+
+    expect(find.text('Geçersiz tutar'), findsOneWidget);
+    await _gonderimEngellenir(tester, sunucu, 'Satışı Tamamla');
+
+    await tester.tap(find.text('Nakit').first);
+    await tester.pump();
+    await tester.tap(find.text('Satışı Tamamla'));
+    await tester.pumpAndSettle();
+    expect(find.text('Satış tamamlandı'), findsOneWidget);
+  });
+
+  testWidgets('istek surerken satis degistirilemez; kuyruga gonderilen govde '
+      'girer', (tester) async {
+    final depo = _SahteDepo();
+    final bekletme = Completer<void>();
+    final sunucu = _SahtePosSunucu()
+      ..agHatasi = true
+      ..satisBekletme = bekletme;
+    await _posYukle(tester, sunucu, senkron: _baglam(depo));
+    await _kalemEkleFiyatla(tester);
+    await tester.tap(find.text('Satışı Tamamla'));
+    await tester.pump();
+
+    // Fiyat alani odakta kaldiysa klavye girisi satisi degistirebilirdi.
+    if (tester.testTextInput.hasAnyClients) {
+      tester.testTextInput.enterText('700');
+    }
+    await tester.tap(find.text('+ 12 KG Ev Tüpü'), warnIfMissed: false);
+    await tester.pump();
+    expect(find.text('₺680'), findsWidgets);
+
+    bekletme.complete();
+    await tester.pumpAndSettle();
+
+    final payload = jsonDecode(depo.zarflar.values.single.payloadJson);
+    expect(payload, sunucu.govder.single);
+    // Kilit gonderimle birlikte kalkar; yeni satis girilebilir.
+    await _kalemEkleFiyatla(tester, fiyat: '700');
+    expect(find.text('₺700'), findsWidgets);
+  });
+
+  for (final (acikBakiye, beklenen) in [
+    ('-250.50', 'Cari: ₺-250,50 • Limit: ₺1.000 • Kullanılabilir: ₺1.250,50'),
+    // Okunamayan bakiye 0 sayilirsa kullanilabilir limit yanlis gorunur.
+    ('bozuk', 'Cari: okunamadı • Limit: ₺1.000'),
+  ]) {
+    testWidgets('sunucudan gelen acik bakiye "$acikBakiye" dogru gosterilir', (
+      tester,
+    ) async {
+      final sunucu = _SahtePosSunucu()..acikBakiye = acikBakiye;
+      await _posYukle(tester, sunucu);
+      await _musteriSec(tester);
+
+      expect(find.text(beklenen), findsOneWidget);
+    });
+  }
 }

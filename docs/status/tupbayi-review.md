@@ -860,3 +860,19 @@ acildi.
   contracts validate PASS. Tam Entegrasyon suite'i CI'da kosuldu
   (1144/1145 -> sayac fix sonrasi 6/6); tam Birim suite CI'da 595/595.
 - Siradaki: TBP-182 tup ve arac envanter raporlari.
+
+### REVIEW (TASLAK) | TBP-126 duzeltme: POS Turkce tutar girisi | 2026-12-24 | BEKLIYOR
+- Kapsam: `paraCoz` / `sunucuTutariCoz` ayrimi, POS tutar alani hatalari ve
+  gonderim kapisi, tek kez derlenen satis istegi (flutter/apps/tup_desktop).
+- Reviewer: bagimsiz subagent, 1 tur; P0/P1 yok. P2 (giderildi): "0" ile
+  acilan fiyat alaninda `1.000` yazimi `01.000` olup reddediliyordu ->
+  bastaki sifir kabul edildi, 3 test. P2 (giderildi): satis gonderilirken
+  alanlar degistirilebiliyordu, ekrandaki tutar kaydedilenden farkli
+  gorunebiliyordu -> gonderim surerken alanlar kilitlenir. Giderilen iki
+  bulgu ikinci tur incelemeden gecmedi, testle kanitli.
+- P3 (ertelendi): alan hatasi dar pencerede dugmeleri asagi iter; tutar ust
+  siniri yok; hata bandi sonraki gonderime kadar kalir.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi. Reviewer
+  cozucuyu bagimsiz referansla ~2 milyon metinde karsilastirdi, fark yok;
+  6 mutasyonun hepsini testler yakaladi.
+- Merge ve CI sonucu olmadan ACCEPTED yazilmaz.
