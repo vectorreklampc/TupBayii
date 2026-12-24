@@ -12,15 +12,16 @@ KrediSartiIstegi _$KrediSartiIstegiFromJson(Map<String, dynamic> json) =>
       final val = KrediSartiIstegi(
         krediLimiti: $checkedConvert(
           'krediLimiti',
-          (v) => ParaTutari.fromJson(v as Map<String, dynamic>),
+          (v) =>
+              v == null ? null : ParaTutari.fromJson(v as Map<String, dynamic>),
         ),
-        vadeGunu: $checkedConvert('vadeGunu', (v) => (v as num).toInt()),
+        vadeGunu: $checkedConvert('vadeGunu', (v) => (v as num?)?.toInt()),
       );
       return val;
     });
 
 Map<String, dynamic> _$KrediSartiIstegiToJson(KrediSartiIstegi instance) =>
     <String, dynamic>{
-      'krediLimiti': instance.krediLimiti.toJson(),
+      'krediLimiti': instance.krediLimiti?.toJson(),
       'vadeGunu': instance.vadeGunu,
     };

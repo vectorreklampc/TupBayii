@@ -23,6 +23,9 @@ public sealed class RaporKasaGun
 
     public decimal NakitCikis { get; private set; }
 
+    // Yone gore net (gun sonu kirilimiyla ayni kural): ters satir
+    // orijinalini geri alir; kapali gun duzeltmesinin dustugu gunde
+    // deger negatif olabilir.
     public decimal KartToplam { get; private set; }
 
     public decimal BankaToplam { get; private set; }

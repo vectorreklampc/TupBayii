@@ -437,6 +437,7 @@ internal static class MusteriCariUclari
         HttpContext baglam, TenantBaglantiCozucusu cozucu, TimeProvider saat, Guid musteriId)
     {
         if (!IdempotencyAnahtariOku(baglam, out var anahtar) ||
+            CariHareket.SistemAnahtariMi(anahtar) ||
             await IstekGovdesiOkuAsync(baglam, AzamiGovdeBayti) is not { } govde ||
             !GovdeyiCoz<CariHareketIstegi>(govde, out var istek) ||
             !ParaCoz(istek.tutar, out var tutar) ||
@@ -539,7 +540,8 @@ internal static class MusteriCariUclari
         HttpContext baglam, TenantBaglantiCozucusu cozucu, TimeProvider saat,
         Guid musteriId, Guid hareketId)
     {
-        if (!IdempotencyAnahtariOku(baglam, out var anahtar))
+        if (!IdempotencyAnahtariOku(baglam, out var anahtar) ||
+            CariHareket.SistemAnahtariMi(anahtar))
         {
             return HataYaniti.Dogrulama(baglam);
         }

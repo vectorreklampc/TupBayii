@@ -35,6 +35,10 @@ public static class AccountingMigrationAdimlari
     // business verisi tasiyamaz (INV-TEN); iz islem tx'iyle atomiktir.
     public const string RaporProjectionSurumu = "20261229080000_RaporProjection";
 
+    // TBP-183 / SOT-ACC-002: kart/banka toplami yone gore nettir — ters
+    // satir orijinalini gun sonu kirilimiyla ayni kuralla geri alir.
+    public const string RaporKasaNetSurumu = "20261231080000_RaporKasaNetKirilim";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // TBP-100 / SOT-ACC-001: cari ledger cekirdegi — append-only hareket
@@ -1018,6 +1022,175 @@ public static class AccountingMigrationAdimlari
                 // deger-denetimli direct-write guard'indan gecer.
                 "SELECT tup.rapor_kasa_gun_rebuild(i.id) FROM tup.isletme i",
                 "SELECT tup.rapor_cari_bakiye_rebuild(i.id) FROM tup.isletme i",
+            ]),
+
+        // TBP-183 / SOT-ACC-002: onceki surum kart/banka tutarini yonsuz
+        // topluyordu; ters satir orijinalini geri almak yerine ikiye
+        // katliyordu ve gun sonu kirilimiyla celisiyordu. Kural artik
+        // gun sonuyla aynidir: Giris +tutar, Cikis -tutar.
+        new TenantMigrationAdimi(
+            RaporKasaNetSurumu,
+            [
+                "CREATE OR REPLACE FUNCTION tup.rapor_kasa_gun_hareket_uygula() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "DECLARE v_net numeric; " +
+                "BEGIN " +
+                "v_net := CASE WHEN NEW.yon = 'Giris' THEN NEW.tutar ELSE -NEW.tutar END; " +
+                "INSERT INTO tup.rapor_kasa_gun " +
+                "(isletme_id, kasa_id, is_gunu, nakit_giris, nakit_cikis, " +
+                "kart_toplam, banka_toplam, sayim_farki, satir_sayisi, guncelleme_zamani) " +
+                "VALUES (NEW.isletme_id, NEW.kasa_id, NEW.is_gunu, " +
+                "CASE WHEN NEW.yon = 'Giris' AND NEW.turu <> 'SayimFarki' " +
+                "AND (NEW.odeme_turu IS NULL OR NEW.odeme_turu = 'Nakit') " +
+                "THEN NEW.tutar ELSE 0 END, " +
+                "CASE WHEN NEW.yon = 'Cikis' AND NEW.turu <> 'SayimFarki' " +
+                "AND (NEW.odeme_turu IS NULL OR NEW.odeme_turu = 'Nakit') " +
+                "THEN NEW.tutar ELSE 0 END, " +
+                "CASE WHEN NEW.odeme_turu = 'Kart' THEN v_net ELSE 0 END, " +
+                "CASE WHEN NEW.odeme_turu = 'Banka' THEN v_net ELSE 0 END, " +
+                "CASE WHEN NEW.turu = 'SayimFarki' THEN v_net ELSE 0 END, " +
+                "1, NEW.kayit_zamani) " +
+                "ON CONFLICT (isletme_id, kasa_id, is_gunu) DO UPDATE SET " +
+                "nakit_giris = tup.rapor_kasa_gun.nakit_giris + EXCLUDED.nakit_giris, " +
+                "nakit_cikis = tup.rapor_kasa_gun.nakit_cikis + EXCLUDED.nakit_cikis, " +
+                "kart_toplam = tup.rapor_kasa_gun.kart_toplam + EXCLUDED.kart_toplam, " +
+                "banka_toplam = tup.rapor_kasa_gun.banka_toplam + EXCLUDED.banka_toplam, " +
+                "sayim_farki = tup.rapor_kasa_gun.sayim_farki + EXCLUDED.sayim_farki, " +
+                "satir_sayisi = tup.rapor_kasa_gun.satir_sayisi + 1, " +
+                "guncelleme_zamani = GREATEST(tup.rapor_kasa_gun.guncelleme_zamani, " +
+                "EXCLUDED.guncelleme_zamani); " +
+                "RETURN NEW; " +
+                "END $$",
+
+                // Ledger'dan beklenen kovayi hesaplar — rebuild ve
+                // dogrudan-yazim guard'i ayni fonksiyonu kullanir;
+                // iki kaynak kural uretmez (rapor_satis_gun kalibi).
+                "CREATE OR REPLACE FUNCTION tup.rapor_kasa_gun_beklenen( " +
+                "p_isletme_id uuid, p_kasa_id uuid, p_gun date) " +
+                "RETURNS TABLE (nakit_giris numeric, nakit_cikis numeric, " +
+                "kart_toplam numeric, banka_toplam numeric, sayim_farki numeric, " +
+                "satir_sayisi integer, gun_durum varchar, sayilan_tutar numeric, " +
+                "beklenen_tutar numeric, fark numeric, guncelleme_zamani timestamptz) " +
+                "LANGUAGE sql STABLE AS $$ " +
+                "SELECT k.nakit_giris, k.nakit_cikis, k.kart_toplam, k.banka_toplam, " +
+                "k.sayim_farki, k.satir_sayisi, " +
+                "g.durum, g.sayilan_tutar, g.beklenen_tutar, g.fark, " +
+                "GREATEST(k.son_zaman, g.olusturma_zamani, g.fark_onay_zamani) " +
+                "FROM (SELECT " +
+                "COALESCE(sum(h.tutar) FILTER (WHERE h.yon = 'Giris' AND h.turu <> 'SayimFarki' " +
+                "AND (h.odeme_turu IS NULL OR h.odeme_turu = 'Nakit')), 0) AS nakit_giris, " +
+                "COALESCE(sum(h.tutar) FILTER (WHERE h.yon = 'Cikis' AND h.turu <> 'SayimFarki' " +
+                "AND (h.odeme_turu IS NULL OR h.odeme_turu = 'Nakit')), 0) AS nakit_cikis, " +
+                "COALESCE(sum(n.net) FILTER (WHERE h.odeme_turu = 'Kart'), 0) AS kart_toplam, " +
+                "COALESCE(sum(n.net) FILTER (WHERE h.odeme_turu = 'Banka'), 0) AS banka_toplam, " +
+                "COALESCE(sum(n.net) FILTER (WHERE h.turu = 'SayimFarki'), 0) AS sayim_farki, " +
+                "count(*)::int AS satir_sayisi, max(h.kayit_zamani) AS son_zaman " +
+                "FROM tup.kasa_hareket h " +
+                "CROSS JOIN LATERAL (SELECT CASE WHEN h.yon = 'Giris' " +
+                "THEN h.tutar ELSE -h.tutar END AS net) n " +
+                "WHERE h.isletme_id = p_isletme_id AND h.kasa_id = p_kasa_id " +
+                "AND h.is_gunu = p_gun) k " +
+                "LEFT JOIN tup.gun_sonu g ON g.isletme_id = p_isletme_id " +
+                "AND g.kasa_id = p_kasa_id AND g.is_gunu = p_gun $$",
+                "CREATE OR REPLACE FUNCTION tup.rapor_kasa_gun_dogrudan_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "DECLARE e record; v_zaman timestamptz; " +
+                "BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "SELECT b.guncelleme_zamani INTO v_zaman FROM " +
+                "tup.rapor_kasa_gun_beklenen(OLD.isletme_id, OLD.kasa_id, OLD.is_gunu) b; " +
+                "IF v_zaman IS NULL THEN RETURN OLD; END IF; " +
+                "ELSIF TG_OP = 'INSERT' OR ( " +
+                "NEW.isletme_id IS NOT DISTINCT FROM OLD.isletme_id AND " +
+                "NEW.kasa_id IS NOT DISTINCT FROM OLD.kasa_id AND " +
+                "NEW.is_gunu IS NOT DISTINCT FROM OLD.is_gunu) THEN " +
+                "SELECT * INTO e FROM tup.rapor_kasa_gun_beklenen( " +
+                "NEW.isletme_id, NEW.kasa_id, NEW.is_gunu); " +
+                "IF e.nakit_giris IS NOT DISTINCT FROM NEW.nakit_giris AND " +
+                "e.nakit_cikis IS NOT DISTINCT FROM NEW.nakit_cikis AND " +
+                "e.kart_toplam IS NOT DISTINCT FROM NEW.kart_toplam AND " +
+                "e.banka_toplam IS NOT DISTINCT FROM NEW.banka_toplam AND " +
+                "e.sayim_farki IS NOT DISTINCT FROM NEW.sayim_farki AND " +
+                "e.satir_sayisi = NEW.satir_sayisi AND " +
+                "e.gun_durum IS NOT DISTINCT FROM NEW.gun_durum AND " +
+                "e.sayilan_tutar IS NOT DISTINCT FROM NEW.sayilan_tutar AND " +
+                "e.beklenen_tutar IS NOT DISTINCT FROM NEW.beklenen_tutar AND " +
+                "e.fark IS NOT DISTINCT FROM NEW.fark AND " +
+                "e.guncelleme_zamani IS NOT DISTINCT FROM NEW.guncelleme_zamani THEN " +
+                "RETURN NEW; END IF; " +
+                "END IF; " +
+                "RAISE EXCEPTION 'rapor_kasa_gun yalniz kasa_hareket ve gun_sonu uzerinden yazilir'; " +
+                "END $$",
+
+                // Deterministik: kaynak tablolar kilitlenir, zaman
+                // damgasi kaynak satirlardan turetilir (now() yok).
+                "CREATE OR REPLACE FUNCTION tup.rapor_kasa_gun_rebuild(p_isletme_id uuid) " +
+                "RETURNS void LANGUAGE plpgsql AS $$ " +
+                "BEGIN " +
+                "LOCK TABLE tup.kasa_hareket IN SHARE ROW EXCLUSIVE MODE; " +
+                "LOCK TABLE tup.gun_sonu IN SHARE ROW EXCLUSIVE MODE; " +
+                "DELETE FROM tup.rapor_kasa_gun b " +
+                "WHERE b.isletme_id = p_isletme_id AND ( " +
+                "SELECT e.guncelleme_zamani FROM tup.rapor_kasa_gun_beklenen( " +
+                "b.isletme_id, b.kasa_id, b.is_gunu) e) IS NULL; " +
+                "INSERT INTO tup.rapor_kasa_gun " +
+                "(isletme_id, kasa_id, is_gunu, nakit_giris, nakit_cikis, " +
+                "kart_toplam, banka_toplam, sayim_farki, satir_sayisi, " +
+                "gun_durum, sayilan_tutar, beklenen_tutar, fark, guncelleme_zamani) " +
+                "SELECT p_isletme_id, a.kasa_id, a.is_gunu, e.nakit_giris, e.nakit_cikis, " +
+                "e.kart_toplam, e.banka_toplam, e.sayim_farki, e.satir_sayisi, " +
+                "e.gun_durum, e.sayilan_tutar, e.beklenen_tutar, e.fark, e.guncelleme_zamani " +
+                "FROM (SELECT h.kasa_id, h.is_gunu FROM tup.kasa_hareket h " +
+                "WHERE h.isletme_id = p_isletme_id " +
+                "UNION " +
+                "SELECT g.kasa_id, g.is_gunu FROM tup.gun_sonu g " +
+                "WHERE g.isletme_id = p_isletme_id) a " +
+                "CROSS JOIN LATERAL tup.rapor_kasa_gun_beklenen( " +
+                "p_isletme_id, a.kasa_id, a.is_gunu) e " +
+                "ON CONFLICT (isletme_id, kasa_id, is_gunu) DO UPDATE SET " +
+                "nakit_giris = EXCLUDED.nakit_giris, " +
+                "nakit_cikis = EXCLUDED.nakit_cikis, " +
+                "kart_toplam = EXCLUDED.kart_toplam, " +
+                "banka_toplam = EXCLUDED.banka_toplam, " +
+                "sayim_farki = EXCLUDED.sayim_farki, " +
+                "satir_sayisi = EXCLUDED.satir_sayisi, " +
+                "gun_durum = EXCLUDED.gun_durum, " +
+                "sayilan_tutar = EXCLUDED.sayilan_tutar, " +
+                "beklenen_tutar = EXCLUDED.beklenen_tutar, " +
+                "fark = EXCLUDED.fark, " +
+                "guncelleme_zamani = EXCLUDED.guncelleme_zamani; " +
+                "END $$",
+
+                // Rapor sozlesmesi 3.3: rebuild'in degistirecegi her deger
+                // once rapor_uyum'a yazilir (detay bicimi uyumlastiriciyla
+                // ayni). Kilit, karsilastirma ile rebuild'i ayni ledger'a
+                // baglar; fark yoksa kayit olusmaz.
+                "LOCK TABLE tup.kasa_hareket, tup.gun_sonu IN SHARE ROW EXCLUSIVE MODE",
+                "INSERT INTO tup.rapor_uyum (id, isletme_id, kaynak, drift_var, " +
+                "kalem_sayisi, onarildi, detay, calisma_zamani) " +
+                "SELECT gen_random_uuid(), f.isletme_id, 'kasa_gun', true, count(*)::int, true, " +
+                "string_agg(f.kalem, '; ' ORDER BY f.sira) FILTER (WHERE f.uzunluk <= 3900) || " +
+                "CASE WHEN bool_or(f.uzunluk > 3900) THEN " +
+                "' +' || count(*) FILTER (WHERE f.uzunluk > 3900) || ' fark daha' ELSE '' END, " +
+                "now() " +
+                "FROM (SELECT k.isletme_id, k.kalem, row_number() OVER s AS sira, " +
+                "sum(length(k.kalem) + 2) OVER s AS uzunluk " +
+                "FROM (SELECT r.isletme_id, r.kasa_id, r.is_gunu, y.alan, " +
+                "'kasa_gun:' || r.kasa_id || ':' || to_char(r.is_gunu, 'YYYY-MM-DD') || ':' || " +
+                "y.alan || ' ' || COALESCE(to_jsonb(r) ->> y.alan, 'NULL') || '->' || " +
+                "COALESCE(y.deger #>> '{}', 'NULL') AS kalem " +
+                "FROM tup.rapor_kasa_gun r " +
+                "CROSS JOIN LATERAL tup.rapor_kasa_gun_beklenen( " +
+                "r.isletme_id, r.kasa_id, r.is_gunu) e " +
+                "CROSS JOIN LATERAL jsonb_each(to_jsonb(e)) y(alan, deger) " +
+                "WHERE (to_jsonb(r) -> y.alan) IS DISTINCT FROM y.deger) k " +
+                "WINDOW s AS (PARTITION BY k.isletme_id " +
+                "ORDER BY k.is_gunu, k.kasa_id, k.alan)) f " +
+                "GROUP BY f.isletme_id",
+
+                // Onceki surumde yonsuz birikmis satirlar ledger'dan
+                // yeniden uretilir; guard yeni kuralla gecer.
+                "SELECT tup.rapor_kasa_gun_rebuild(i.id) FROM tup.isletme i",
             ]),
     ];
 }

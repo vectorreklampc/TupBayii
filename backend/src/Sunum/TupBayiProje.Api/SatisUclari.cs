@@ -458,9 +458,9 @@ internal static class SatisUclari
         kalemler = satis.Kalemler.OrderBy(k => k.Sira).Select(KalemYanit).ToArray(),
         odemeler = satis.Odemeler.OrderBy(o => o.Sira).Select(OdemeYanit).ToArray(),
         olusturmaZamaniUtc = satis.OlusturmaZamani,
-        satis.TamamlanmaZamani,
-        satis.IptalZamani,
-        satis.TersZamani,
+        tamamlanmaZamaniUtc = satis.TamamlanmaZamani,
+        iptalZamaniUtc = satis.IptalZamani,
+        tersZamaniUtc = satis.TersZamani,
     };
 
     private static object KalemYanit(SatisKalemi kalem) => new

@@ -11,6 +11,11 @@ public sealed class CariHareket
     public const int AciklamaAzamiUzunlugu = 300;
     public const int IdempotencyAnahtariAzamiUzunlugu = 64;
 
+    // Satis, teslimat ve tahsilat posting'lerinin anahtar onekleri. Satis
+    // tersi ve vade raporu belgeyi bu anahtardan tanir.
+    private static readonly string[] SistemAnahtarOnekleri =
+        ["satis-cari:", "satis-ters:", "tahsilat:"];
+
     private CariHareket(
         Guid id, Guid isletmeId, Guid musteriId, CariHareketTuru turu, decimal tutar,
         string? belgeNo, string? aciklama, string idempotencyAnahtari, Guid? tersKayitId,
@@ -59,6 +64,12 @@ public sealed class CariHareket
     public DateOnly? VadeTarihi { get; private set; }
 
     public bool TersKayitMi => TersKayitId is not null;
+
+    // Istemcinin verdigi anahtar bu kumeye giremez; aksi halde elle
+    // yazilan kayit bir satisin odemesi gibi islenir.
+    public static bool SistemAnahtariMi(string idempotencyAnahtari) =>
+        SistemAnahtarOnekleri.Any(onek =>
+            idempotencyAnahtari.StartsWith(onek, StringComparison.Ordinal));
 
     public DateTimeOffset KayitZamani { get; private set; }
 

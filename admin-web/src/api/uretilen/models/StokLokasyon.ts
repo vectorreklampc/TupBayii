@@ -44,19 +44,19 @@ export interface StokLokasyon {
    * @type {string}
    * @memberof StokLokasyon
    */
-  depoId?: string;
+  depoId?: string | null;
   /**
    *
    * @type {string}
    * @memberof StokLokasyon
    */
-  aracId?: string;
+  aracId?: string | null;
   /**
    *
    * @type {string}
    * @memberof StokLokasyon
    */
-  musteriId?: string;
+  musteriId?: string | null;
 }
 
 /**

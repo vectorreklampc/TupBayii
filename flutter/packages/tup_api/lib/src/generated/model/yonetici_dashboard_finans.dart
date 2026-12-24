@@ -39,8 +39,8 @@ class YoneticiDashboardFinans {
   });
 
   /// En yeni RaporKasaGun is gunu; projection henuz uretmediyse null.
-  @JsonKey(name: r'sonIsGunu', required: true, includeIfNull: false)
-  final DateTime sonIsGunu;
+  @JsonKey(name: r'sonIsGunu', required: true, includeIfNull: true)
+  final DateTime? sonIsGunu;
 
   @JsonKey(name: r'nakitGiris', required: true, includeIfNull: false)
   final ParaTutari nakitGiris;
@@ -48,9 +48,11 @@ class YoneticiDashboardFinans {
   @JsonKey(name: r'nakitCikis', required: true, includeIfNull: false)
   final ParaTutari nakitCikis;
 
+  /// Kart tahsilati eksi ters kayitlari; duzeltmenin dustugu gunde negatif olabilir.
   @JsonKey(name: r'kartToplam', required: true, includeIfNull: false)
   final ParaTutari kartToplam;
 
+  /// Banka tahsilati eksi ters kayitlari; duzeltmenin dustugu gunde negatif olabilir.
   @JsonKey(name: r'bankaToplam', required: true, includeIfNull: false)
   final ParaTutari bankaToplam;
 
@@ -88,7 +90,7 @@ class YoneticiDashboardFinans {
 
   @override
   int get hashCode =>
-      sonIsGunu.hashCode +
+      (sonIsGunu == null ? 0 : sonIsGunu.hashCode) +
       nakitGiris.hashCode +
       nakitCikis.hashCode +
       kartToplam.hashCode +
@@ -97,7 +99,7 @@ class YoneticiDashboardFinans {
       cariNetBakiye.hashCode +
       cariMusteriSayisi.hashCode +
       uretilmeZamani.hashCode +
-      kaynakVersiyon.hashCode;
+      (kaynakVersiyon == null ? 0 : kaynakVersiyon.hashCode);
 
   factory YoneticiDashboardFinans.fromJson(Map<String, dynamic> json) =>
       _$YoneticiDashboardFinansFromJson(json);

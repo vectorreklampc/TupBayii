@@ -110,6 +110,7 @@ app.MapPosUclari();
 app.MapYoneticiDashboardUclari();
 app.MapSatisRaporUclari();
 app.MapEnvanterRaporUclari();
+app.MapFinansRaporUclari();
 
 app.Run();
 
