@@ -24,8 +24,10 @@ import type {
   Hata,
   KasaAcilisIstegi,
   KasaAcilisi,
+  KasaGunlukRapor,
   KrediSarti,
   KrediSartiIstegi,
+  ListCariBakiyeRapor200Response,
   ListCustomerAddresses200Response,
   ListCustomerCariHareketler200Response,
   ListProducts200Response,
@@ -85,10 +87,14 @@ import {
   KasaAcilisIstegiToJSON,
   KasaAcilisiFromJSON,
   KasaAcilisiToJSON,
+  KasaGunlukRaporFromJSON,
+  KasaGunlukRaporToJSON,
   KrediSartiFromJSON,
   KrediSartiToJSON,
   KrediSartiIstegiFromJSON,
   KrediSartiIstegiToJSON,
+  ListCariBakiyeRapor200ResponseFromJSON,
+  ListCariBakiyeRapor200ResponseToJSON,
   ListCustomerAddresses200ResponseFromJSON,
   ListCustomerAddresses200ResponseToJSON,
   ListCustomerCariHareketler200ResponseFromJSON,
@@ -230,6 +236,11 @@ export interface GetDailyCashSummaryRequest {
   tarih: Date;
 }
 
+export interface GetKasaGunlukRaporRequest {
+  baslangic: Date;
+  bitis: Date;
+}
+
 export interface GetSaleRequest {
   satisId: string;
 }
@@ -241,6 +252,11 @@ export interface GetSatisGunlukRaporRequest {
 
 export interface GetTenantProvisioningDurumRequest {
   tenantId: string;
+}
+
+export interface ListCariBakiyeRaporRequest {
+  page?: number;
+  pageSize?: number;
 }
 
 export interface ListCustomerAddressesRequest {
@@ -1446,6 +1462,79 @@ export class DefaultApi extends runtime.BaseAPI {
   }
 
   /**
+   * Kasa ve gun bazinda finans raporu: Accounting domain projectioni (rapor_kasa_gun, TBP-183). Projection hic uretmediyse RAPOR_KAYNAK_YOK.
+   */
+  async getKasaGunlukRaporRaw(
+    requestParameters: GetKasaGunlukRaporRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<KasaGunlukRapor>> {
+    if (requestParameters["baslangic"] == null) {
+      throw new runtime.RequiredError(
+        "baslangic",
+        'Required parameter "baslangic" was null or undefined when calling getKasaGunlukRapor().',
+      );
+    }
+
+    if (requestParameters["bitis"] == null) {
+      throw new runtime.RequiredError(
+        "bitis",
+        'Required parameter "bitis" was null or undefined when calling getKasaGunlukRapor().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    if (requestParameters["baslangic"] != null) {
+      queryParameters["baslangic"] = requestParameters["baslangic"];
+    }
+
+    if (requestParameters["bitis"] != null) {
+      queryParameters["bitis"] = requestParameters["bitis"];
+    }
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/finans-raporlari/kasa-gunluk`;
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "GET",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      KasaGunlukRaporFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Kasa ve gun bazinda finans raporu: Accounting domain projectioni (rapor_kasa_gun, TBP-183). Projection hic uretmediyse RAPOR_KAYNAK_YOK.
+   */
+  async getKasaGunlukRapor(
+    requestParameters: GetKasaGunlukRaporRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<KasaGunlukRapor> {
+    const response = await this.getKasaGunlukRaporRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
    * Satis detayi (TBP-126)
    */
   async getSaleRaw(
@@ -1730,6 +1819,65 @@ export class DefaultApi extends runtime.BaseAPI {
     initOverrides?: RequestInit | runtime.InitOverrideFunction,
   ): Promise<YoneticiDashboard> {
     const response = await this.getYoneticiDashboardRaw(initOverrides);
+    return await response.value();
+  }
+
+  /**
+   * Musteri bazinda cari bakiye ve vade raporu (TBP-183); net bakiye azalan. Hic cari kayit yoksa RAPOR_KAYNAK_YOK.
+   */
+  async listCariBakiyeRaporRaw(
+    requestParameters: ListCariBakiyeRaporRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<ListCariBakiyeRapor200Response>> {
+    const queryParameters: any = {};
+
+    if (requestParameters["page"] != null) {
+      queryParameters["page"] = requestParameters["page"];
+    }
+
+    if (requestParameters["pageSize"] != null) {
+      queryParameters["pageSize"] = requestParameters["pageSize"];
+    }
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/finans-raporlari/cari-bakiye`;
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "GET",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      ListCariBakiyeRapor200ResponseFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Musteri bazinda cari bakiye ve vade raporu (TBP-183); net bakiye azalan. Hic cari kayit yoksa RAPOR_KAYNAK_YOK.
+   */
+  async listCariBakiyeRapor(
+    requestParameters: ListCariBakiyeRaporRequest = {},
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<ListCariBakiyeRapor200Response> {
+    const response = await this.listCariBakiyeRaporRaw(
+      requestParameters,
+      initOverrides,
+    );
     return await response.value();
   }
 
@@ -2564,6 +2712,7 @@ export class DefaultApi extends runtime.BaseAPI {
   }
 
   /**
+   * Idempotency-Key satis-cari:, satis-ters: veya tahsilat: ile baslayamaz (400); bu onekler satis, teslimat ve tahsilat kayitlarina ayrilmistir.
    * Cari hareket (borc/alacak) yaz (TBP-102)
    */
   async postCustomerCariHareketRaw(
@@ -2635,6 +2784,7 @@ export class DefaultApi extends runtime.BaseAPI {
   }
 
   /**
+   * Idempotency-Key satis-cari:, satis-ters: veya tahsilat: ile baslayamaz (400); bu onekler satis, teslimat ve tahsilat kayitlarina ayrilmistir.
    * Cari hareket (borc/alacak) yaz (TBP-102)
    */
   async postCustomerCariHareket(
@@ -2713,6 +2863,7 @@ export class DefaultApi extends runtime.BaseAPI {
   }
 
   /**
+   * Idempotency-Key satis-cari:, satis-ters: veya tahsilat: ile baslayamaz (400); bu onekler satis, teslimat ve tahsilat kayitlarina ayrilmistir.
    * Cari hareket icin bagli ters kayit yaz (INV-FIN-002) (TBP-102)
    */
   async reverseCustomerCariHareketRaw(
@@ -2785,6 +2936,7 @@ export class DefaultApi extends runtime.BaseAPI {
   }
 
   /**
+   * Idempotency-Key satis-cari:, satis-ters: veya tahsilat: ile baslayamaz (400); bu onekler satis, teslimat ve tahsilat kayitlarina ayrilmistir.
    * Cari hareket icin bagli ters kayit yaz (INV-FIN-002) (TBP-102)
    */
   async reverseCustomerCariHareket(

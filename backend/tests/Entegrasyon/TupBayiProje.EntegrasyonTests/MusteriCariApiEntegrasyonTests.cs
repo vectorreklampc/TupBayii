@@ -292,6 +292,29 @@ public sealed class MusteriCariApiEntegrasyonTests(PostgreSqlKonteyneri postgreS
         await HataDogrulaAsync(yanit, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
     }
 
+    [Theory]
+    [InlineData("satis-cari:0199:tahsilat:1")]
+    [InlineData("satis-ters:0199:borc")]
+    [InlineData("tahsilat:0199:1")]
+    public async Task CariHareket_SistemeAyrilmisAnahtar_400(string anahtar)
+    {
+        // Bu onekler satis/teslimat/tahsilat posting'lerinin belge
+        // kimligini tasir; elle yazilan kayit onlari taklit edemez.
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("saha.gorev");
+        var musteriId = await ortam.MusteriOlusturAsync(belirtec, "Kara Market", "03125554433");
+        using var borc = await ortam.CariHareketAsync(belirtec, musteriId, "BORC", "100.00", "k-1");
+        var hareketId = (await GovdeAsync(borc)).GetProperty("hareketId").GetGuid();
+
+        using var hareket = await ortam.CariHareketAsync(belirtec, musteriId, "ALACAK", "50.00", anahtar);
+        await HataDogrulaAsync(hareket, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+
+        using var ters = await ortam.IstekAsync(
+            HttpMethod.Post, $"{MusterilerYolu}/{musteriId}/cari-hareketler/{hareketId}/ters-kayit",
+            belirtec, null, anahtar);
+        await HataDogrulaAsync(ters, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+    }
+
     [Fact]
     public async Task CariHareket_SifirTutarVeGecersizTuru_400()
     {

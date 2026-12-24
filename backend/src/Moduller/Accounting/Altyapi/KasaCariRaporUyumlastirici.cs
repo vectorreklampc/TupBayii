@@ -108,8 +108,10 @@ public sealed class KasaCariRaporUyumlastirici(AccountingTenantVeritabaniBaglami
                            COALESCE(sum(h.tutar) FILTER (WHERE h.yon = 'Cikis'
                                AND h.turu <> 'SayimFarki'
                                AND (h.odeme_turu IS NULL OR h.odeme_turu = 'Nakit')), 0) AS nakit_cikis,
-                           COALESCE(sum(h.tutar) FILTER (WHERE h.odeme_turu = 'Kart'), 0) AS kart_toplam,
-                           COALESCE(sum(h.tutar) FILTER (WHERE h.odeme_turu = 'Banka'), 0) AS banka_toplam,
+                           COALESCE(sum(CASE WHEN h.yon = 'Giris' THEN h.tutar ELSE -h.tutar END)
+                               FILTER (WHERE h.odeme_turu = 'Kart'), 0) AS kart_toplam,
+                           COALESCE(sum(CASE WHEN h.yon = 'Giris' THEN h.tutar ELSE -h.tutar END)
+                               FILTER (WHERE h.odeme_turu = 'Banka'), 0) AS banka_toplam,
                            COALESCE(sum(CASE WHEN h.yon = 'Giris' THEN h.tutar ELSE -h.tutar END)
                                FILTER (WHERE h.turu = 'SayimFarki'), 0) AS sayim_farki,
                            count(*)::int AS satir_sayisi,

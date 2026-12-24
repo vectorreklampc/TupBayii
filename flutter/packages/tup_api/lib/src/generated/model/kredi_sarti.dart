@@ -27,12 +27,12 @@ class KrediSarti {
   @JsonKey(name: r'musteriId', required: true, includeIfNull: false)
   final String musteriId;
 
-  @JsonKey(name: r'krediLimiti', required: true, includeIfNull: false)
-  final ParaTutari krediLimiti;
+  @JsonKey(name: r'krediLimiti', required: true, includeIfNull: true)
+  final ParaTutari? krediLimiti;
 
   // minimum: 1
-  @JsonKey(name: r'vadeGunu', required: true, includeIfNull: false)
-  final int vadeGunu;
+  @JsonKey(name: r'vadeGunu', required: true, includeIfNull: true)
+  final int? vadeGunu;
 
   @override
   bool operator ==(Object other) =>
@@ -44,7 +44,9 @@ class KrediSarti {
 
   @override
   int get hashCode =>
-      musteriId.hashCode + krediLimiti.hashCode + vadeGunu.hashCode;
+      musteriId.hashCode +
+      (krediLimiti == null ? 0 : krediLimiti.hashCode) +
+      (vadeGunu == null ? 0 : vadeGunu.hashCode);
 
   factory KrediSarti.fromJson(Map<String, dynamic> json) =>
       _$KrediSartiFromJson(json);

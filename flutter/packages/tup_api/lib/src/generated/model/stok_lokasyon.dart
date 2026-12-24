@@ -62,9 +62,9 @@ class StokLokasyon {
   int get hashCode =>
       stokLokasyonId.hashCode +
       turu.hashCode +
-      depoId.hashCode +
-      aracId.hashCode +
-      musteriId.hashCode;
+      (depoId == null ? 0 : depoId.hashCode) +
+      (aracId == null ? 0 : aracId.hashCode) +
+      (musteriId == null ? 0 : musteriId.hashCode);
 
   factory StokLokasyon.fromJson(Map<String, dynamic> json) =>
       _$StokLokasyonFromJson(json);

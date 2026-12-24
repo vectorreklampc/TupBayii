@@ -38,13 +38,13 @@ export interface KrediSarti {
    * @type {ParaTutari}
    * @memberof KrediSarti
    */
-  krediLimiti: ParaTutari;
+  krediLimiti: ParaTutari | null;
   /**
    *
    * @type {number}
    * @memberof KrediSarti
    */
-  vadeGunu: number;
+  vadeGunu: number | null;
 }
 
 /**
