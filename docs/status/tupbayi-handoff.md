@@ -3306,8 +3306,9 @@ kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
 - Rollback: commit revert; migration ve veri degisikligi yok.
 - Siradaki is secilmedi.
 
-### WORK_DONE (TASLAK) | TBP-126 duzeltme: POS'ta gerekcesiz indirimli taslak | 2026-12-25
-- Dal/taban: claude/tbp-126-taslak-indirim-gerekcesi, main 44e8ad9.
+### WORK_DONE | TBP-126 duzeltme: POS'ta gerekcesiz indirimli taslak | 2026-12-25
+- Dal/taban: claude/tbp-126-taslak-indirim-gerekcesi, main 44e8ad9. PR: #163,
+  main'e merge edildi (fe82243).
 - Hata: "Taslağa Kaydet" indirim gerekcesini denetlemiyordu. Sunucu pozitif
   indirimde 1-200 karakter gerekce ister, taslak dahil (SatisUclari.IndirimCoz);
   kasiyer nedeni soylemeyen bir dogrulama hatasi goruyordu.
@@ -3322,9 +3323,10 @@ kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
   gerekce sayilmaz; gerekce yazilinca taslak 10.00 indirim ve gerekceyle gider.
   Dar pencerede alanin gorunur olmasi ayri testte; kaydirma kaldirilinca
   kirmizi oluyor.
-- Kapsam karari (kullanici, 2026-12-25): odakli. tup_desktop 166/166,
-  flutter analyze temiz, dart format temiz. Backend, contracts, admin-web,
-  tup_api ve tup_mobile yerelde kosulmadi; ilgili harness yok.
+- Kapsam karari (kullanici, 2026-12-25): odakli. tup_desktop 166/166, #161 ve
+  #162 main'den alindiktan sonra 168/168; flutter analyze ve dart format temiz.
+  Backend, contracts, admin-web, tup_api ve tup_mobile yerelde kosulmadi, PR
+  #163'un CI'inda gecti; ilgili harness yok. Uygulamada elle denenmedi.
 - Risk: LOW (yalniz istemci on denetimi; stok, finans ve idempotency yolu
   degismedi).
 - Acik: gerekce alaninda 200 karakter siniri yok; daha uzun gerekce taslakta
