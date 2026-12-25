@@ -35,6 +35,9 @@ class _SahteSunucu implements HttpClientAdapter {
   var oturumSahibiOkunamaz = false;
   var kullaniciId = _kasiyer;
 
+  /// Tek kasa acilista kendiliginden secilir.
+  var kasalar = [_merkezKasa];
+
   static const _sayfalama = {
     'page': 1,
     'pageSize': 100,
@@ -116,17 +119,7 @@ class _SahteSunucu implements HttpClientAdapter {
           ],
           'pagination': _sayfalama,
         },
-        'GET /api/v1/kasalar' => {
-          'data': [
-            {
-              'kasaId': 'kasa-1',
-              'ad': 'Kasa 01',
-              'subeId': 'sube-1',
-              'subeAdi': 'Merkez Şube',
-            },
-          ],
-          'pagination': _sayfalama,
-        },
+        'GET /api/v1/kasalar' => {'data': kasalar, 'pagination': _sayfalama},
         'GET /api/v1/musteriler' => {
           'data': [
             {
@@ -209,6 +202,19 @@ const _belirsizSonuc = 'sunucuya işlenmiş olabilir';
 
 const _kasiyer = '12345678-9abc-4ef0-9234-56789abcdef0';
 const _digerKasiyer = '99999999-9abc-4ef0-9234-56789abcdef0';
+
+const _merkezKasa = {
+  'kasaId': 'kasa-1',
+  'ad': 'Kasa 01',
+  'subeId': 'sube-1',
+  'subeAdi': 'Merkez Şube',
+};
+const _sanayiKasa = {
+  'kasaId': 'kasa-2',
+  'ad': 'Kasa 02',
+  'subeId': 'sube-2',
+  'subeAdi': 'Sanayi Şube',
+};
 
 const _satisKarti = 'Sonucu bilinmeyen satış';
 const _yenidenGonder = 'Yeniden gönder';
@@ -339,6 +345,13 @@ Future<void> _girisYapKalemGir(
     oturumDeposu: oturumDeposu,
   );
   await _kalemGir(tester);
+}
+
+Future<void> _kasaSec(WidgetTester tester, String etiket) async {
+  await tester.tap(find.byType(DropdownMenu<Kasa>));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(etiket).last);
+  await tester.pumpAndSettle();
 }
 
 Future<void> _bas(WidgetTester tester, String dugme) async {
@@ -615,6 +628,7 @@ void main() {
   for (final (yanit, neden) in [
     (_ret(401, 'UNAUTHORIZED'), 'UNAUTHORIZED'),
     (_ret(422, 'STOK_YETERSIZ'), 'Araçta yeterli dolu tüp yok.'),
+    (_ret(422, 'KASA_UYGUNSUZ'), 'satış yoksa kaydı kapatıp baştan girin'),
     (null, 'bağlanılamadı'),
   ]) {
     testWidgets('yeniden gonderimde "$neden" kaydi silmez', (tester) async {
@@ -654,6 +668,29 @@ void main() {
     await _bas(tester, 'Satışı Tamamla');
     expect(sunucu.satisAnahtarlari, hasLength(3));
     expect(sunucu.satisAnahtarlari.toSet(), hasLength(2));
+  });
+
+  testWidgets('yeniden gonderim, sonradan secilen kasayi ve yeni sepeti degil '
+      'kayittaki istegi tasir', (tester) async {
+    final sunucu = _SahteSunucu()..kasalar = [_merkezKasa, _sanayiKasa];
+    await _posAc(tester, sunucu, bekleyenler: SahteBekleyenler());
+    await _kasaSec(tester, 'Merkez Şube • Kasa 01');
+    await _kalemGir(tester);
+    await _bas(tester, 'Satışı Tamamla');
+
+    await _kasaSec(tester, 'Sanayi Şube • Kasa 02');
+    await _kalemGir(tester, fiyat: '700');
+    sunucu.satisYaniti = _kabul;
+    await _bas(tester, _yenidenGonder);
+    expect(sunucu.satisAnahtarlari, hasLength(2));
+    expect(sunucu.satisAnahtarlari.toSet(), hasLength(1));
+    expect(sunucu.satisGovdeleri.first['kasaId'], 'kasa-1');
+    expect(sunucu.satisGovdeleri.last, sunucu.satisGovdeleri.first);
+
+    // Secim gercekten degismisti: yeni satis ikinci kasaya yazilir.
+    await _bas(tester, 'Satışı Tamamla');
+    expect(sunucu.satisGovdeleri.last['kasaId'], 'kasa-2');
+    expect(sunucu.satisGovdeleri.last['subeId'], 'sube-2');
   });
 
   testWidgets('kayit yalniz onayla kapanir, satiri cihazda kalir ve yeni satis '

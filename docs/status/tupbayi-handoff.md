@@ -3185,9 +3185,10 @@ Insan karari (2026-12-25): A secildi. Kuyruk kapali kalir; gonderim oncesi
 kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
 6-10 acik kalir. Uygulama plani ayrica onaya sunuldu.
 
-### WORK_DONE (TASLAK) | TBP-162: POS gonderim oncesi kayit | 2026-12-25
-- Dal: claude/wizardly-ellis-f05d59, taban main `9bdcfa8`. Kapsam: yukaridaki
-  QUESTION kaydinin A karari; plan ve odakli test kapsami insan onayli.
+### WORK_DONE | TBP-162: POS gonderim oncesi kayit | 2026-12-25
+- Dal: claude/wizardly-ellis-f05d59, taban main `9bdcfa8`; PR: #157, main'e
+  merge edildi (59e19ec). Kapsam: yukaridaki QUESTION kaydinin A karari; plan
+  ve odakli test kapsami insan onayli.
 - Davranis: masaustu POS `completeSale` istegini gondermeden once idempotency
   anahtarini ve govdeyi cihaza yazar; yazamazsa istegi gondermez. 2xx ve ilk
   gonderimin reddi (3xx/4xx) kaydi siler. Ag hatasi, 5xx ve cozumlenemeyen 2xx
@@ -3227,7 +3228,9 @@ kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
   (3) Uygulamada tek ornek korumasi yok; iki pencere ayni anda gonderirse ilk
   gonderimde 409 alan pencere POS yeniden acilana kadar satis gonderemez (cift
   satis uretmez). (4) Yazdigi halde hata donen yerel yazimda kart kapatilinca
-  ayni kilit olusur; gercekci tetikleyici bulunamadi.
+  ayni kilit olusur; gercekci tetikleyici bulunamadi. (5) Tup turu, lokasyon
+  veya kasa listesi yuklenemezse POS acilmaz ve bekleyen satis karti gorunmez;
+  kayit cihazda durur, "Yeniden dene" basarili olunca kart gelir.
 - PR #155 (kasa/sube/musteri lokasyonu) once merge edildi; bu dal onun uzerine
   tasindi ve cakismalar burada cozuldu. Cihazdaki kayit kasa, sube ve musteri
   lokasyonunu da tasir; satis testleri artik musteri secer. Kapat-ac denemesi
@@ -3237,4 +3240,14 @@ kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
 - Rollback: commit revert. v6 dosyasini eski surum acarsa Drift surum
   dususunu reddedebilir; masaustu bu dosyayi ilk kez kullandigi icin
   yayimlanmis eski surum yoktur.
+- Kapanis duzeltmesi (merge sonrasi, dal claude/tbp-162-pos-kayit-kapanis):
+  yeniden gonderimde `KASA_YOK`/`KASA_UYGUNSUZ` mesaji "başka bir kasa seçin"
+  diyordu; kayittaki istek degismedigi icin ise yaramaz. Artik kayittaki
+  kasanin kullanilamadigini, secimin kaydi degistirmeyecegini ve kayitlarda
+  satis yoksa kaydin kapatilip bastan girilecegini yazar; ilk gonderimin
+  mesaji ayni. Iki kasali yeni test, sonradan secilen kasa ve yeni
+  sepetin kayittaki istegi degistirmedigini kanitlar: gecici mutasyonda (ekran
+  kasasi govdeye yazildi) kirmizi, gercek kodda yesil. `tup_desktop` 166/166,
+  `flutter analyze` 0 sorun, `dart format` temiz (227 dosya). `tup_database`
+  degismedi, testleri yeniden kosulmadi.
 - Siradaki is secilmedi.
