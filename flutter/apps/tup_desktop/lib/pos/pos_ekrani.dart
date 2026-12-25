@@ -659,7 +659,7 @@ class _PosEkraniState extends State<PosEkrani> {
       final durumKodu = hata.response?.statusCode ?? 0;
       final ret = durumKodu >= 300 && durumKodu < 500;
       final String baslik;
-      var mesaj = _hataMesaji(hata);
+      var mesaj = _hataMesaji(hata, kayittan: !ilkGonderim);
       if (_hataKodu(hata) == 'SATIS_IDEMPOTENCY_CONFLICT') {
         baslik = 'Önceki gönderim sunucuda kayıtlı';
       } else if (ret) {
@@ -2025,8 +2025,9 @@ class _PosEkraniState extends State<PosEkrani> {
   static String _kasaEtiketi(Kasa kasa) => '${kasa.subeAdi} • ${kasa.ad}';
 
   /// Sunucu Hata.code degerleri sabit mesajlara eslenir; sunucu mesaji
-  /// gosterilmez (oturum kabugu kalibi).
-  static String _hataMesaji(DioException hata) {
+  /// gosterilmez (oturum kabugu kalibi). [kayittan] gonderilen istek
+  /// ekrandaki secimlerle degismez.
+  static String _hataMesaji(DioException hata, {bool kayittan = false}) {
     final kod = _hataKodu(hata);
     return switch (kod) {
       'STOK_YETERSIZ' => 'Araçta yeterli dolu tüp yok.',
@@ -2042,6 +2043,10 @@ class _PosEkraniState extends State<PosEkrani> {
         'Bu ekrandan gönderilen önceki kayıt sunucuda duruyor; son '
             'değişiklik kaydedilmedi. Satışı baştan girmeden önce kayıtları '
             'kontrol edin.',
+      'KASA_YOK' || 'KASA_UYGUNSUZ' when kayittan =>
+        'Kayıttaki kasa kullanılamıyor; ekranda başka kasa seçmek bu kaydı '
+            'değiştirmez. Satış kayıtlarını kontrol edin; satış yoksa '
+            'kaydı kapatıp baştan girin.',
       'KASA_YOK' || 'KASA_UYGUNSUZ' =>
         'Seçili kasa kullanılamıyor; başka bir kasa seçin veya ekranı '
             'yeniden açın.',
