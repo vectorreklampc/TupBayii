@@ -3070,10 +3070,15 @@ WORK_DONE TBP-179 (2026-12-22)
 - Kabul maddesi onerisi: POS acikken eklenen musteri, ekran yeniden acilmadan
   satilabilir.
 - Kullanici karari (2026-12-25): ayri is paketi. TBP numarasi atanmadi.
+- YANIT (2026-12-25): kararlar kullanicidan alindi. Is paketi taslagi:
+  docs/status/tasks/tenant-ana-verisi-plan.md (TBP-96 duzeltme, TBP-78 dar
+  dilim, TBP-187 ilk dilim, TBP-192, TBP-193 ilk dilim). Paket onayi bekliyor,
+  kod yazilmadi.
 
-### WORK_DONE (TASLAK) | TBP-126 duzeltme: gecersiz satis referanslari 500 yerine 4xx | 2026-12-24
-- Dal: claude/gallant-wing-f77fb4. PR #148 dalinin ucunda (ce92ef7)
-  gelistirildi; #148 ve #155 merge edilince main 9bdcfa8 uzerine alindi.
+### WORK_DONE | TBP-126 duzeltme: gecersiz satis referanslari 500 yerine 4xx | 2026-12-24
+- Dal: claude/gallant-wing-f77fb4; PR #156 (squash b9077da). PR #148 dalinin
+  ucunda (ce92ef7) gelistirildi; #148 ve #155 merge edilince main 9bdcfa8
+  uzerine alindi.
   Cakisma yalniz docs/status kayitlarindaydi, backend yamasi degismedi.
 - Hata: istemcinin verdigi kimlikler 500 INTERNAL_ERROR uretiyordu.
   (1) Bos iadede iadeTupTuruId satilan tupTuruId ile ayni yazilinca
@@ -3085,7 +3090,8 @@ WORK_DONE TBP-179 (2026-12-22)
   domain'de kodsuz istisnaya dusuyordu.
 - Degisiklik: (1) ayni tur acikca yazilmissa ayni-tur iade sayilir ve karar
   yazilirken iade_tup_turu_id bosaltilir (ck_skalem_degisim bunu ister);
-  istek ozeti degismez, replay korunur. (2) Yalniz uc FK 422'ye eslenir:
+  istek ozeti degismez, replay korunur (kod okunarak dogrulandi, testi yok).
+  (2) Yalniz uc FK 422'ye eslenir:
   fk_skalem_iade_tup_turu -> SATIS_DEGISIM, fk_skalem_tup_turu ->
   SATIS_KALEM, fk_satis_musteri -> SATIS_CARI. Baska FK ihlali 500 kalir.
   (3) SatisUclari girisinde 400 VALIDATION_FAILED.
@@ -3110,8 +3116,8 @@ WORK_DONE TBP-179 (2026-12-22)
   Mimari 83/83, dotnet format temiz, Release build 0 hata 0 uyari.
 - Ayni PR'da kayit duzeltmesi: PR #149 (kullanici karari, diger oturumdan
   iletildi) ve PR #148 (CI kapisi kapandi) kayitlari ACCEPTED yapildi.
-- Kosulmadi: diger entegrasyon testleri (PR'da CI'da kosar), Flutter,
-  admin-web, contracts (degismedi).
+- Kanit (CI, 53c0329): 6/6 is yesil; Entegrasyon 1232/1232, Birim 596/596,
+  Mimari 83/83. Yerelde yalniz odakli kapsam kosuldu.
 - Kapsam disi, onceden var (kod okunarak bulundu, kosulmadi): satista
   bosIadeMiktari > miktar, bos GUID lokasyon / fiyatOnayKullaniciId, ayni
   arac ve musteri lokasyonu, null kalem veya odeme satiri hala 500 uretir.
@@ -3181,9 +3187,10 @@ Insan karari (2026-12-25): A secildi. Kuyruk kapali kalir; gonderim oncesi
 kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
 6-10 acik kalir. Uygulama plani ayrica onaya sunuldu.
 
-### WORK_DONE (TASLAK) | TBP-162: POS gonderim oncesi kayit | 2026-12-25
-- Dal: claude/wizardly-ellis-f05d59, taban main `9bdcfa8`. Kapsam: yukaridaki
-  QUESTION kaydinin A karari; plan ve odakli test kapsami insan onayli.
+### WORK_DONE | TBP-162: POS gonderim oncesi kayit | 2026-12-25
+- Dal: claude/wizardly-ellis-f05d59, taban main `9bdcfa8`; PR: #157, main'e
+  merge edildi (59e19ec). Kapsam: yukaridaki QUESTION kaydinin A karari; plan
+  ve odakli test kapsami insan onayli.
 - Davranis: masaustu POS `completeSale` istegini gondermeden once idempotency
   anahtarini ve govdeyi cihaza yazar; yazamazsa istegi gondermez. 2xx ve ilk
   gonderimin reddi (3xx/4xx) kaydi siler. Ag hatasi, 5xx ve cozumlenemeyen 2xx
@@ -3223,7 +3230,9 @@ kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
   (3) Uygulamada tek ornek korumasi yok; iki pencere ayni anda gonderirse ilk
   gonderimde 409 alan pencere POS yeniden acilana kadar satis gonderemez (cift
   satis uretmez). (4) Yazdigi halde hata donen yerel yazimda kart kapatilinca
-  ayni kilit olusur; gercekci tetikleyici bulunamadi.
+  ayni kilit olusur; gercekci tetikleyici bulunamadi. (5) Tup turu, lokasyon
+  veya kasa listesi yuklenemezse POS acilmaz ve bekleyen satis karti gorunmez;
+  kayit cihazda durur, "Yeniden dene" basarili olunca kart gelir.
 - PR #155 (kasa/sube/musteri lokasyonu) once merge edildi; bu dal onun uzerine
   tasindi ve cakismalar burada cozuldu. Cihazdaki kayit kasa, sube ve musteri
   lokasyonunu da tasir; satis testleri artik musteri secer. Kapat-ac denemesi
@@ -3233,6 +3242,16 @@ kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
 - Rollback: commit revert. v6 dosyasini eski surum acarsa Drift surum
   dususunu reddedebilir; masaustu bu dosyayi ilk kez kullandigi icin
   yayimlanmis eski surum yoktur.
+- Kapanis duzeltmesi (merge sonrasi, dal claude/tbp-162-pos-kayit-kapanis):
+  yeniden gonderimde `KASA_YOK`/`KASA_UYGUNSUZ` mesaji "başka bir kasa seçin"
+  diyordu; kayittaki istek degismedigi icin ise yaramaz. Artik kayittaki
+  kasanin kullanilamadigini, secimin kaydi degistirmeyecegini ve kayitlarda
+  satis yoksa kaydin kapatilip bastan girilecegini yazar; ilk gonderimin
+  mesaji ayni. Iki kasali yeni test, sonradan secilen kasa ve yeni
+  sepetin kayittaki istegi degistirmedigini kanitlar: gecici mutasyonda (ekran
+  kasasi govdeye yazildi) kirmizi, gercek kodda yesil. `tup_desktop` 166/166,
+  `flutter analyze` 0 sorun, `dart format` temiz (227 dosya). `tup_database`
+  degismedi, testleri yeniden kosulmadi.
 - Siradaki is secilmedi.
 
 ### WORK_DONE (TASLAK) | TBP-126 duzeltme: satista kalan gecersiz girdi 500'leri 400 | 2026-12-25

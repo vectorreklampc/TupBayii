@@ -1158,12 +1158,14 @@ acildi.
   yalniz docs/status kayitlarindaydi, etkilenen testler yeniden kosuldu.
 - CI (2026-12-25): PR #155, 6/6 (69d0312); merge 9bdcfa8, main CI yesil.
 
-### REVIEW (TASLAK) | TBP-126 duzeltme: gecersiz satis referanslari 4xx | 2026-12-24 | BEKLIYOR
+### REVIEW | TBP-126 duzeltme: gecersiz satis referanslari 4xx | 2026-12-24 | ACCEPTED
 - Kapsam: SatisKalemi.DegisimKarariYaz, SatisUclari giris denetimi ve FK
   eslemesi, SatisTests ve SatisApi testleri. PR #148'in kendi degisikligi
   haric.
-- Reviewer: bagimsiz subagent, bir tur, statik okuma (test kosmadi). Sonuc
-  REQUEST_CHANGES: P1 yok, P2 bir, P3 dort.
+- Reviewer: iki tur, bagimsiz subagent, statik okuma (test kosmadilar).
+  1. tur REQUEST_CHANGES: P1 yok, P2 bir, P3 dort. 2. tur (53c0329, merge'den
+  sonra tamamlandi; icerik b9077da ile ayni) ACCEPTED: P0/P1 yok, duzeltme
+  gerektiren bulgu yok.
 - P2 (bos GUID tupTuruId / musteriId hala 500) kullanici karariyla kapsama
   alindi ve test-first giderildi.
 - Giderilen P3: taslagin iade turunu dolu sakladigi dogrulanir; iz
@@ -1174,19 +1176,40 @@ acildi.
 - Temiz bulunan: ayni-tur normalizasyonu CHECK ve trigger'larla uyumlu,
   constraint adlari birebir, bilesik FK baska isletmenin kimligini ayni 422
   ile reddeder, istek ozeti ve replay degismez, sozlesme degismez.
-- Testi olmayan, kod okunarak dogrulanan: ayni turle tamamlanan satisin
-  iptali ve reversal'i; baska isletmenin tup turu veya musterisiyle istek.
-- Inceleme sonrasi duzeltmeler ayrica incelenmedi; odakli kapsam main
-  9bdcfa8 uzerinde yeniden kosuldu, yesil.
-- ACCEPTED icin acik kapi: bu isin PR'inda CI'nin tam entegrasyon paketi.
-- Kanit: tupbayi-handoff.md, ayni konulu WORK_DONE taslagi.
+- 2. turda acik, onceden var olan P2 (bu PR'in regresyonu degil, ayri is):
+  handoff'ta kapsam disi yazilan girdiler satista hala 500 uretir.
+- Testi olmayan, kod okunarak dogrulanan (P3): ayni turle tamamlanan satisin
+  iptali, reversal'i ve ayni anahtarla replay'i; baska isletmenin tup turu
+  veya musterisiyle istek.
+- 1. turdan sonraki duzeltmeler 2. turda incelendi; odakli kapsam main
+  9bdcfa8 uzerinde yeniden kosuldu, yesil. Reviewer once-kirmizi, mutasyon ve
+  yerel test sonuclarini bagimsiz dogrulamadi.
+- Kanit: tupbayi-handoff.md, ayni konulu WORK_DONE kaydi.
+- CI (2026-12-25): PR #156, 6/6 (53c0329), Entegrasyon 1232/1232; merge
+  b9077da. Main CI b9077da 5/6: 1232/1232 test gecti, backend isi PostgreSQL
+  test kapsayicisi kapatilirken TaskCanceledException ile kirmizi bitti.
+  Backend'i ayni olan sonraki main 59e19ec 6/6 yesil.
 
-### REVIEW (TASLAK) | TBP-162: POS gonderim oncesi kayit | 2026-12-25 | BEKLIYOR
+### REVIEW | Tenant ana verisi is paketi taslagi | 2026-12-25 | TASLAK, paket onayi bekliyor
+- Kapsam: docs/status/tasks/tenant-ana-verisi-plan.md; todo.md ve handoff
+  baglanti satirlari. Kod degisikligi yok.
+- Reviewer: bagimsiz subagent, 2 tur; yalniz okudu, test kosmadi.
+- 1. tur REQUEST_CHANGES (2 P1, 10 P2, 5 P3). P1: tenant runtime rolu ve
+  OpenBao secret'ini yazan kod yok, hicbir pakette yoktu; musteri lokasyonu
+  migration'i arka plan isi olmadan uretimde uygulanamaz. Ikisi de giderildi.
+- 2. tur REQUEST_CHANGES (2 P2, 3 P3, metin duzeyi): acik sorularla baslama
+  kosullari celiskisi, parola ekraninin yeri, K10 ifadesi, INV-AUD atiflari.
+  Hepsi islendi; ucuncu tur yapilmadi.
+- Dogrulanamadi: canli Jira, OpenBao'nun canli policy'si, uretimde tenant olup
+  olmadigi.
+
+### REVIEW | TBP-162: POS gonderim oncesi kayit | 2026-12-25 | ACCEPTED
 - Kapsam: `tup_database` bekleyen gonderim tablosu/deposu ve v6 migration,
   `tup_desktop` gonderim akisi ve "Sonucu bilinmeyen satış" karti.
-- Reviewer: bagimsiz subagent, 2 tur. 1. tur REQUEST_CHANGES, 2. tur ACCEPTED'a
-  uygun. 2. turdan sonraki duzeltmeler ve PR #155 ile birlestirme ayrica
-  incelenmedi, testle kanitli.
+- Reviewer: bagimsiz subagent, 3 tur. 1. tur REQUEST_CHANGES, 2. ve 3. tur
+  ACCEPTED'a uygun. 3. tur `b4ea787` uzerinde yapildi: 2. tur duzeltmelerini ve
+  PR #155 ile birlestirmeyi kapsar. Sonraki #156 birlestirmesinde (6a83536)
+  cakisma yalniz docs/status kayitlarindaydi; `flutter/` agaci ayni kaldi.
 - 1. tur (hepsi giderildi, testler once kirmizi): reddedilen ve yerelde
   silinemeyen kayit hem formda hem kartta kalip iki anahtarla iki kez
   gonderilebiliyordu; sunucuda iptal edilmis satis "Satış tamamlandı"
@@ -1202,8 +1225,20 @@ acildi.
   satisi kilitler.
 - Reviewer 1. tur duzeltmelerini tek tek geri aldi; kapali ekran yazim hatasi
   disinda hepsinde ilgili test dustu, onun testi sonradan eklendi.
-- Merge ve CI sonucu olmadan ACCEPTED yazilmaz.
-- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.
+- 3. tur (engelleyici yok): (a) yeniden gonderimin sonradan secilen kasadan
+  etkilenmedigini kanitlayan test yoktu; (b) yeniden gonderimde kasa reddi
+  "başka bir kasa seçin" diyordu; (c) tup turu, lokasyon veya kasa listesi
+  yuklenemezse bekleyen kart gorunmuyor. (a) ve (b) asagidaki kapanis
+  duzeltmesinde giderildi, (c) handoff'ta acik risk.
+- CI (2026-12-25): PR #157, 6/6 (6a83536); merge 59e19ec, main CI yesil.
+- Kapanis duzeltmesi (bu kayitla ayni PR; merge ve CI sonucu burada yok):
+  bagimsiz subagent incelemesi ACCEPTED'a uygun, engelleyici yok; reviewer
+  yalniz kod okudu, test kosmadi. LOW 1: mesaj cikis yolunu soylemiyordu ->
+  "satış yoksa kaydı kapatıp baştan girin" eklendi (test once kirmizi; bu metin
+  incelemeden sonra yazildi). LOW 2, onceden var, acik: ilk gonderim kasa
+  yuzunden reddedilir ve yerel silme de basarisiz olursa kartin yaninda ilk
+  gonderimin mesaji kalir; yeniden gonderimde dogru mesaj cikar.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi.
 
 ### REVIEW (TASLAK) | TBP-126 duzeltme: satista kalan gecersiz girdi 500'leri 400 | 2026-12-25 | BEKLIYOR
 - Kapsam: SatisUclari giris denetimleri, completeSale ve completeDraftSale
