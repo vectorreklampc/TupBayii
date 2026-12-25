@@ -1279,8 +1279,7 @@ acildi.
   SATIS_INDIRIM ile 422 doner, ekran nedeni gosterir.
 - Dogrulanamadi: sunucunun kuyruktan gelen satis-taslak-olustur komutunu
   uygulama yolu izlenmedi.
-- Inceleme sonraki main birlestirmelerini (6f54675, 8bbd6ee) kapsamaz;
-  cakismalar yalniz docs/status kayitlarindaydi.
-- CI (2026-12-25): PR #163, 6/6 (8bbd6ee), tup_desktop 168/168; merge fe82243,
-  main CI yesil.
+- Inceleme sonraki main birlestirmelerini (6f54675, 8bbd6ee) kapsamaz; cakisma
+  yalniz docs/status kayitlarindaydi. #161 gerekce kuralini degistirmedi.
+- CI (2026-12-25): PR #163, 6/6 (8bbd6ee); merge fe82243, main CI 6/6.
 - Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi.
