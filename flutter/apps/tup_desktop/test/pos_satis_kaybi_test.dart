@@ -23,8 +23,10 @@ class _SahteSunucu implements HttpClientAdapter {
   final satisGovdeleri = <Map<String, dynamic>>[];
   final satisAnahtarlari = <Object?>[];
 
-  /// Satis istegi bu tamamlanana kadar surer, sonra ag hatasi alir.
+  /// Satis istegi bu tamamlanana kadar surer, sonra [satisYaniti] doner;
+  /// yanit verilmemisse ag hatasi alir.
   var satisBekletme = Completer<void>()..complete();
+  ({int durum, String tur, String govde})? satisYaniti;
   var cikisBekletme = Completer<void>()..complete();
 
   /// Acilista oturum sahibi okunamaz; kuyruk zarfi uretilemez.
@@ -55,7 +57,15 @@ class _SahteSunucu implements HttpClientAdapter {
         jsonDecode(utf8.decode(baytlar)) as Map<String, dynamic>,
       );
       await satisBekletme.future;
-      throw _agHatasi(options);
+      final yanit = satisYaniti;
+      if (yanit == null) throw _agHatasi(options);
+      return ResponseBody.fromString(
+        yanit.govde,
+        yanit.durum,
+        headers: {
+          Headers.contentTypeHeader: [yanit.tur],
+        },
+      );
     }
     if (yol == 'GET /api/v1/oturumlar/mevcut' && oturumSahibiOkunamaz) {
       throw _agHatasi(options);
@@ -272,7 +282,7 @@ void main() {
     sunucu.satisBekletme.complete();
     await tester.pumpAndSettle();
 
-    expect(find.text('Satış tamamlanamadı'), findsOneWidget);
+    expect(find.text('Satışın sonucu bilinmiyor'), findsOneWidget);
   });
 
   for (final dugme in ['Satışı Tamamla', 'Taslağa Kaydet']) {
@@ -380,7 +390,7 @@ void main() {
   }
 
   for (final (durum, depo, uyari) in [
-    ('kuyruk bagli degilken', null, 'Satış tamamlanamadı'),
+    ('kuyruk bagli degilken', null, 'Satışın sonucu bilinmiyor'),
     (
       'oturum sahibi bilinmezken',
       _SahteDepo(),
@@ -404,6 +414,92 @@ void main() {
       expect(sunucu.satisAnahtarlari.toSet(), hasLength(1));
     });
   }
+
+  // Yalniz sunucunun reddi satisin islenmedigini kesinlestirir. Cozumlenemeyen
+  // basari yanitinda satis islenmistir, 5xx yanitinda sonuc bilinmez.
+  for (final (durum, yanit) in [
+    ('cozumlenemeyen 201', (durum: 201, tur: 'application/json', govde: '{}')),
+    (
+      '500',
+      (durum: 500, tur: 'application/json', govde: '{"code":"BEKLENMEYEN"}'),
+    ),
+    ('ag gecidi 504', (durum: 504, tur: 'text/html', govde: '<html></html>')),
+    (
+      'sayisal kodlu 503',
+      (durum: 503, tur: 'application/json', govde: '{"code":503}'),
+    ),
+  ]) {
+    for (final (dugme, baslik) in [
+      ('Satışı Tamamla', 'Satışın sonucu bilinmiyor'),
+      ('Taslağa Kaydet', 'Taslağın sonucu bilinmiyor'),
+    ]) {
+      testWidgets('"$dugme" $durum yanitinda sonuc belirsiz gosterilir', (
+        tester,
+      ) async {
+        final depo = _SahteDepo();
+        final sunucu = _SahteSunucu()..satisYaniti = yanit;
+        await _girisYapKalemGir(tester, sunucu, depo: depo);
+
+        await tester.tap(find.text(dugme));
+        await tester.pumpAndSettle();
+
+        expect(find.text(baslik), findsOneWidget);
+        expect(find.textContaining(_belirsizSonuc), findsOneWidget);
+        expect(depo.zarflar, isEmpty);
+      });
+    }
+  }
+
+  for (final (dugme, baslik) in [
+    ('Satışı Tamamla', 'Satış tamamlanamadı'),
+    ('Taslağa Kaydet', 'Taslak kaydedilemedi'),
+  ]) {
+    testWidgets('"$dugme" sunucuda reddedilirse belirsiz gosterilmez', (
+      tester,
+    ) async {
+      final sunucu = _SahteSunucu()
+        ..satisYaniti = (
+          durum: 422,
+          tur: 'application/json',
+          govde: '{"code":"SATIS_ODEME"}',
+        );
+      await _girisYapKalemGir(tester, sunucu, depo: _SahteDepo());
+
+      await tester.tap(find.text(dugme));
+      await tester.pumpAndSettle();
+
+      expect(find.text(baslik), findsOneWidget);
+      expect(find.textContaining(_belirsizSonuc), findsNothing);
+    });
+  }
+
+  testWidgets('yanitsiz satis degistirilip yeniden denenirse onceki '
+      'gonderimin kayitli oldugu gosterilir', (tester) async {
+    final sunucu = _SahteSunucu();
+    await _girisYapKalemGir(tester, sunucu);
+    await tester.tap(find.text('Satışı Tamamla'));
+    await tester.pumpAndSettle();
+
+    // Sunucu ilk istegi islemis: ayni anahtar + farkli govde cakisir.
+    sunucu.satisYaniti = (
+      durum: 409,
+      tur: 'application/json',
+      govde: '{"code":"SATIS_IDEMPOTENCY_CONFLICT"}',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Birim fiyat ₺'),
+      '700',
+    );
+    await tester.pump();
+    await tester.tap(find.text('Satışı Tamamla'));
+    await tester.pumpAndSettle();
+
+    expect(sunucu.satisAnahtarlari.toSet(), hasLength(1));
+    expect(find.text('Önceki gönderim sunucuda kayıtlı'), findsOneWidget);
+    expect(find.text('Satış tamamlanamadı'), findsNothing);
+    // Ayni anahtarla yeniden denemek yine cakisir; onerilmez.
+    expect(find.textContaining('yeniden deneyin'), findsNothing);
+  });
 
   for (final (dugme, baslik) in [
     ('Satışı Tamamla', 'Satış kuyruğa alınamadı'),

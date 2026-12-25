@@ -90,8 +90,8 @@ class _PosEkraniState extends State<PosEkrani> {
   /// kapanirsa satisin sonucu kullaniciya gosterilemez.
   bool get _mesgul => _gonderiliyor || _cikisYapiliyor;
 
-  /// Yanitsiz satis isteginin commit sonucu bilinmez. Form ve anahtar
-  /// korunur: ayni satisi buradan yeniden denemek ikinci kayit uretmez (§9).
+  /// Commit sonucu bilinmeyen satis icin. Form ve anahtar korunur: ayni
+  /// satisi buradan yeniden denemek ikinci kayit uretmez (§9).
   static const _belirsizSonuc =
       'Kayıt sunucuya işlenmiş olabilir; değiştirmeden ve ekrandan çıkmadan '
       'yeniden deneyin.';
@@ -474,14 +474,26 @@ class _PosEkraniState extends State<PosEkrani> {
         await _offlineKuyrugaAl(istek, taslak: taslak);
       } else {
         if (!mounted) rethrow;
+        // Red (3xx/4xx) bu istegin islenmedigini, anahtar cakismasi onceki
+        // gonderimin kayitli oldugunu gosterir. Kalaninda sonuc bilinmez;
+        // cozumlenemeyen 2xx yanitinda satis islenmistir.
+        final durumKodu = hata.response?.statusCode ?? 0;
+        final String baslik;
+        var mesaj = _hataMesaji(hata);
+        if (_hataKodu(hata) == 'SATIS_IDEMPOTENCY_CONFLICT') {
+          baslik = 'Önceki gönderim sunucuda kayıtlı';
+        } else if (durumKodu >= 300 && durumKodu < 500) {
+          baslik = taslak ? 'Taslak kaydedilemedi' : 'Satış tamamlanamadı';
+        } else {
+          baslik = taslak
+              ? 'Taslağın sonucu bilinmiyor'
+              : 'Satışın sonucu bilinmiyor';
+          mesaj =
+              'Sunucuya bağlanılamadı veya geçerli yanıt gelmedi. '
+              '$_belirsizSonuc';
+        }
         setState(
-          () => _uyari = (
-            baslik: taslak ? 'Taslak kaydedilemedi' : 'Satış tamamlanamadı',
-            mesaj: hata.response == null
-                ? 'Sunucuya bağlanılamadı veya yanıt gelmedi. $_belirsizSonuc'
-                : _hataMesaji(hata),
-            tur: TupUyariTuru.hata,
-          ),
+          () => _uyari = (baslik: baslik, mesaj: mesaj, tur: TupUyariTuru.hata),
         );
       }
     } finally {
@@ -1565,14 +1577,17 @@ class _PosEkraniState extends State<PosEkrani> {
     );
   }
 
+  /// Sunucu disi yanitlarda `code` metin olmayabilir; uyariyi dusurmez.
+  static String? _hataKodu(DioException hata) {
+    final govde = hata.response?.data;
+    final kod = govde is Map<String, dynamic> ? govde['code'] : null;
+    return kod is String ? kod : null;
+  }
+
   /// Sunucu Hata.code degerleri sabit mesajlara eslenir; sunucu mesaji
   /// gosterilmez (oturum kabugu kalibi).
   static String _hataMesaji(DioException hata) {
-    final govde = hata.response?.data;
-    String? kod;
-    if (govde is Map<String, dynamic>) {
-      kod = govde['code'] as String?;
-    }
+    final kod = _hataKodu(hata);
     return switch (kod) {
       'STOK_YETERSIZ' => 'Araçta yeterli dolu tüp yok.',
       'SATIS_ODEME' => 'Ödeme toplamı satış tutarıyla uyuşmuyor.',
@@ -1584,7 +1599,9 @@ class _PosEkraniState extends State<PosEkrani> {
         'İndirim veya fiyat değişikliği yönetici onayı gerektirir.',
       'SATIS_INDIRIM' => 'İndirim geçersiz: gerekçe veya tutar sınırı hatalı.',
       'SATIS_IDEMPOTENCY_CONFLICT' =>
-        'Aynı anahtarla farklı satış gönderildi; sayfayı kontrol edin.',
+        'Bu ekrandan gönderilen önceki kayıt sunucuda duruyor; son '
+            'değişiklik kaydedilmedi. Satışı baştan girmeden önce kayıtları '
+            'kontrol edin.',
       'SATIS_DURUM' => 'Satış durumu bu işleme izin vermiyor.',
       'SATIS_YOK' => 'Satış kaydı bulunamadı.',
       'VALIDATION_FAILED' => 'İstek eksik veya hatalı.',

@@ -2803,8 +2803,9 @@ WORK_DONE TBP-179 (2026-12-22)
   gonderimde silinir.
 - Rollback: commit revert; veri veya sozlesme gecisi yok.
 ### WORK_DONE (TASLAK) | TBP-162 duzeltme: POS ag hatasinda satis kaybi | 2026-12-24
-- Dal: claude/confident-pike-2ced78; taban: PR #146 dali
-  (claude/exciting-leavitt-6aae40), once o merge edilir.
+- Dal: claude/confident-pike-2ced78; PR: #151. PR #146 merge edildi;
+  merge sirasi: #150, #151. #150 olmadan uyari, musteri secili 1600x900
+  pencerede tasar (tabanda 70, bu dalda 127 piksel); #150 ile tasma yok.
 - Hata: ag hatasi alan satis iki yolda sessizce kayboluyordu. (1) Gonderim
   surerken "Cikis" acikti; ekran kapaninca `_gonder` `mounted` kontrolunde
   donuyor, kuyruga yazma ondan sonra geldigi icin zarf uretilmiyor, mesaj
@@ -2825,16 +2826,23 @@ WORK_DONE TBP-179 (2026-12-22)
   govdeyi tasir, yeni anahtar uretilmez (§9). Ekran kapaliyken gosterilemeyen
   hata yutulmaz, yayilir. tup_auth, tup_sync, API sozlesmesi ve backend
   degismedi.
-- Ayni yolda duzelen metin (insan karari 2026-12-24): yanitsiz satista uyari
-  "Sunucuya bağlanılamadı; yeniden deneyin." diyordu; satis islenmis olabilir
-  ve bastan girilirse yeni anahtarla iki kez kaydolabilir. Uc uyari da artik
-  "Kayıt sunucuya işlenmiş olabilir; değiştirmeden ve ekrandan çıkmadan
-  yeniden deneyin." der.
+- Ayni yolda duzelen metin (insan karari 2026-12-24 ve 2026-12-25): sonucu
+  bilinmeyen satista uyari "Satış tamamlanamadı: Sunucuya bağlanılamadı;
+  yeniden deneyin." diyordu; satis islenmis olabilir ve bastan girilirse yeni
+  anahtarla iki kez kaydolabilir. Artik yalniz 3xx/4xx yaniti ret sayilir;
+  yanitsiz istek, cozumlenemeyen 2xx ve 5xx icin baslik "Satışın sonucu
+  bilinmiyor" / "Taslağın sonucu bilinmiyor". Kuyruga alinamayan satis dahil
+  bu uyarilar "Kayıt sunucuya işlenmiş olabilir; değiştirmeden ve ekrandan
+  çıkmadan yeniden deneyin." der. SATIS_IDEMPOTENCY_CONFLICT (409) onceki
+  gonderimin sunucuda kayitli oldugunu kanitlar; baslik "Önceki gönderim
+  sunucuda kayıtlı" olur ve yeniden deneme onerilmez.
 - Test-first kanit: yeni pos_satis_kaybi_test.dart, cikis gercek GirisKabugu +
   OturumYoneticisi uzerinden. Ilk 9 testin 8'i duzeltmeden once kirmizi;
-  inceleme bulgulari icin 4 test daha kirmizi -> yesil, 2 test ayni karedeki
-  cift dokunusu korur. Son durum 15/15; tup_desktop 98/98, flutter analyze 0
-  sorun, dart format temiz (219 dosya).
+  inceleme bulgulari icin 13 test daha kirmizi -> yesil. Kalan testler kilidin
+  acilmasini, ayni karedeki cift dokunusu ve kesin reddi korur. Son durum
+  26/26; tup_desktop 109/109, flutter analyze 0 sorun, dart format temiz (219
+  dosya). #150 (aa13983) ile deneme birlesiminde kod cakismasi yok, 124/124;
+  docs/status kayitlari cakisir.
 - Kosulmadi: diger Flutter paketleri, backend, contracts, admin-web (odakli
   kapsam, kullanici secimi). Ayri harness yok. Gercek uygulamada elle
   denenmedi.
@@ -2843,8 +2851,10 @@ WORK_DONE TBP-179 (2026-12-22)
   ne kuyrukta ne ekranda kalir (gonderimden once kalici kayit gerekir);
   uygulamada genel hata isleyicisi yok, kapali ekranda yayilan hata yalniz
   konsola duser (isleyici eklenirse SqliteException metni ve DioException
-  nesnesi ham loglanmaz: govde, anahtar ve token tasiyabilir); ekran kapaliyken yazilan zarfin gonderimi bir sonraki
-  senkrona kalir; yanitli 5xx veya ag gecidi hatasinda da sonuc belirsiz
-  olabilir, uyari metni bunu soylemez; Cikis zaman asimina kadar (baglanti 5 sn + yanit 3 sn)
-  kapali kalabilir.
+  nesnesi ham loglanmaz: govde, anahtar ve token tasiyabilir); ekran
+  kapaliyken yazilan zarfin gonderimi bir sonraki senkrona kalir; sonucu
+  bilinmeyen satis yeniden denenirken 401/403 gelirse uyari kesin ret der, ilk
+  deneme islenmis olabilir; 409 uyarisi "kayıtları kontrol edin" der ama
+  masaustunde satis listesi ekrani henuz yok; Cikis zaman asimina kadar (baglanti 5 sn + yanit
+  3 sn) kapali kalabilir.
 - Rollback: commit revert; veri veya sozlesme gecisi yok.

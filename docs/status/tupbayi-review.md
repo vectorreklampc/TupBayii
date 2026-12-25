@@ -978,16 +978,24 @@ acildi.
 ### REVIEW (TASLAK) | TBP-162 duzeltme: POS ag hatasinda satis kaybi | 2026-12-24 | BEKLIYOR
 - Kapsam: gonderim/cikis kilidi, ekran kapaliyken kuyruga yazma, kuyruga
   yazim hatasinin gosterimi (flutter/apps/tup_desktop).
-- Reviewer: bagimsiz subagent, 2 tur; P0/P1 yok. 1. tur REQUEST_CHANGES,
-  2. tur ACCEPTED.
+- Reviewer: bagimsiz subagent, 5 tur; P0/P1 yok. 1. ve 4. tur
+  REQUEST_CHANGES; 2., 3. ve 5. tur ACCEPTED. 5. turun son notunun duzeltmesi
+  yeni bir turdan gecmedi, testle kanitli.
 - P2 (giderildi): oturum sahibi bilinmiyorken ekran kapanirsa satis sessizce
   kayboluyordu -> hata yayilir. Ayni desen kuyruk bagli degilken de vardi,
   o da giderildi. 2 test, once kirmizi.
 - P2 (giderildi, onceden de vardi): yanitsiz istekte "Satış tamamlanamadı" ve
   "Oturum sahibi doğrulanamadı" metinleri satisin sunucuya islenmis
   olabilecegini soylemiyordu; bastan girilen satis yeni anahtarla iki kez
-  islenebilirdi -> metin duzeltildi. 2 test, once kirmizi. Bu metin
-  duzeltmesinin bagimsiz incelemesi (3. tur) henuz sonuclanmadi.
+  islenebilirdi -> metin duzeltildi. 2 test, once kirmizi.
+- P3 (3. tur, giderildi): cozumlenemeyen 2xx ve 5xx yanitinda da ayni kesin
+  metin cikiyordu, baslik govdeyle celisiyordu -> yalniz 3xx/4xx ret sayilir,
+  kalaninda baslik "sonucu bilinmiyor". 6 test, once kirmizi.
+- P2 (4. tur, giderildi, onceden de vardi): 409 SATIS_IDEMPOTENCY_CONFLICT
+  onceki gonderimin kayitli oldugunu kanitlar, ekran "Satış tamamlanamadı"
+  diyordu -> ayri baslik ve metin. 1 test, once kirmizi.
+- P3 (5. tur, giderildi): metin olmayan `code` (or. ag gecidinden 503) uyariyi
+  dusuruyordu -> kod yok sayilir, uyari gosterilir. 2 test, once kirmizi.
 - P3 (giderildi): cikis sonrasi davranisi fazla vaat eden yorum/test adi; ayni
   karede cift dokunus ve uyari govdesi testleri. P3 (ertelendi): ekran
   kapaliyken yazilan zarfin gonderimi sonraki senkrona kalir; uygulamada
