@@ -408,6 +408,33 @@ void main() {
     expect(find.text('Taslak kaydedildi'), findsOneWidget);
   });
 
+  testWidgets('gerekcesiz indirimli taslak gonderilmez, gerekce istenir', (
+    tester,
+  ) async {
+    final sunucu = _SahtePosSunucu();
+    await _posYukle(tester, sunucu);
+    await _kalemEkleFiyatla(tester);
+    await _alanaYaz(tester, '₺', '10');
+    // Sunucu gerekceyi kirparak olcer; yalniz bosluk gerekce sayilmaz.
+    await _alanaYaz(tester, 'İndirim gerekçesi', '  ');
+
+    await tester.tap(find.text('Taslağa Kaydet'));
+    await tester.pumpAndSettle();
+
+    expect(sunucu.istekler, isNot(contains('POST /api/v1/satislar')));
+    expect(find.text('İndirim için gerekçe girin.'), findsOneWidget);
+
+    await _alanaYaz(tester, 'İndirim gerekçesi', 'Kampanya');
+    await tester.tap(find.text('Taslağa Kaydet'));
+    await tester.pumpAndSettle();
+
+    final gonderilen = sunucu.govder.last;
+    expect(gonderilen['taslak'], true);
+    expect((gonderilen['indirimTutari'] as Map)['tutar'], '10.00');
+    expect(gonderilen['indirimGerekcesi'], 'Kampanya');
+    expect(find.text('Taslak kaydedildi'), findsOneWidget);
+  });
+
   // ---------- TBP-162: kontrollu offline uretim ----------
 
   testWidgets('ag hatasinda satis senkron kuyruguna zarf olarak yazilir', (
@@ -905,9 +932,13 @@ void main() {
     // Dugme yuksekligi platforma baglidir; kullanilan masaustudur.
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
-  for (final (indirim, alan) in [('10x', '₺'), ('10', 'İndirim gerekçesi')]) {
-    testWidgets('dar pencerede "$indirim" indirimi satisi engelleyince '
-        '"$alan" alani gorunur olur', (tester) async {
+  for (final (indirim, alan, dugme) in [
+    ('10x', '₺', 'Satışı Tamamla'),
+    ('10', 'İndirim gerekçesi', 'Satışı Tamamla'),
+    ('10', 'İndirim gerekçesi', 'Taslağa Kaydet'),
+  ]) {
+    testWidgets('dar pencerede "$indirim" indirimi "$dugme" dugmesini '
+        'engelleyince "$alan" alani gorunur olur', (tester) async {
       final sunucu = _SahtePosSunucu();
       await _posYukle(tester, sunucu, yuzey: const Size(1264, 681));
       await _kalemEkleFiyatla(tester);
@@ -923,7 +954,7 @@ void main() {
       final hedef = find.widgetWithText(TextField, alan);
       expect(hedef.hitTestable(), findsNothing);
 
-      await tester.tap(find.text('Satışı Tamamla').hitTestable());
+      await tester.tap(find.text(dugme).hitTestable());
       await tester.pumpAndSettle();
 
       expect(hedef.hitTestable(), findsOneWidget);

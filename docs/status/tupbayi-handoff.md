@@ -3306,3 +3306,29 @@ kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
   tamamlamada kullanilirsa (yalniz Cari odeme) yanit TASLAK donebilir.
 - Rollback: commit revert; migration ve veri degisikligi yok.
 - Siradaki is secilmedi.
+
+### WORK_DONE (TASLAK) | TBP-126 duzeltme: POS'ta gerekcesiz indirimli taslak | 2026-12-25
+- Dal/taban: claude/tbp-126-taslak-indirim-gerekcesi, main 44e8ad9.
+- Hata: "Taslağa Kaydet" indirim gerekcesini denetlemiyordu. Sunucu pozitif
+  indirimde 1-200 karakter gerekce ister, taslak dahil (SatisUclari.IndirimCoz);
+  kasiyer nedeni soylemeyen bir dogrulama hatasi goruyordu.
+- Duzeltme: tamamlamadaki gerekce kapisi _indirimEngeli'ne ayrildi, taslak
+  yolunda da calisir. Istek gitmez, "İndirim için gerekçe girin." gorunur ve
+  gerekce alani gorunur alana kaydirilir. Yeni business rule yok; sunucu ve
+  sozlesme degismedi. Tamamlamadaki kapi sirasi ayni.
+- Dosyalar: flutter/apps/tup_desktop/lib/pos/pos_ekrani.dart,
+  flutter/apps/tup_desktop/test/pos_ekrani_test.dart.
+- Test-first kanit: "gerekcesiz indirimli taslak gonderilmez, gerekce istenir"
+  once kirmizi (POST /api/v1/satislar gidiyordu), sonra yesil. Yalniz bosluk
+  gerekce sayilmaz; gerekce yazilinca taslak 10.00 indirim ve gerekceyle gider.
+  Dar pencerede alanin gorunur olmasi ayri testte; kaydirma kaldirilinca
+  kirmizi oluyor.
+- Kapsam karari (kullanici, 2026-12-25): odakli. tup_desktop 166/166,
+  flutter analyze temiz, dart format temiz. Backend, contracts, admin-web,
+  tup_api ve tup_mobile yerelde kosulmadi; ilgili harness yok.
+- Risk: LOW (yalniz istemci on denetimi; stok, finans ve idempotency yolu
+  degismedi).
+- Acik: gerekce alaninda 200 karakter siniri yok; daha uzun gerekce taslakta
+  da tamamlamada da sunucuda reddedilir (onceden var, bu isin disinda).
+- Rollback: commit revert; veri ve sozlesme etkisi yok.
+- Siradaki is secilmedi.
