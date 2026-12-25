@@ -87,8 +87,9 @@ String paraMetni(double deger) => deger.toStringAsFixed(2);
 /// Figma gosterimi: binlik ayrac nokta, kuruşsuzsa tam sayi ("₺1.000",
 /// "₺680"); kuruşlu ise virgul ("₺680,50").
 String paraGoster(double deger) {
-  final kurus = (deger * 100).round() % 100;
-  final tam = deger.floor().abs();
+  final toplamKurus = (deger * 100).round();
+  final kurus = toplamKurus.abs() % 100;
+  final tam = toplamKurus.abs() ~/ 100;
   final basamak = tam.toString().split('').reversed.toList();
   final tamMetin = StringBuffer();
   for (var i = 0; i < basamak.length; i++) {
@@ -96,17 +97,37 @@ String paraGoster(double deger) {
     tamMetin.write(basamak[i]);
   }
   final tamKisim = tamMetin.toString().split('').reversed.join();
-  final isaret = deger < 0 ? '-' : '';
+  final isaret = toplamKurus < 0 ? '-' : '';
   return kurus == 0
       ? '₺$isaret$tamKisim'
       : '₺$isaret$tamKisim,${kurus.toString().padLeft(2, '0')}';
 }
 
-/// Metin girisi parse: "300", "300,50" veya "300.50" kabul; gecersiz/
-/// negatif deger null.
+final _binlikliGiris = RegExp(r'^0*[1-9]\d{0,2}(\.\d{3})+(,\d{0,2})?$');
+final _duzGiris = RegExp(r'^(\d+([.,]\d{0,2})?|[.,]\d{1,2})$');
+
+/// Kullanicinin yazdigi tutar; sunucu metni icin [sunucuTutariCoz]. Virgul
+/// ondaliktir. Nokta, uc haneli gruplar ayiriyorsa [paraGoster] ile ayni
+/// anlamda binliktir ("1.000" bin lira); bir-iki hane ayiriyorsa ondaliktir
+/// ("300.50"). Baska her bicim, belirsiz "0.500" ve "1,000" dahil, null.
 double? paraCoz(String metin) {
-  final deger = double.tryParse(metin.trim().replaceAll(',', '.'));
-  return deger == null || deger < 0 || !deger.isFinite ? null : deger;
+  final giris = metin.trim();
+  if (_binlikliGiris.hasMatch(giris)) {
+    return _sonluSayi(giris.replaceAll('.', '').replaceAll(',', '.'));
+  }
+  if (_duzGiris.hasMatch(giris)) {
+    return _sonluSayi(giris.replaceAll(',', '.'));
+  }
+  return null;
+}
+
+/// `ParaTutari.tutar` metni: nokta her zaman ondalik, binlik ayrac yok,
+/// negatif olabilir (musteri alacakliysa acik bakiye eksidir).
+double? sunucuTutariCoz(String tutar) => _sonluSayi(tutar);
+
+double? _sonluSayi(String metin) {
+  final deger = double.tryParse(metin);
+  return deger == null || !deger.isFinite ? null : deger;
 }
 
 final _rastgele = Random.secure();
