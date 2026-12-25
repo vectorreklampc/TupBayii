@@ -361,7 +361,7 @@ void main() {
     await tester.tap(find.text('Satışı Tamamla'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Satış tamamlanamadı'), findsOneWidget);
+    expect(find.text('Satışın sonucu bilinmiyor'), findsOneWidget);
     expect(find.textContaining('bağlanılamadı'), findsOneWidget);
   });
 
