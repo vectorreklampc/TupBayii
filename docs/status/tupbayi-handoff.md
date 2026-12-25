@@ -2727,8 +2727,8 @@ WORK_DONE TBP-179 (2026-12-22)
   kayitlarindaydi, iki tarafin kaydi da korundu.
 - Siradaki is secilmedi.
 
-### WORK_DONE (TASLAK) | TBP-126 duzeltme: Satis yaniti null beyanlari | 2026-12-24
-- Dal: claude/competent-albattani-bc710f (taban f63059c, PR #144 ve #145 sonrasi).
+### WORK_DONE | TBP-126 duzeltme: Satis yaniti null beyanlari | 2026-12-24
+- Dal: claude/competent-albattani-bc710f; PR #149 (squash 2156771).
 - Hata: SatisYanit ve KalemYanit 13 alani null yazabiliyor; contracts/
   openapi.json bunlari opsiyonel ama non-null beyan ediyordu. PR #142
   incelemesinde bulundu, PR #145'te ertelendi.
@@ -2764,8 +2764,12 @@ WORK_DONE TBP-179 (2026-12-22)
   veri etkisi yok.
 - Ayni PR'da kayit duzeltmesi: PR #145 review kaydinin riski HIGH yazildi
   (kullanici karari, diger oturumdan iletildi).
-- Acik: CI'daki sozlesme kapisi breaking degisiklik icin PR yazarindan farkli
-  bir hesabin guncel onayini ister.
+- Kanit (CI, 9f2afd7): 5/6 is yesil; Entegrasyon 1206/1206, Birim 595/595,
+  Mimari 83/83. Kirmizi is OpenAPI contract: yalniz yazar disi onay adimi
+  dustu; ayni isteki validate ve testler gecti. Atlanan npm audit yerelde
+  kosuldu, 0 acik.
+- Merge karari (kullanici, 2026-12-24): PR, onay kapisi kirmiziyken merge
+  edildi; yazar disi GitHub onayi alinmadi.
 - Acik (onceden var, ayri is): POST /api/v1/satislar, iadeTupTuruId satilan
   turle ayni verilince (tamamlama) veya katalogda yokken (taslak) 4xx yerine
   500 INTERNAL_ERROR doner.
@@ -2934,8 +2938,8 @@ WORK_DONE TBP-179 (2026-12-22)
   3 sn) kapali kalabilir.
 - Rollback: commit revert; veri veya sozlesme gecisi yok.
 
-### WORK_DONE (TASLAK) | TBP-126 / TBP-102 duzeltme: gecersiz tutar degeri 500 yerine 400 | 2026-12-24
-- Dal: claude/interesting-bardeen-385bb0; PR: #148. Uzerine kuruldugu
+### WORK_DONE | TBP-126 / TBP-102 duzeltme: gecersiz tutar degeri 500 yerine 400 | 2026-12-24
+- Dal: claude/interesting-bardeen-385bb0; PR #148 (squash a6ce0d4). Uzerine kuruldugu
   tutar bicimi duzeltmesi (PR #144) main'e girdi; #143, #144 ve #145
   sonrasi main bu dala alindi.
 - Hata: sozlesme desenine uyan ama degeri gecersiz tutarlar 500 uretiyordu.
@@ -2971,8 +2975,8 @@ WORK_DONE TBP-179 (2026-12-22)
   22/22, Birim 595/595, Mimari 83/83, dotnet format temiz, Release build
   0 hata 0 uyari. Main birlesiminden sonra ayni kapsam yeniden kosuldu:
   SatisApi 26/26, MusteriCariApi 26/26, digerleri ayni.
-- Kosulmadi: diger entegrasyon testleri (CI'da kosar), Flutter, admin-web,
-  contracts (degismedi).
+- Kanit (CI, 3b62142): 6/6 is yesil; Entegrasyon 1221/1221, Birim 595/595,
+  Mimari 83/83. Yerelde yalniz odakli kapsam kosuldu.
 - Davranis farki: zaten reddedilen bazi isteklerin kodu degisti. Gerekceli
   10^15 ve uzeri indirim 422 -> 400; limitli musteride 10^15 ve uzeri BORC
   409 -> 400. Tutar denetimi artik durum denetiminden once calisir: gecersiz
@@ -3067,3 +3071,54 @@ WORK_DONE TBP-179 (2026-12-22)
 - Kabul maddesi onerisi: POS acikken eklenen musteri, ekran yeniden acilmadan
   satilabilir.
 - Kullanici karari (2026-12-25): ayri is paketi. TBP numarasi atanmadi.
+
+### WORK_DONE (TASLAK) | TBP-126 duzeltme: gecersiz satis referanslari 500 yerine 4xx | 2026-12-24
+- Dal: claude/gallant-wing-f77fb4. PR #148 dalinin ucunda (ce92ef7)
+  gelistirildi; #148 ve #155 merge edilince main 9bdcfa8 uzerine alindi.
+  Cakisma yalniz docs/status kayitlarindaydi, backend yamasi degismedi.
+- Hata: istemcinin verdigi kimlikler 500 INTERNAL_ERROR uretiyordu.
+  (1) Bos iadede iadeTupTuruId satilan tupTuruId ile ayni yazilinca
+  SatisKalemi.DegisimKarariYaz kodsuz ArgumentException atiyordu; ayni
+  turle kaydedilmis taslagin /tamamla'si da ayni hatayi veriyordu.
+  (2) Kayitta olmayan iadeTupTuruId, tupTuruId ve musteriId PostgreSQL
+  23503 uretiyor, SatisHatasi eslemiyordu. (3) Iade adedi olmadan gelen
+  iadeTupTuruId ve bos GUID gelen iadeTupTuruId / tupTuruId / musteriId
+  domain'de kodsuz istisnaya dusuyordu.
+- Degisiklik: (1) ayni tur acikca yazilmissa ayni-tur iade sayilir ve karar
+  yazilirken iade_tup_turu_id bosaltilir (ck_skalem_degisim bunu ister);
+  istek ozeti degismez, replay korunur. (2) Yalniz uc FK 422'ye eslenir:
+  fk_skalem_iade_tup_turu -> SATIS_DEGISIM, fk_skalem_tup_turu ->
+  SATIS_KALEM, fk_satis_musteri -> SATIS_CARI. Baska FK ihlali 500 kalir.
+  (3) SatisUclari girisinde 400 VALIDATION_FAILED.
+- Insan kararlari (2026-12-24): ayni tur kabul edilir; kapsam uc referans +
+  iade turu alani, incelemeden sonra bos GUID tupTuruId / musteriId de
+  eklendi (400); kayitta olmayan referans mevcut 422 kodlari; test kapsami
+  odakli; taban PR #148 dali.
+- Sozlesme: degismedi. Uc kod completeSale'in x-error-codes 422 listesinde
+  zaten vardi; ayni turun kabulu openapi'deki "verilmezse tupTuruId ile ayni
+  sayilir" ifadesine dayanir. Client'lar yeniden uretilmedi.
+- Kimlikler: INV-STK-005, INV-FIN-003, INV-FIN-004, SOT-SAL-001, SOT-CYL-002.
+  Reddedilen istekte satis, cari, kasa ve stok hareketi kaydi yok, aractaki
+  dolu bakiye degismemis (testli). Idempotency anahtarinin harcanmadigi
+  yalniz bilinmeyen iade turunde testli.
+- Test-first kanit: duzeltmeden once ayni tur (dogrudan / taslaktan), uc
+  bilinmeyen referans ve bes alan hatasi (taslak / tamamlama) hep 500; birim
+  testi de kirmizi. Sonra hepsi yesil. "Beklenmeyen FK 500 kalir" testi eski
+  kodda da yesildir; esleme butun FK'lari kapsayacak sekilde bozulunca
+  kirildigi gorulerek dogrulandi.
+- Kanit (odakli kapsam, yerel, main 9bdcfa8 uzerinde): SatisApi 39/39 (PR
+  #149'un sema dogrulamasi dahil), SatisVeritabani 55/55, Birim 596/596,
+  Mimari 83/83, dotnet format temiz, Release build 0 hata 0 uyari.
+- Ayni PR'da kayit duzeltmesi: PR #149 (kullanici karari, diger oturumdan
+  iletildi) ve PR #148 (CI kapisi kapandi) kayitlari ACCEPTED yapildi.
+- Kosulmadi: diger entegrasyon testleri (PR'da CI'da kosar), Flutter,
+  admin-web, contracts (degismedi).
+- Kapsam disi, onceden var (kod okunarak bulundu, kosulmadi): satista
+  bosIadeMiktari > miktar, bos GUID lokasyon / fiyatOnayKullaniciId, ayni
+  arac ve musteri lokasyonu, null kalem veya odeme satiri hala 500 uretir.
+  STOK_LOKASYON ve STOK_YETERSIZ 422 doner ama iki ucun x-error-codes
+  listesinde yoktur.
+- Rollback: commit revert; migration ve veri degisikligi yok. Ayni turle
+  tamamlanan satirlar iade_tup_turu_id'si bos ayni-tur iade olarak kalir,
+  eski kodla da gecerlidir.
+- Siradaki is secilmedi.

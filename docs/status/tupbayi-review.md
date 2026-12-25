@@ -995,13 +995,14 @@ acildi.
   TEST-TBP-238-LOCK-01 ile dustu (348/349), ikinci denemede gecti; test
   ayri is olarak ele aliniyor. Ayrinti: tupbayi-handoff.md.
 
-### REVIEW (TASLAK) | TBP-126 duzeltme: Satis yaniti null beyanlari | 2026-12-24 | BEKLIYOR
+### REVIEW | TBP-126 duzeltme: Satis yaniti null beyanlari | 2026-12-24 | ACCEPTED
 - Kapsam: openapi.json Satis ve SatisKalemiSonucu'nda 13 null beyani, yeniden
   uretilen iki client, SozlesmeSemasi ve sozlesme uyum testleri.
 - Reviewer: bagimsiz subagent (Codex yerine; kullanici karari), 1 tur, commit
   oncesi diff -> P0/P1 yok; 1 P2, 4 P3.
-- P2 (acik, insan karari): oasdiff degisikligi breaking sayar; CI kapisi PR
-  yazarindan farkli bir hesabin guncel onayini ister.
+- P2 (insan karariyla kapandi): oasdiff degisikligi breaking sayar; CI kapisi
+  PR yazarindan farkli bir hesabin guncel onayini ister. Onay alinmadi;
+  kullanici PR'in kapi kirmiziyken merge edilmesine karar verdi (2026-12-24).
 - P3-1 (giderildi): SozlesmeSemasi beyan edilmemis alani geciriyordu; artik
   ihlal sayar. Kaniti yazarin mutasyon kosusu; bu ek yeniden incelenmedi.
 - P3-2 (kabul edilen sinir): SozlesmeSemasi ofsetsiz date-time'i ve sonu satir
@@ -1012,6 +1013,8 @@ acildi.
 - Reviewer kaniti: alan listesi tam (8 + 5), fazla nullable yok; eski
   sozlesmeyle 5/5 kirmizi; dolu tipler bozulunca kirmizi. SatisApi 19/19,
   contracts validate PASS, test 54/54. Generator'i calistirmadi.
+- Kanit: PR #149 (squash 2156771), CI 9f2afd7: 5/6 yesil, kirmizi yalniz onay
+  adimi; Entegrasyon 1206/1206, Birim 595/595, Mimari 83/83.
 - Risk: HIGH (dis API contract etkisi).
 
 ### REVIEW | TBP-126 duzeltme: POS Turkce tutar girisi | 2026-12-24 | ACCEPTED
@@ -1104,7 +1107,7 @@ acildi.
   mutasyonlar yeni testlerle yakalaniyor.
 - CI (2026-12-25): PR #151, 6/6 (9d9f735); merge 38e6261, main CI yesil.
 
-### REVIEW (TASLAK) | TBP-126 / TBP-102 duzeltme: gecersiz tutar degeri 400 | 2026-12-24 | BEKLIYOR
+### REVIEW | TBP-126 / TBP-102 duzeltme: gecersiz tutar degeri 400 | 2026-12-24 | ACCEPTED
 - Kapsam: SatisUclari giris kurallari, TenantUcYardimcilari ust siniri ve
   22003 yaniti, MusteriCariUclari cari hareket yolu, SatisApi /
   MusteriCariApi / ParaTutariBicim testleri.
@@ -1127,8 +1130,9 @@ acildi.
   indirimGerekcesi sessizce yok sayilir; sifir indirimde 200 karakteri asan
   gerekce kabul edilir (sozlesme maxLength 200). Duzeltilmedi.
 - 2. turdan sonraki duzeltmeler ayrica incelenmedi.
-- ACCEPTED icin acik kapi: PR #148 CI'da tam entegrasyon paketi.
-- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi.
+- CI (2026-12-25): PR #148, 6/6 (3b62142), Entegrasyon 1221/1221; merge
+  a6ce0d4, main CI yesil.
 
 ### REVIEW (TASLAK) | TBP-126 duzeltme: POS satisinda kasa baglami | 2026-12-25 | BEKLIYOR
 - Kapsam: GET /api/v1/kasalar (sozlesme, PosUclari, uretilen istemciler), POS
@@ -1151,3 +1155,26 @@ acildi.
   kasada kalanlar secilemez (tup turleriyle ayni sinir).
 - Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.
 - Merge ve CI sonucu olmadan ACCEPTED yazilmaz.
+
+### REVIEW (TASLAK) | TBP-126 duzeltme: gecersiz satis referanslari 4xx | 2026-12-24 | BEKLIYOR
+- Kapsam: SatisKalemi.DegisimKarariYaz, SatisUclari giris denetimi ve FK
+  eslemesi, SatisTests ve SatisApi testleri. PR #148'in kendi degisikligi
+  haric.
+- Reviewer: bagimsiz subagent, bir tur, statik okuma (test kosmadi). Sonuc
+  REQUEST_CHANGES: P1 yok, P2 bir, P3 dort.
+- P2 (bos GUID tupTuruId / musteriId hala 500) kullanici karariyla kapsama
+  alindi ve test-first giderildi.
+- Giderilen P3: taslagin iade turunu dolu sakladigi dogrulanir; iz
+  kontrolune stok hareketi sayisi eklendi; eklenen yorumlar ASCII.
+- Acik P3: uc referans hatasinda istemci mesaji geneldir ("Is kurali islemi
+  reddetti."); neden yalniz koddan okunur. SATIS_CARI iki nedeni birden
+  tasir. Mevcut kalipla tutarli, degistirilmedi.
+- Temiz bulunan: ayni-tur normalizasyonu CHECK ve trigger'larla uyumlu,
+  constraint adlari birebir, bilesik FK baska isletmenin kimligini ayni 422
+  ile reddeder, istek ozeti ve replay degismez, sozlesme degismez.
+- Testi olmayan, kod okunarak dogrulanan: ayni turle tamamlanan satisin
+  iptali ve reversal'i; baska isletmenin tup turu veya musterisiyle istek.
+- Inceleme sonrasi duzeltmeler ayrica incelenmedi; odakli kapsam main
+  9bdcfa8 uzerinde yeniden kosuldu, yesil.
+- ACCEPTED icin acik kapi: bu isin PR'inda CI'nin tam entegrasyon paketi.
+- Kanit: tupbayi-handoff.md, ayni konulu WORK_DONE taslagi.
