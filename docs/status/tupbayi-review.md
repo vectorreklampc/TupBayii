@@ -1103,3 +1103,25 @@ acildi.
 - Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi. Ilk turda kacan
   mutasyonlar yeni testlerle yakalaniyor.
 - CI (2026-12-25): PR #151, 6/6 (9d9f735); merge 38e6261, main CI yesil.
+
+### REVIEW (TASLAK) | TBP-126 duzeltme: POS satisinda kasa baglami | 2026-12-25 | BEKLIYOR
+- Kapsam: GET /api/v1/kasalar (sozlesme, PosUclari, uretilen istemciler), POS
+  kasa/musteri/lokasyon kapilari ve testleri (flutter/apps/tup_desktop).
+- Reviewer: bagimsiz subagent, 2 tur. 1. tur REQUEST_CHANGES, 2. tur (main
+  38e6261 ile birlestirme dahil) ACCEPTED; yeni bulgu yok. Reviewer kod
+  okudu, test kosmadi.
+- P1 (giderildi): yeni testler sozlesme dosyasini calisma dizinine bagli
+  yoldan okuyordu; CI flutter/ dizininden kosunca 16 test dusuyordu (yeniden
+  uretildi) -> iki aday dizin denenir, kosum CI dizininden tekrarlandi.
+- P2 (giderildi): kaldirilan test, parcaliya yazilan Cari tutarinin Nakit
+  satisa karismamasini da koruyordu -> ayri test; mutasyonda kirmizi.
+- P2 (giderildi): kasa secicisi Windows'ta yazilabiliyordu; ekranda secili
+  olmayan kasanin adi gorunebilirdi -> yalniz secilir. 1 test, once kirmizi.
+  Ayni kalip arac secicisinde onceden var, dokunulmadi.
+- P2 (ertelendi): lokasyon listesi acilista bir kez okunur; uretimde lokasyon
+  olusturan akis olmadigi icin ana veri paketine kabul maddesi yazildi.
+- P2 kozmetik (giderildi): yetim yorum yerine tasindi.
+- Dogrulanamadi: cok musterili tenant'ta acilis suresi; 100'den fazla aktif
+  kasada kalanlar secilemez (tup turleriyle ayni sinir).
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.
+- Merge ve CI sonucu olmadan ACCEPTED yazilmaz.

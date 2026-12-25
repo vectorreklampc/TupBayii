@@ -2933,3 +2933,72 @@ WORK_DONE TBP-179 (2026-12-22)
   masaustunde satis listesi ekrani henuz yok; Cikis zaman asimina kadar (baglanti 5 sn + yanit
   3 sn) kapali kalabilir.
 - Rollback: commit revert; veri veya sozlesme gecisi yok.
+
+### WORK_DONE (TASLAK) | TBP-126 duzeltme: POS satisinda kasa baglami | 2026-12-25
+- Dal/taban: claude/jovial-raman-e9032e, main 5a2a5c3 (#151 dahil). Commit ve
+  PR kullanici onayli; merge kullanicida.
+- Hata: masaustu POS'un completeSale govdesi kasaId, subeId ve (musteri
+  secilse bile lokasyonu yoksa) musteriLokasyonId tasimiyordu; nakit, kart ve
+  banka satisi sunucuda 400 VALIDATION_FAILED aliyordu. Gecici widget
+  testiyle dogrulandi (6/6 senaryo eksik); sunucu yarisi
+  SatisTamamlama_KasaContextYok_400Dogrulama ile kanitli. Eski POS testleri
+  sahte sunucu kurali bilmedigi icin yakalamiyordu.
+- Kullanici kararlari (2026-12-25): (1) kasa/sube yeni salt-okunur
+  GET /api/v1/kasalar ucundan ogrenilir; (2) POS musterisiz satisi
+  tamamlamaz, taslak serbest; stok modeli ve sozlesmenin zorunlu alanlari
+  degismez; (3) ana veri olusturma akislari ayri is paketi (asagidaki
+  QUESTION); (4) test kapsami odakli.
+- Sozlesme: listKasalar + Kasa semasi (yalniz ekleme; kirici degisiklik
+  kontrolu bos). Pilot matrise satis-kasalar davranisi; Flutter ve admin-web
+  istemcileri betikle yeniden uretildi.
+- Backend: PosUclari.KasalarAsync — aktif kasalar, sube adiyla, sayfali,
+  no-store. Uc katmani yalniz okur (SOT-ACC-002, SOT-OPS); sahip dogrulamasi
+  KasaBaglamCozAsync'te kalir.
+- POS: tek kasa otomatik secilir, birden coksa secilir; basliktaki sabit
+  "Merkez Şube • Kasa 01" yerine secili kasa gorunur. Cari disi odeme varsa
+  kasaId+subeId gider, tamamen Cari satista gitmez. Musteri, musteri
+  lokasyonu veya kasa eksikse istek gonderilmez. Lokasyonlarin tum sayfalari
+  okunur (onceden ilk 100; fazlasi musteriyi lokasyonsuz gosterirdi).
+- INV: INV-FIN-003 (kasa etkisi satisla ayni tx, degismedi), INV-STK-001/003
+  (iki uclu teslim, degismedi), INV-TEN (tenant basina kasa listesi testi).
+- Test-first kanit: PosLookup_Kasalar_* (3) ve
+  PosLookup_KasalardanAlinanBaglamla_NakitSatisTamamlanir once 404 ile
+  kirmizi; POS'ta 21 test once kirmizi. Sahte sunucu zorunlu alanlari
+  contracts/openapi.json'dan okur, sozlesmede yalniz aciklama olan kasa
+  kosulunu ayrica uygular. Mutasyon: Cari artiginin odemeye sizmasi ve yalniz
+  ilk lokasyon sayfasi testleri dusuruyor.
+- Dogrulama (odakli): flutter/ dizininden tup_desktop 139/139, tup_api 10/10,
+  flutter analyze 0 sorun, dart format temiz; SatisApiEntegrasyonTests 25/25,
+  MimariTests 83/83, dotnet format temiz, Release build 0/0; contracts
+  validate PASS, 54/54; admin-web typecheck, lint, format temiz, 4/4.
+- Kosulmadi: diger backend entegrasyon ve birim testleri, tup_mobile,
+  tup_auth, tup_sync, event-contracts, factory, admin-web build. Ayri harness
+  yok. Gercek uygulamada elle denenmedi.
+- Test degisikligi: "parcali Cari tutari yalniz Parcali yonteminde musteri
+  ister" kaldirildi (musteri artik her satista zorunlu); yerine musterisiz
+  satis engeli ve Cari artiginin Nakit satisa karismamasi testleri geldi.
+- Acik riskler: sube yetkisi uygulanmadigindan (TBP-78) kullanici isletmenin
+  tum aktif kasalarini gorur; lokasyonlar acilista bir kez okunur, sonradan
+  eklenen lokasyon ekran yeniden acilinca gorunur; cok musterili tenant'ta
+  acilis 100'erlik ardisik istekler kadar uzar (olculmedi).
+- Cakisma: claude/wizardly-ellis-f05d59 (TBP-162, commit edilmemis) ayni POS
+  dosyasina dokunuyor ve yeni testleri musterisiz nakit satis tamamliyor;
+  sonra giren dal bu testlere musteri secimi eklemeli.
+- Rollback: commit revert; migration ve veri gecisi yok. Yeni POS eski
+  sunucuyla calismaz (kasalar ucu 404, ekran yukleme hatasi gosterir); once
+  backend yayimlanir.
+
+### QUESTION (SPEC_REQUIRED) | Tenant ana verisi olusturma akislari | 2026-12-25
+- Bulgu: uretim kodunda (backend/src) isletme, sube, kasa, arac ve stok
+  lokasyonu (depo/arac/musteri) olusturan bir cagri veya HTTP ucu yok; bu
+  kayitlari yalniz testler kuruyor. KasaServisi.KasaTanimlaAsync'i cagiran
+  yok.
+- Etki: POS duzeltmesinden sonra da satis yalniz bu kayitlari elle yuklenmis
+  tenant'ta tamamlanir; yeni eklenen musterinin stok lokasyonu olmadigindan
+  POS "Müşteri için stok lokasyonu tanımlı değil." der.
+- Karar gereken: kayitlari kim, hangi yetkiyle, hangi yuzeyden olusturur;
+  musteri stok lokasyonu musteriyle birlikte mi acilir (Customers ->
+  Inventory sozlesmesi); musterisiz perakende satis ileride desteklenecek mi.
+- Kabul maddesi onerisi: POS acikken eklenen musteri, ekran yeniden acilmadan
+  satilabilir.
+- Kullanici karari (2026-12-25): ayri is paketi. TBP numarasi atanmadi.

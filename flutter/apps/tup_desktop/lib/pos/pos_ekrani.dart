@@ -12,7 +12,8 @@ import 'pos_model.dart';
 
 // TBP-126 / Figma 7:609 "POS / Odeme ve Satis Tamamlama". Gercek
 // contract'a baglidir: tup turu katalogu (listTupTurleri), lokasyon
-// cozumlemesi (listStokLokasyonlar), musteri telefon arama
+// cozumlemesi (listStokLokasyonlar), kasa+sube baglami (listKasalar),
+// musteri telefon arama
 // (searchCustomersByPhone), cari ozet (getCustomerCariOzet) ve satis
 // yazimi (completeSale). Gorunum degerleri tasarimdaki sabitlerle
 // birebir; veri sunucudan gelir.
@@ -58,6 +59,8 @@ class _PosEkraniState extends State<PosEkrani> {
   List<StokLokasyon> _aracLokasyonlar = const [];
   List<StokLokasyon> _musteriLokasyonlar = const [];
   StokLokasyon? _aracLokasyon;
+  List<Kasa> _kasalar = const [];
+  Kasa? _kasa;
 
   final _kalemler = <PosKalem>[];
   final _fiyatDenetleyicileri = <String, TextEditingController>{};
@@ -130,7 +133,8 @@ class _PosEkraniState extends State<PosEkrani> {
         pageSize: 100,
         headers: _yetki,
       );
-      final lokasyonYanit = await widget.api.listStokLokasyonlar(
+      final lokasyonlar = await _tumLokasyonlar();
+      final kasaYanit = await widget.api.listKasalar(
         pageSize: 100,
         headers: _yetki,
       );
@@ -146,7 +150,7 @@ class _PosEkraniState extends State<PosEkrani> {
         }
       }
       final turler = turlerYanit.data?.data ?? const <TupTuru>[];
-      final lokasyonlar = lokasyonYanit.data?.data ?? const <StokLokasyon>[];
+      final kasalar = kasaYanit.data?.data ?? const <Kasa>[];
       final araclar = lokasyonlar
           .where((l) => l.turu == StokLokasyonTuru.ARAC)
           .toList();
@@ -158,6 +162,8 @@ class _PosEkraniState extends State<PosEkrani> {
             .where((l) => l.turu == StokLokasyonTuru.MUSTERI)
             .toList();
         _aracLokasyon = araclar.length == 1 ? araclar.single : null;
+        _kasalar = kasalar;
+        _kasa = kasalar.length == 1 ? kasalar.single : null;
         _yukleniyor = false;
       });
     } on DioException catch (hata) {
@@ -166,6 +172,21 @@ class _PosEkraniState extends State<PosEkrani> {
         _yukleniyor = false;
         _yuklemeHatasi = _hataMesaji(hata);
       });
+    }
+  }
+
+  /// Musteri lokasyonu her satista zorunludur ve listede sona siralanir;
+  /// ilk sayfayla yetinmek kayitli musteriyi lokasyonsuz gosterirdi.
+  Future<List<StokLokasyon>> _tumLokasyonlar() async {
+    final lokasyonlar = <StokLokasyon>[];
+    for (var sayfa = 1; ; sayfa++) {
+      final yanit = (await widget.api.listStokLokasyonlar(
+        page: sayfa,
+        pageSize: 100,
+        headers: _yetki,
+      )).data;
+      lokasyonlar.addAll(yanit?.data ?? const []);
+      if (sayfa >= (yanit?.pagination.totalPages ?? 0)) return lokasyonlar;
     }
   }
 
@@ -338,13 +359,21 @@ class _PosEkraniState extends State<PosEkrani> {
     ];
   }
 
+  /// Cari disi her odeme satiri bir kasaya yazilir (sozlesme 2.5).
+  bool _kasaGerekli(List<SatisOdemeIstegi> odemeler) =>
+      odemeler.any((odeme) => odeme.odemeTuru != SatisOdemeTuru.CARI);
+
   SatisTamamlamaIstegi _istekDerle({required bool taslak}) {
     final indirim = paraCoz(_indirim.text) ?? 0;
+    final odemeler = taslak ? null : _odemeleriDerle();
+    final kasa = odemeler != null && _kasaGerekli(odemeler) ? _kasa : null;
     return SatisTamamlamaIstegi(
       taslak: taslak,
       musteriId: _musteri?.musteriId,
       aracLokasyonId: taslak ? null : _aracLokasyon?.stokLokasyonId,
       musteriLokasyonId: taslak ? null : _musteriLokasyon?.stokLokasyonId,
+      kasaId: kasa?.kasaId,
+      subeId: kasa?.subeId,
       kalemler: [
         for (final kalem in _kalemler)
           SatisKalemiIstegi(
@@ -361,7 +390,7 @@ class _PosEkraniState extends State<PosEkrani> {
             ),
           ),
       ],
-      odemeler: taslak ? null : _odemeleriDerle(),
+      odemeler: odemeler,
       indirimTutari: indirim > 0
           ? ParaTutari(tutar: paraMetni(indirim), paraBirimi: 'TRY')
           : null,
@@ -370,8 +399,8 @@ class _PosEkraniState extends State<PosEkrani> {
   }
 
   /// Tamamlama oncesi istemci-tarafi kapilar (sunucu kodlariyla ayni
-  /// semantik): taslagin aksine tamamlama lokasyon, odeme dengesi ve
-  /// cari-depozito icin musteri ister.
+  /// semantik): taslagin aksine tamamlama musteri, lokasyonlar, odeme
+  /// dengesi ve Cari disi odemede kasa ister.
   String? _tamamlamaEngeli() {
     if (_aracLokasyon == null) {
       return 'Satış noktası (araç lokasyonu) seçili değil.';
@@ -381,17 +410,14 @@ class _PosEkraniState extends State<PosEkrani> {
     if ((_odenen - ozet.genelToplam).abs() > 0.005) {
       return 'Ödeme toplamı kalan tutarla uyuşmuyor.';
     }
-    final cariVar =
-        _yontem == _Yontem.cari ||
-        _yontem == _Yontem.parcali &&
-            (paraCoz(_parcaliDenetleyicileri[SatisOdemeTuru.CARI]!.text) ?? 0) >
-                0;
-    final depozitoVar = ozet.depozito > 0;
-    if ((cariVar || depozitoVar) && _musteri == null) {
-      return 'Cari veya depozitolu satış için müşteri seçimi zorunlu.';
+    if (_musteri == null) {
+      return 'Satışı tamamlamak için müşteri seçimi zorunlu.';
     }
-    if (cariVar && _musteriLokasyon == null) {
+    if (_musteriLokasyon == null) {
       return 'Müşteri için stok lokasyonu tanımlı değil.';
+    }
+    if (_kasa == null && _kasaGerekli(_odemeleriDerle())) {
+      return 'Nakit, kart veya banka ödemesi için kasa seçimi zorunlu.';
     }
     if (ozet.indirim > 0 && _indirimGerekcesi.text.trim().isEmpty) {
       return _gerekceEngeli;
@@ -673,25 +699,36 @@ class _PosEkraniState extends State<PosEkrani> {
             ),
           ),
           const SizedBox(width: 12),
-          const Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'TüpBayi',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  color: TupRenkler.metin,
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'TüpBayi',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: TupRenkler.metin,
+                  ),
                 ),
-              ),
-              Text(
-                'Merkez Şube • Kasa 01',
-                style: TextStyle(fontSize: 12, color: TupRenkler.ikincilMetin),
-              ),
-            ],
+                Text(
+                  switch (_kasa) {
+                    final kasa? => _kasaEtiketi(kasa),
+                    null when _yukleniyor || _yuklemeHatasi != null => '',
+                    null when _kasalar.isEmpty => 'Kasa tanımlı değil',
+                    null => 'Kasa seçilmedi',
+                  },
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: TupRenkler.ikincilMetin,
+                  ),
+                ),
+              ],
+            ),
           ),
-          const Spacer(),
           _cip('SİSTEM AKTİF', zemin: _yesilZemin, metin: _yesil),
           const SizedBox(width: 10),
           TextButton.icon(
@@ -916,6 +953,19 @@ class _PosEkraniState extends State<PosEkrani> {
           const Text(
             'Araç lokasyonu tanımlı değil; satış tamamlanamaz.',
             style: TextStyle(fontSize: 13, color: TupRenkler.hataMetni),
+          ),
+        if (_kasalar.length > 1)
+          DropdownMenu<Kasa>(
+            initialSelection: _kasa,
+            label: const Text('Kasa'),
+            // Windows'ta yazilabilir; yazilan ad secimi degistirmez.
+            requestFocusOnTap: false,
+            expandedInsets: EdgeInsets.zero,
+            dropdownMenuEntries: [
+              for (final kasa in _kasalar)
+                DropdownMenuEntry(value: kasa, label: _kasaEtiketi(kasa)),
+            ],
+            onSelected: (kasa) => setState(() => _kasa = kasa),
           ),
         if (_turler.isNotEmpty)
           ConstrainedBox(
@@ -1654,6 +1704,8 @@ class _PosEkraniState extends State<PosEkrani> {
     return kod is String ? kod : null;
   }
 
+  static String _kasaEtiketi(Kasa kasa) => '${kasa.subeAdi} • ${kasa.ad}';
+
   /// Sunucu Hata.code degerleri sabit mesajlara eslenir; sunucu mesaji
   /// gosterilmez (oturum kabugu kalibi).
   static String _hataMesaji(DioException hata) {
@@ -1672,6 +1724,9 @@ class _PosEkraniState extends State<PosEkrani> {
         'Bu ekrandan gönderilen önceki kayıt sunucuda duruyor; son '
             'değişiklik kaydedilmedi. Satışı baştan girmeden önce kayıtları '
             'kontrol edin.',
+      'KASA_YOK' || 'KASA_UYGUNSUZ' =>
+        'Seçili kasa kullanılamıyor; başka bir kasa seçin veya ekranı '
+            'yeniden açın.',
       'SATIS_DURUM' => 'Satış durumu bu işleme izin vermiyor.',
       'SATIS_YOK' => 'Satış kaydı bulunamadı.',
       'VALIDATION_FAILED' => 'İstek eksik veya hatalı.',
