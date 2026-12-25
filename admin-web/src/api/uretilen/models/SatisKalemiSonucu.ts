@@ -63,7 +63,7 @@ export interface SatisKalemiSonucu {
    * @type {string}
    * @memberof SatisKalemiSonucu
    */
-  iadeTupTuruId?: string;
+  iadeTupTuruId?: string | null;
   /**
    *
    * @type {ParaTutari}
@@ -75,7 +75,7 @@ export interface SatisKalemiSonucu {
    * @type {ParaTutari}
    * @memberof SatisKalemiSonucu
    */
-  listeBirimFiyati?: ParaTutari;
+  listeBirimFiyati?: ParaTutari | null;
   /**
    *
    * @type {ParaTutari}
@@ -99,19 +99,19 @@ export interface SatisKalemiSonucu {
    * @type {string}
    * @memberof SatisKalemiSonucu
    */
-  iadeMarka?: string;
+  iadeMarka?: string | null;
   /**
    *
    * @type {number}
    * @memberof SatisKalemiSonucu
    */
-  iadeKapasiteKg?: number;
+  iadeKapasiteKg?: number | null;
   /**
    *
    * @type {DegisimIzinSonucu}
    * @memberof SatisKalemiSonucu
    */
-  degisimSonucu?: DegisimIzinSonucu;
+  degisimSonucu?: DegisimIzinSonucu | null;
 }
 
 /**

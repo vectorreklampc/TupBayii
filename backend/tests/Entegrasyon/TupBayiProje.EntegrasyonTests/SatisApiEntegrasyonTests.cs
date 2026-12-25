@@ -359,6 +359,139 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         ZamanDogrula(orijinal, "tamamlanmaZamaniUtc", Simdi);
     }
 
+    // Alan opsiyonel olsa da null deger ancak contract'ta nullable ise
+    // gecerlidir. Musterisiz, iadesiz taslak null donebilen 13 alanin tumunu
+    // null birakir; liste daralirsa kanit eksilir, bu yuzden once o olculur.
+    [Fact]
+    public async Task PerakendeTaslak_NullAlanlariContractSemasinaUyar()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec,
+            new
+            {
+                taslak = true,
+                musteriId = (Guid?)null,
+                aracLokasyonId = (Guid?)null,
+                musteriLokasyonId = (Guid?)null,
+                kalemler = new[]
+                {
+                    new
+                    {
+                        tupTuruId = f.TupTuruId,
+                        miktar = 1,
+                        birimFiyat = new { tutar = "500.00", paraBirimi = "TRY" },
+                    },
+                },
+            },
+            "sat-null-alan");
+        Assert.Equal(HttpStatusCode.Created, yanit.StatusCode);
+        var govde = await GovdeAsync(yanit);
+
+        Assert.Equal(
+            [
+                "belgeNo", "fiyatOnayKullaniciId", "indirimGerekcesi", "iptalZamaniUtc",
+                "musteriId", "tamamlanmaZamaniUtc", "tersSatisId", "tersZamaniUtc",
+            ],
+            NullAlanlar(govde));
+        Assert.Equal(
+            ["degisimSonucu", "iadeKapasiteKg", "iadeMarka", "iadeTupTuruId", "listeBirimFiyati"],
+            NullAlanlar(Assert.Single(govde.GetProperty("kalemler").EnumerateArray())));
+        SozlesmeSemasi.UygunOlmali("Satis", govde);
+    }
+
+    // Ayni alanlarin dolu hali: nullable beyan, degerin kendi tipini
+    // (para, enum, uuid, zaman) gevsetmemelidir. iptalZamaniUtc'nin dolu hali
+    // SatisIptal_IptalZamaniUtcDoluGelir'de SatisDetayAsync ile dogrulanir.
+    [Fact]
+    public async Task IadeliIndirimliSatis_DoluAlanlariContractSemasinaUyar()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+        // Ters kayit teslim edilen dolu tupu musteriden geri alir; iade sonrasi
+        // eksilen bakiyeyi onceki satis karsilar.
+        await ortam.SatisTamamlaAsync(belirtec, f);
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec,
+            new
+            {
+                taslak = false,
+                musteriId = f.MusteriId,
+                aracLokasyonId = f.AracLokasyonId,
+                musteriLokasyonId = f.MusteriLokasyonId,
+                kasaId = f.KasaId,
+                subeId = f.SubeId,
+                indirimTutari = new { tutar = "100.00", paraBirimi = "TRY" },
+                indirimGerekcesi = "sadakat",
+                fiyatOnayKullaniciId = Guid.CreateVersion7(),
+                kalemler = new[]
+                {
+                    new
+                    {
+                        tupTuruId = f.TupTuruId,
+                        miktar = 2,
+                        birimFiyat = new { tutar = "500.00", paraBirimi = "TRY" },
+                        listeBirimFiyati = new { tutar = "550.00", paraBirimi = "TRY" },
+                        bosIadeMiktari = 1,
+                    },
+                },
+                odemeler = new[]
+                {
+                    new { odemeTuru = "NAKIT", tutar = new { tutar = "900.00", paraBirimi = "TRY" } },
+                },
+            },
+            "sat-dolu-alan");
+        var metin = await yanit.Content.ReadAsStringAsync();
+        Assert.True(yanit.StatusCode == HttpStatusCode.Created, $"{yanit.StatusCode}: {metin}");
+        var satisId = (await GovdeAsync(yanit)).GetProperty("satisId").GetGuid();
+
+        using var ters = await ortam.IstekAsync(
+            HttpMethod.Post, $"{SatislarYolu}/{satisId}/ters", belirtec, null, "sat-dolu-ters");
+        Assert.Equal(HttpStatusCode.Created, ters.StatusCode);
+        SozlesmeSemasi.UygunOlmali("Satis", await GovdeAsync(ters));
+
+        var orijinal = await ortam.SatisDetayAsync(belirtec, satisId);
+        Assert.Equal(["iptalZamaniUtc"], NullAlanlar(orijinal));
+        Assert.Equal(
+            ["iadeTupTuruId"],
+            NullAlanlar(Assert.Single(orijinal.GetProperty("kalemler").EnumerateArray())));
+
+        // iadeTupTuruId yalniz capraz tur iadede dolar; taslak onu degisim
+        // politikasini calistirmadan geri verir.
+        using var taslak = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec,
+            new
+            {
+                taslak = true,
+                musteriId = (Guid?)null,
+                aracLokasyonId = (Guid?)null,
+                musteriLokasyonId = (Guid?)null,
+                kalemler = new[]
+                {
+                    new
+                    {
+                        tupTuruId = f.TupTuruId,
+                        miktar = 1,
+                        birimFiyat = new { tutar = "500.00", paraBirimi = "TRY" },
+                        bosIadeMiktari = 1,
+                        iadeTupTuruId = f.TupTuruId,
+                    },
+                },
+            },
+            "sat-dolu-iade-turu");
+        Assert.Equal(HttpStatusCode.Created, taslak.StatusCode);
+        var taslakGovde = await GovdeAsync(taslak);
+        Assert.DoesNotContain(
+            "iadeTupTuruId",
+            NullAlanlar(Assert.Single(taslakGovde.GetProperty("kalemler").EnumerateArray())));
+        SozlesmeSemasi.UygunOlmali("Satis", taslakGovde);
+    }
+
     [Fact]
     public async Task PosLookup_TupTurleriVeStokLokasyonlar()
     {
@@ -846,6 +979,12 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         return belge.RootElement.Clone();
     }
 
+    private static string[] NullAlanlar(JsonElement govde) =>
+        [.. govde.EnumerateObject()
+            .Where(alan => alan.Value.ValueKind == JsonValueKind.Null)
+            .Select(alan => alan.Name)
+            .Order(StringComparer.Ordinal)];
+
     private static void ZamanDogrula(JsonElement govde, string alan, DateTimeOffset beklenen)
     {
         Assert.True(govde.TryGetProperty(alan, out var deger), $"{alan} yanitta yok: {govde}");
@@ -1092,7 +1231,9 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         {
             using var yanit = await IstekAsync(HttpMethod.Get, $"{SatislarYolu}/{satisId}", belirtec);
             Assert.Equal(HttpStatusCode.OK, yanit.StatusCode);
-            return await GovdeAsync(yanit);
+            var govde = await GovdeAsync(yanit);
+            SozlesmeSemasi.UygunOlmali("Satis", govde);
+            return govde;
         }
 
         public static async Task<int> BakiyeAsync(SatisFiksturu f, Guid lokasyonId, StokDurumu durum)

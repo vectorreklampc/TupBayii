@@ -59,7 +59,7 @@ export interface Satis {
    * @type {string}
    * @memberof Satis
    */
-  belgeNo?: string;
+  belgeNo?: string | null;
   /**
    *
    * @type {SatisDurumu}
@@ -71,7 +71,7 @@ export interface Satis {
    * @type {string}
    * @memberof Satis
    */
-  musteriId?: string;
+  musteriId?: string | null;
   /**
    * urun ara toplami - indirim + depozito.
    * @type {ParaTutari}
@@ -89,19 +89,19 @@ export interface Satis {
    * @type {string}
    * @memberof Satis
    */
-  indirimGerekcesi?: string;
+  indirimGerekcesi?: string | null;
   /**
    *
    * @type {string}
    * @memberof Satis
    */
-  fiyatOnayKullaniciId?: string;
+  fiyatOnayKullaniciId?: string | null;
   /**
    * Cift yonlu bag: reversal satista orijinalin, Ters satista reversal'in id'si.
    * @type {string}
    * @memberof Satis
    */
-  tersSatisId?: string;
+  tersSatisId?: string | null;
   /**
    *
    * @type {Array<SatisKalemiSonucu>}
@@ -125,19 +125,19 @@ export interface Satis {
    * @type {Date}
    * @memberof Satis
    */
-  tamamlanmaZamaniUtc?: Date;
+  tamamlanmaZamaniUtc?: Date | null;
   /**
    *
    * @type {Date}
    * @memberof Satis
    */
-  iptalZamaniUtc?: Date;
+  iptalZamaniUtc?: Date | null;
   /**
    *
    * @type {Date}
    * @memberof Satis
    */
-  tersZamaniUtc?: Date;
+  tersZamaniUtc?: Date | null;
 }
 
 /**

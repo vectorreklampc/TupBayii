@@ -116,15 +116,15 @@ class SatisKalemiSonucu {
       tupTuruId.hashCode +
       miktar.hashCode +
       bosIadeMiktari.hashCode +
-      iadeTupTuruId.hashCode +
+      (iadeTupTuruId == null ? 0 : iadeTupTuruId.hashCode) +
       birimFiyat.hashCode +
-      listeBirimFiyati.hashCode +
+      (listeBirimFiyati == null ? 0 : listeBirimFiyati.hashCode) +
       tutar.hashCode +
       depozitoBirimTutari.hashCode +
       depozitoTutari.hashCode +
-      iadeMarka.hashCode +
-      iadeKapasiteKg.hashCode +
-      degisimSonucu.hashCode;
+      (iadeMarka == null ? 0 : iadeMarka.hashCode) +
+      (iadeKapasiteKg == null ? 0 : iadeKapasiteKg.hashCode) +
+      (degisimSonucu == null ? 0 : degisimSonucu.hashCode);
 
   factory SatisKalemiSonucu.fromJson(Map<String, dynamic> json) =>
       _$SatisKalemiSonucuFromJson(json);
