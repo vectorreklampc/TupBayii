@@ -1226,3 +1226,20 @@ acildi.
   disinda hepsinde ilgili test dustu, onun testi sonradan eklendi.
 - Merge ve CI sonucu olmadan ACCEPTED yazilmaz.
 - Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.
+
+### REVIEW (TASLAK) | TBP-126 duzeltme: POS'ta gerekcesiz indirimli taslak | 2026-12-25 | BEKLIYOR
+- Kapsam: pos_ekrani.dart _gonder/_indirimEngeli ve pos_ekrani_test.dart
+  (flutter/apps/tup_desktop).
+- Reviewer: bagimsiz subagent, 1 tur, karar ACCEPTED; P0-P2 bulgu yok. Reviewer
+  kod okudu, test kosmadi.
+- P3 (giderildi): taslakta gerekce alaninin gorunur alana kaydirildigini test
+  kanitlamiyordu -> dar pencere testi "Taslağa Kaydet" ile de kosar; kaydirma
+  kaldirilinca kirmizi. Bu test degisikligi incelemeden sonra yapildi.
+- P3 (ertelendi, onceden var): 200 karakterden uzun gerekce istemcide
+  yakalanmaz, sunucu taslakta da tamamlamada da 400 doner.
+- P3 (ertelendi, onceden var): taslakta indirim ara toplami asabilir; sunucu
+  SATIS_INDIRIM ile 422 doner, ekran nedeni gosterir.
+- Dogrulanamadi: sunucunun kuyruktan gelen satis-taslak-olustur komutunu
+  uygulama yolu izlenmedi.
+- Merge ve CI sonucu olmadan ACCEPTED yazilmaz.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.
