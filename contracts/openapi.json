@@ -2772,6 +2772,70 @@
         }
       }
     },
+    "/api/v1/kasalar": {
+      "get": {
+        "operationId": "listKasalar",
+        "summary": "Aktif kasalari subesiyle listeler; POS satis isteginde kasaId+subeId cozumlemesi icindir.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-collection": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Kasa listesi.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "pagination"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Kasa"
+                      }
+                    },
+                    "pagination": {
+                      "$ref": "#/components/schemas/Sayfalama"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      }
+    },
     "/api/v1/yonetici-dashboard": {
       "get": {
         "operationId": "getYoneticiDashboard",
@@ -4596,6 +4660,32 @@
           "musteriId": {
             "type": ["string", "null"],
             "format": "uuid"
+          }
+        }
+      },
+      "Kasa": {
+        "type": "object",
+        "required": [
+          "kasaId",
+          "ad",
+          "subeId",
+          "subeAdi"
+        ],
+        "properties": {
+          "kasaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ad": {
+            "type": "string"
+          },
+          "subeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Kasanin bagli oldugu sube; satis isteginde kasaId ile birlikte gonderilir."
+          },
+          "subeAdi": {
+            "type": "string"
           }
         }
       },

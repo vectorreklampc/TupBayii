@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using TupBayiProje.Moduller.Accounting.Altyapi;
+using TupBayiProje.Moduller.Accounting.Domain;
 using TupBayiProje.Moduller.Cylinders.Altyapi;
 using TupBayiProje.Moduller.Inventory.Altyapi;
 using TupBayiProje.Moduller.Inventory.Domain;
@@ -11,9 +13,10 @@ namespace TupBayiProje.Api;
 
 // TBP-126 / contracts openapi: POS lookup yuzeyi. Satis sozlesmesi
 // "cagiran lokasyon kimliklerini acik verir" der; bu uclar POS'un
-// tupTuruId ve lokasyon cozumlemesini yapabilmesi icin gereken
+// tupTuruId, lokasyon ve kasa cozumlemesini yapabilmesi icin gereken
 // salt-okunur katalogu sunar (tup turleri Cylinders'in, lokasyonlar
-// Inventory'nin sahibidir — uc katmani yalnizca okur).
+// Inventory'nin, kasalar Accounting'in sahibidir — uc katmani yalnizca
+// okur).
 internal static class PosUclari
 {
     private const int VarsayilanSayfaBoyutu = 50;
@@ -25,6 +28,7 @@ internal static class PosUclari
             .RequireAuthorization(OturumKimlikDogrulamaIsleyicisi.TenantOturumuPolitikasi);
         grup.MapGet("/tup-turleri", TupTurleriAsync);
         grup.MapGet("/stok-lokasyonlar", StokLokasyonlarAsync);
+        grup.MapGet("/kasalar", KasalarAsync);
     }
 
     // listTupTurleri: satis urun kartlari icin tup turu katalogu.
@@ -119,6 +123,59 @@ internal static class PosUclari
             pagination = Sayfalama(page, pageSize, toplam),
         });
     }
+
+    // listKasalar: satisin kasaId+subeId baglami. Pasif kasa elenir;
+    // sahip onu KASA_UYGUNSUZ ile reddeder. Sube yetkisi TBP-78
+    // kapsamindadir: isletmenin tum aktif kasalari gorunur.
+    private static async Task<IResult> KasalarAsync(
+        HttpContext baglam,
+        TenantBaglantiCozucusu cozucu,
+        int page = 1,
+        int pageSize = VarsayilanSayfaBoyutu)
+    {
+        if (page < 1 || pageSize is < 1 or > AzamiSayfaBoyutu)
+        {
+            return HataYaniti.Dogrulama(baglam);
+        }
+
+        var tenantBaglami = OturumKimlikDogrulamaIsleyicisi.TenantBaglami(baglam);
+        await using var kaynak = await TenantBaglantiAcAsync(tenantBaglami, cozucu, baglam.RequestAborted);
+        await using var opsDb = OpsBaglami(kaynak.Baglanti, tenantBaglami);
+        await using var db = MuhasebeBaglami(kaynak.Baglanti, tenantBaglami);
+
+        var isletmeId = await IsletmeIdAsync(opsDb, baglam.RequestAborted);
+        var sorgu = db.Kasalar.AsNoTracking()
+            .Where(kasa => kasa.IsletmeId == isletmeId && kasa.Durum == KasaDurumu.Aktif);
+        var toplam = await sorgu.CountAsync(baglam.RequestAborted);
+        var kayitlar = await sorgu
+            .OrderBy(kasa => kasa.Ad)
+            .ThenBy(kasa => kasa.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(baglam.RequestAborted);
+        var subeKimlikleri = kayitlar.Select(kasa => kasa.SubeId).Distinct().ToList();
+        var subeAdlari = await opsDb.Subeler.AsNoTracking()
+            .Where(sube => subeKimlikleri.Contains(sube.Id))
+            .ToDictionaryAsync(sube => sube.Id, sube => sube.Ad, baglam.RequestAborted);
+
+        baglam.Response.Headers.CacheControl = "no-store";
+        return Results.Json(new
+        {
+            data = kayitlar.Select(kasa => new
+            {
+                kasaId = kasa.Id,
+                kasa.Ad,
+                kasa.SubeId,
+                subeAdi = subeAdlari[kasa.SubeId],
+            }),
+            pagination = Sayfalama(page, pageSize, toplam),
+        });
+    }
+
+    private static AccountingTenantVeritabaniBaglami MuhasebeBaglami(
+        NpgsqlConnection baglanti, DogrulanmisTenantBaglami tenantBaglami) =>
+        new(new DbContextOptionsBuilder<AccountingTenantVeritabaniBaglami>()
+            .UseNpgsql(baglanti).Options, tenantBaglami);
 
     private static CylindersTenantVeritabaniBaglami CylindersBaglami(
         NpgsqlConnection baglanti, DogrulanmisTenantBaglami tenantBaglami) =>

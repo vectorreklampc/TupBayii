@@ -22,7 +22,8 @@ const beklenenOperasyonlar = {
   'kasa-day-end-count': 'submitDayEndCount', 'satis-list': 'listSales',
   'satis-get': 'getSale', 'satis-draft-complete': 'completeDraftSale',
   'satis-reverse': 'reverseSale', 'satis-tup-turleri': 'listTupTurleri',
-  'satis-stok-lokasyonlar': 'listStokLokasyonlar'
+  'satis-stok-lokasyonlar': 'listStokLokasyonlar',
+  'satis-kasalar': 'listKasalar'
 };
 const beklenenOracle = {
   login: 'TBP-260', musteri: 'TBP-261', urunFiyat: 'TBP-261', stok: 'TBP-262', satis: 'TBP-263', kasaOzeti: 'TBP-264'

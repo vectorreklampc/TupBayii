@@ -105,8 +105,43 @@ class _SahteSunucu implements HttpClientAdapter {
         'GET /api/v1/stok-lokasyonlar' => {
           'data': [
             {'stokLokasyonId': 'lok-arac', 'turu': 'ARAC', 'aracId': 'arac-1'},
+            {
+              'stokLokasyonId': 'lok-musteri',
+              'turu': 'MUSTERI',
+              'musteriId': 'musteri-1',
+            },
           ],
           'pagination': _sayfalama,
+        },
+        'GET /api/v1/kasalar' => {
+          'data': [
+            {
+              'kasaId': 'kasa-1',
+              'ad': 'Kasa 01',
+              'subeId': 'sube-1',
+              'subeAdi': 'Merkez Şube',
+            },
+          ],
+          'pagination': _sayfalama,
+        },
+        'GET /api/v1/musteriler' => {
+          'data': [
+            {
+              'musteriId': 'musteri-1',
+              'turu': 'BIREYSEL',
+              'ad': 'Ayşe Yılmaz',
+              'telefon': '05321234567',
+              'aktifMi': true,
+              'version': 1,
+            },
+          ],
+          'pagination': _sayfalama,
+        },
+        'GET /api/v1/musteriler/musteri-1/cari-ozet' => {
+          'musteriId': 'musteri-1',
+          'acikBakiye': {'tutar': '0.00', 'paraBirimi': 'TRY'},
+          'krediLimiti': {'tutar': '1000.00', 'paraBirimi': 'TRY'},
+          'krediDurumu': 'LIMIT_DAHILINDE',
         },
         _ => throw StateError('beklenmeyen istek: $yol'),
       }),
@@ -174,7 +209,7 @@ const _belirsizSonuc =
 const _tenant = '11111111-2222-3333-4444-555555555555';
 const _cihaz = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 
-/// Giris yapar, POS'u acar ve 680 TL'lik tek kalem girer.
+/// Giris yapar, POS'u acar, musteri secer ve 680 TL'lik tek kalem girer.
 Future<void> _girisYapKalemGir(
   WidgetTester tester,
   _SahteSunucu sunucu, {
@@ -220,6 +255,14 @@ Future<void> _girisYapKalemGir(
   await tester.enterText(find.byType(TextField).at(0), 'k');
   await tester.enterText(find.byType(TextField).at(1), 'p');
   await tester.tap(find.text('Giriş yap'));
+  await tester.pumpAndSettle();
+  await tester.enterText(
+    find.widgetWithText(TextField, 'Telefon ile müşteri ara'),
+    '05321234567',
+  );
+  await tester.tap(find.text('Ara'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Ayşe Yılmaz'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('+ 12 KG Ev Tüpü'));
   await tester.pump();

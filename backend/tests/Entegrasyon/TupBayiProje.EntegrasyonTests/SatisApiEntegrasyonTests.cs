@@ -40,6 +40,7 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
 {
     private const string Parola = "Guclu-Parola-42!";
     private const string SatislarYolu = "/api/v1/satislar";
+    private const string KasalarYolu = "/api/v1/kasalar";
     private const string OperatorOturumYolu = "/api/v1/operator-oturumlar";
 
     // Sozlesme desenine uyar ama numeric(19,4) sutunlarina sigmaz.
@@ -525,6 +526,96 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
             HttpMethod.Get, "/api/v1/stok-lokasyonlar?turu=MUSTERI", belirtec);
         Assert.Equal(1, (await GovdeAsync(filtreli)).GetProperty("pagination")
             .GetProperty("totalItems").GetInt32());
+    }
+
+    [Fact]
+    public async Task PosLookup_Kasalar_AktifKasalariSubesiyleListeler()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+        var arkaKasaId = await ortam.KasaEkleAsync(f, "Arka Kasa");
+        await ortam.KasaEkleAsync(f, "Eski Kasa", pasif: true);
+
+        using var yanit = await ortam.IstekAsync(HttpMethod.Get, KasalarYolu, belirtec);
+
+        Assert.Equal(HttpStatusCode.OK, yanit.StatusCode);
+        var govde = await GovdeAsync(yanit);
+        var kasalar = govde.GetProperty("data").EnumerateArray().ToList();
+        Assert.Equal(
+            [arkaKasaId, f.KasaId],
+            kasalar.Select(kasa => kasa.GetProperty("kasaId").GetGuid()));
+        Assert.Equal(2, govde.GetProperty("pagination").GetProperty("totalItems").GetInt32());
+        Assert.Equal("POS Kasa", kasalar[1].GetProperty("ad").GetString());
+        Assert.Equal(f.SubeId, kasalar[1].GetProperty("subeId").GetGuid());
+        Assert.Equal("Merkez Sube", kasalar[1].GetProperty("subeAdi").GetString());
+        Assert.All(kasalar, kasa => SozlesmeSemasi.UygunOlmali("Kasa", kasa));
+
+        using var gecersizSayfa = await ortam.IstekAsync(
+            HttpMethod.Get, $"{KasalarYolu}?page=0", belirtec);
+        await HataDogrulaAsync(gecersizSayfa, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+    }
+
+    // POS'un izledigi yol: kasaId+subeId yalniz lookup yanitindan alinir
+    // ve satis kopru satiri o kasaya yazilir (sozlesme 2.5).
+    [Fact]
+    public async Task PosLookup_KasalardanAlinanBaglamla_NakitSatisTamamlanir()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+        using var kasalar = await ortam.IstekAsync(HttpMethod.Get, KasalarYolu, belirtec);
+        Assert.Equal(HttpStatusCode.OK, kasalar.StatusCode);
+        var kasa = Assert.Single(
+            (await GovdeAsync(kasalar)).GetProperty("data").EnumerateArray());
+        var kasaId = kasa.GetProperty("kasaId").GetGuid();
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec,
+            SatisIstegi(f with { KasaId = kasaId, SubeId = kasa.GetProperty("subeId").GetGuid() }),
+            "sat-lookup-kasa");
+
+        Assert.Equal(HttpStatusCode.Created, yanit.StatusCode);
+        Assert.Equal(
+            "1",
+            await TekDegerSorAsync(
+                f.TenantDize,
+                $"SELECT count(*) FROM tup.kasa_hareket " +
+                $"WHERE kasa_id = '{kasaId}' AND turu = 'SatisTahsilat'"));
+    }
+
+    [Fact]
+    public async Task PosLookup_Kasalar_BaskaTenantinKasasiniGostermez()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var ilkBelirtec = await ortam.KullaniciOturumuAcAsync("pos.ilk");
+        var ilk = await ortam.SatisFiksturuKurAsync();
+        ortam.YeniTenantaGec();
+        var ikinciBelirtec = await ortam.KullaniciOturumuAcAsync("pos.ikinci");
+        var ikinci = await ortam.SatisFiksturuKurAsync();
+        Assert.NotEqual(ilk.TenantDize, ikinci.TenantDize);
+
+        foreach (var (belirtec, beklenen) in new[]
+            { (ilkBelirtec, ilk.KasaId), (ikinciBelirtec, ikinci.KasaId) })
+        {
+            using var yanit = await ortam.IstekAsync(HttpMethod.Get, KasalarYolu, belirtec);
+            Assert.Equal(HttpStatusCode.OK, yanit.StatusCode);
+            var kasa = Assert.Single(
+                (await GovdeAsync(yanit)).GetProperty("data").EnumerateArray());
+            Assert.Equal(beklenen, kasa.GetProperty("kasaId").GetGuid());
+        }
+    }
+
+    [Fact]
+    public async Task PosLookup_Kasalar_OperatorBelteci_403()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        await ortam.OperatorEkleAsync("pos.operator");
+        var operatorBelirtec = await ortam.OperatorOturumuAcAsync("pos.operator");
+
+        using var yanit = await ortam.IstekAsync(HttpMethod.Get, KasalarYolu, operatorBelirtec);
+
+        await HataDogrulaAsync(yanit, HttpStatusCode.Forbidden, "FORBIDDEN");
     }
 
     [Fact]
@@ -1121,6 +1212,28 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
                 OperatorOturumYolu, new { kullaniciAdi, parola = Parola });
             Assert.Equal(HttpStatusCode.Created, yanit.StatusCode);
             return (await GovdeAsync(yanit)).GetProperty("accessToken").GetString()!;
+        }
+
+        // Sonraki oturum ve fikstur ayni master DB'de yeni tenant'ta acilir.
+        public void YeniTenantaGec() => _hazirlik = null;
+
+        public async Task<Guid> KasaEkleAsync(SatisFiksturu f, string ad, bool pasif = false)
+        {
+            var isletmeId = Guid.Parse(await TekDegerSorAsync(
+                f.TenantDize, "SELECT id FROM tup.isletme"));
+            var kasa = Kasa.Olustur(isletmeId, f.SubeId, ad, Simdi);
+            if (pasif)
+            {
+                kasa.Pasiflestir(Simdi);
+            }
+
+            await using var acc = new AccountingTenantVeritabaniBaglami(
+                new DbContextOptionsBuilder<AccountingTenantVeritabaniBaglami>()
+                    .UseNpgsql(f.TenantDize).Options,
+                (await TenantHazirlaAsync()).TenantBaglami);
+            acc.Kasalar.Add(kasa);
+            await acc.SaveChangesAsync();
+            return kasa.Id;
         }
 
         // Satis fiksturu: isletme + ayarlar, depo/arac/musteri lokasyonlari,
