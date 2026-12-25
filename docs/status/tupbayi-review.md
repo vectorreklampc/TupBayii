@@ -1178,3 +1178,27 @@ acildi.
   9bdcfa8 uzerinde yeniden kosuldu, yesil.
 - ACCEPTED icin acik kapi: bu isin PR'inda CI'nin tam entegrasyon paketi.
 - Kanit: tupbayi-handoff.md, ayni konulu WORK_DONE taslagi.
+
+### REVIEW (TASLAK) | TBP-162: POS gonderim oncesi kayit | 2026-12-25 | BEKLIYOR
+- Kapsam: `tup_database` bekleyen gonderim tablosu/deposu ve v6 migration,
+  `tup_desktop` gonderim akisi ve "Sonucu bilinmeyen satış" karti.
+- Reviewer: bagimsiz subagent, 2 tur. 1. tur REQUEST_CHANGES, 2. tur ACCEPTED'a
+  uygun. 2. turdan sonraki duzeltmeler ve PR #155 ile birlestirme ayrica
+  incelenmedi, testle kanitli.
+- 1. tur (hepsi giderildi, testler once kirmizi): reddedilen ve yerelde
+  silinemeyen kayit hem formda hem kartta kalip iki anahtarla iki kez
+  gonderilebiliyordu; sunucuda iptal edilmis satis "Satış tamamlandı"
+  gorunuyordu; ikinci pencere yaniltici mesajla kilitleniyordu; sahte depo
+  anahtar tekilligini uygulamiyordu; yarim kalan sema kurulumu dosyayi
+  acilamaz birakiyordu; kapatma yazilirken yeniden gonderim acikti; kapali
+  ekranda yazim hatasi yutuluyordu.
+- 2. tur (giderildi): baska pencerede kapatilan kayit buradan gonderilip ikinci
+  satis uretebiliyordu -> gondermeden once acik kayit yeniden okunur; iptal
+  edilmis taslagin metni; kapali ekran yazim hatasinin testi.
+- 2. tur (ertelendi, cift satis uretmez): iki pencereli yarista ilk gonderimde
+  409 alan form ve yazip hata donen yerel yazim, POS yeniden acilana kadar
+  satisi kilitler.
+- Reviewer 1. tur duzeltmelerini tek tek geri aldi; kapali ekran yazim hatasi
+  disinda hepsinde ilgili test dustu, onun testi sonradan eklendi.
+- Merge ve CI sonucu olmadan ACCEPTED yazilmaz.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.

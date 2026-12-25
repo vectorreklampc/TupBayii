@@ -13,10 +13,13 @@ dependencies:
   flutter:
     sdk: flutter
   material_ui: ^1.14.0
+  path_provider: ^2.1.6
   tup_api:
     path: ../../packages/tup_api
   tup_auth:
     path: ../../packages/tup_auth
+  tup_database:
+    path: ../../packages/tup_database
   tup_design_system:
     path: ../../packages/tup_design_system
   tup_sync:

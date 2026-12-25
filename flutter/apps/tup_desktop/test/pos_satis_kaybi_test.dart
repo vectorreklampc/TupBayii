@@ -12,8 +12,10 @@ import 'package:tup_auth/tup_auth.dart';
 import 'package:tup_desktop/pos/pos_ekrani.dart';
 import 'package:tup_sync/tup_sync.dart';
 
+import 'sahte_bekleyenler.dart';
+
 /// TBP-162: ag hatasi alan satis sessizce kaybolmaz — ya kuyruktadir ya da
-/// kullanici acik bir hata gorur. Cikis, gercek giris kabugu ve oturum
+/// sonucu netlesene kadar cihazda durur ve kullaniciya gosterilir. Cikis, gercek giris kabugu ve oturum
 /// yoneticisi uzerinden yapilir.
 const _satisYolu = 'POST /api/v1/satislar';
 const _cikisYolu = 'DELETE /api/v1/oturumlar/mevcut';
@@ -29,8 +31,9 @@ class _SahteSunucu implements HttpClientAdapter {
   ({int durum, String tur, String govde})? satisYaniti;
   var cikisBekletme = Completer<void>()..complete();
 
-  /// Acilista oturum sahibi okunamaz; kuyruk zarfi uretilemez.
+  /// Acilista oturum sahibi okunamaz; satis kaydi kimseye baglanamaz.
   var oturumSahibiOkunamaz = false;
+  var kullaniciId = _kasiyer;
 
   static const _sayfalama = {
     'page': 1,
@@ -84,7 +87,7 @@ class _SahteSunucu implements HttpClientAdapter {
         },
         'GET /api/v1/oturumlar/mevcut' => {
           'oturumId': 'o1',
-          'kullaniciId': '12345678-9abc-4ef0-9234-56789abcdef0',
+          'kullaniciId': kullaniciId,
           'sonaErmeZamaniUtc': sonaErme,
         },
         _cikisYolu => {
@@ -201,23 +204,65 @@ class _SilinemeyenOturumDeposu extends FlutterSecureStorage {
 }
 
 /// Yanitsiz istekte sunucu satisi islemis olabilir; satisi bastan girmek
-/// ikinci kayit uretir, bu yuzden her uyari bunu soyler.
-const _belirsizSonuc =
-    'sunucuya işlenmiş olabilir; değiştirmeden ve ekrandan çıkmadan '
-    'yeniden deneyin.';
+/// ikinci kayit uretir, bu yuzden kart bunu soyler.
+const _belirsizSonuc = 'sunucuya işlenmiş olabilir';
+
+const _kasiyer = '12345678-9abc-4ef0-9234-56789abcdef0';
+const _digerKasiyer = '99999999-9abc-4ef0-9234-56789abcdef0';
+
+const _satisKarti = 'Sonucu bilinmeyen satış';
+const _yenidenGonder = 'Yeniden gönder';
+const _kaydiKapat = 'Kaydı kapat';
+
+const _para = {'tutar': '680.00', 'paraBirimi': 'TRY'};
+const _sifir = {'tutar': '0.00', 'paraBirimi': 'TRY'};
+final _kabul = (
+  durum: 201,
+  tur: 'application/json',
+  govde: jsonEncode({
+    'satisId': 'satis-1',
+    'belgeNo': 'SAT-2026-000184',
+    'durum': 'TAMAMLANDI',
+    'genelToplam': _para,
+    'indirimTutari': _sifir,
+    'kalemler': [
+      {
+        'sira': 1,
+        'tupTuruId': 'tur-1',
+        'miktar': 1,
+        'bosIadeMiktari': 0,
+        'birimFiyat': _para,
+        'tutar': _para,
+        'depozitoBirimTutari': _sifir,
+        'depozitoTutari': _sifir,
+      },
+    ],
+    'odemeler': [
+      {'sira': 1, 'odemeTuru': 'NAKIT', 'tutar': _para},
+    ],
+    'olusturmaZamaniUtc': '2026-01-01T00:00:00Z',
+  }),
+);
+
+({int durum, String tur, String govde}) _ret(int durum, String kod) =>
+    (durum: durum, tur: 'application/json', govde: jsonEncode({'code': kod}));
 
 const _tenant = '11111111-2222-3333-4444-555555555555';
 const _cihaz = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 
-/// Giris yapar, POS'u acar, musteri secer ve 680 TL'lik tek kalem girer.
-Future<void> _girisYapKalemGir(
+/// Uygulamayi bastan acar, giris yapar ve POS'a gelir. Ayni [bekleyenler]
+/// ile yeniden cagirmak uygulamanin kapatilip acilmasidir.
+Future<void> _posAc(
   WidgetTester tester,
   _SahteSunucu sunucu, {
+  required SahteBekleyenler bekleyenler,
   _SahteDepo? depo,
   FlutterSecureStorage oturumDeposu = const FlutterSecureStorage(),
+  Size yuzey = const Size(1600, 900),
 }) async {
+  await tester.pumpWidget(const SizedBox());
   FlutterSecureStorage.setMockInitialValues({});
-  tester.view.physicalSize = const Size(1600, 900);
+  tester.view.physicalSize = yuzey;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   final api = DefaultApi(
@@ -246,6 +291,7 @@ Future<void> _girisYapKalemGir(
           api: api,
           oturum: oturum,
           onCikis: cikisYap,
+          bekleyenler: bekleyenler,
           senkron: senkron,
         ),
       ),
@@ -256,6 +302,10 @@ Future<void> _girisYapKalemGir(
   await tester.enterText(find.byType(TextField).at(1), 'p');
   await tester.tap(find.text('Giriş yap'));
   await tester.pumpAndSettle();
+}
+
+/// Musteri secer ve tek kalem girer; musterisiz satis tamamlanmaz.
+Future<void> _kalemGir(WidgetTester tester, {String fiyat = '680'}) async {
   await tester.enterText(
     find.widgetWithText(TextField, 'Telefon ile müşteri ara'),
     '05321234567',
@@ -268,9 +318,43 @@ Future<void> _girisYapKalemGir(
   await tester.pump();
   await tester.enterText(
     find.widgetWithText(TextField, 'Birim fiyat ₺'),
-    '680',
+    fiyat,
   );
   await tester.pump();
+}
+
+/// Giris yapar, POS'u acar, musteri secer ve 680 TL'lik tek kalem girer.
+Future<void> _girisYapKalemGir(
+  WidgetTester tester,
+  _SahteSunucu sunucu, {
+  SahteBekleyenler? bekleyenler,
+  _SahteDepo? depo,
+  FlutterSecureStorage oturumDeposu = const FlutterSecureStorage(),
+}) async {
+  await _posAc(
+    tester,
+    sunucu,
+    bekleyenler: bekleyenler ?? SahteBekleyenler(),
+    depo: depo,
+    oturumDeposu: oturumDeposu,
+  );
+  await _kalemGir(tester);
+}
+
+Future<void> _bas(WidgetTester tester, String dugme) async {
+  await tester.tap(find.text(dugme).hitTestable());
+  await tester.pumpAndSettle();
+}
+
+/// Cihazdaki kayit, sunucuya giden istegin anahtarini ve govdesini tasir.
+void _kayitGonderilenIstektir(
+  SahteBekleyenler bekleyenler,
+  _SahteSunucu sunucu,
+) {
+  final kayit = bekleyenler.satirlar.values.single;
+  expect(kayit.kullaniciId, _kasiyer);
+  expect(kayit.idempotencyKey, sunucu.satisAnahtarlari.last);
+  expect(jsonDecode(kayit.istekJson), sunucu.satisGovdeleri.last);
 }
 
 /// Suren istek dondurucu gosterdiginden `pumpAndSettle` bitmez; bekleyen
@@ -293,8 +377,14 @@ void main() {
   testWidgets('satis gonderilirken Cikis ekrani kapatmaz; ag hatasindaki satis '
       'kuyruga girer', (tester) async {
     final depo = _SahteDepo();
+    final bekleyenler = SahteBekleyenler();
     final sunucu = _SahteSunucu()..satisBekletme = Completer();
-    await _girisYapKalemGir(tester, sunucu, depo: depo);
+    await _girisYapKalemGir(
+      tester,
+      sunucu,
+      depo: depo,
+      bekleyenler: bekleyenler,
+    );
 
     await tester.tap(find.text('Satışı Tamamla'));
     await tester.pump();
@@ -304,6 +394,9 @@ void main() {
     await tester.pumpAndSettle();
 
     _zarfGonderilenIstektir(depo, sunucu);
+    // Istegi artik zarf tasir; ayni satis iki yerden gonderilmez.
+    expect(bekleyenler.satirlar, isEmpty);
+    expect(find.text(_satisKarti), findsNothing);
     expect(find.text('Çevrimdışı kuyruğa alındı'), findsOneWidget);
     expect(sunucu.istekler, isNot(contains(_cikisYolu)));
 
@@ -382,18 +475,25 @@ void main() {
     _zarfGonderilenIstektir(depo, sunucu);
   });
 
-  for (final (durum, depo, sahipOkunamaz, beklenen) in [
-    ('kuyruga yazilamayan', _SahteDepo()..bozuk = true, false, isStateError),
-    ('oturum sahibi bilinmeyen', _SahteDepo(), true, isStateError),
-    ('kuyrugu bagli olmayan', null, false, isA<DioException>()),
+  // Reddi de kimse gormedi: kayit durur, kasiyer nedeni sonraki acilista
+  // yeniden gondererek ogrenir.
+  for (final (durum, depo, yanit, beklenen) in [
+    ('kuyruga yazilamayan', _SahteDepo()..bozuk = true, null, isStateError),
+    ('kuyrugu bagli olmayan', null, null, isA<DioException>()),
+    ('reddedilen', null, _ret(422, 'SATIS_ODEME'), isA<DioException>()),
   ]) {
-    testWidgets('ekran kapaliyken $durum satisin hatasi yutulmaz', (
-      tester,
-    ) async {
+    testWidgets('ekran kapaliyken $durum satisin hatasi yutulmaz, satis '
+        'sonraki acilista gorunur', (tester) async {
+      final bekleyenler = SahteBekleyenler();
       final sunucu = _SahteSunucu()
         ..satisBekletme = Completer()
-        ..oturumSahibiOkunamaz = sahipOkunamaz;
-      await _girisYapKalemGir(tester, sunucu, depo: depo);
+        ..satisYaniti = yanit;
+      await _girisYapKalemGir(
+        tester,
+        sunucu,
+        depo: depo,
+        bekleyenler: bekleyenler,
+      );
 
       // Yakalanmayan hata testi bitirir; burada dokunusun kendi bolgesinde
       // toplanir.
@@ -408,6 +508,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(yayilan, [beklenen]);
+      _kayitGonderilenIstektir(bekleyenler, sunucu);
+
+      await _posAc(tester, sunucu, bekleyenler: bekleyenler);
+      expect(find.text(_satisKarti), findsOneWidget);
     });
   }
 
@@ -432,31 +536,431 @@ void main() {
     });
   }
 
-  for (final (durum, depo, uyari) in [
-    ('kuyruk bagli degilken', null, 'Satışın sonucu bilinmiyor'),
+  for (final (dugme, baslik, kart, sonuc) in [
     (
-      'oturum sahibi bilinmezken',
-      _SahteDepo(),
-      'Oturum sahibi doğrulanamadı; satış kuyruğa alınamadı.',
+      'Satışı Tamamla',
+      'Satışın sonucu bilinmiyor',
+      _satisKarti,
+      'Satış tamamlandı',
+    ),
+    (
+      'Taslağa Kaydet',
+      'Taslağın sonucu bilinmiyor',
+      'Sonucu bilinmeyen taslak',
+      'Taslak kaydedildi',
     ),
   ]) {
-    testWidgets('$durum yanitsiz satisin sonucu belirsiz gosterilir; yeniden '
-        'deneme ayni anahtari kullanir', (tester) async {
-      final sunucu = _SahteSunucu()..oturumSahibiOkunamaz = true;
-      await _girisYapKalemGir(tester, sunucu, depo: depo);
+    testWidgets('yanitsiz "$dugme" uygulama yeniden acilinca ayni anahtar ve '
+        'govdeyle gonderilir', (tester) async {
+      final bekleyenler = SahteBekleyenler();
+      final sunucu = _SahteSunucu();
+      await _girisYapKalemGir(tester, sunucu, bekleyenler: bekleyenler);
 
-      await tester.tap(find.text('Satışı Tamamla'));
-      await tester.pumpAndSettle();
-
-      expect(find.textContaining(uyari), findsOneWidget);
+      await _bas(tester, dugme);
+      expect(find.text(baslik), findsOneWidget);
+      expect(find.text(kart), findsOneWidget);
+      expect(find.text('25.12 14:32 • 1 kalem • ₺680'), findsOneWidget);
       expect(find.textContaining(_belirsizSonuc), findsOneWidget);
+      // Satis kartta durur; form ikinci kez gonderilemesin diye bosalir.
+      expect(find.widgetWithText(TextField, 'Birim fiyat ₺'), findsNothing);
+      _kayitGonderilenIstektir(bekleyenler, sunucu);
 
-      await tester.tap(find.text('Satışı Tamamla'));
-      await tester.pumpAndSettle();
+      await _posAc(tester, sunucu, bekleyenler: bekleyenler);
+      expect(find.text(kart), findsOneWidget);
+      expect(find.text('25.12 14:32 • 1 kalem • ₺680'), findsOneWidget);
+
+      sunucu.satisYaniti = _kabul;
+      await _bas(tester, _yenidenGonder);
       expect(sunucu.satisAnahtarlari, hasLength(2));
       expect(sunucu.satisAnahtarlari.toSet(), hasLength(1));
+      expect(sunucu.satisGovdeleri.last, sunucu.satisGovdeleri.first);
+      expect(find.text(sonuc), findsOneWidget);
+      expect(find.text(kart), findsNothing);
+      expect(bekleyenler.satirlar, isEmpty);
+    });
+
+    testWidgets('"$dugme" cihaza yazilamazsa sunucuya gonderilmez', (
+      tester,
+    ) async {
+      final bekleyenler = SahteBekleyenler()..yazilamaz = true;
+      final sunucu = _SahteSunucu()..satisYaniti = _kabul;
+      await _girisYapKalemGir(tester, sunucu, bekleyenler: bekleyenler);
+
+      await _bas(tester, dugme);
+      expect(sunucu.istekler, isNot(contains(_satisYolu)));
+      expect(find.textContaining('sunucuya gönderilmedi'), findsOneWidget);
+      expect(find.text('₺680'), findsWidgets);
+
+      bekleyenler.yazilamaz = false;
+      await _bas(tester, dugme);
+      expect(find.text(sonuc), findsOneWidget);
+      expect(bekleyenler.satirlar, isEmpty);
     });
   }
+
+  testWidgets('kayit, istek sonuclanmadan once cihazdadir', (tester) async {
+    final bekleyenler = SahteBekleyenler();
+    final sunucu = _SahteSunucu()..satisBekletme = Completer();
+    await _girisYapKalemGir(tester, sunucu, bekleyenler: bekleyenler);
+
+    await tester.tap(find.text('Satışı Tamamla'));
+    await _ilerlet(tester);
+    _kayitGonderilenIstektir(bekleyenler, sunucu);
+
+    sunucu.satisBekletme.complete();
+    await tester.pumpAndSettle();
+  });
+
+  // Ilk gonderim islenmis olabilir: sonraki ret onu islenmemis kilmaz.
+  for (final (yanit, neden) in [
+    (_ret(401, 'UNAUTHORIZED'), 'UNAUTHORIZED'),
+    (_ret(422, 'STOK_YETERSIZ'), 'Araçta yeterli dolu tüp yok.'),
+    (null, 'bağlanılamadı'),
+  ]) {
+    testWidgets('yeniden gonderimde "$neden" kaydi silmez', (tester) async {
+      final bekleyenler = SahteBekleyenler();
+      final sunucu = _SahteSunucu();
+      await _girisYapKalemGir(tester, sunucu, bekleyenler: bekleyenler);
+      await _bas(tester, 'Satışı Tamamla');
+
+      sunucu.satisYaniti = yanit;
+      await _bas(tester, _yenidenGonder);
+
+      expect(sunucu.satisAnahtarlari, hasLength(2));
+      expect(find.textContaining(neden), findsOneWidget);
+      expect(find.text(_satisKarti), findsOneWidget);
+      expect(find.text(_yenidenGonder).hitTestable(), findsOneWidget);
+      _kayitGonderilenIstektir(bekleyenler, sunucu);
+    });
+  }
+
+  testWidgets('sonucu bilinmeyen satis varken yeni satis gonderilmez; yeniden '
+      'gonderim yeni sepeti bozmaz', (tester) async {
+    final sunucu = _SahteSunucu();
+    await _girisYapKalemGir(tester, sunucu);
+    await _bas(tester, 'Satışı Tamamla');
+    await _kalemGir(tester, fiyat: '700');
+
+    for (final dugme in ['Satışı Tamamla', 'Taslağa Kaydet']) {
+      await _bas(tester, dugme);
+      expect(sunucu.satisAnahtarlari, hasLength(1));
+      expect(find.textContaining('Önce sonucu bilinmeyen'), findsOneWidget);
+    }
+
+    sunucu.satisYaniti = _kabul;
+    await _bas(tester, _yenidenGonder);
+    expect(find.text('₺700'), findsWidgets);
+
+    await _bas(tester, 'Satışı Tamamla');
+    expect(sunucu.satisAnahtarlari, hasLength(3));
+    expect(sunucu.satisAnahtarlari.toSet(), hasLength(2));
+  });
+
+  testWidgets('kayit yalniz onayla kapanir, satiri cihazda kalir ve yeni satis '
+      'yeni anahtarla gider', (tester) async {
+    final bekleyenler = SahteBekleyenler();
+    final sunucu = _SahteSunucu();
+    await _girisYapKalemGir(tester, sunucu, bekleyenler: bekleyenler);
+    await _bas(tester, 'Satışı Tamamla');
+
+    await _bas(tester, _kaydiKapat);
+    expect(find.textContaining('ikinci kayıt oluşturabilir'), findsOneWidget);
+    await _bas(tester, 'Vazgeç');
+    expect(find.text(_satisKarti), findsOneWidget);
+    expect(bekleyenler.satirlar.values.single.kapatmaZamani, isNull);
+
+    await _bas(tester, _kaydiKapat);
+    await _bas(tester, 'Kapat');
+    expect(find.text(_satisKarti), findsNothing);
+    expect(bekleyenler.satirlar.values.single.kapatmaZamani, isNotNull);
+    expect(sunucu.satisAnahtarlari, hasLength(1));
+
+    sunucu.satisYaniti = _kabul;
+    await _kalemGir(tester);
+    await _bas(tester, 'Satışı Tamamla');
+    expect(find.text('Satış tamamlandı'), findsOneWidget);
+    expect(sunucu.satisAnahtarlari.toSet(), hasLength(2));
+  });
+
+  testWidgets('yeniden gonderimle ayni karede basilan "Kaydı kapat" islenmez', (
+    tester,
+  ) async {
+    final bekleyenler = SahteBekleyenler();
+    final sunucu = _SahteSunucu();
+    await _girisYapKalemGir(tester, sunucu, bekleyenler: bekleyenler);
+    await _bas(tester, 'Satışı Tamamla');
+
+    sunucu.satisYaniti = _kabul;
+    await tester.tap(find.text(_yenidenGonder));
+    await tester.tap(find.text(_kaydiKapat));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kayıt kapatılsın mı?'), findsNothing);
+    expect(find.text('Satış tamamlandı'), findsOneWidget);
+    expect(bekleyenler.satirlar, isEmpty);
+  });
+
+  testWidgets('kapatma yazilirken yeniden gonderilemez', (tester) async {
+    final bekleyenler = SahteBekleyenler()..kapatBekletme = Completer();
+    final sunucu = _SahteSunucu();
+    await _girisYapKalemGir(tester, sunucu, bekleyenler: bekleyenler);
+    await _bas(tester, 'Satışı Tamamla');
+
+    await _bas(tester, _kaydiKapat);
+    await tester.tap(find.text('Kapat'));
+    await _ilerlet(tester);
+    await tester.tap(find.text(_yenidenGonder));
+    await _ilerlet(tester);
+    expect(sunucu.satisAnahtarlari, hasLength(1));
+
+    bekleyenler.kapatBekletme.complete();
+    await tester.pumpAndSettle();
+    expect(find.text(_satisKarti), findsNothing);
+  });
+
+  testWidgets('kapatma cihaza yazilamazsa kart acik kalir', (tester) async {
+    final bekleyenler = SahteBekleyenler();
+    await _girisYapKalemGir(tester, _SahteSunucu(), bekleyenler: bekleyenler);
+    await _bas(tester, 'Satışı Tamamla');
+
+    bekleyenler.yazilamaz = true;
+    await _bas(tester, _kaydiKapat);
+    await _bas(tester, 'Kapat');
+    expect(find.text('Kayıt kapatılamadı'), findsOneWidget);
+    expect(find.text(_satisKarti), findsOneWidget);
+  });
+
+  testWidgets(
+    'baska kasiyerin kaydi ayrintisiz bildirilir, satisi engellemez',
+    (tester) async {
+      final bekleyenler = SahteBekleyenler();
+      final sunucu = _SahteSunucu();
+      await _girisYapKalemGir(tester, sunucu, bekleyenler: bekleyenler);
+      await _bas(tester, 'Satışı Tamamla');
+
+      sunucu
+        ..kullaniciId = _digerKasiyer
+        ..satisYaniti = _kabul;
+      await _posAc(tester, sunucu, bekleyenler: bekleyenler);
+      expect(find.text(_satisKarti), findsNothing);
+      expect(find.text(_yenidenGonder), findsNothing);
+      expect(find.textContaining('₺680'), findsNothing);
+      expect(find.textContaining('başka bir kullanıcının'), findsOneWidget);
+
+      await _kalemGir(tester);
+      await _bas(tester, 'Satışı Tamamla');
+      expect(find.text('Satış tamamlandı'), findsOneWidget);
+      expect(bekleyenler.satirlar.values.single.kullaniciId, _kasiyer);
+    },
+  );
+
+  for (final (durum, boz)
+      in <(String, void Function(_SahteSunucu, SahteBekleyenler, bool))>[
+        ('oturum sahibi', (s, _, bozuk) => s.oturumSahibiOkunamaz = bozuk),
+        ('cihaz kaydi', (_, b, bozuk) => b.okunamaz = bozuk),
+      ]) {
+    testWidgets('$durum okunamazsa POS acilmaz, yeniden denenebilir', (
+      tester,
+    ) async {
+      final bekleyenler = SahteBekleyenler();
+      final sunucu = _SahteSunucu();
+      boz(sunucu, bekleyenler, true);
+      await _posAc(tester, sunucu, bekleyenler: bekleyenler);
+      expect(find.text('POS verileri yüklenemedi'), findsOneWidget);
+      expect(find.text('Satışı Tamamla'), findsNothing);
+
+      boz(sunucu, bekleyenler, false);
+      await _bas(tester, 'Yeniden dene');
+      expect(find.text('Satışı Tamamla'), findsOneWidget);
+    });
+  }
+
+  // Silinemeyen kayit yeni satisi engeller; gizli kalirsa kasiyer nedenini
+  // goremez. Ayni satis formda da kalirsa iki anahtarla iki kez gonderilir.
+  for (final (yanit, baslik) in [
+    (_kabul, 'Satış tamamlandı'),
+    (_ret(422, 'SATIS_ODEME'), 'Satış tamamlanamadı'),
+  ]) {
+    testWidgets('"$baslik" sonrasi silinemeyen kayit formdan karta gecer ve '
+        'kapatilabilir', (tester) async {
+      final bekleyenler = SahteBekleyenler()..silinemez = true;
+      final sunucu = _SahteSunucu()..satisYaniti = yanit;
+      await _girisYapKalemGir(tester, sunucu, bekleyenler: bekleyenler);
+
+      await _bas(tester, 'Satışı Tamamla');
+      expect(find.text(baslik), findsOneWidget);
+      expect(find.text(_satisKarti), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Birim fiyat ₺'), findsNothing);
+
+      bekleyenler.silinemez = false;
+      await _bas(tester, _kaydiKapat);
+      await _bas(tester, 'Kapat');
+      sunucu.satisYaniti = _kabul;
+      await _kalemGir(tester);
+      await _bas(tester, 'Satışı Tamamla');
+      expect(find.text('Satış tamamlandı'), findsOneWidget);
+      expect(find.text(_satisKarti), findsNothing);
+    });
+  }
+
+  // Sunucu ayni anahtarda kaydin bugunku halini doner; kart gunler sonra
+  // acilmis olabilir.
+  for (final (dugme, durum, baslik, yanlis) in [
+    ('Satışı Tamamla', 'IPTAL', 'Satış iptal edilmiş', 'Satış tamamlandı'),
+    ('Satışı Tamamla', 'TERS', 'Satış iptal edilmiş', 'Satış tamamlandı'),
+    ('Taslağa Kaydet', 'IPTAL', 'Taslak iptal edilmiş', 'Taslak kaydedildi'),
+  ]) {
+    testWidgets('"$dugme" kaydi yeniden gonderildiginde sunucuda $durum ise '
+        '"$baslik" gorunur', (tester) async {
+      final bekleyenler = SahteBekleyenler();
+      final sunucu = _SahteSunucu();
+      await _girisYapKalemGir(tester, sunucu, bekleyenler: bekleyenler);
+      await _bas(tester, dugme);
+
+      sunucu.satisYaniti = (
+        durum: 201,
+        tur: _kabul.tur,
+        govde: _kabul.govde.replaceFirst('TAMAMLANDI', durum),
+      );
+      await _bas(tester, _yenidenGonder);
+
+      expect(find.text(yanlis), findsNothing);
+      expect(find.text(baslik), findsOneWidget);
+      expect(find.text(_yenidenGonder), findsNothing);
+      expect(bekleyenler.satirlar, isEmpty);
+    });
+  }
+
+  // Kapatan kasiyer satisi bastan girmis olabilir; eski kart gonderilirse
+  // satis ikinci kez islenir ve kapatma izi silinir.
+  testWidgets('baska pencerede kapatilan kayit buradan gonderilmez', (
+    tester,
+  ) async {
+    final bekleyenler = SahteBekleyenler();
+    final sunucu = _SahteSunucu();
+    await _girisYapKalemGir(tester, sunucu, bekleyenler: bekleyenler);
+    await _bas(tester, 'Satışı Tamamla');
+    await bekleyenler.kapat(bekleyenler.satirlar.keys.single);
+
+    sunucu.satisYaniti = _kabul;
+    await _bas(tester, _yenidenGonder);
+
+    expect(sunucu.satisAnahtarlari, hasLength(1));
+    expect(find.textContaining('başka bir pencerede'), findsOneWidget);
+    expect(find.text(_satisKarti), findsNothing);
+    expect(bekleyenler.satirlar.values.single.kapatmaZamani, isNotNull);
+  });
+
+  testWidgets('yeniden gonderirken cihaz kaydi okunamazsa istek gitmez, kart '
+      'kalir', (tester) async {
+    final bekleyenler = SahteBekleyenler();
+    final sunucu = _SahteSunucu();
+    await _girisYapKalemGir(tester, sunucu, bekleyenler: bekleyenler);
+    await _bas(tester, 'Satışı Tamamla');
+
+    bekleyenler.okunamaz = true;
+    await _bas(tester, _yenidenGonder);
+
+    expect(sunucu.satisAnahtarlari, hasLength(1));
+    expect(find.text('Kayıt gönderilmedi'), findsOneWidget);
+    expect(find.text(_satisKarti), findsOneWidget);
+  });
+
+  testWidgets('ekran kapaliyken cihaza yazilamayan satisin hatasi yutulmaz', (
+    tester,
+  ) async {
+    final bekleyenler = SahteBekleyenler()
+      ..yazilamaz = true
+      ..acBekletme = Completer();
+    final sunucu = _SahteSunucu();
+    await _girisYapKalemGir(tester, sunucu, bekleyenler: bekleyenler);
+
+    final yayilan = <Object>[];
+    await runZonedGuarded(
+      () => tester.tap(find.text('Satışı Tamamla')),
+      (hata, _) => yayilan.add(hata),
+    );
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+    bekleyenler.acBekletme.complete();
+    await tester.pumpAndSettle();
+
+    expect(yayilan, [isStateError]);
+    expect(sunucu.istekler, isNot(contains(_satisYolu)));
+  });
+
+  testWidgets('baska pencerede acilan kayit bu pencerede de karta gelir', (
+    tester,
+  ) async {
+    final bekleyenler = SahteBekleyenler();
+    final sunucu = _SahteSunucu();
+    await _girisYapKalemGir(tester, sunucu, bekleyenler: bekleyenler);
+    await bekleyenler.ac(
+      kullaniciId: _kasiyer,
+      idempotencyKey: 'diger-pencere',
+      istekJson: '{"kalemler":[]}',
+    );
+
+    await _bas(tester, 'Satışı Tamamla');
+
+    expect(sunucu.istekler, isNot(contains(_satisYolu)));
+    expect(find.text(_satisKarti), findsOneWidget);
+    expect(find.textContaining('Önce sonucu bilinmeyen'), findsOneWidget);
+    // Bu penceredeki satis hic gonderilmedi; formda kalir.
+    expect(find.text('₺680'), findsWidgets);
+  });
+
+  testWidgets('icerigi okunamayan kayit gonderilmez ama kapatilabilir', (
+    tester,
+  ) async {
+    final bekleyenler = SahteBekleyenler();
+    await bekleyenler.ac(
+      kullaniciId: _kasiyer,
+      idempotencyKey: 'eski',
+      istekJson: '{"kalemler":"bozuk"}',
+    );
+    final sunucu = _SahteSunucu();
+    await _posAc(tester, sunucu, bekleyenler: bekleyenler);
+
+    expect(find.text(_satisKarti), findsOneWidget);
+    await _bas(tester, _yenidenGonder);
+    expect(sunucu.istekler, isNot(contains(_satisYolu)));
+    await _bas(tester, _kaydiKapat);
+    await _bas(tester, 'Kapat');
+    expect(find.text(_satisKarti), findsNothing);
+  });
+
+  testWidgets('dar pencerede kart tasmaz; kart ve satis dugmeleri tiklanir', (
+    tester,
+  ) async {
+    final bekleyenler = SahteBekleyenler();
+    await bekleyenler.ac(
+      kullaniciId: _digerKasiyer,
+      idempotencyKey: 'diger',
+      istekJson: '{}',
+    );
+    final sunucu = _SahteSunucu();
+    await _posAc(
+      tester,
+      sunucu,
+      bekleyenler: bekleyenler,
+      yuzey: const Size(1264, 681),
+    );
+    await _kalemGir(tester);
+    await _bas(tester, 'Satışı Tamamla');
+    await _kalemGir(tester);
+    await tester.tap(find.text('Parçalı'));
+    await tester.pumpAndSettle();
+
+    for (final dugme in [
+      _yenidenGonder,
+      _kaydiKapat,
+      'Taslağa Kaydet',
+      'Satışı Tamamla',
+    ]) {
+      expect(find.text(dugme).hitTestable(), findsOneWidget);
+    }
+  });
 
   // Yalniz sunucunun reddi satisin islenmedigini kesinlestirir. Cozumlenemeyen
   // basari yanitinda satis islenmistir, 5xx yanitinda sonuc bilinmez.
@@ -506,42 +1010,47 @@ void main() {
           tur: 'application/json',
           govde: '{"code":"SATIS_ODEME"}',
         );
-      await _girisYapKalemGir(tester, sunucu, depo: _SahteDepo());
+      final bekleyenler = SahteBekleyenler();
+      await _girisYapKalemGir(
+        tester,
+        sunucu,
+        depo: _SahteDepo(),
+        bekleyenler: bekleyenler,
+      );
 
       await tester.tap(find.text(dugme));
       await tester.pumpAndSettle();
 
       expect(find.text(baslik), findsOneWidget);
       expect(find.textContaining(_belirsizSonuc), findsNothing);
+      // Ret kesindir: form duzeltilmek uzere acik kalir, kayit silinir.
+      expect(find.text('₺680'), findsWidgets);
+      expect(bekleyenler.satirlar, isEmpty);
+
+      sunucu.satisYaniti = _kabul;
+      await _bas(tester, dugme);
+      expect(sunucu.satisAnahtarlari.toSet(), hasLength(1));
+      expect(bekleyenler.satirlar, isEmpty);
     });
   }
 
-  testWidgets('yanitsiz satis degistirilip yeniden denenirse onceki '
-      'gonderimin kayitli oldugu gosterilir', (tester) async {
+  testWidgets('anahtar cakismasi onceki gonderimin kayitli oldugunu gosterir; '
+      'kayit silinmez', (tester) async {
+    final bekleyenler = SahteBekleyenler();
     final sunucu = _SahteSunucu();
-    await _girisYapKalemGir(tester, sunucu);
-    await tester.tap(find.text('Satışı Tamamla'));
-    await tester.pumpAndSettle();
+    await _girisYapKalemGir(tester, sunucu, bekleyenler: bekleyenler);
+    await _bas(tester, 'Satışı Tamamla');
 
-    // Sunucu ilk istegi islemis: ayni anahtar + farkli govde cakisir.
-    sunucu.satisYaniti = (
-      durum: 409,
-      tur: 'application/json',
-      govde: '{"code":"SATIS_IDEMPOTENCY_CONFLICT"}',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Birim fiyat ₺'),
-      '700',
-    );
-    await tester.pump();
-    await tester.tap(find.text('Satışı Tamamla'));
-    await tester.pumpAndSettle();
+    sunucu.satisYaniti = _ret(409, 'SATIS_IDEMPOTENCY_CONFLICT');
+    await _bas(tester, _yenidenGonder);
 
     expect(sunucu.satisAnahtarlari.toSet(), hasLength(1));
     expect(find.text('Önceki gönderim sunucuda kayıtlı'), findsOneWidget);
     expect(find.text('Satış tamamlanamadı'), findsNothing);
     // Ayni anahtarla yeniden denemek yine cakisir; onerilmez.
     expect(find.textContaining('yeniden deneyin'), findsNothing);
+    expect(find.text(_satisKarti), findsOneWidget);
+    _kayitGonderilenIstektir(bekleyenler, sunucu);
   });
 
   for (final (dugme, baslik) in [
@@ -560,11 +1069,10 @@ void main() {
       expect(find.text(baslik), findsOneWidget);
       expect(find.textContaining(_belirsizSonuc), findsOneWidget);
       expect(find.text('Çevrimdışı kuyruğa alındı'), findsNothing);
-      expect(find.text('₺680'), findsWidgets);
+      expect(find.textContaining('₺680'), findsWidgets);
 
       depo.bozuk = false;
-      await tester.tap(find.text(dugme));
-      await tester.pumpAndSettle();
+      await _bas(tester, _yenidenGonder);
 
       expect(sunucu.satisAnahtarlari, hasLength(2));
       expect(sunucu.satisAnahtarlari.toSet(), hasLength(1));
