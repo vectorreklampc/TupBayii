@@ -444,11 +444,15 @@ class _PosEkraniState extends State<PosEkrani> {
     if (_kasa == null && _kasaGerekli(_odemeleriDerle())) {
       return 'Nakit, kart veya banka ödemesi için kasa seçimi zorunlu.';
     }
-    if (ozet.indirim > 0 && _indirimGerekcesi.text.trim().isEmpty) {
-      return _gerekceEngeli;
-    }
-    return null;
+    return _indirimEngeli();
   }
+
+  /// Sunucu gerekcesiz indirimi taslakta da reddeder; bu kapi tamamlamaya
+  /// ozel degildir.
+  String? _indirimEngeli() =>
+      _ozet.indirim > 0 && _indirimGerekcesi.text.trim().isEmpty
+      ? _gerekceEngeli
+      : null;
 
   /// Cikis tamamlanamazsa POS acik kalir; dugmeler yeniden acilir.
   Future<void> _cikisYap() async {
@@ -494,15 +498,13 @@ class _PosEkraniState extends State<PosEkrani> {
       if (_tutarHatasi(_indirim.text) != null) _tutarOzetiniGoster();
       return;
     }
-    if (!taslak) {
-      final engel = _tamamlamaEngeli();
-      if (engel != null) {
-        setState(
-          () => _uyari = (baslik: null, mesaj: engel, tur: TupUyariTuru.hata),
-        );
-        if (engel == _gerekceEngeli) _tutarOzetiniGoster();
-        return;
-      }
+    final engel = taslak ? _indirimEngeli() : _tamamlamaEngeli();
+    if (engel != null) {
+      setState(
+        () => _uyari = (baslik: null, mesaj: engel, tur: TupUyariTuru.hata),
+      );
+      if (engel == _gerekceEngeli) _tutarOzetiniGoster();
+      return;
     }
     // Istek bir kez derlenir: cihaza, sunucuya ve kuyruga ayni idempotency
     // anahtariyla ayni govde gider (§9).
