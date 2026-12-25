@@ -2938,8 +2938,8 @@ WORK_DONE TBP-179 (2026-12-22)
   3 sn) kapali kalabilir.
 - Rollback: commit revert; veri veya sozlesme gecisi yok.
 
-### WORK_DONE (TASLAK) | TBP-126 / TBP-102 duzeltme: gecersiz tutar degeri 500 yerine 400 | 2026-12-24
-- Dal: claude/interesting-bardeen-385bb0; PR: #148. Uzerine kuruldugu
+### WORK_DONE | TBP-126 / TBP-102 duzeltme: gecersiz tutar degeri 500 yerine 400 | 2026-12-24
+- Dal: claude/interesting-bardeen-385bb0; PR #148 (squash a6ce0d4). Uzerine kuruldugu
   tutar bicimi duzeltmesi (PR #144) main'e girdi; #143, #144 ve #145
   sonrasi main bu dala alindi.
 - Hata: sozlesme desenine uyan ama degeri gecersiz tutarlar 500 uretiyordu.
@@ -2975,8 +2975,8 @@ WORK_DONE TBP-179 (2026-12-22)
   22/22, Birim 595/595, Mimari 83/83, dotnet format temiz, Release build
   0 hata 0 uyari. Main birlesiminden sonra ayni kapsam yeniden kosuldu:
   SatisApi 26/26, MusteriCariApi 26/26, digerleri ayni.
-- Kosulmadi: diger entegrasyon testleri (CI'da kosar), Flutter, admin-web,
-  contracts (degismedi).
+- Kanit (CI, 3b62142): 6/6 is yesil; Entegrasyon 1221/1221, Birim 595/595,
+  Mimari 83/83. Yerelde yalniz odakli kapsam kosuldu.
 - Davranis farki: zaten reddedilen bazi isteklerin kodu degisti. Gerekceli
   10^15 ve uzeri indirim 422 -> 400; limitli musteride 10^15 ve uzeri BORC
   409 -> 400. Tutar denetimi artik durum denetiminden once calisir: gecersiz
@@ -3073,10 +3073,9 @@ WORK_DONE TBP-179 (2026-12-22)
 - Kullanici karari (2026-12-25): ayri is paketi. TBP numarasi atanmadi.
 
 ### WORK_DONE (TASLAK) | TBP-126 duzeltme: gecersiz satis referanslari 500 yerine 4xx | 2026-12-24
-- Dal: claude/gallant-wing-f77fb4, PR #148 dalinin ucuna (ce92ef7)
-  kuruldu; #148 merge edilmeden bu is merge edilmez. Main 6a9f1c1 (#146,
-  #149) alindi; cakisma yalniz docs/status kayitlarindaydi, iki tarafin
-  kaydi da korundu.
+- Dal: claude/gallant-wing-f77fb4. PR #148 dalinin ucunda (ce92ef7)
+  gelistirildi; #148 ve #155 merge edilince main 9bdcfa8 uzerine alindi.
+  Cakisma yalniz docs/status kayitlarindaydi, backend yamasi degismedi.
 - Hata: istemcinin verdigi kimlikler 500 INTERNAL_ERROR uretiyordu.
   (1) Bos iadede iadeTupTuruId satilan tupTuruId ile ayni yazilinca
   SatisKalemi.DegisimKarariYaz kodsuz ArgumentException atiyordu; ayni
@@ -3107,11 +3106,11 @@ WORK_DONE TBP-179 (2026-12-22)
   testi de kirmizi. Sonra hepsi yesil. "Beklenmeyen FK 500 kalir" testi eski
   kodda da yesildir; esleme butun FK'lari kapsayacak sekilde bozulunca
   kirildigi gorulerek dogrulandi.
-- Kanit (odakli kapsam, yerel, main alindiktan sonra): SatisApi 35/35 (PR
+- Kanit (odakli kapsam, yerel, main 9bdcfa8 uzerinde): SatisApi 39/39 (PR
   #149'un sema dogrulamasi dahil), SatisVeritabani 55/55, Birim 596/596,
   Mimari 83/83, dotnet format temiz, Release build 0 hata 0 uyari.
-- Ayni PR'da kayit duzeltmesi: PR #149'un handoff ve review kaydi ACCEPTED
-  yapildi (kullanici karari, diger oturumdan iletildi).
+- Ayni PR'da kayit duzeltmesi: PR #149 (kullanici karari, diger oturumdan
+  iletildi) ve PR #148 (CI kapisi kapandi) kayitlari ACCEPTED yapildi.
 - Kosulmadi: diger entegrasyon testleri (PR'da CI'da kosar), Flutter,
   admin-web, contracts (degismedi).
 - Kapsam disi, onceden var (kod okunarak bulundu, kosulmadi): satista

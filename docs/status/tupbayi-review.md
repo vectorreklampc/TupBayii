@@ -1107,7 +1107,7 @@ acildi.
   mutasyonlar yeni testlerle yakalaniyor.
 - CI (2026-12-25): PR #151, 6/6 (9d9f735); merge 38e6261, main CI yesil.
 
-### REVIEW (TASLAK) | TBP-126 / TBP-102 duzeltme: gecersiz tutar degeri 400 | 2026-12-24 | BEKLIYOR
+### REVIEW | TBP-126 / TBP-102 duzeltme: gecersiz tutar degeri 400 | 2026-12-24 | ACCEPTED
 - Kapsam: SatisUclari giris kurallari, TenantUcYardimcilari ust siniri ve
   22003 yaniti, MusteriCariUclari cari hareket yolu, SatisApi /
   MusteriCariApi / ParaTutariBicim testleri.
@@ -1130,8 +1130,9 @@ acildi.
   indirimGerekcesi sessizce yok sayilir; sifir indirimde 200 karakteri asan
   gerekce kabul edilir (sozlesme maxLength 200). Duzeltilmedi.
 - 2. turdan sonraki duzeltmeler ayrica incelenmedi.
-- ACCEPTED icin acik kapi: PR #148 CI'da tam entegrasyon paketi.
-- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi.
+- CI (2026-12-25): PR #148, 6/6 (3b62142), Entegrasyon 1221/1221; merge
+  a6ce0d4, main CI yesil.
 
 ### REVIEW (TASLAK) | TBP-126 duzeltme: POS satisinda kasa baglami | 2026-12-25 | BEKLIYOR
 - Kapsam: GET /api/v1/kasalar (sozlesme, PosUclari, uretilen istemciler), POS
@@ -1173,8 +1174,7 @@ acildi.
   ile reddeder, istek ozeti ve replay degismez, sozlesme degismez.
 - Testi olmayan, kod okunarak dogrulanan: ayni turle tamamlanan satisin
   iptali ve reversal'i; baska isletmenin tup turu veya musterisiyle istek.
-- Inceleme sonrasi duzeltmeler ve main birlesimi ayrica incelenmedi; odakli
-  kapsam ikisinden sonra yeniden kosuldu, yesil.
-- ACCEPTED icin acik kapilar: PR #148'in merge'i ve bu isin PR'inda CI'nin
-  tam entegrasyon paketi.
+- Inceleme sonrasi duzeltmeler ayrica incelenmedi; odakli kapsam main
+  9bdcfa8 uzerinde yeniden kosuldu, yesil.
+- ACCEPTED icin acik kapi: bu isin PR'inda CI'nin tam entegrasyon paketi.
 - Kanit: tupbayi-handoff.md, ayni konulu WORK_DONE taslagi.
