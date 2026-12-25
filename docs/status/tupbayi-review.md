@@ -997,7 +997,7 @@ acildi.
 - Acik: farkli release'ler arasi ortam kilidi dogrudan sinanmiyor
   (onceden de yoktu).
 
-### REVIEW (TASLAK) | TBP-126 duzeltme: POS dar pencere yerlesimi | 2026-12-24 | BEKLIYOR
+### REVIEW | TBP-126 duzeltme: POS dar pencere yerlesimi | 2026-12-24 | ACCEPTED
 - Kapsam: POS kart genislikleri, kayan kart icerigi, sabit uyari ve dugmeler;
   parcali Cari kosulu; musteri aday listesi (flutter/apps/tup_desktop).
 - Reviewer: bagimsiz subagent, 2 tur -> TEMIZ; P0/P1 yok. Tur-1 P2
@@ -1010,12 +1010,12 @@ acildi.
   3 arac ve 40 turle fiyat alani kaydirmadan gorunmez; Windows metin boyutu
   %125 iken gizli tur satirinin ipucu kaybolur; listenin gorunmeyen
   kismindaki hatali kaleme otomatik kayilmaz.
-- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi. Reviewer eski
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi. Reviewer eski
   kodda testlerin dustugunu, tek tek geri alinan 8 degisikligin her birinde
   ilgili testin kirmizi oldugunu gordu.
-- Merge ve CI sonucu olmadan ACCEPTED yazilmaz.
+- CI (2026-12-25): PR #150, 6/6 (0e098bc); merge 0642670, main CI yesil.
 
-### REVIEW (TASLAK) | TBP-162 duzeltme: POS ag hatasinda satis kaybi | 2026-12-24 | BEKLIYOR
+### REVIEW | TBP-162 duzeltme: POS ag hatasinda satis kaybi | 2026-12-24 | ACCEPTED
 - Kapsam: gonderim/cikis kilidi, ekran kapaliyken kuyruga yazma, kuyruga
   yazim hatasinin gosterimi (flutter/apps/tup_desktop).
 - Reviewer: bagimsiz subagent, 5 tur; P0/P1 yok. 1. ve 4. tur
@@ -1040,6 +1040,6 @@ acildi.
   karede cift dokunus ve uyari govdesi testleri. P3 (ertelendi): ekran
   kapaliyken yazilan zarfin gonderimi sonraki senkrona kalir; uygulamada
   genel hata isleyicisi yok.
-- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi. Ilk turda kacan
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi. Ilk turda kacan
   mutasyonlar yeni testlerle yakalaniyor.
-- Merge ve CI sonucu olmadan ACCEPTED yazilmaz.
+- CI (2026-12-25): PR #151, 6/6 (9d9f735); merge 38e6261, main CI yesil.

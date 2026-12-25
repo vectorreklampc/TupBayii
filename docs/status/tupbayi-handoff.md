@@ -2841,9 +2841,9 @@ WORK_DONE TBP-179 (2026-12-22)
   siliyor. Ardindan uc tam kosu 349/349.
 - Rollback: test dosyasi revert edilir; veri/runtime etkisi yok.
 
-### WORK_DONE (TASLAK) | TBP-126 duzeltme: POS dar pencere yerlesimi | 2026-12-24
-- Dal: claude/sweet-turing-5059b7 (taban: PR #146 dali, 3c71994); PR bu
-  daldan PR #146 dalina acilir, #146 merge olunca hedefi main olur.
+### WORK_DONE | TBP-126 duzeltme: POS dar pencere yerlesimi | 2026-12-24
+- Dal: claude/sweet-turing-5059b7 (taban: PR #146 dali, 3c71994); PR: #150,
+  main'e merge edildi (0642670).
 - Hata: iki kart sabit 470 px oldugundan kalan genislik musteri kartina
   dusuyordu (1280'de 164 px); kart icerigi alta tasip "Satışı Tamamla"yi
   tiklama alaninin disina itiyordu. Segoe UI ile olcum: 1280x720'de dugme
@@ -2876,9 +2876,9 @@ WORK_DONE TBP-179 (2026-12-22)
   olcegi 2.0'da 13 px tasma var. Ikisi de bu degisiklikten once vardi.
 - Rollback: commit revert; veri veya sozlesme gecisi yok.
 
-### WORK_DONE (TASLAK) | TBP-162 duzeltme: POS ag hatasinda satis kaybi | 2026-12-24
-- Dal: claude/confident-pike-2ced78; PR: #151. PR #146 merge edildi;
-  merge sirasi: #150, #151. #150 olmadan uyari, musteri secili 1600x900
+### WORK_DONE | TBP-162 duzeltme: POS ag hatasinda satis kaybi | 2026-12-24
+- Dal: claude/confident-pike-2ced78; PR: #151, #150'den sonra main'e merge
+  edildi (38e6261). #150 olmadan uyari, musteri secili 1600x900
   pencerede tasar (tabanda 70, bu dalda 127 piksel); #150 ile tasma yok.
 - Hata: ag hatasi alan satis iki yolda sessizce kayboluyordu. (1) Gonderim
   surerken "Cikis" acikti; ekran kapaninca `_gonder` `mounted` kontrolunde
