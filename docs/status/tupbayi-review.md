@@ -965,13 +965,19 @@ acildi.
   edilmis istegin tekrari artik 400 alir.
 - Siradaki: TBP-184.
 
-### REVIEW (TASLAK) | TBP-184 | 2026-12-25 | BEKLIYOR
+### REVIEW | TBP-184 | 2026-12-25 | ACCEPTED
 - Teslimat ve kurye raporlari: Delivery projection'i ve migration'i, GET
   /api/v1/teslimat-raporlari/performans ve /kurye-dispatch, dashboard
   satis/teslimat gununun Istanbul'a gecisi, contract + iki client
   (SOT-DEL-001/002, SOT-ORD-001/002, SOT-FLT-001/002, SOT-REP-001).
-- Bekleyen: PR #152'nin son head'i icin CI ve gecikme olcumu karari
-  (asagida Observability). Kod incelemesinde acik bulgu yok.
+- Kapanis: PR #152 CI'i 2e1b39a icin 6/6 (Entegrasyon 1279/1279, Birim
+  601/601, Mimari 83/83, contracts 54/54). Sonraki commit yalniz bu kayitlari
+  degistirir; merge onun CI'i 6/6 olunca yapilir. Kod incelemesinde acik
+  bulgu yok.
+- Onceki head 7223bda'nin CI'i kirmiziydi: test havuzlari kapatilmadigi icin
+  PostgreSQL baglanti siniri doldu (53300). 2e1b39a test sinifina
+  ClearAllPools ekledi; uretim kodu degismedi. Bu tek satir ayrica
+  incelenmedi, kaniti 2e1b39a CI'i.
 - Reviewer: bagimsiz subagent.
   - PR'in ilk hali (df7a65c): REQUEST_CHANGES. Teslimat gunu UTC'ye gore
     kesiliyordu; performans raporu projection yerine canli tablolardan
@@ -990,7 +996,7 @@ acildi.
 - Kanit (yerel, odakli): Entegrasyon 150/150, Birim 600/600, Mimari 83/83,
   format temiz, Release build 0 uyari 0 hata; contracts 54/54, kirici
   degisiklik yok; tup_api 10/10; admin-web 4/4. Tam entegrasyon suite'i
-  yerelde kosulmadi, CI'da kosacak.
+  yerelde kosulmadi, CI'da kostu (Kapanis).
 - Risk: HIGH (rapor projection migration'i, dis API contract'i).
   - Build/lint, unit, integration, contract: yerelde PASS (yukarida).
   - Security: Rapor_YetkisizVeOperator_KararliRet (401/403),
@@ -1007,10 +1013,11 @@ acildi.
     uyumlastirici uretimde henuz cagrilmiyor.
   - E2E: N/A; UI ekrani kapsam disi.
   - Test Oracle: beklenen sayilar testlerde sabit.
-  - Observability: karsilanmadi. Uclar ortak TraceId header'ini tasir,
-    gecikme olculmuyor. TBP-203'e erteleme yalniz TBP-183 icin verildi;
-    TBP-184 icin proje sahibinin karari bekleniyor.
-- Dogrulanmadi: tenant runtime rolunun yeni tablodaki yetkisi (handoff).
+  - Observability: karsilanmadi, istisna. Uclar ortak TraceId header'ini
+    tasir, gecikme olculmuyor. Proje sahibi TBP-184 icin de gecikme
+    olcumunu 2026-12-25'te TBP-203'e erteledi (Human Gate).
+- Dogrulanmadi: tenant runtime rolunun yeni tablodaki yetkisi. Yayindan once
+  ortamda kontrol edilmeli (handoff).
 
 ### REVIEW | TBP-126 duzeltme: Satis yaniti zaman alani adlari | 2026-12-24 | ACCEPTED
 - Kapsam: SatisUclari.SatisYanit'ta uc alan adi (...ZamaniUtc) ve

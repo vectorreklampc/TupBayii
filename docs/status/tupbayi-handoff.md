@@ -2701,7 +2701,8 @@ WORK_DONE TBP-179 (2026-12-22)
   EnvanterRaporApi 4), Birim 600/600, Mimari 83/83, Release build 0 uyari
   0 hata, dotnet format temiz; contracts validate PASS + 54/54, kirici
   degisiklik yok; flutter analyze/format temiz, tup_api 10/10; admin-web
-  format/lint/typecheck temiz, test 4/4. Tam suite CI'da kosacak.
+  format/lint/typecheck temiz, test 4/4. Tam suite CI'da: 2e1b39a 6/6,
+  Entegrasyon 1279/1279, Birim 601/601, Mimari 83/83.
 - Yayin sirasi: once tenant migration'lari, sonra uygulama. Mevcut
   dashboard ucu da artik tup.rapor_teslimat_gun'u okur; migration'i
   uygulanmamis tenant'ta sorgu 42P01 verir (reviewer olcumu).
@@ -2711,8 +2712,8 @@ WORK_DONE TBP-179 (2026-12-22)
   kosularak denenmedi.
 - Acik/deferred: UI ekrani, kurye adi cozumu, ortalama teslim suresi ve
   iade kapanisi kirilimi yok; TeslimatRaporUyumlastirici'nin cagirani yok
-  (satis/kasa emsaliyle ayni). Uc gecikmesi olculmuyor; proje sahibinin
-  karari bekleniyor. Tenant runtime rolunun yeni tabloya yazma yetkisi
+  (satis/kasa emsaliyle ayni). Uc gecikmesi olculmuyor; proje sahibi
+  2026-12-25'te TBP-203'e erteledi. Tenant runtime rolunun yeni tabloya yazma yetkisi
   dogrulanmadi: depoda tenant tablolari icin GRANT yok, yetkisiz rolde
   teslimat kapanisi trigger'da hata verir (reviewer olcumu). Yayindan
   once ortamda kontrol edilmeli.
