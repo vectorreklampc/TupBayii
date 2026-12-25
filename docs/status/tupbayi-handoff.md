@@ -2648,7 +2648,8 @@ WORK_DONE TBP-179 (2026-12-22)
   Dashboard, SatisRapor, EnvanterRapor, SatisApi), Birim 595/595, Mimari
   83/83, Release build 0 hata, dotnet format temiz; contracts validate
   PASS + 52/52; flutter analyze/format temiz, tup_api 5/5; admin-web
-  format/lint/typecheck temiz. Tam suite CI'da kosacak.
+  format/lint/typecheck temiz. Tam suite CI'da (e52ee26) 6/6 yesil:
+  Entegrasyon 1180/1180, Birim 595/595, Mimari 83/83. Merge: 562aed5.
 - Rollback: uclar PR revert ile kalkar. Migration forward-only; geri
   donus yeni bir adimla yapilir, ledger'a dokunulmadigi icin projection
   her zaman yeniden uretilebilir.
