@@ -54,6 +54,17 @@ class _SahteSunucu implements HttpClientAdapter {
         ],
         'pagination': _sayfalama,
       },
+      'GET /api/v1/kasalar' => {
+        'data': [
+          {
+            'kasaId': 'kasa-1',
+            'ad': 'Kasa 01',
+            'subeId': 'sube-1',
+            'subeAdi': 'Merkez Şube',
+          },
+        ],
+        'pagination': _sayfalama,
+      },
       _ => {
         'oturumId': '11111111-1111-4111-8111-111111111111',
         'sonlandirmaZamaniUtc': simdi.toIso8601String(),
@@ -109,7 +120,8 @@ void main() {
     expect(sunucu.istekler, [
       'POST https://api.ornek.test/api/v1/oturumlar',
       'GET https://api.ornek.test/api/v1/tup-turleri?pageSize=100',
-      'GET https://api.ornek.test/api/v1/stok-lokasyonlar?pageSize=100',
+      'GET https://api.ornek.test/api/v1/stok-lokasyonlar?page=1&pageSize=100',
+      'GET https://api.ornek.test/api/v1/kasalar?pageSize=100',
       'DELETE https://api.ornek.test/api/v1/oturumlar/mevcut',
     ]);
   });

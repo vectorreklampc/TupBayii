@@ -31,6 +31,7 @@ import type {
   ListCariBakiyeRapor200Response,
   ListCustomerAddresses200Response,
   ListCustomerCariHareketler200Response,
+  ListKasalar200Response,
   ListProducts200Response,
   ListSales200Response,
   ListSessions200Response,
@@ -103,6 +104,8 @@ import {
   ListCustomerAddresses200ResponseToJSON,
   ListCustomerCariHareketler200ResponseFromJSON,
   ListCustomerCariHareketler200ResponseToJSON,
+  ListKasalar200ResponseFromJSON,
+  ListKasalar200ResponseToJSON,
   ListProducts200ResponseFromJSON,
   ListProducts200ResponseToJSON,
   ListSales200ResponseFromJSON,
@@ -276,6 +279,11 @@ export interface ListCustomerAddressesRequest {
 
 export interface ListCustomerCariHareketlerRequest {
   musteriId: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface ListKasalarRequest {
   page?: number;
   pageSize?: number;
 }
@@ -2137,6 +2145,65 @@ export class DefaultApi extends runtime.BaseAPI {
     initOverrides?: RequestInit | runtime.InitOverrideFunction,
   ): Promise<ListCustomerCariHareketler200Response> {
     const response = await this.listCustomerCariHareketlerRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
+   * Aktif kasalari subesiyle listeler; POS satis isteginde kasaId+subeId cozumlemesi icindir.
+   */
+  async listKasalarRaw(
+    requestParameters: ListKasalarRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<ListKasalar200Response>> {
+    const queryParameters: any = {};
+
+    if (requestParameters["page"] != null) {
+      queryParameters["page"] = requestParameters["page"];
+    }
+
+    if (requestParameters["pageSize"] != null) {
+      queryParameters["pageSize"] = requestParameters["pageSize"];
+    }
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/kasalar`;
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "GET",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      ListKasalar200ResponseFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Aktif kasalari subesiyle listeler; POS satis isteginde kasaId+subeId cozumlemesi icindir.
+   */
+  async listKasalar(
+    requestParameters: ListKasalarRequest = {},
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<ListKasalar200Response> {
+    const response = await this.listKasalarRaw(
       requestParameters,
       initOverrides,
     );

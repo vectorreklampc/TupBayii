@@ -39,6 +39,10 @@ public sealed class MusteriCariApiEntegrasyonTests(PostgreSqlKonteyneri postgreS
     // ParaTutariBicimTests'tedir.
     private static readonly string[] SozlesmeDisiTutarlar = ["10.005", "10", "1,000.00"];
 
+    // Sozlesme desenine uyar ama numeric(19,4) sutunlarina sigmaz.
+    private static readonly string[] VeriSiniriUstuTutarlar =
+        ["1000000000000000.00", "79228162514264337593543950335.00"];
+
     private static readonly IReadOnlyList<TenantMigrationAdimi> TumAdimlar =
     [
         .. TenantOperationsMigrationAdimlari.Adimlar,
@@ -378,6 +382,75 @@ public sealed class MusteriCariApiEntegrasyonTests(PostgreSqlKonteyneri postgreS
     }
 
     [Fact]
+    public async Task CariHareket_VeriSiniriniAsanTutar_400VeDeftereYazmaz()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("saha.gorev");
+        var musteriId = await ortam.MusteriOlusturAsync(belirtec, "Kara Market", "03125554433");
+
+        await Assert.AllAsync(VeriSiniriUstuTutarlar, async tutar =>
+        {
+            using var yanit = await ortam.CariHareketAsync(
+                belirtec, musteriId, "BORC", tutar, Guid.NewGuid().ToString("N"));
+            await HataDogrulaAsync(yanit, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+        });
+
+        using var hareketler = await ortam.IstekAsync(
+            HttpMethod.Get, $"{MusterilerYolu}/{musteriId}/cari-hareketler", belirtec);
+        Assert.Empty((await GovdeAsync(hareketler)).GetProperty("data").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task CariHareket_ToplamVeriSiniriniAsarsa_400VeIlkKayitKalir()
+    {
+        // Iki tutar da tek basina sinirin icinde; tasan, ayni tx'te
+        // guncellenen rapor_cari_bakiye.borc_toplam'dir.
+        await using var ortam = await OrtamOlusturAsync();
+        var tenantId = await ortam.TenantHazirlaAsync(AccountingMigrationAdimlari.RaporProjectionSurumu);
+        var belirtec = await ortam.KullaniciOturumuAcAsync("saha.gorev", tenantId);
+        var musteriId = await ortam.MusteriOlusturAsync(belirtec, "Kara Market", "03125554433");
+        using var ilk = await ortam.CariHareketAsync(
+            belirtec, musteriId, "BORC", "999999999999999.99", "sinir-1");
+        Assert.Equal(HttpStatusCode.Created, ilk.StatusCode);
+
+        using var tasan = await ortam.CariHareketAsync(belirtec, musteriId, "BORC", "0.01", "sinir-2");
+        await HataDogrulaAsync(tasan, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+
+        using var ozet = await ortam.IstekAsync(
+            HttpMethod.Get, $"{MusterilerYolu}/{musteriId}/cari-ozet", belirtec);
+        Assert.Equal(
+            "999999999999999.99",
+            (await GovdeAsync(ozet)).GetProperty("acikBakiye").GetProperty("tutar").GetString());
+    }
+
+    [Fact]
+    public async Task KrediSarti_VeriSiniriniAsanLimit_400VeSartDegismez()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("saha.gorev");
+        var musteriId = await ortam.MusteriOlusturAsync(belirtec, "Kara Market", "03125554433");
+        using var ilk = await SartKurAsync("100.00");
+        Assert.Equal(HttpStatusCode.OK, ilk.StatusCode);
+
+        await Assert.AllAsync(VeriSiniriUstuTutarlar, async tutar =>
+        {
+            using var yanit = await SartKurAsync(tutar);
+            await HataDogrulaAsync(yanit, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+        });
+
+        using var ozet = await ortam.IstekAsync(
+            HttpMethod.Get, $"{MusterilerYolu}/{musteriId}/cari-ozet", belirtec);
+        Assert.Equal(
+            "100.00",
+            (await GovdeAsync(ozet)).GetProperty("krediLimiti").GetProperty("tutar").GetString());
+
+        Task<HttpResponseMessage> SartKurAsync(string tutar) =>
+            ortam.IstekAsync(
+                HttpMethod.Put, $"{MusterilerYolu}/{musteriId}/kredi-sarti", belirtec,
+                new { krediLimiti = new { tutar, paraBirimi = "TRY" }, vadeGunu = (int?)null });
+    }
+
+    [Fact]
     public async Task MusteriOlusturma_BilinmeyenAlan_400()
     {
         await using var ortam = await OrtamOlusturAsync();
@@ -591,12 +664,12 @@ public sealed class MusteriCariApiEntegrasyonTests(PostgreSqlKonteyneri postgreS
 
         // Fiziksel tenant DB acar, tum modul semalarini uygular, Master'a
         // baglanti metadata'sini yazar ve isletme + operasyon ayarlarini eker.
-        public async Task<Guid> TenantHazirlaAsync()
+        public async Task<Guid> TenantHazirlaAsync(string? hedefSurum = null)
         {
             var tenant = Tenant.Olustur();
             var tenantDize = await postgreSql.BosVeritabaniOlusturAsync();
             await new SqlTenantMigrationUygulayici(TumAdimlar)
-                .UygulaAsync(tenantDize, CustomersMigrationAdimlari.MusteriVersiyonSurumu);
+                .UygulaAsync(tenantDize, hedefSurum ?? CustomersMigrationAdimlari.MusteriVersiyonSurumu);
 
             var parcali = new NpgsqlConnectionStringBuilder(tenantDize);
             var kayit = TenantVeritabani.Olustur(tenant.Id);

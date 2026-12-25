@@ -359,7 +359,8 @@
         "satis-draft-complete",
         "satis-reverse",
         "satis-tup-turleri",
-        "satis-stok-lokasyonlar"
+        "satis-stok-lokasyonlar",
+        "satis-kasalar"
       ],
       "openapi": {
         "operationIds": [
@@ -370,7 +371,8 @@
           "completeDraftSale",
           "reverseSale",
           "listTupTurleri",
-          "listStokLokasyonlar"
+          "listStokLokasyonlar",
+          "listKasalar"
         ],
         "schemas": [
           "SatisTamamlamaIstegi",
@@ -387,7 +389,8 @@
           "SatisTersIstegi",
           "TupTuru",
           "StokLokasyon",
-          "StokLokasyonTuru"
+          "StokLokasyonTuru",
+          "Kasa"
         ]
       },
       "figma": {
@@ -1558,6 +1561,16 @@
       "schemas": [
         "StokLokasyon",
         "StokLokasyonTuru",
+        "Sayfalama"
+      ]
+    },
+    {
+      "id": "satis-kasalar",
+      "sourceJira": "TBP-126",
+      "summary": "POS kasa ve sube baglami cozumlemesi",
+      "operationId": "listKasalar",
+      "schemas": [
+        "Kasa",
         "Sayfalama"
       ]
     }

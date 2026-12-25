@@ -853,12 +853,14 @@ acildi.
     Entegrasyon 1149/1149. Contract: validate PASS, 54/54.
   - Test Oracle: beklenen degeri sabit null_alan_test.dart ve
     dogrula.test.mjs, once kirmizi sonra yesil.
-  - Rollback: migration yok. Revert, TBP-183 sonrasi main'e karsi
-    merge-tree ile denendi; kod ve contract cakismasiz, yalniz iki
-    docs/status dosyasi cakisiyor.
-  - Security, concurrency, idempotency, audit, observability, E2E: N/A;
-    PR backend'e dokunmadi, degisiklik contract ve uretilen client
-    tipleriyle sinirli.
+  - Rollback: migration yok. Revert merge-tree ile denendi (build/test
+    kosulmadi): 562aed5 uzerinde yalniz iki docs/status dosyasi cakisiyor.
+    PR #149 sonrasi (6a9f1c1, c4ed81e) null_alan_test.dart da cakisiyor;
+    revert'te #149'un Satis testi korunur, #142'nin testleri cikarilir.
+  - Security, concurrency, idempotency, audit, E2E: N/A; PR backend'e
+    dokunmadi, degisiklik contract, contract dogrulayicisi, uretilen
+    client'lar ve testleriyle sinirli.
+  - Observability: ayri dogrulama yapilmadi; sunucu runtime'i degismedi.
 - Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi.
 
 ### REVIEW | TBP-181 | 2026-12-22 | ACCEPTED
@@ -916,12 +918,52 @@ acildi.
   Birim 595/595, Mimari 83/83); squash merge 562aed5, agaci e52ee26 ile
   ayni. Bagimsiz incelemenin Codex yerine alt ajanla yapilmasi proje
   sahibinin karari (2026-12-24).
-- Observability siniri: iki rapor ucu ortak TraceId header'ini ve
-  rapor_uyum kayitlarini kullanir; uca ozel gecikme olcumu yok.
+- main CI: 562aed5 kosusu kirmizi bitti. Testler gecti (1180/1180), hata
+  PostgreSql test container'inin kapatilmasinda (Test Collection Cleanup
+  Failure, TaskCanceledException). Ayni agac PR'da 6/6 yesildi; TBP-183'u
+  iceren sonraki main commit'i 7c6ec00 6/6 yesil (Entegrasyon 1183/1183).
+  Kapatmanin neden zaman asimina ugradigi bulunmadi.
+- Risk: HIGH (finansal projection migration'i, dis API contract'i).
+  Kapilar kapanista degerlendirildi (2026-12-25):
+  - Build/lint, unit, integration, contract: PASS; yukaridaki kanit ve
+    e52ee26 CI'i.
+  - Security: PASS; Rapor_BeltecsizVeOperator_KararliRet (401/403),
+    Rapor_BaskaTenantVerisi_Sizmaz.
+  - Concurrency: yukseltme sirasinda eszamanli yazim reviewer olcumuyle
+    denendi, deadlock yok. Kasa raporu snapshot'inin yaris testi yok.
+  - Idempotency: rapor uclari yalniz okur. Cari POST uclarinda ayrilmis
+    onekli anahtarin 400 reddi MusteriCariApi testlerinde.
+  - Rollback/recovery: yazili plan handoff kaydinda (uclar revert,
+    migration forward-only, projection ledger'dan yeniden uretilir).
+    Geri donus kosularak denenmedi.
+  - Audit: migration'in degistirdigi degerler rapor_uyum'a yazilir, tablo
+    append-only; UygulaAsync_RaporKasaNetSurumu_* testleri.
+  - E2E: N/A; UI ekrani kapsam disi.
+  - Test Oracle: beklenen tutarlar testlerde sabit.
+  - Observability: karsilanmadi, istisna. Iki rapor ucu yalniz ortak
+    TraceId header'ini tasir; rapor_uyum'u okumaz. Tabloya migration ve
+    uyumlastirici yazar, uyumlastirici uretimde henuz cagrilmiyor. Uc
+    gecikmesi olculmuyor, backend'de metric altyapisi yok. Proje sahibi
+    olcumu 2026-12-25'te TBP-203'e erteledi (Human Gate).
+- Acceptance (TBP-183 plani, proje sahibinin 2026-12-24 onayi):
+  - Ters kayitta kart/banka toplami gun sonuyla ayni:
+    RaporKasaGun_NakitDisiTahsilatTerslenince_GunSonuKirilimiylaAyniNetiTasir.
+  - Vade dilimleri ve vadesiz borc acik borca esit: CariBakiye_* testleri,
+    reviewer olcumu (373 musteri, 0 fark).
+  - Damgalar ve RAPOR_KAYNAK_YOK:
+    KasaGunluk_KapaliVeAcikGun_TutarlarGunSonuVeDamgalar,
+    Rapor_KaynakYok_RaporKaynakYok.
+  - 401/403 ve cross-tenant: Security satirindaki testler.
+  - Migration sonrasi rebuild ayni sonuc:
+    Rebuild_AyniLedgerdanAyniProjectionIkiKezUretir, reviewer olcumu.
+- Kapanis kaydi incelemesi (PR #153): bagimsiz subagent, 1 tur, 61bc6ab ->
+  REQUEST_CHANGES; P0/P1 yok, 3 P2, 4 P3. Metin bulgulari giderildi,
+  observability yukaridaki istisna karariyla kapandi. Duzeltilen metin
+  ikinci tur incelenmedi.
 - Bilinen sinir: kasa raporunun snapshot duzeltmesi icin yaris testi yok
   (kod incelemesiyle dogrulandi); ayrilmis onekli anahtarla onceden kabul
   edilmis istegin tekrari artik 400 alir.
-- Siradaki: TBP-183 PR ve CI; ardindan TBP-184.
+- Siradaki: TBP-184.
 
 ### REVIEW | TBP-126 duzeltme: Satis yaniti zaman alani adlari | 2026-12-24 | ACCEPTED
 - Kapsam: SatisUclari.SatisYanit'ta uc alan adi (...ZamaniUtc) ve
@@ -993,3 +1035,119 @@ acildi.
 - Deferred (bu PR'dan once de vardi): gonderim surerken "Çıkış" yapilip ag
   hatasi olursa satis kuyruga alinmiyor; kuyruga yazma hatasi yakalanmiyor.
   Ikisinde de kullanici mesaj gormuyor.
+
+### REVIEW | TBP-238 (test bakimi) | 2026-12-24 | ACCEPTED
+- TEST-TBP-238-LOCK-01 yarisi giderildi; yalniz test dosyasi degisti.
+- Reviewer: bagimsiz subagent, 2 tur -> ACCEPTED. Tur-1 BLOCKED (P2):
+  baslama sinyali ayni release'in kilitAl yarisini sinamaz hale
+  getiriyordu -> iki hat ayni tikte baslatilacak sekilde yeniden yazildi.
+  Tur-2 uc P3: iki koruma birden bozulunca test asili kaliyordu -> 30 sn
+  zaman asimi; handoff'ta okuma sayisi ve gecikme siniri ifadesi
+  duzeltildi.
+- Son inceleme (PR #147, 9e5114c): konuyu gormemis yeni bir subagent ->
+  ACCEPTED, iki P3. Yarisan iki dagitimin sahibi ayni olmustu, eski testin
+  yakaladigi "yalniz ayni sahip reddedilir" mutanti kaciyordu -> sahipler
+  yeniden farkli (ship.sh / ship.sh-2). Zaman asimi yorumu duzeltildi.
+  Bu iki duzeltme mutasyonla kanitli, ayrica incelenmedi.
+- Codex incelemesi kota dolu oldugu icin tamamlanmadi; kullanici karariyla
+  yerini alt ajan aldi (2026-12-24).
+- Kanit (reviewer): test dosyasi 20/20; tek okuma gecikmesi 32/32, rastgele
+  gecikme 60/60 yesil (eski test 5/32 ve 20/30 kirmizi); kilit ve durum
+  korumasi mutantlari testi dusuruyor. PR CI 6/6 (9e5114c).
+- Acik: farkli release'ler arasi ortam kilidi dogrudan sinanmiyor
+  (onceden de yoktu).
+
+### REVIEW | TBP-126 duzeltme: POS dar pencere yerlesimi | 2026-12-24 | ACCEPTED
+- Kapsam: POS kart genislikleri, kayan kart icerigi, sabit uyari ve dugmeler;
+  parcali Cari kosulu; musteri aday listesi (flutter/apps/tup_desktop).
+- Reviewer: bagimsiz subagent, 2 tur -> TEMIZ; P0/P1 yok. Tur-1 P2
+  (giderildi): tur dugmelerinin 160 px siniri tam dort satira denk gelip
+  besinci satiri belirtisiz gizliyordu -> 184 px, yarim satir gorunur. Tur-1
+  P3 (giderildi): uyari, ekranda gorunmeyen Indirim alanini isaret
+  edebiliyordu -> kart o alana kayar.
+- P3 (ertelendi): musteri seciliyken 1264x681'de Genel Toplam kayan alanda
+  kalir (secilen yerlesimin sonucu; tutar odeme kartinda gorunur); 1280x649'da
+  3 arac ve 40 turle fiyat alani kaydirmadan gorunmez; Windows metin boyutu
+  %125 iken gizli tur satirinin ipucu kaybolur; listenin gorunmeyen
+  kismindaki hatali kaleme otomatik kayilmaz.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi. Reviewer eski
+  kodda testlerin dustugunu, tek tek geri alinan 8 degisikligin her birinde
+  ilgili testin kirmizi oldugunu gordu.
+- CI (2026-12-25): PR #150, 6/6 (0e098bc); merge 0642670, main CI yesil.
+
+### REVIEW | TBP-162 duzeltme: POS ag hatasinda satis kaybi | 2026-12-24 | ACCEPTED
+- Kapsam: gonderim/cikis kilidi, ekran kapaliyken kuyruga yazma, kuyruga
+  yazim hatasinin gosterimi (flutter/apps/tup_desktop).
+- Reviewer: bagimsiz subagent, 5 tur; P0/P1 yok. 1. ve 4. tur
+  REQUEST_CHANGES; 2., 3. ve 5. tur ACCEPTED. 5. turun son notunun duzeltmesi
+  yeni bir turdan gecmedi, testle kanitli.
+- P2 (giderildi): oturum sahibi bilinmiyorken ekran kapanirsa satis sessizce
+  kayboluyordu -> hata yayilir. Ayni desen kuyruk bagli degilken de vardi,
+  o da giderildi. 2 test, once kirmizi.
+- P2 (giderildi, onceden de vardi): yanitsiz istekte "Satış tamamlanamadı" ve
+  "Oturum sahibi doğrulanamadı" metinleri satisin sunucuya islenmis
+  olabilecegini soylemiyordu; bastan girilen satis yeni anahtarla iki kez
+  islenebilirdi -> metin duzeltildi. 2 test, once kirmizi.
+- P3 (3. tur, giderildi): cozumlenemeyen 2xx ve 5xx yanitinda da ayni kesin
+  metin cikiyordu, baslik govdeyle celisiyordu -> yalniz 3xx/4xx ret sayilir,
+  kalaninda baslik "sonucu bilinmiyor". 6 test, once kirmizi.
+- P2 (4. tur, giderildi, onceden de vardi): 409 SATIS_IDEMPOTENCY_CONFLICT
+  onceki gonderimin kayitli oldugunu kanitlar, ekran "Satış tamamlanamadı"
+  diyordu -> ayri baslik ve metin. 1 test, once kirmizi.
+- P3 (5. tur, giderildi): metin olmayan `code` (or. ag gecidinden 503) uyariyi
+  dusuruyordu -> kod yok sayilir, uyari gosterilir. 2 test, once kirmizi.
+- P3 (giderildi): cikis sonrasi davranisi fazla vaat eden yorum/test adi; ayni
+  karede cift dokunus ve uyari govdesi testleri. P3 (ertelendi): ekran
+  kapaliyken yazilan zarfin gonderimi sonraki senkrona kalir; uygulamada
+  genel hata isleyicisi yok.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi. Ilk turda kacan
+  mutasyonlar yeni testlerle yakalaniyor.
+- CI (2026-12-25): PR #151, 6/6 (9d9f735); merge 38e6261, main CI yesil.
+
+### REVIEW (TASLAK) | TBP-126 / TBP-102 duzeltme: gecersiz tutar degeri 400 | 2026-12-24 | BEKLIYOR
+- Kapsam: SatisUclari giris kurallari, TenantUcYardimcilari ust siniri ve
+  22003 yaniti, MusteriCariUclari cari hareket yolu, SatisApi /
+  MusteriCariApi / ParaTutariBicim testleri.
+- Reviewer: iki tur, iki ayri bagimsiz subagent, statik okuma (test
+  kosmadilar). 1. tur: P1 yok, P2 bir, P3 bes baslik. 2. tur
+  (aacc889..cbf5020): P1/P2 yok, P3 dort, test boslugu iki.
+- P2 (gerekcesiz indirim hala 500) giderildi, test-first.
+- Giderilen P3: /tamamla indirim degeri testi, 22003 icin uyari logu, ic
+  hatanin 500 kaldiginin testi, eskimis test yorumu.
+- Acik P3: tutar disi gecersiz girdiler, tasan ters kayit ve birikimli
+  toplam dolunca gecerli isteklerin reddi; rapor_satis_gun ve kasa
+  toplamlarinin tasmasi ayrica testli degil. Ayrinti handoff kaydinda.
+- 2. turun P3'leri giderildi: uyari loguna tenantId (test-first), indirim
+  kuralinin kaynagini yanlis gosteren yorum, handoff'taki kod degisikligi
+  listesi ve 12/12 kaniti. /tamamla'da gecerli indirim testi eklendi.
+- 2. turdan acik kalan test boslugu: tutar disi veritabani hatasinin 500
+  kaldigi yalniz completeSale'de testli; completeDraftSale ve cari hareket
+  ayni suzgeci kullanir.
+- 2. turda bulunan, onceden var olan: /tamamla'da tutarsiz gonderilen
+  indirimGerekcesi sessizce yok sayilir; sifir indirimde 200 karakteri asan
+  gerekce kabul edilir (sozlesme maxLength 200). Duzeltilmedi.
+- 2. turdan sonraki duzeltmeler ayrica incelenmedi.
+- ACCEPTED icin acik kapi: PR #148 CI'da tam entegrasyon paketi.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.
+
+### REVIEW (TASLAK) | TBP-126 duzeltme: POS satisinda kasa baglami | 2026-12-25 | BEKLIYOR
+- Kapsam: GET /api/v1/kasalar (sozlesme, PosUclari, uretilen istemciler), POS
+  kasa/musteri/lokasyon kapilari ve testleri (flutter/apps/tup_desktop).
+- Reviewer: bagimsiz subagent, 2 tur. 1. tur REQUEST_CHANGES, 2. tur (main
+  38e6261 ile birlestirme dahil) ACCEPTED; yeni bulgu yok. Reviewer kod
+  okudu, test kosmadi.
+- P1 (giderildi): yeni testler sozlesme dosyasini calisma dizinine bagli
+  yoldan okuyordu; CI flutter/ dizininden kosunca 16 test dusuyordu (yeniden
+  uretildi) -> iki aday dizin denenir, kosum CI dizininden tekrarlandi.
+- P2 (giderildi): kaldirilan test, parcaliya yazilan Cari tutarinin Nakit
+  satisa karismamasini da koruyordu -> ayri test; mutasyonda kirmizi.
+- P2 (giderildi): kasa secicisi Windows'ta yazilabiliyordu; ekranda secili
+  olmayan kasanin adi gorunebilirdi -> yalniz secilir. 1 test, once kirmizi.
+  Ayni kalip arac secicisinde onceden var, dokunulmadi.
+- P2 (ertelendi): lokasyon listesi acilista bir kez okunur; uretimde lokasyon
+  olusturan akis olmadigi icin ana veri paketine kabul maddesi yazildi.
+- P2 kozmetik (giderildi): yetim yorum yerine tasindi.
+- Dogrulanamadi: cok musterili tenant'ta acilis suresi; 100'den fazla aktif
+  kasada kalanlar secilemez (tup turleriyle ayni sinir).
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.
+- Merge ve CI sonucu olmadan ACCEPTED yazilmaz.

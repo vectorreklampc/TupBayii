@@ -11,6 +11,7 @@ import 'package:tup_api/src/generated/model/gun_sonu_sayimi.dart';
 import 'package:tup_api/src/generated/model/gun_sonu_sayimi_istegi.dart';
 import 'package:tup_api/src/generated/model/gunluk_kasa_ozeti.dart';
 import 'package:tup_api/src/generated/model/hata.dart';
+import 'package:tup_api/src/generated/model/kasa.dart';
 import 'package:tup_api/src/generated/model/kasa_acilis_istegi.dart';
 import 'package:tup_api/src/generated/model/kasa_acilisi.dart';
 import 'package:tup_api/src/generated/model/kasa_gunluk_rapor.dart';
@@ -23,6 +24,7 @@ import 'package:tup_api/src/generated/model/kurye_dispatch_satiri.dart';
 import 'package:tup_api/src/generated/model/list_cari_bakiye_rapor200_response.dart';
 import 'package:tup_api/src/generated/model/list_customer_addresses200_response.dart';
 import 'package:tup_api/src/generated/model/list_customer_cari_hareketler200_response.dart';
+import 'package:tup_api/src/generated/model/list_kasalar200_response.dart';
 import 'package:tup_api/src/generated/model/list_products200_response.dart';
 import 'package:tup_api/src/generated/model/list_sales200_response.dart';
 import 'package:tup_api/src/generated/model/list_sessions200_response.dart';
@@ -139,6 +141,8 @@ ReturnType deserialize<ReturnType, BaseType>(
           as ReturnType;
     case 'Hata':
       return Hata.fromJson(value as Map<String, dynamic>) as ReturnType;
+    case 'Kasa':
+      return Kasa.fromJson(value as Map<String, dynamic>) as ReturnType;
     case 'KasaAcilisIstegi':
       return KasaAcilisIstegi.fromJson(value as Map<String, dynamic>)
           as ReturnType;
@@ -181,6 +185,9 @@ ReturnType deserialize<ReturnType, BaseType>(
       return ListCustomerCariHareketler200Response.fromJson(
             value as Map<String, dynamic>,
           )
+          as ReturnType;
+    case 'ListKasalar200Response':
+      return ListKasalar200Response.fromJson(value as Map<String, dynamic>)
           as ReturnType;
     case 'ListProducts200Response':
       return ListProducts200Response.fromJson(value as Map<String, dynamic>)
