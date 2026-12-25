@@ -996,6 +996,25 @@ acildi.
   korumasi mutantlari testi dusuruyor. PR CI 6/6 (9e5114c).
 - Acik: farkli release'ler arasi ortam kilidi dogrudan sinanmiyor
   (onceden de yoktu).
+
+### REVIEW (TASLAK) | TBP-126 duzeltme: POS dar pencere yerlesimi | 2026-12-24 | BEKLIYOR
+- Kapsam: POS kart genislikleri, kayan kart icerigi, sabit uyari ve dugmeler;
+  parcali Cari kosulu; musteri aday listesi (flutter/apps/tup_desktop).
+- Reviewer: bagimsiz subagent, 2 tur -> TEMIZ; P0/P1 yok. Tur-1 P2
+  (giderildi): tur dugmelerinin 160 px siniri tam dort satira denk gelip
+  besinci satiri belirtisiz gizliyordu -> 184 px, yarim satir gorunur. Tur-1
+  P3 (giderildi): uyari, ekranda gorunmeyen Indirim alanini isaret
+  edebiliyordu -> kart o alana kayar.
+- P3 (ertelendi): musteri seciliyken 1264x681'de Genel Toplam kayan alanda
+  kalir (secilen yerlesimin sonucu; tutar odeme kartinda gorunur); 1280x649'da
+  3 arac ve 40 turle fiyat alani kaydirmadan gorunmez; Windows metin boyutu
+  %125 iken gizli tur satirinin ipucu kaybolur; listenin gorunmeyen
+  kismindaki hatali kaleme otomatik kayilmaz.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi. Reviewer eski
+  kodda testlerin dustugunu, tek tek geri alinan 8 degisikligin her birinde
+  ilgili testin kirmizi oldugunu gordu.
+- Merge ve CI sonucu olmadan ACCEPTED yazilmaz.
+
 ### REVIEW (TASLAK) | TBP-162 duzeltme: POS ag hatasinda satis kaybi | 2026-12-24 | BEKLIYOR
 - Kapsam: gonderim/cikis kilidi, ekran kapaliyken kuyruga yazma, kuyruga
   yazim hatasinin gosterimi (flutter/apps/tup_desktop).
