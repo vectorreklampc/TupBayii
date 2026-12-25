@@ -294,19 +294,22 @@ internal static class SatisUclari
     {
         kalemler = [];
         odemeler = [];
-        if (istek.kalemler is not { Count: >= 1 } girilenler)
+        if (istek.musteriId == Guid.Empty || istek.kalemler is not { Count: >= 1 } girilenler)
         {
             return false;
         }
 
-        // Tutar isareti burada denetlenir: domain'in ayni kurallari kodsuz
-        // ArgumentException atar ve SatisHatasi kodsuz hatayi ic hata sayar.
+        // Tutar isareti ve kimlik alanlari burada denetlenir: domain'in ayni
+        // kurallari kodsuz ArgumentException atar ve SatisHatasi kodsuz
+        // hatayi ic hata sayar.
         foreach (var kalem in girilenler)
         {
-            if (kalem.tupTuruId is not { } tupTuruId ||
+            if (kalem.tupTuruId is not { } tupTuruId || tupTuruId == Guid.Empty ||
                 kalem.miktar is not >= 1 ||
                 !ParaCoz(kalem.birimFiyat, out var birimFiyat) || birimFiyat < 0 ||
                 kalem.bosIadeMiktari is < 0 ||
+                kalem.iadeTupTuruId is { } iadeTupTuruId &&
+                    (iadeTupTuruId == Guid.Empty || kalem.bosIadeMiktari is null or 0) ||
                 kalem.listeBirimFiyati is not null &&
                     (!ParaCoz(kalem.listeBirimFiyati, out var liste) || liste < 0) ||
                 kalem.depozitoBirimTutari is not null &&
@@ -384,6 +387,10 @@ internal static class SatisUclari
             InvalidOperationException or ArgumentException => hata.Message,
             DbUpdateException { InnerException: PostgresException { SqlState: "P0001" } pg } =>
                 pg.MessageText,
+            DbUpdateException
+            {
+                InnerException: PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation } fk
+            } => ReferansHatasi(fk.ConstraintName),
             _ => null,
         };
         if (mesaj is null || !KodCoz(mesaj, out kod))
@@ -410,6 +417,16 @@ internal static class SatisUclari
         };
         return true;
     }
+
+    // Yalniz istemcinin govdede verdigi kimliklerin referanslari istemci
+    // hatasidir; baska bir FK ihlali ic hatadir ve 500 kalir.
+    private static string? ReferansHatasi(string? kisitAdi) => kisitAdi switch
+    {
+        "fk_skalem_iade_tup_turu" => "SATIS_DEGISIM: iade tup turu bulunamadi.",
+        "fk_skalem_tup_turu" => "SATIS_KALEM: tup turu bulunamadi.",
+        "fk_satis_musteri" => "SATIS_CARI: musteri bulunamadi.",
+        _ => null,
+    };
 
     private static bool KodCoz(string mesaj, out string kod)
     {

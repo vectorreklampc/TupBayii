@@ -165,8 +165,10 @@ public sealed class SatisKalemi
 
     // SOT-CYL-002 evaluation kararini satira yazar — yalniz Taslak'ta
     // (ust aggregate DurumZorla'yi zorlar). ImplicitIzin yalniz ayni-tur
-    // iadesine (IadeTupTuruId bos), KabulIzin yalniz capraz-tur iadeye
-    // yazilabilir; ret karari hic yazilmaz — satis tamamlanamaz.
+    // iadesine, KabulIzin yalniz capraz-tur iadeye yazilabilir; ret karari
+    // hic yazilmaz, satis tamamlanamaz. Istemci ayni turu acikca yazmis
+    // olabilir: sozlesmede tur vermemekle ayni anlamdadir ve
+    // ck_skalem_degisim ImplicitIzin'de iade turunun bos olmasini ister.
     public void DegisimKarariYaz(
         string iadeMarka, decimal iadeKapasiteKg, DegisimIzinSonucu sonucu)
     {
@@ -176,7 +178,8 @@ public sealed class SatisKalemi
                 "SATIS_DEGISIM: degisim karari bos iade adedi olan kaleme yazilir.");
         }
 
-        if (sonucu == DegisimIzinSonucu.ImplicitIzin != (IadeTupTuruId is null))
+        var ayniTur = EtkinIadeTupTuruId == TupTuruId;
+        if (sonucu == DegisimIzinSonucu.ImplicitIzin != ayniTur)
         {
             throw new ArgumentException(
                 "ImplicitIzin ayni-tur iadeye, KabulIzin capraz-tur iadeye yazilir.",
@@ -193,6 +196,11 @@ public sealed class SatisKalemi
         {
             throw new ArgumentOutOfRangeException(
                 nameof(iadeKapasiteKg), "Iade kapasitesi pozitif olmalidir.");
+        }
+
+        if (ayniTur)
+        {
+            IadeTupTuruId = null;
         }
 
         IadeMarka = normal;
