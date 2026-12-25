@@ -335,8 +335,10 @@ ReturnType deserialize<ReturnType, BaseType>(
       return TupTuru.fromJson(value as Map<String, dynamic>) as ReturnType;
     case 'Urun':
       return Urun.fromJson(value as Map<String, dynamic>) as ReturnType;
+    case 'UrunBirimi':
     case 'UrunFiyati':
       return UrunFiyati.fromJson(value as Map<String, dynamic>) as ReturnType;
+    case 'UrunTuru':
     case 'VadeAsimDilimi':
     case 'YoneticiDashboard':
       return YoneticiDashboard.fromJson(value as Map<String, dynamic>)

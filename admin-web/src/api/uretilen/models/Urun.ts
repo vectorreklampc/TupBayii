@@ -13,6 +13,28 @@
  */
 
 import { mapValues } from "../runtime";
+import type { ParaTutari } from "./ParaTutari";
+import {
+  ParaTutariFromJSON,
+  ParaTutariFromJSONTyped,
+  ParaTutariToJSON,
+  ParaTutariToJSONTyped,
+} from "./ParaTutari";
+import type { UrunTuru } from "./UrunTuru";
+import {
+  UrunTuruFromJSON,
+  UrunTuruFromJSONTyped,
+  UrunTuruToJSON,
+  UrunTuruToJSONTyped,
+} from "./UrunTuru";
+import type { UrunBirimi } from "./UrunBirimi";
+import {
+  UrunBirimiFromJSON,
+  UrunBirimiFromJSONTyped,
+  UrunBirimiToJSON,
+  UrunBirimiToJSONTyped,
+} from "./UrunBirimi";
+
 /**
  *
  * @export
@@ -31,6 +53,48 @@ export interface Urun {
    * @memberof Urun
    */
   ad: string;
+  /**
+   *
+   * @type {UrunTuru}
+   * @memberof Urun
+   */
+  turu: UrunTuru;
+  /**
+   *
+   * @type {UrunBirimi}
+   * @memberof Urun
+   */
+  birim: UrunBirimi;
+  /**
+   *
+   * @type {string}
+   * @memberof Urun
+   */
+  barkod: string | null;
+  /**
+   * Kartta gosterilen kisa etiket, ornegin 12 KG.
+   * @type {string}
+   * @memberof Urun
+   */
+  ozellik: string | null;
+  /**
+   * Istemcide gomulu gorselin anahtari; bilinmeyen anahtar genel ikonla gosterilir.
+   * @type {string}
+   * @memberof Urun
+   */
+  gorselAnahtari: string | null;
+  /**
+   *
+   * @type {string}
+   * @memberof Urun
+   */
+  tupTuruId: string | null;
+  /**
+   *
+   * @type {ParaTutari}
+   * @memberof Urun
+   */
+  birimFiyat: ParaTutari | null;
 }
 
 /**
@@ -39,6 +103,15 @@ export interface Urun {
 export function instanceOfUrun(value: object): value is Urun {
   if (!("urunId" in value) || value["urunId"] === undefined) return false;
   if (!("ad" in value) || value["ad"] === undefined) return false;
+  if (!("turu" in value) || value["turu"] === undefined) return false;
+  if (!("birim" in value) || value["birim"] === undefined) return false;
+  if (!("barkod" in value) || value["barkod"] === undefined) return false;
+  if (!("ozellik" in value) || value["ozellik"] === undefined) return false;
+  if (!("gorselAnahtari" in value) || value["gorselAnahtari"] === undefined)
+    return false;
+  if (!("tupTuruId" in value) || value["tupTuruId"] === undefined) return false;
+  if (!("birimFiyat" in value) || value["birimFiyat"] === undefined)
+    return false;
   return true;
 }
 
@@ -56,6 +129,13 @@ export function UrunFromJSONTyped(
   return {
     urunId: json["urunId"],
     ad: json["ad"],
+    turu: UrunTuruFromJSON(json["turu"]),
+    birim: UrunBirimiFromJSON(json["birim"]),
+    barkod: json["barkod"],
+    ozellik: json["ozellik"],
+    gorselAnahtari: json["gorselAnahtari"],
+    tupTuruId: json["tupTuruId"],
+    birimFiyat: ParaTutariFromJSON(json["birimFiyat"]),
   };
 }
 
@@ -74,5 +154,12 @@ export function UrunToJSONTyped(
   return {
     urunId: value["urunId"],
     ad: value["ad"],
+    turu: UrunTuruToJSON(value["turu"]),
+    birim: UrunBirimiToJSON(value["birim"]),
+    barkod: value["barkod"],
+    ozellik: value["ozellik"],
+    gorselAnahtari: value["gorselAnahtari"],
+    tupTuruId: value["tupTuruId"],
+    birimFiyat: ParaTutariToJSON(value["birimFiyat"]),
   };
 }

@@ -3446,3 +3446,45 @@ kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
 - Risk: DROP basarisiz olursa ilgili test kirmizi olur (bilincli, retry yok).
 - Rollback: commit revert.
 - Siradaki is secilmedi.
+### WORK_DONE | TBP-270 | 2026-12-25
+- Dal: `feature/tbp-270-urun-katalogu` (taban ccd45ed). Commit ve push
+  kullanici onayi bekler.
+- Kapsam: `tup.urun` birim, barkod, ozellik, gorsel anahtari ve tup turu bagi
+  kazandi (migration `20261231100000_UrunKatalogAlanlari`, yalniz ekler).
+  `GET /urunler` ve `GET /urunler/{urunId}/guncel-fiyat` sunucuda yazildi;
+  toplu liste fiyati Pricing sozlesmesinden okunur. Contract genisletildi,
+  Flutter ve admin-web client'lari uretildi.
+- Acceptance kaniti:
+  - AC-1: `UrunTests` katalog testleri,
+    `UygulaAsync_UrunKatalogSurumu_MevcutUrunuAdetleKorur`,
+    `Baglam_UrunKatalogBilgisi_KaliciOlur`.
+  - AC-2: `KatalogBilgisiYaz_TupUrunu_*`, `KatalogBilgisiYaz_TupDisiUrune*`,
+    `UrunKatalog_GecersizAlan_DbKisitiReddeder`,
+    `UrunKatalog_AyniBarkod_UniqueKisitiReddeder`.
+  - AC-3: `Urunler_AktifKatalog_AlanlarVeGuncelFiyatla`,
+    `Urunler_Arama_AdParcasiVeyaTamBarkod`,
+    `Urunler_Sayfalama_ToplamVeIkinciSayfa`, `Urunler_GecersizParametre_400`.
+  - AC-4: `GuncelFiyat_EnYeniKayitVeKararliRetler`.
+  - AC-5: `Uclar_OturumsuzOperatorVeBaskaTenant_ErisimVermez`.
+  - AC-6: kirici degisiklik kontrolu cikis 0, contract testleri 54/54.
+- Dogrulama (yerel, kullanici secimi: yalniz etkilenenler): Release build 0
+  hata/0 uyari, format temiz; Birim 614/614, Mimari 83/83, Entegrasyon
+  1309/1309; contract validate ve test 54/54; admin-web typecheck; Flutter
+  format, analyze ve `tup_api` 10/10. Hepsi son kod degisikliginden sonra.
+- Onceki tam kosu 1293/1306 idi. 11 hata `SiparisVeritabaniTests` kurulumunda
+  eksik Fleet adimindandi, adim eklendi. `TeslimatRaporApiEntegrasyonTests`
+  icinde 1 baglanti zaman asimi ve 1 adet 500 goruldu; iki sonraki kosuda
+  gecti, neden kanitli degil.
+- Mevcut testler: yeni sutunlar yuzunden bes sinifta kurulum hedef surumu
+  yukseltildi, `TeslimatRaporApiEntegrasyonTests` urunu SQL ile ekler.
+  Assertion degismedi.
+- Kosulmadi: event-contracts, factory, admin-web lint/test/build, Flutter mobil
+  ve masaustu testleri. Ayri harness yok.
+- Riskler: urun ve fiyat ekleyen uc/ekran yok, o gelmeden katalog bos kalir.
+  Turkce harflerde buyuk/kucuk harf duyarsiz arama veritabani locale'ine
+  baglidir; test konteynerinde gecer, production locale'i bilinmiyor.
+- Kapsam disi bulgu: sayfa offset tasmasi `PosUclari.cs`, `SatisUclari.cs` ve
+  `MusteriCariUclari.cs` icinde onceden var, dokunulmadi.
+- Rollback: commit revert. Migration forward-only; eklenen sutunlar kalabilir,
+  eski kod onlari okumaz ve `birim` varsayilani yazmayi bozmaz.
+- Siradaki is secilmedi.

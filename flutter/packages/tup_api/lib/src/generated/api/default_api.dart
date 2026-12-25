@@ -2448,6 +2448,7 @@ class DefaultApi {
   /// Parameters:
   /// * [page] - Bir tabanli sayfa numarasi.
   /// * [pageSize] - Sunucunun sinirladigi sayfa boyutu.
+  /// * [arama] - Urun adinin parcasi veya tam barkod (TBP-270).
   /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
   /// * [headers] - Can be used to add additional headers to the request
   /// * [extras] - Can be used to add flags to the request
@@ -2460,6 +2461,7 @@ class DefaultApi {
   Future<Response<ListProducts200Response>> listProducts({
     int? page,
     int? pageSize,
+    String? arama,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -2483,6 +2485,7 @@ class DefaultApi {
     final _queryParameters = <String, dynamic>{
       if (page != null) r'page': page,
       if (pageSize != null) r'pageSize': pageSize,
+      if (arama != null) r'arama': arama,
     };
 
     final _response = await _dio.request<Object>(

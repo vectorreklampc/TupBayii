@@ -296,6 +296,7 @@ export interface ListKasalarRequest {
 export interface ListProductsRequest {
   page?: number;
   pageSize?: number;
+  arama?: string;
 }
 
 export interface ListSalesRequest {
@@ -2257,6 +2258,10 @@ export class DefaultApi extends runtime.BaseAPI {
 
     if (requestParameters["pageSize"] != null) {
       queryParameters["pageSize"] = requestParameters["pageSize"];
+    }
+
+    if (requestParameters["arama"] != null) {
+      queryParameters["arama"] = requestParameters["arama"];
     }
 
     const headerParameters: runtime.HTTPHeaders = {};

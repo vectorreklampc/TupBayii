@@ -21,6 +21,8 @@ public static class TenantOperationsMigrationAdimlari
 
     public const string DepoBilesikAnahtarSurumu = "20261218080000_DepoBilesikAnahtar";
 
+    public const string UrunKatalogSurumu = "20261231100000_UrunKatalogAlanlari";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         new TenantMigrationAdimi(
@@ -225,6 +227,39 @@ public static class TenantOperationsMigrationAdimlari
             [
                 "CREATE UNIQUE INDEX IF NOT EXISTS ux_depo_isletme_id " +
                 "ON tup.depo (isletme_id, id)",
+            ]),
+
+        // TBP-270: POS katalog alanlari. Yalniz ekler; onceki surumun
+        // yazdigi INSERT'ler varsayilan birimle gecerli kalir. tup_turu_id
+        // Cylinders'e FK'siz mantiksal referanstir (kullanici_id kalibi).
+        new TenantMigrationAdimi(
+            UrunKatalogSurumu,
+            [
+                "ALTER TABLE tup.urun " +
+                "ADD COLUMN IF NOT EXISTS birim varchar(16) NOT NULL DEFAULT 'Adet', " +
+                "ADD COLUMN IF NOT EXISTS barkod varchar(64), " +
+                "ADD COLUMN IF NOT EXISTS ozellik varchar(60), " +
+                "ADD COLUMN IF NOT EXISTS gorsel_anahtari varchar(40), " +
+                "ADD COLUMN IF NOT EXISTS tup_turu_id uuid",
+
+                "ALTER TABLE tup.urun " +
+                "DROP CONSTRAINT IF EXISTS ck_urun_birim, " +
+                "DROP CONSTRAINT IF EXISTS ck_urun_barkod, " +
+                "DROP CONSTRAINT IF EXISTS ck_urun_ozellik, " +
+                "DROP CONSTRAINT IF EXISTS ck_urun_gorsel_anahtari, " +
+                "DROP CONSTRAINT IF EXISTS ck_urun_tup_turu",
+
+                "ALTER TABLE tup.urun " +
+                "ADD CONSTRAINT ck_urun_birim CHECK " +
+                "(birim IN ('Adet', 'Kilogram', 'Metre', 'Litre', 'Paket') AND (turu <> 'Tup' OR birim = 'Adet')), " +
+                "ADD CONSTRAINT ck_urun_barkod CHECK (barkod COLLATE \"C\" ~ '^[!-~]+$'), " +
+                "ADD CONSTRAINT ck_urun_ozellik CHECK (char_length(btrim(ozellik, E' \t\n\r\f\v')) > 0), " +
+                "ADD CONSTRAINT ck_urun_gorsel_anahtari CHECK " +
+                "(gorsel_anahtari COLLATE \"C\" ~ '^[a-z0-9]+(-[a-z0-9]+)*$'), " +
+                "ADD CONSTRAINT ck_urun_tup_turu CHECK (tup_turu_id IS NULL OR turu = 'Tup')",
+
+                "CREATE UNIQUE INDEX IF NOT EXISTS ux_urun_isletme_barkod " +
+                "ON tup.urun (isletme_id, barkod) WHERE barkod IS NOT NULL",
             ]),
     ];
 }

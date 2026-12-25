@@ -392,7 +392,7 @@ public sealed class DispatchVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
-        await uygulayici.UygulaAsync(dize, OrdersMigrationAdimlari.GorevIadeKapanisSurumu);
+        await uygulayici.UygulaAsync(dize, TumAdimlar.MaxBy(a => a.SurumId)!.SurumId);
         return dize;
     }
 

@@ -63,4 +63,32 @@ public sealed class FiyatCozumlemeServisi : IFiyatCozumlemeSozlesmesi
             : throw new InvalidOperationException(
                 $"FIYAT_YOK: musteri {musteriId} / urun {urunId} icin aktif fiyat kaydi yok.");
     }
+
+    public async Task<IReadOnlyDictionary<Guid, decimal>> ListeFiyatlariAsync(
+        DbConnection baglanti,
+        Guid isletmeId,
+        IReadOnlyCollection<Guid> urunIdleri,
+        CancellationToken iptal = default)
+    {
+        ArgumentNullException.ThrowIfNull(baglanti);
+        ArgumentNullException.ThrowIfNull(urunIdleri);
+
+        // Aktif kayit secimi CozAsync ile ayni siralamadir.
+        await using var komut = new NpgsqlCommand(
+            "SELECT DISTINCT ON (urun_id) urun_id, tutar FROM tup.urun_fiyat_kaydi " +
+            "WHERE isletme_id = @i AND urun_id = ANY(@u) " +
+            "ORDER BY urun_id, kayit_zamani DESC, id DESC",
+            (NpgsqlConnection)baglanti);
+        komut.Parameters.AddWithValue("@i", isletmeId);
+        komut.Parameters.AddWithValue("@u", urunIdleri.ToArray());
+
+        var fiyatlar = new Dictionary<Guid, decimal>();
+        await using var okuyucu = await komut.ExecuteReaderAsync(iptal);
+        while (await okuyucu.ReadAsync(iptal))
+        {
+            fiyatlar.Add(okuyucu.GetGuid(0), okuyucu.GetDecimal(1));
+        }
+
+        return fiyatlar;
+    }
 }

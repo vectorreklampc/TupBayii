@@ -4,6 +4,7 @@ using TupBayiProje.Moduller.Customers.Altyapi;
 using TupBayiProje.Moduller.Customers.Domain;
 using TupBayiProje.Moduller.Cylinders.Altyapi;
 using TupBayiProje.Moduller.Cylinders.Domain;
+using TupBayiProje.Moduller.Fleet.Altyapi;
 using TupBayiProje.Moduller.Inventory.Altyapi;
 using TupBayiProje.Moduller.Inventory.Domain;
 using TupBayiProje.Moduller.Orders.Altyapi;
@@ -37,6 +38,7 @@ public sealed class SiparisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         .. CylindersMigrationAdimlari.Adimlar,
         .. InventoryMigrationAdimlari.Adimlar,
         .. OrdersMigrationAdimlari.Adimlar,
+        .. FleetMigrationAdimlari.Adimlar,
     ];
 
     [Fact]
@@ -415,7 +417,7 @@ public sealed class SiparisVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
-        await uygulayici.UygulaAsync(dize, OrdersMigrationAdimlari.SiparisSemaSurumu);
+        await uygulayici.UygulaAsync(dize, TumAdimlar.MaxBy(a => a.SurumId)!.SurumId);
         return dize;
     }
 

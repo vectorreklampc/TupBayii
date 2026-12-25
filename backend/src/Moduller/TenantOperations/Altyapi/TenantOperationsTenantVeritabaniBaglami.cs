@@ -193,6 +193,16 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
                     $"char_length(btrim(ad, E' \t\n\r\f\v')) BETWEEN 1 AND {Urun.AdAzamiUzunlugu}");
                 // SOT-OPS-004 / TBP-89: kapali kume; gecersiz enum adi DB'de tutunamaz.
                 tablo.HasCheckConstraint("ck_urun_turu", "turu IN ('Tup', 'Diger')");
+                // TBP-270: domain katalog kurallarinin DB karsiligi.
+                tablo.HasCheckConstraint(
+                    "ck_urun_birim",
+                    "birim IN ('Adet', 'Kilogram', 'Metre', 'Litre', 'Paket') AND (turu <> 'Tup' OR birim = 'Adet')");
+                tablo.HasCheckConstraint("ck_urun_barkod", "barkod COLLATE \"C\" ~ '^[!-~]+$'");
+                tablo.HasCheckConstraint(
+                    "ck_urun_ozellik", "char_length(btrim(ozellik, E' \t\n\r\f\v')) > 0");
+                tablo.HasCheckConstraint(
+                    "ck_urun_gorsel_anahtari", "gorsel_anahtari COLLATE \"C\" ~ '^[a-z0-9]+(-[a-z0-9]+)*$'");
+                tablo.HasCheckConstraint("ck_urun_tup_turu", "tup_turu_id IS NULL OR turu = 'Tup'");
                 tablo.HasCheckConstraint(
                     "ck_urun_pasif",
                     "pasiflestirme_zamani IS NULL OR pasiflestirme_zamani >= olusturma_zamani");
@@ -205,6 +215,17 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
                 .HasColumnName("turu")
                 .HasConversion<string>()
                 .HasMaxLength(16);
+            varlik.Property(urun => urun.Birim)
+                .HasColumnName("birim")
+                .HasConversion<string>()
+                .HasMaxLength(16);
+            varlik.Property(urun => urun.Barkod)
+                .HasColumnName("barkod").HasMaxLength(Urun.BarkodAzamiUzunlugu);
+            varlik.Property(urun => urun.Ozellik)
+                .HasColumnName("ozellik").HasMaxLength(Urun.OzellikAzamiUzunlugu);
+            varlik.Property(urun => urun.GorselAnahtari)
+                .HasColumnName("gorsel_anahtari").HasMaxLength(Urun.GorselAnahtariAzamiUzunlugu);
+            varlik.Property(urun => urun.TupTuruId).HasColumnName("tup_turu_id");
             varlik.Property(urun => urun.OlusturmaZamani).HasColumnName("olusturma_zamani");
             varlik.Property(urun => urun.GuncellemeZamani).HasColumnName("guncelleme_zamani");
             varlik.Property(urun => urun.PasiflestirmeZamani).HasColumnName("pasiflestirme_zamani");
@@ -217,6 +238,10 @@ public sealed class TenantOperationsTenantVeritabaniBaglami : DbContext
                 .IsUnique()
                 .HasDatabaseName("ux_urun_isletme_ad");
             varlik.HasIndex(urun => urun.Turu).HasDatabaseName("ix_urun_turu");
+            varlik.HasIndex(urun => new { urun.IsletmeId, urun.Barkod })
+                .IsUnique()
+                .HasFilter("barkod IS NOT NULL")
+                .HasDatabaseName("ux_urun_isletme_barkod");
             varlik.HasOne<Isletme>()
                 .WithMany()
                 .HasForeignKey(urun => urun.IsletmeId)
