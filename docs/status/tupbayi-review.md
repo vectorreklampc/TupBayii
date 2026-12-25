@@ -853,12 +853,14 @@ acildi.
     Entegrasyon 1149/1149. Contract: validate PASS, 54/54.
   - Test Oracle: beklenen degeri sabit null_alan_test.dart ve
     dogrula.test.mjs, once kirmizi sonra yesil.
-  - Rollback: migration yok. Revert, TBP-183 sonrasi main'e karsi
-    merge-tree ile denendi; kod ve contract cakismasiz, yalniz iki
-    docs/status dosyasi cakisiyor.
-  - Security, concurrency, idempotency, audit, observability, E2E: N/A;
-    PR backend'e dokunmadi, degisiklik contract ve uretilen client
-    tipleriyle sinirli.
+  - Rollback: migration yok. Revert merge-tree ile denendi (build/test
+    kosulmadi): 562aed5 uzerinde yalniz iki docs/status dosyasi cakisiyor.
+    PR #149 sonrasi (6a9f1c1, c4ed81e) null_alan_test.dart da cakisiyor;
+    revert'te #149'un Satis testi korunur, #142'nin testleri cikarilir.
+  - Security, concurrency, idempotency, audit, E2E: N/A; PR backend'e
+    dokunmadi, degisiklik contract, contract dogrulayicisi, uretilen
+    client'lar ve testleriyle sinirli.
+  - Observability: ayri dogrulama yapilmadi; sunucu runtime'i degismedi.
 - Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi.
 
 ### REVIEW | TBP-181 | 2026-12-22 | ACCEPTED
@@ -920,12 +922,48 @@ acildi.
   PostgreSql test container'inin kapatilmasinda (Test Collection Cleanup
   Failure, TaskCanceledException). Ayni agac PR'da 6/6 yesildi; TBP-183'u
   iceren sonraki main commit'i 7c6ec00 6/6 yesil (Entegrasyon 1183/1183).
-- Observability siniri: iki rapor ucu ortak TraceId header'ini ve
-  rapor_uyum kayitlarini kullanir; uca ozel gecikme olcumu yok.
+  Kapatmanin neden zaman asimina ugradigi bulunmadi.
+- Risk: HIGH (finansal projection migration'i, dis API contract'i).
+  Kapilar kapanista degerlendirildi (2026-12-25):
+  - Build/lint, unit, integration, contract: PASS; yukaridaki kanit ve
+    e52ee26 CI'i.
+  - Security: PASS; Rapor_BeltecsizVeOperator_KararliRet (401/403),
+    Rapor_BaskaTenantVerisi_Sizmaz.
+  - Concurrency: yukseltme sirasinda eszamanli yazim reviewer olcumuyle
+    denendi, deadlock yok. Kasa raporu snapshot'inin yaris testi yok.
+  - Idempotency: rapor uclari yalniz okur. Cari POST uclarinda ayrilmis
+    onekli anahtarin 400 reddi MusteriCariApi testlerinde.
+  - Rollback/recovery: yazili plan handoff kaydinda (uclar revert,
+    migration forward-only, projection ledger'dan yeniden uretilir).
+    Geri donus kosularak denenmedi.
+  - Audit: migration'in degistirdigi degerler rapor_uyum'a yazilir, tablo
+    append-only; UygulaAsync_RaporKasaNetSurumu_* testleri.
+  - E2E: N/A; UI ekrani kapsam disi.
+  - Test Oracle: beklenen tutarlar testlerde sabit.
+  - Observability: karsilanmadi, istisna. Iki rapor ucu yalniz ortak
+    TraceId header'ini tasir; rapor_uyum'u okumaz. Tabloya migration ve
+    uyumlastirici yazar, uyumlastirici uretimde henuz cagrilmiyor. Uc
+    gecikmesi olculmuyor, backend'de metric altyapisi yok. Proje sahibi
+    olcumu 2026-12-25'te TBP-203'e erteledi (Human Gate).
+- Acceptance (TBP-183 plani, proje sahibinin 2026-12-24 onayi):
+  - Ters kayitta kart/banka toplami gun sonuyla ayni:
+    RaporKasaGun_NakitDisiTahsilatTerslenince_GunSonuKirilimiylaAyniNetiTasir.
+  - Vade dilimleri ve vadesiz borc acik borca esit: CariBakiye_* testleri,
+    reviewer olcumu (373 musteri, 0 fark).
+  - Damgalar ve RAPOR_KAYNAK_YOK:
+    KasaGunluk_KapaliVeAcikGun_TutarlarGunSonuVeDamgalar,
+    Rapor_KaynakYok_RaporKaynakYok.
+  - 401/403 ve cross-tenant: Security satirindaki testler.
+  - Migration sonrasi rebuild ayni sonuc:
+    Rebuild_AyniLedgerdanAyniProjectionIkiKezUretir, reviewer olcumu.
+- Kapanis kaydi incelemesi (PR #153): bagimsiz subagent, 1 tur, 61bc6ab ->
+  REQUEST_CHANGES; P0/P1 yok, 3 P2, 4 P3. Metin bulgulari giderildi,
+  observability yukaridaki istisna karariyla kapandi. Duzeltilen metin
+  ikinci tur incelenmedi.
 - Bilinen sinir: kasa raporunun snapshot duzeltmesi icin yaris testi yok
   (kod incelemesiyle dogrulandi); ayrilmis onekli anahtarla onceden kabul
   edilmis istegin tekrari artik 400 alir.
-- Siradaki: TBP-183 PR ve CI; ardindan TBP-184.
+- Siradaki: TBP-184.
 
 ### REVIEW | TBP-126 duzeltme: Satis yaniti zaman alani adlari | 2026-12-24 | ACCEPTED
 - Kapsam: SatisUclari.SatisYanit'ta uc alan adi (...ZamaniUtc) ve
