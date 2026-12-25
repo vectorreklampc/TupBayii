@@ -916,6 +916,10 @@ acildi.
   Birim 595/595, Mimari 83/83); squash merge 562aed5, agaci e52ee26 ile
   ayni. Bagimsiz incelemenin Codex yerine alt ajanla yapilmasi proje
   sahibinin karari (2026-12-24).
+- main CI: 562aed5 kosusu kirmizi bitti. Testler gecti (1180/1180), hata
+  PostgreSql test container'inin kapatilmasinda (Test Collection Cleanup
+  Failure, TaskCanceledException). Ayni agac PR'da 6/6 yesildi; TBP-183'u
+  iceren sonraki main commit'i 7c6ec00 6/6 yesil (Entegrasyon 1183/1183).
 - Observability siniri: iki rapor ucu ortak TraceId header'ini ve
   rapor_uyum kayitlarini kullanir; uca ozel gecikme olcumu yok.
 - Bilinen sinir: kasa raporunun snapshot duzeltmesi icin yaris testi yok
