@@ -922,3 +922,74 @@ acildi.
   (kod incelemesiyle dogrulandi); ayrilmis onekli anahtarla onceden kabul
   edilmis istegin tekrari artik 400 alir.
 - Siradaki: TBP-183 PR ve CI; ardindan TBP-184.
+
+### REVIEW | TBP-126 duzeltme: Satis yaniti zaman alani adlari | 2026-12-24 | ACCEPTED
+- Kapsam: SatisUclari.SatisYanit'ta uc alan adi (...ZamaniUtc) ve
+  SatisApiEntegrasyonTests'e 3 test. Sozlesme ve client'lar degismedi.
+- Reviewer: bagimsiz subagent (Codex kullanim limiti nedeniyle inceleyemedi),
+  1 tur, 4461dc4 -> TEMIZ; P0/P1/P2 yok.
+- P3-1 (giderildi): testler tamamlanmaZamaniUtc'nin OlusturmaZamani'ndan
+  beslenmesini yakalamiyordu; taslak tamamlama testi iki ani ayirir. Kaniti
+  yazarin mutasyon kosusu; bu test eki yeniden incelenmedi.
+- P3-2 (giderildi): handoff kaydindaki eski commit/PR satiri guncellendi.
+- Kanit: inceleyen yeniden kostu: SatisApiEntegrasyonTests 17/17, Mimari
+  83/83, format temiz, Release build 0/0; tum satis yanitlarinin anahtarlari
+  openapi.json ile ayni. CI 6/6 (4461dc4).
+- Risk: HIGH (dis API contract etkisi; kullanici karari 2026-12-24). Rollback
+  calistirilarak denenmedi, observability icin ayri dogrulama yapilmadi.
+- Deferred: satis yanitinda null beyanlari (ayri is).
+
+### REVIEW | TBP-102 duzeltme: para tutari istek bicimi | 2026-12-24 | ACCEPTED
+- Kapsam: TenantUcYardimcilari.ParaCoz sozlesme deseni kontrolu,
+  ParaTutariBicimTests, MusteriCariApi ve SatisApi 400 testleri.
+- Reviewer: bagimsiz subagent, 2 tur, statik okuma -> TEMIZ. Tur-1: uretim
+  kodunda P1/P2 yok; P3 (desen sozlesmeyle karsilastirilmiyor) ve yaniltici
+  test yorumu giderildi. Tur-2: ikisi de kapandi, yalniz bu kaydin guncelligi
+  icin P3 (giderildi). Codex kullanim limiti nedeniyle inceleme yapamadi;
+  insan karari: bagimsiz incelemeyi alt ajan yapar.
+- Diff disi, onceden var olan bulgular handoff kaydinda.
+- Kanit: PR #144, aacc889 CI 6/6: Entegrasyon 1170/1170, Birim 595/595,
+  Mimari 83/83. Factory job'i ilk denemede diff disi kararsiz test
+  TEST-TBP-238-LOCK-01 ile dustu (348/349), ikinci denemede gecti; test
+  ayri is olarak ele aliniyor. Ayrinti: tupbayi-handoff.md.
+
+### REVIEW (TASLAK) | TBP-126 duzeltme: Satis yaniti null beyanlari | 2026-12-24 | BEKLIYOR
+- Kapsam: openapi.json Satis ve SatisKalemiSonucu'nda 13 null beyani, yeniden
+  uretilen iki client, SozlesmeSemasi ve sozlesme uyum testleri.
+- Reviewer: bagimsiz subagent (Codex yerine; kullanici karari), 1 tur, commit
+  oncesi diff -> P0/P1 yok; 1 P2, 4 P3.
+- P2 (acik, insan karari): oasdiff degisikligi breaking sayar; CI kapisi PR
+  yazarindan farkli bir hesabin guncel onayini ister.
+- P3-1 (giderildi): SozlesmeSemasi beyan edilmemis alani geciriyordu; artik
+  ihlal sayar. Kaniti yazarin mutasyon kosusu; bu ek yeniden incelenmedi.
+- P3-2 (kabul edilen sinir): SozlesmeSemasi ofsetsiz date-time'i ve sonu satir
+  sonlu para metnini gecerli sayar; bugunku cikti etkilenmez.
+- P3-3 (giderildi): yeni Flutter testinin red-green kaniti olmadigi handoff'a
+  yazildi.
+- P3-4 (giderildi): PR #144 sonrasi main alindi, satis testleri yeniden kosuldu.
+- Reviewer kaniti: alan listesi tam (8 + 5), fazla nullable yok; eski
+  sozlesmeyle 5/5 kirmizi; dolu tipler bozulunca kirmizi. SatisApi 19/19,
+  contracts validate PASS, test 54/54. Generator'i calistirmadi.
+- Risk: HIGH (dis API contract etkisi).
+
+### REVIEW | TBP-126 duzeltme: POS Turkce tutar girisi | 2026-12-24 | ACCEPTED
+- Kapsam: `paraCoz` / `sunucuTutariCoz` ayrimi, POS tutar alani hatalari ve
+  gonderim kapisi, tek kez derlenen satis istegi (flutter/apps/tup_desktop).
+- Reviewer: bagimsiz subagent (Codex kullanim limiti nedeniyle
+  inceleyemedi), 2 tur -> TEMIZ; P0/P1 yok. Tur-1 P2 (giderildi): "0" ile
+  acilan fiyat alaninda `1.000` yazimi `01.000` olup reddediliyordu ->
+  bastaki sifir kabul edildi, 3 test. P2 (giderildi): satis gonderilirken
+  alanlar degistirilebiliyordu, ekrandaki tutar kaydedilenden farkli
+  gorunebiliyordu -> gonderim surerken alanlar kilitlenir. Tur-2 iki
+  duzeltmeyi inceledi: alti gonderim sonucunda kilit kalkti, tek POST gitti,
+  kuyruktaki govde gonderilenle ayni.
+- P3 (ertelendi): alan hatasi dar pencerede dugmeleri asagi iter; tutar ust
+  siniri yok; hata bandi sonraki gonderime kadar kalir.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi. Reviewer
+  cozucuyu bagimsiz referansla ~2 milyon metinde karsilastirdi, fark yok;
+  6 mutasyonun hepsini testler yakaladi.
+- CI: PR #146, 6/6 (477b4be); sonraki main birlestirme commit'lerinin
+  CI sonucu merge oncesi PR'da kontrol edilir.
+- Deferred (bu PR'dan once de vardi): gonderim surerken "Çıkış" yapilip ag
+  hatasi olursa satis kuyruga alinmiyor; kuyruga yazma hatasi yakalanmiyor.
+  Ikisinde de kullanici mesaj gormuyor.

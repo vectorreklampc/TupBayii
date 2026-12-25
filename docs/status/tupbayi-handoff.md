@@ -2697,3 +2697,147 @@ WORK_DONE TBP-179 (2026-12-22)
   eklendi ve ilk kosuda 2 gercek hata yakaladi (DateTimeOffset karsilastirma,
   UtcDateTime.Date cevirisi).
 - Rollback: uclar ve yeni contract'lar PR revert ile kalkar; migration yok.
+
+### WORK_DONE | TBP-126 duzeltme: Satis yaniti zaman alani adlari | 2026-12-24
+- Dal: claude/vigorous-cray-295724; duzeltme commit'i 4461dc4; PR #145.
+- Hata: SatisUclari.SatisYanit uc zaman alanini ad vermeden yaziyordu; JSON'da
+  tamamlanmaZamani, iptalZamani, tersZamani cikiyordu. contracts/openapi.json
+  Satis semasi ...ZamaniUtc bekler. Alanlar opsiyonel oldugu icin uretilen
+  client'lar hata vermez, degeri bos okur. PR #93'ten (99d3a11) beri vardi;
+  PR #142 incelemesinde bulundu.
+- Degisiklik: SatisYanit'ta uc alan sozlesme adiyla yazilir. KalemYanit,
+  OdemeYanit, ParaYanit ve Sayfalama adlari sozlesmeyle ayni, degismedi.
+  contracts/openapi.json ve uretilen client'lar degismedi.
+- Test-first kanit: SatisApiEntegrasyonTests'e 3 test (tamamlama, iptal, ters;
+  saat adimlar arasinda ilerler) 3 kirmizi -> yesil. Kirmizi kosuda gercek
+  yanit eski adlari ve dolu degerleri gosterdi.
+- Inceleme sonrasi: TaslakKaydetTamamla_VeListeFiltresi artik saati ilerletip
+  olusturma ve tamamlanma zamanini ayri dogrular. tamamlanmaZamaniUtc gecici
+  olarak OlusturmaZamani'ndan beslenince kirmizi, geri alininca yesil.
+- Kanit (odakli kapsam, yerel): SatisApiEntegrasyonTests 17/17, Mimari 83/83,
+  dotnet format --verify-no-changes temiz, Release build 0 uyari 0 hata.
+- Kanit (CI, 4461dc4): 6/6 is yesil; Entegrasyon 1152/1152, Birim 595/595,
+  Mimari 83/83.
+- Yerelde kosulmadi: Birim suite, Entegrasyon'un kalani, contracts/Flutter/
+  admin-web kapilari. Uygulanan ayri harness yok.
+- Uyumluluk: eski uc ad yanittan kalkar. backend, flutter ve admin-web'de
+  okuyan kod bulunmadi; repo disi tuketici bu aramayla gorulmez. Satista
+  olmayan zaman alanlari artik sozlesme adiyla null doner; iki client da
+  null'i bos okur (uretilen kod okunarak dogrulandi, testi yok).
+- Rollback: commit revert; migration ve veri etkisi yok.
+- Deferred: Satis ve SatisKalemiSonucu'nda null donebilen opsiyonel alanlar
+  sozlesmede non-null. Sozlesme degisikligi oldugu icin ayri is.
+
+### WORK_DONE | TBP-102 duzeltme: para tutari istek bicimi | 2026-12-24
+- Dal: claude/inspiring-hermann-c071d6 (main 8b58102 uzeri); PR: #144.
+- Hata: ParaCoz istek tutarini yalniz decimal.TryParse(NumberStyles.Number)
+  ile cozuyordu; sozlesmedeki ParaTutari.tutar deseni (tam iki ondalik)
+  uygulanmiyordu. `10.005`, `10`, `1,000.00` 201/200 aliyordu; kurus alti
+  tutar numeric(19,4) deftere girip iki haneli rapor toplamlarini
+  saptirabiliyordu. TBP-183 bagimsiz incelemesinde bulundu, TBP-102'den beri
+  var. Ilgili invariant: INV-FIN-001.
+- Degisiklik: TenantUcYardimcilari.ParaCoz once sozlesme desenini dogrular
+  (`\z` ile; .NET'te `$` sondaki satir sonunu da esler). Para alan dort ucun
+  hepsi buradan gecer: completeSale, completeDraftSale,
+  postCustomerCariHareket, setCustomerKrediSarti. openCashDay ve
+  submitDayEndCount backend'de henuz yok; yazilinca ayni cozucuyu kullanmali.
+- Sozlesme ve uretilen client'lar degismedi. Istemci kontrolu: para gonderen
+  tek istemci POS masaustu, paraMetni = toStringAsFixed(2) ile uyumlu.
+- Test-first kanit: ParaTutariBicimTests 10 kirmizi, API testleri 4 kirmizi
+  (satista bes para alaninin besi de 201 aliyordu) -> hepsi yesil.
+- CariHareket_SifirTutarVeGecersizTuru_400 satirlari 0.00 / -5.00 / 10.00
+  yapildi: her satir yine kendi sebebiyle (domain tutar kurali, turu, para
+  birimi) 400 alir; ParaCoz'un 0.00 ve -5.00'i kabul ettigi ayrica testli.
+- Kanit (odakli kapsam, insan secimi, yerel): MusteriCariApi 20/20, bicim
+  17/17 (sozlesme desenini openapi.json'dan karsilastiran test dahil),
+  SatisApi 16/16, Birim 595/595, Mimari 83/83, dotnet format temiz, Release
+  build 0 hata 0 uyari.
+- CI (PR #144, aacc889): 6/6; tam Entegrasyon 1170/1170. Yerelde yalniz
+  yukaridaki odakli kapsam kosuldu.
+- Acik: deftere onceden girmis kurus alti kayitlar taranmadi; duzeltme
+  gerekirse INV-FIN-002 geregi reversal/correction ile yapilir.
+- Kapsam disi, onceden var (kod okunarak bulundu, kosulmadi): satista
+  negatif birimFiyat veya sifir odeme tutari, ayrica 10^15 ve uzeri
+  tutar (numeric(19,4) tasmasi) 400/422 yerine 500 uretir; POS paraCoz
+  `1.000` girisini 1,00 TL okur. Ayri is olarak onerildi.
+- Rollback: commit revert; migration ve veri degisikligi yok.
+- #143 ve #145 sonrasi main alindi; cakisma yalniz docs/status
+  kayitlarindaydi, iki tarafin kaydi da korundu.
+- Siradaki is secilmedi.
+
+### WORK_DONE (TASLAK) | TBP-126 duzeltme: Satis yaniti null beyanlari | 2026-12-24
+- Dal: claude/competent-albattani-bc710f (taban f63059c, PR #144 ve #145 sonrasi).
+- Hata: SatisYanit ve KalemYanit 13 alani null yazabiliyor; contracts/
+  openapi.json bunlari opsiyonel ama non-null beyan ediyordu. PR #142
+  incelemesinde bulundu, PR #145'te ertelendi.
+- Karar (kullanici, 2026-12-24): sozlesmede nullable beyan. Backend'in null
+  alani hic yazmamasi secenegi elendi: API davranisini degistirir ve satisi
+  null yazan diger uclardan ayirir.
+- Degisiklik: Satis (belgeNo, musteriId, indirimGerekcesi,
+  fiyatOnayKullaniciId, tersSatisId, tamamlanmaZamaniUtc, iptalZamaniUtc,
+  tersZamaniUtc) ve SatisKalemiSonucu (iadeTupTuruId, listeBirimFiyati,
+  iadeMarka, iadeKapasiteKg, degisimSonucu): 11 alan type: [..., "null"], 2
+  $ref alani oneOf + null. Flutter tup_api ve admin-web client'lari generator
+  ile yeniden uretildi. backend/src degismedi.
+- Test-first kanit: SozlesmeSemasi gercek HTTP yanitini openapi.json bilesen
+  semasiyla karsilastirir. PerakendeTaslak testi 13 alanin tumunu null
+  dondurur; IadeliIndirimliSatis testi dolu hallerini dogrular; satis detay
+  okuyan 3 zaman testi de ayni kontrolden gecer. Sozlesme degismeden 5
+  kirmizi, ihlaller yalniz bu 13 alan; degisiklikten sonra yesil.
+- Kirmizi gorulmeyen test: null_alan_test.dart'taki satis testi eski client'ta
+  da gecerdi (Dart alanlari zaten nullable'di); yalniz regresyon kilididir.
+- Inceleme sonrasi: SozlesmeSemasi beyan edilmemis alani da ihlal sayar.
+  tersZamaniUtc gecici olarak sozlesmeden silinince kirmizi, geri alininca
+  yesil.
+- Kanit (odakli kapsam, yerel): SatisApiEntegrasyonTests 21/21, Mimari 83/83,
+  dotnet format temiz, Release build 0 uyari 0 hata; contracts validate PASS,
+  test 54/54; tup_api 10/10, flutter analyze ve dart format temiz; admin-web
+  format, lint, typecheck, build temiz, test 4/4.
+- Yerelde kosulmadi: Birim suite, Entegrasyon'un kalani, tup_mobile ve
+  tup_desktop testleri, npm audit. Uygulanan ayri harness yok.
+- Uyumluluk: tel uzerindeki JSON degismez. oasdiff 6 satis operasyonunda
+  breaking bildirir (alanlar nullable oldu). admin-web tipleri T | null olur;
+  Flutter alanlari zaten nullable'di, yalniz hashCode uretimi degisti.
+- Risk: HIGH (dis API contract degisir). Rollback: commit revert; migration ve
+  veri etkisi yok.
+- Ayni PR'da kayit duzeltmesi: PR #145 review kaydinin riski HIGH yazildi
+  (kullanici karari, diger oturumdan iletildi).
+- Acik: CI'daki sozlesme kapisi breaking degisiklik icin PR yazarindan farkli
+  bir hesabin guncel onayini ister.
+- Acik (onceden var, ayri is): POST /api/v1/satislar, iadeTupTuruId satilan
+  turle ayni verilince (tamamlama) veya katalogda yokken (taslak) 4xx yerine
+  500 INTERNAL_ERROR doner.
+
+### WORK_DONE | TBP-126 duzeltme: POS Turkce tutar girisi | 2026-12-24
+- Dal: claude/exciting-leavitt-6aae40; PR: #146.
+- Hata: POS masaustunde `1.000` girisi 1,00 TL okunuyordu; ekran ise bin
+  lirayi `₺1.000` gosteriyor. `1.000,50` ve diger okunamayan girislerde birim
+  fiyat/depozito eski degerinde, indirim/parcali odeme 0'da sessizce
+  kaliyordu. API yakalayamaz: gonderilen `1.00` gecerli bicimdir. Kok neden:
+  tek `paraCoz` hem kullanici girisini hem sunucu metnini cozuyordu.
+- Insan karari (2026-12-24): uc haneli nokta gruplari binliktir (`1.000` =
+  1000); `300.50` ondalik kalir; `0.500` ve `1,000` belirsiz sayilip
+  reddedilir. Gecersiz giris alanda hata gosterir, Tamamla ve Taslak istegi
+  gondermez. Bos birim fiyat gecersiz; bos depozito/indirim/odeme 0.
+  Bastaki sifir yok sayilir (`01.000` = 1000): fiyat alani "0" ile acilir.
+- Degisiklik (yalniz flutter/apps/tup_desktop): `paraCoz` kullanici girisi,
+  `sunucuTutariCoz` ParaTutari metni icin ayrildi; PosEkrani alan hatasi ve
+  gonderim kapisi. API sozlesmesi, backend ve uretilen client degismedi.
+- Ayni yolda duzelen uc davranis: negatif acik bakiye 0 yerine isaretiyle
+  gosterilir, okunamayan bakiye "okunamadı" yazar; `paraGoster` negatif
+  kuruslu tutarda bir lira fazla gosteriyordu (-250,50 -> -251,50); gonderim
+  surerken satis alanlari kilitlenir ve istek bir kez derlenir, boylece
+  ekrandaki tutar, gonderilen govde ve ayni idempotency anahtariyla kuyruga
+  giren govde ayni kalir (transaction std §9; insan karari 2026-12-24).
+- Test-first kanit: duzeltmeden once 24 test kirmizi (14 pos_model, 10
+  pos_ekrani); inceleme bulgulari icin 3 test daha kirmizi -> yesil. Son durum
+  tup_desktop 83/83, flutter analyze 0 sorun, dart format temiz (206 dosya).
+- Kosulmadi: diger Flutter paketleri, backend, contracts, admin-web (odakli
+  kapsam, kullanici secimi). Ayri harness yok. Gercek uygulamada elle
+  denenmedi; ekran davranisi widget testleriyle dogrulandi.
+- Acik/deferred: POS dar pencerede tasiyor (varsayilan pencere 1280x720,
+  yerlesim ~1340 ister; alan hatasi dugmeleri biraz daha asagi iter);
+  Parcali'da girilen Cari tutar yontem Nakit'e donunce de musteri istiyor;
+  tutar ust siniri yok (17+ hane); hata bandi alan duzelince degil sonraki
+  gonderimde silinir.
+- Rollback: commit revert; veri veya sozlesme gecisi yok.

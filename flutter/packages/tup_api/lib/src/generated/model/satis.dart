@@ -127,20 +127,20 @@ class Satis {
   @override
   int get hashCode =>
       satisId.hashCode +
-      belgeNo.hashCode +
+      (belgeNo == null ? 0 : belgeNo.hashCode) +
       durum.hashCode +
-      musteriId.hashCode +
+      (musteriId == null ? 0 : musteriId.hashCode) +
       genelToplam.hashCode +
       indirimTutari.hashCode +
-      indirimGerekcesi.hashCode +
-      fiyatOnayKullaniciId.hashCode +
-      tersSatisId.hashCode +
+      (indirimGerekcesi == null ? 0 : indirimGerekcesi.hashCode) +
+      (fiyatOnayKullaniciId == null ? 0 : fiyatOnayKullaniciId.hashCode) +
+      (tersSatisId == null ? 0 : tersSatisId.hashCode) +
       kalemler.hashCode +
       odemeler.hashCode +
       olusturmaZamaniUtc.hashCode +
-      tamamlanmaZamaniUtc.hashCode +
-      iptalZamaniUtc.hashCode +
-      tersZamaniUtc.hashCode;
+      (tamamlanmaZamaniUtc == null ? 0 : tamamlanmaZamaniUtc.hashCode) +
+      (iptalZamaniUtc == null ? 0 : iptalZamaniUtc.hashCode) +
+      (tersZamaniUtc == null ? 0 : tersZamaniUtc.hashCode);
 
   factory Satis.fromJson(Map<String, dynamic> json) => _$SatisFromJson(json);
 
