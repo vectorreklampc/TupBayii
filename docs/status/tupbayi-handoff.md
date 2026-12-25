@@ -2993,10 +2993,9 @@ WORK_DONE TBP-179 (2026-12-22)
 - Rollback: commit revert; migration ve veri degisikligi yok.
 - Siradaki is secilmedi.
 
-### WORK_DONE (TASLAK) | TBP-126 duzeltme: POS satisinda kasa baglami | 2026-12-25
+### WORK_DONE | TBP-126 duzeltme: POS satisinda kasa baglami | 2026-12-25
 - Dal/taban: claude/jovial-raman-e9032e, main a6ce0d4 (#148 ve #151
-  dahil); PR: #155. Commit ve
-  PR kullanici onayli; merge kullanicida.
+  dahil); PR: #155, main'e merge edildi (9bdcfa8).
 - Hata: masaustu POS'un completeSale govdesi kasaId, subeId ve (musteri
   secilse bile lokasyonu yoksa) musteriLokasyonId tasimiyordu; nakit, kart ve
   banka satisi sunucuda 400 VALIDATION_FAILED aliyordu. Gecici widget

@@ -1130,7 +1130,7 @@ acildi.
 - ACCEPTED icin acik kapi: PR #148 CI'da tam entegrasyon paketi.
 - Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.
 
-### REVIEW (TASLAK) | TBP-126 duzeltme: POS satisinda kasa baglami | 2026-12-25 | BEKLIYOR
+### REVIEW | TBP-126 duzeltme: POS satisinda kasa baglami | 2026-12-25 | ACCEPTED
 - Kapsam: GET /api/v1/kasalar (sozlesme, PosUclari, uretilen istemciler), POS
   kasa/musteri/lokasyon kapilari ve testleri (flutter/apps/tup_desktop).
 - Reviewer: bagimsiz subagent, 2 tur. 1. tur REQUEST_CHANGES, 2. tur (main
@@ -1149,5 +1149,7 @@ acildi.
 - P2 kozmetik (giderildi): yetim yorum yerine tasindi.
 - Dogrulanamadi: cok musterili tenant'ta acilis suresi; 100'den fazla aktif
   kasada kalanlar secilemez (tup turleriyle ayni sinir).
-- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.
-- Merge ve CI sonucu olmadan ACCEPTED yazilmaz.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi.
+- Inceleme sonraki #148 birlestirmesini (69d0312) kapsamaz; orada cakisma
+  yalniz docs/status kayitlarindaydi, etkilenen testler yeniden kosuldu.
+- CI (2026-12-25): PR #155, 6/6 (69d0312); merge 9bdcfa8, main CI yesil.
