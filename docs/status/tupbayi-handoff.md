@@ -3307,8 +3307,9 @@ kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
 - Rollback: commit revert; migration ve veri degisikligi yok.
 - Siradaki is secilmedi.
 
-### WORK_DONE (TASLAK) | TBP-126 duzeltme: POS'ta gerekcesiz indirimli taslak | 2026-12-25
-- Dal/taban: claude/tbp-126-taslak-indirim-gerekcesi, main 44e8ad9.
+### WORK_DONE | TBP-126 duzeltme: POS'ta gerekcesiz indirimli taslak | 2026-12-25
+- Dal/taban: claude/tbp-126-taslak-indirim-gerekcesi, main 44e8ad9. PR: #163,
+  main'e merge edildi (fe82243).
 - Hata: "Taslağa Kaydet" indirim gerekcesini denetlemiyordu. Sunucu pozitif
   indirimde 1-200 karakter gerekce ister, taslak dahil (SatisUclari.IndirimCoz);
   kasiyer nedeni soylemeyen bir dogrulama hatasi goruyordu.
