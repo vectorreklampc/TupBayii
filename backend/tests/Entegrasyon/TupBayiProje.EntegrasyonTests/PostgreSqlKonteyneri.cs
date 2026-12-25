@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -9,35 +10,74 @@ using TupBayiProje.Moduller.Identity.Altyapi;
 using TupBayiProje.Moduller.Licensing.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Altyapi;
 using Xunit;
+using Xunit.Sdk;
 
 namespace TupBayiProje.EntegrasyonTests;
 
 [CollectionDefinition(Ad)]
+[TestVeritabanlariniSil]
 public sealed class PostgreSqlKoleksiyonu : ICollectionFixture<PostgreSqlKonteyneri>
 {
     public const string Ad = "PostgreSql";
+}
+
+// Veritabanlari kosu boyunca birikirse konteynerin silinmesi Docker istemcisinin 100 sn sinirini asar ve butun
+// testler gecse bile kosu kirmizi biter. Koleksiyondaki testler sirali kostugu icin baska testin veritabani silinmez.
+// Kanca test sinifinin DisposeAsync'inden once calisir; sinif kapanisi veritabani kullanmamalidir.
+[AttributeUsage(AttributeTargets.Class)]
+public sealed class TestVeritabanlariniSilAttribute : BeforeAfterTestAttribute
+{
+    public override void After(MethodInfo methodUnderTest) => PostgreSqlKonteyneri.TestVeritabanlariniSil();
 }
 
 // Test kosusu boyunca yasayan efemer PostgreSQL konteyneri. Docker yoksa testler atlanmaz, hata verir.
 // Sifre her kosuda rastgele uretilir; kaynakta, ciktida veya logda yer almaz.
 public sealed class PostgreSqlKonteyneri : IAsyncLifetime
 {
+    private static string? _silmeBaglantiDizesi;
     private readonly string _auditParolasi = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     private readonly string _tenancyParolasi = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     private readonly string _yanlisParola = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     private readonly PostgreSqlContainer _konteyner = new PostgreSqlBuilder("postgres:18.0-alpine")
         .WithPassword(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)))
-        // Test basina ayri veritabani ve Npgsql havuzu birikir; varsayilan max_connections=100 yetmez.
+        // Tek test birden cok veritabani ve Npgsql havuzu acabilir; varsayilan max_connections=100 pay birakmaz.
         .WithCommand("-c", "max_connections=500")
         .Build();
+
+    public string YonetimBaglantiDizesi => _konteyner.GetConnectionString();
 
     public async Task InitializeAsync()
     {
         await _konteyner.StartAsync();
         await RuntimeRolleriniOlusturAsync();
+        _silmeBaglantiDizesi = YonetimBaglantiDizesi;
     }
 
     public Task DisposeAsync() => _konteyner.DisposeAsync().AsTask();
+
+    // xUnit kancasi senkron ve fikstur orneginden habersizdir. Hata yutulmaz; silinemeyen veritabani testi kirmizi yapar.
+    internal static void TestVeritabanlariniSil()
+    {
+        using var baglanti = new NpgsqlConnection(_silmeBaglantiDizesi);
+        baglanti.Open();
+        var adlar = new List<string>();
+        using (var sorgu = new NpgsqlCommand(
+            "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname <> current_database()", baglanti))
+        using (var okuyucu = sorgu.ExecuteReader())
+        {
+            while (okuyucu.Read())
+            {
+                adlar.Add(okuyucu.GetString(0));
+            }
+        }
+
+        foreach (var ad in adlar)
+        {
+            // FORCE: testin havuzunda acik kalan baglantilar silmeyi engellemesin.
+            using var silme = new NpgsqlCommand($"DROP DATABASE \"{ad}\" WITH (FORCE)", baglanti);
+            silme.ExecuteNonQuery();
+        }
+    }
 
     // Her test kendi bos veritabanini alir; testler birbirinin semasini ve verisini gormez.
     public async Task<string> BosVeritabaniOlusturAsync()
