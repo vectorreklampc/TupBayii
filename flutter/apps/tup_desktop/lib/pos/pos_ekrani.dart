@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tup_api/tup_api.dart';
 import 'package:tup_auth/tup_auth.dart';
+import 'package:tup_database/tup_database.dart';
 import 'package:tup_design_system/tup_design_system.dart';
 import 'package:tup_sync/tup_sync.dart';
 
@@ -27,6 +28,8 @@ const _cipZemin = Color(0xFFF8FAFC);
 const _cipMetin = Color(0xFF475569);
 
 const _gerekceEngeli = 'İndirim için gerekçe girin.';
+const _bekleyenEngeli =
+    'Önce sonucu bilinmeyen kaydı yeniden gönderin veya kapatın.';
 
 enum _Yontem { nakit, kart, banka, cari, parcali }
 
@@ -36,12 +39,17 @@ class PosEkrani extends StatefulWidget {
     required this.api,
     required this.oturum,
     required this.onCikis,
+    required this.bekleyenler,
     this.senkron,
   });
 
   final DefaultApi api;
   final AktifOturum oturum;
   final Future<void> Function() onCikis;
+
+  /// Istek gonderilmeden once cihaza yazilir; sonucu bilinmeyen satis
+  /// uygulama kapansa da ayni anahtar ve govdeyle yeniden gonderilir (§9).
+  final BekleyenGonderimDeposu bekleyenler;
 
   /// Kontrollu offline baglami (TBP-162): verilirse ag hatasinda satis
   /// dogrulanmis outbox zarfina donusur; verilmezse onceki davranis.
@@ -89,18 +97,17 @@ class _PosEkraniState extends State<PosEkrani> {
   var _cikisYapiliyor = false;
   var _satisAnahtari = idempotencyAnahtariUret();
   String? _sonBelgeNo;
-  String? _actorId;
+  late String _kullaniciId;
+
+  /// Sonucu bilinmeyen istek; kartta durur ve kapanana kadar yeni satis
+  /// gonderilmez.
+  BekleyenGonderim? _bekleyen;
+  var _baskasininKaydiVar = false;
   ({String? baslik, String mesaj, TupUyariTuru tur})? _uyari;
 
   /// Satis gonderimi ile cikis ayni anda surmez: gonderim surerken ekran
   /// kapanirsa satisin sonucu kullaniciya gosterilemez.
   bool get _mesgul => _gonderiliyor || _cikisYapiliyor;
-
-  /// Commit sonucu bilinmeyen satis icin. Form ve anahtar korunur: ayni
-  /// satisi buradan yeniden denemek ikinci kayit uretmez (§9).
-  static const _belirsizSonuc =
-      'Kayıt sunucuya işlenmiş olabilir; değiştirmeden ve ekrandan çıkmadan '
-      'yeniden deneyin.';
 
   Map<String, String> get _yetki => widget.oturum.yetkiBasligi;
 
@@ -138,16 +145,27 @@ class _PosEkraniState extends State<PosEkrani> {
         pageSize: 100,
         headers: _yetki,
       );
-      // Offline zarf uretimi icin actor id: oturum modeli tasimadigindan
-      // cevrimici an sayisini onbellekler; yoksa kuyruk uretilemez.
-      if (widget.senkron != null) {
-        try {
-          _actorId = (await widget.api.getCurrentSession(
-            headers: _yetki,
-          )).data?.kullaniciId;
-        } on DioException {
-          _actorId = null;
-        }
+      // Oturum modeli kullanici kimligini tasimaz. Kayit kullaniciya bagli
+      // oldugundan sahibi bilinmeden satis ekrani acilmaz.
+      final kullaniciId = (await widget.api.getCurrentSession(
+        headers: _yetki,
+      )).data?.kullaniciId;
+      if (kullaniciId == null) {
+        _yuklenemedi('Oturum sahibi doğrulanamadı; yeniden deneyin.');
+        return;
+      }
+      final BekleyenGonderim? bekleyen;
+      final bool baskasininKaydiVar;
+      try {
+        bekleyen = await widget.bekleyenler.acikKayit(kullaniciId);
+        baskasininKaydiVar = await widget.bekleyenler.baskasininAcikKaydiVar(
+          kullaniciId,
+        );
+      } on Object {
+        _yuklenemedi(
+          'Bu cihazdaki satış kayıtları okunamadı; yeniden deneyin.',
+        );
+        return;
       }
       final turler = turlerYanit.data?.data ?? const <TupTuru>[];
       final kasalar = kasaYanit.data?.data ?? const <Kasa>[];
@@ -164,14 +182,13 @@ class _PosEkraniState extends State<PosEkrani> {
         _aracLokasyon = araclar.length == 1 ? araclar.single : null;
         _kasalar = kasalar;
         _kasa = kasalar.length == 1 ? kasalar.single : null;
+        _kullaniciId = kullaniciId;
+        _bekleyen = bekleyen;
+        _baskasininKaydiVar = baskasininKaydiVar;
         _yukleniyor = false;
       });
     } on DioException catch (hata) {
-      if (!mounted) return;
-      setState(() {
-        _yukleniyor = false;
-        _yuklemeHatasi = _hataMesaji(hata);
-      });
+      _yuklenemedi(_hataMesaji(hata));
     }
   }
 
@@ -188,6 +205,14 @@ class _PosEkraniState extends State<PosEkrani> {
       lokasyonlar.addAll(yanit?.data ?? const []);
       if (sayfa >= (yanit?.pagination.totalPages ?? 0)) return lokasyonlar;
     }
+  }
+
+  void _yuklenemedi(String mesaj) {
+    if (!mounted) return;
+    setState(() {
+      _yukleniyor = false;
+      _yuklemeHatasi = mesaj;
+    });
   }
 
   // ---------- hesap ----------
@@ -438,6 +463,16 @@ class _PosEkraniState extends State<PosEkrani> {
 
   Future<void> _gonder({required bool taslak}) async {
     if (_mesgul) return;
+    if (_bekleyen != null) {
+      setState(
+        () => _uyari = (
+          baslik: null,
+          mesaj: _bekleyenEngeli,
+          tur: TupUyariTuru.hata,
+        ),
+      );
+      return;
+    }
     if (_kalemler.isEmpty) {
       setState(
         () => _uyari = (
@@ -469,79 +504,268 @@ class _PosEkraniState extends State<PosEkrani> {
         return;
       }
     }
-    // Istek bir kez derlenir: ag hatasinda kuyruga ayni idempotency
-    // anahtariyla ayni govde girer (§9).
+    // Istek bir kez derlenir: cihaza, sunucuya ve kuyruga ayni idempotency
+    // anahtariyla ayni govde gider (§9).
     final istek = _istekDerle(taslak: taslak);
     setState(() {
       _gonderiliyor = true;
       _uyari = null;
     });
     try {
+      final BekleyenGonderim kayit;
+      try {
+        kayit = await widget.bekleyenler.ac(
+          kullaniciId: _kullaniciId,
+          idempotencyKey: _satisAnahtari,
+          istekJson: jsonEncode(istek.toJson()),
+        );
+      } on Object {
+        // Kaydi olmayan istek gonderilmez: uygulama kapanirsa kaybolurdu.
+        if (!mounted) rethrow;
+        // Ayni kullanici baska pencerede kayit acmis olabilir; nedeni
+        // gorunmezse bu pencere satis gonderemez kalir.
+        BekleyenGonderim? acik;
+        try {
+          acik = await widget.bekleyenler.acikKayit(_kullaniciId);
+        } on Object {
+          acik = null;
+        }
+        if (!mounted) return;
+        setState(() {
+          _bekleyen = acik;
+          _uyari = (
+            baslik: taslak ? 'Taslak gönderilmedi' : 'Satış gönderilmedi',
+            mesaj: acik == null
+                ? 'Bu cihaza kaydedilemediği için sunucuya gönderilmedi. '
+                      'Yeniden deneyin.'
+                : _bekleyenEngeli,
+            tur: TupUyariTuru.hata,
+          );
+        });
+        return;
+      }
+      await _ilet(kayit, istek, ilkGonderim: true);
+    } finally {
+      if (mounted) setState(() => _gonderiliyor = false);
+    }
+  }
+
+  Future<void> _yenidenGonder(BekleyenGonderim kayit) async {
+    if (_mesgul) return;
+    final istek = _istekCoz(kayit);
+    if (istek == null) return;
+    setState(() {
+      _gonderiliyor = true;
+      _uyari = null;
+    });
+    try {
+      // Kayit baska pencerede sonuclanmis veya kapatilmis olabilir; kapatan
+      // kasiyer satisi bastan girdiyse eski kart ikinci satisi olusturur.
+      final BekleyenGonderim? acik;
+      try {
+        acik = await widget.bekleyenler.acikKayit(_kullaniciId);
+      } on Object {
+        if (!mounted) rethrow;
+        setState(
+          () => _uyari = (
+            baslik: 'Kayıt gönderilmedi',
+            mesaj: 'Bu cihazdaki kayıt okunamadı; yeniden deneyin.',
+            tur: TupUyariTuru.hata,
+          ),
+        );
+        return;
+      }
+      if (!mounted) return;
+      if (acik?.idempotencyKey != kayit.idempotencyKey) {
+        setState(() {
+          _bekleyen = acik;
+          _uyari = (
+            baslik: 'Kayıt gönderilmedi',
+            mesaj:
+                'Kayıt başka bir pencerede sonuçlandırılmış; satış '
+                'kayıtlarını kontrol edin.',
+            tur: TupUyariTuru.bilgi,
+          );
+        });
+        return;
+      }
+      await _ilet(kayit, istek, ilkGonderim: false);
+    } finally {
+      if (mounted) setState(() => _gonderiliyor = false);
+    }
+  }
+
+  /// Cihaza yazilmis istegi gonderir. Kaydi yalniz kesin sonuc siler:
+  /// basari veya [ilkGonderim]de ret. Yeniden gonderimde ret, onceki
+  /// gonderimin islenmedigini gostermez.
+  Future<void> _ilet(
+    BekleyenGonderim kayit,
+    SatisTamamlamaIstegi istek, {
+    required bool ilkGonderim,
+  }) async {
+    final taslak = istek.taslak ?? false;
+    try {
       final yanit = await widget.api.completeSale(
-        idempotencyKey: _satisAnahtari,
+        idempotencyKey: kayit.idempotencyKey,
         satisTamamlamaIstegi: istek,
         headers: _yetki,
       );
+      await _kaydiSil(kayit, ilkGonderim: ilkGonderim);
       if (!mounted) return;
       final satis = yanit.data;
       setState(() {
         _sonBelgeNo = satis?.belgeNo;
-        _uyari = (
-          baslik: taslak ? 'Taslak kaydedildi' : 'Satış tamamlandı',
-          mesaj: taslak
-              ? 'Taslak satış kaydı oluşturuldu.'
-              : 'Satış belgesi ${satis?.belgeNo ?? ''} oluşturuldu.',
-          tur: TupUyariTuru.basari,
-        );
-        // Yeni satis intent'i: form sifirlanir ve yeni idempotency
-        // anahtari uretilir (tamamlanan satis icin tekrar ayni anahtar
-        // kullanilmaz — sozlesme kurali).
-        _satisAnahtari = idempotencyAnahtariUret();
-        _kalemler.clear();
-        _musteri = null;
-        _cariOzet = null;
-        _musteriAdaylari = const [];
-        _musteriArama.clear();
-        _indirim.clear();
-        _indirimGerekcesi.clear();
-        for (final d in _parcaliDenetleyicileri.values) {
-          d.clear();
-        }
+        // Ayni anahtarda sunucu kaydin bugunku halini doner; satis bu
+        // arada iptal edilmis olabilir.
+        _uyari = switch (satis?.durum) {
+          SatisDurumu.IPTAL || SatisDurumu.TERS => (
+            baslik: taslak ? 'Taslak iptal edilmiş' : 'Satış iptal edilmiş',
+            mesaj:
+                'Önceki gönderimde oluşan kayıt sonradan iptal edilmiş; yeni '
+                'kayıt oluşmadı.',
+            tur: TupUyariTuru.bilgi,
+          ),
+          _ => (
+            baslik: taslak ? 'Taslak kaydedildi' : 'Satış tamamlandı',
+            mesaj: taslak
+                ? 'Taslak satış kaydı oluşturuldu.'
+                : 'Satış belgesi ${satis?.belgeNo ?? ''} oluşturuldu.',
+            tur: TupUyariTuru.basari,
+          ),
+        };
+        if (ilkGonderim) _yeniSatis();
       });
     } on DioException catch (hata) {
       // Yanitsiz istek (ag hatasi / timeout): commit sonucu bilinmiyor —
       // kor tekrar yerine ayni idempotency anahtariyla durable zarf
       // kuyruga alinir; server dedupe ilk karari replay eder (§9).
       // Kuyruk ekrana bagli degildir: ekran kapansa da zarf yazilir.
-      // Kapali ekranda gosterilemeyen hata yutulmaz, yayilir.
+      // Kapali ekranda gosterilemeyen hata yutulmaz, yayilir; kayit durur ve
+      // sonraki acilista gorunur.
       if (hata.response == null && widget.senkron != null) {
-        await _offlineKuyrugaAl(istek, taslak: taslak);
-      } else {
-        if (!mounted) rethrow;
-        // Red (3xx/4xx) bu istegin islenmedigini, anahtar cakismasi onceki
-        // gonderimin kayitli oldugunu gosterir. Kalaninda sonuc bilinmez;
-        // cozumlenemeyen 2xx yanitinda satis islenmistir.
-        final durumKodu = hata.response?.statusCode ?? 0;
-        final String baslik;
-        var mesaj = _hataMesaji(hata);
-        if (_hataKodu(hata) == 'SATIS_IDEMPOTENCY_CONFLICT') {
-          baslik = 'Önceki gönderim sunucuda kayıtlı';
-        } else if (durumKodu >= 300 && durumKodu < 500) {
-          baslik = taslak ? 'Taslak kaydedilemedi' : 'Satış tamamlanamadı';
-        } else {
-          baslik = taslak
-              ? 'Taslağın sonucu bilinmiyor'
-              : 'Satışın sonucu bilinmiyor';
-          mesaj =
-              'Sunucuya bağlanılamadı veya geçerli yanıt gelmedi. '
-              '$_belirsizSonuc';
-        }
-        setState(
-          () => _uyari = (baslik: baslik, mesaj: mesaj, tur: TupUyariTuru.hata),
+        await _offlineKuyrugaAl(
+          kayit,
+          taslak: taslak,
+          ilkGonderim: ilkGonderim,
         );
+        return;
       }
-    } finally {
-      if (mounted) setState(() => _gonderiliyor = false);
+      if (!mounted) rethrow;
+      // Red (3xx/4xx) bu istegin islenmedigini, anahtar cakismasi onceki
+      // gonderimin kayitli oldugunu gosterir. Kalaninda sonuc bilinmez;
+      // cozumlenemeyen 2xx yanitinda satis islenmistir.
+      final durumKodu = hata.response?.statusCode ?? 0;
+      final ret = durumKodu >= 300 && durumKodu < 500;
+      final String baslik;
+      var mesaj = _hataMesaji(hata);
+      if (_hataKodu(hata) == 'SATIS_IDEMPOTENCY_CONFLICT') {
+        baslik = 'Önceki gönderim sunucuda kayıtlı';
+      } else if (ret) {
+        baslik = !ilkGonderim
+            ? 'Yeniden gönderim reddedildi'
+            : taslak
+            ? 'Taslak kaydedilemedi'
+            : 'Satış tamamlanamadı';
+      } else {
+        baslik = taslak
+            ? 'Taslağın sonucu bilinmiyor'
+            : 'Satışın sonucu bilinmiyor';
+        mesaj = 'Sunucuya bağlanılamadı veya geçerli yanıt gelmedi.';
+      }
+      if (ilkGonderim && ret) {
+        await _kaydiSil(kayit, ilkGonderim: true);
+      } else {
+        _kartaAl(kayit, ilkGonderim: ilkGonderim);
+      }
+      if (!mounted) return;
+      setState(
+        () => _uyari = (baslik: baslik, mesaj: mesaj, tur: TupUyariTuru.hata),
+      );
+    }
+  }
+
+  /// Istek ya formda ya kartta durur; ikisinde birden kalirsa iki ayri
+  /// anahtarla iki kez gonderilebilir.
+  void _kartaAl(BekleyenGonderim kayit, {required bool ilkGonderim}) {
+    setState(() {
+      _bekleyen = kayit;
+      if (ilkGonderim) _yeniSatis();
+    });
+  }
+
+  /// Silinemeyen kayit yeni satisi engeller; nedeni gorunsun ve
+  /// kapatilabilsin diye karta gecer.
+  Future<void> _kaydiSil(
+    BekleyenGonderim kayit, {
+    required bool ilkGonderim,
+  }) async {
+    try {
+      await widget.bekleyenler.sil(kayit.idempotencyKey);
+    } on Object {
+      if (mounted) _kartaAl(kayit, ilkGonderim: ilkGonderim);
+      return;
+    }
+    if (mounted) setState(() => _bekleyen = null);
+  }
+
+  Future<void> _kaydiKapat(BekleyenGonderim kayit) async {
+    if (_mesgul) return;
+    final onay = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Kayıt kapatılsın mı?'),
+        content: const Text(
+          'Bu kayıt sunucuya işlenmiş olabilir. Kapatırsanız buradan yeniden '
+          'gönderilemez; aynı satışı baştan girmek ikinci kayıt '
+          'oluşturabilir. Önce satış kayıtlarını kontrol edin.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Kapat'),
+          ),
+        ],
+      ),
+    );
+    if (onay != true || !mounted) return;
+    setState(() => _gonderiliyor = true);
+    var kapandi = true;
+    try {
+      await widget.bekleyenler.kapat(kayit.idempotencyKey);
+    } on Object {
+      kapandi = false;
+    }
+    if (!mounted) return;
+    setState(() {
+      _gonderiliyor = false;
+      if (kapandi) _bekleyen = null;
+      _uyari = kapandi
+          ? null
+          : (
+              baslik: 'Kayıt kapatılamadı',
+              mesaj: 'Bu cihaza yazılamadı; yeniden deneyin.',
+              tur: TupUyariTuru.hata,
+            );
+    });
+  }
+
+  /// Yeni satis intent'i: form sifirlanir ve yeni idempotency anahtari
+  /// uretilir (onceki istegin anahtari yeni satista kullanilmaz).
+  void _yeniSatis() {
+    _satisAnahtari = idempotencyAnahtariUret();
+    _kalemler.clear();
+    _musteri = null;
+    _cariOzet = null;
+    _musteriAdaylari = const [];
+    _musteriArama.clear();
+    _indirim.clear();
+    _indirimGerekcesi.clear();
+    for (final d in _parcaliDenetleyicileri.values) {
+      d.clear();
     }
   }
 
@@ -550,48 +774,36 @@ class _PosEkraniState extends State<PosEkrani> {
   /// etkili: belge olusmus gosterilmez; sonuc Senkron/Conflict Review
   /// akisinda izlenir.
   Future<void> _offlineKuyrugaAl(
-    SatisTamamlamaIstegi istek, {
+    BekleyenGonderim kayit, {
     required bool taslak,
+    required bool ilkGonderim,
   }) async {
     final baglam = widget.senkron!;
-    final actorId = _actorId;
-    if (actorId == null) {
-      if (!mounted) {
-        throw StateError('oturum sahibi bilinmiyor; satis kuyruga alinamadi');
-      }
-      setState(
-        () => _uyari = (
-          baslik: null,
-          mesaj:
-              'Oturum sahibi doğrulanamadı; satış kuyruğa alınamadı. '
-              '$_belirsizSonuc',
-          tur: TupUyariTuru.hata,
-        ),
-      );
-      return;
-    }
     final KomutUretimSonuc sonuc;
     try {
       sonuc = await baglam.uretici.urete(
         komutTipi: taslak ? 'satis-taslak-olustur' : 'satis-tamamla',
-        actorKullaniciId: actorId,
-        idempotencyKey: _satisAnahtari,
-        payloadJson: jsonEncode(istek.toJson()),
+        actorKullaniciId: kayit.kullaniciId,
+        idempotencyKey: kayit.idempotencyKey,
+        payloadJson: kayit.istekJson,
       );
     } on Object {
       if (!mounted) rethrow;
+      _kartaAl(kayit, ilkGonderim: ilkGonderim);
       setState(
         () => _uyari = (
           baslik: taslak
               ? 'Taslak kuyruğa alınamadı'
               : 'Satış kuyruğa alınamadı',
-          mesaj:
-              'Sunucudan yanıt gelmedi ve kayıt bu cihaza da yazılamadı. '
-              '$_belirsizSonuc',
+          mesaj: 'Sunucudan yanıt gelmedi ve senkron kuyruğuna yazılamadı.',
           tur: TupUyariTuru.hata,
         ),
       );
       return;
+    }
+    // Istegi artik zarf tasir; kayit kalirsa ayni satis iki yerden izlenir.
+    if (sonuc is KomutKuyrugaAlindi) {
+      await _kaydiSil(kayit, ilkGonderim: ilkGonderim);
     }
     if (!mounted) return;
     switch (sonuc) {
@@ -627,20 +839,10 @@ class _PosEkraniState extends State<PosEkrani> {
                       'oluşmadı — durum Senkron ekranından izlenir.',
             tur: TupUyariTuru.bilgi,
           );
-          // Intent kuyrukta; yeni satis yeni anahtar ister (§2).
-          _satisAnahtari = idempotencyAnahtariUret();
-          _kalemler.clear();
-          _musteri = null;
-          _cariOzet = null;
-          _musteriAdaylari = const [];
-          _musteriArama.clear();
-          _indirim.clear();
-          _indirimGerekcesi.clear();
-          for (final d in _parcaliDenetleyicileri.values) {
-            d.clear();
-          }
+          if (ilkGonderim) _yeniSatis();
         });
       case KomutKapali():
+        _kartaAl(kayit, ilkGonderim: ilkGonderim);
         setState(
           () => _uyari = (
             baslik: null,
@@ -855,6 +1057,17 @@ class _PosEkraniState extends State<PosEkrani> {
                 _cip(_sonBelgeNo!, zemin: _cipZemin, metin: _cipMetin),
             ],
           ),
+          // Alcak pencereye ikisi birden sigmaz; once kullanicinin kendi
+          // kaydi gorunur.
+          if (_bekleyen case final kayit?)
+            _bekleyenKarti(kayit)
+          else if (_baskasininKaydiVar)
+            const TupUyariBant(
+              mesaj:
+                  'Bu cihazda başka bir kullanıcının sonucu bilinmeyen kaydı '
+                  'var; kendi hesabıyla giriş yapınca sonuçlandırabilir.',
+              tur: TupUyariTuru.bilgi,
+            ),
           Expanded(
             // Gonderim surerken satis kilitlidir: ekrandaki tutar gonderilen
             // govdeden farklilasamaz. Tiklama ve klavye birlikte kapanir.
@@ -890,6 +1103,109 @@ class _PosEkraniState extends State<PosEkrani> {
   }
 
   // ----- kartlar -----
+
+  /// Icerigi okunamayan kayit null doner: gonderilemez ama kapatilabilir.
+  static SatisTamamlamaIstegi? _istekCoz(BekleyenGonderim kayit) {
+    try {
+      return SatisTamamlamaIstegi.fromJson(
+        jsonDecode(kayit.istekJson) as Map<String, dynamic>,
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  static String _kayitOzeti(
+    BekleyenGonderim kayit,
+    SatisTamamlamaIstegi istek,
+  ) {
+    double tutar(ParaTutari? para) =>
+        para == null ? 0 : sunucuTutariCoz(para.tutar) ?? 0;
+    String iki(int sayi) => sayi.toString().padLeft(2, '0');
+    final ozet = posOzetHesapla(
+      [
+        for (final kalem in istek.kalemler)
+          PosKalem(
+            tupTuruId: kalem.tupTuruId,
+            ad: '',
+            birimFiyat: tutar(kalem.birimFiyat),
+            miktar: kalem.miktar,
+            bosIade: kalem.bosIadeMiktari ?? 0,
+            depozitoBirim: tutar(kalem.depozitoBirimTutari),
+          ),
+      ],
+      tutar(istek.indirimTutari),
+      const [],
+    );
+    final an = kayit.olusturmaZamani;
+    return '${iki(an.day)}.${iki(an.month)} ${iki(an.hour)}:${iki(an.minute)}'
+        ' • ${istek.kalemler.length} kalem • ${paraGoster(ozet.genelToplam)}';
+  }
+
+  Widget _bekleyenKarti(BekleyenGonderim kayit) {
+    final istek = _istekCoz(kayit);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: TupRenkler.bilgiZemini,
+        border: Border.all(color: TupRenkler.bilgiMetni),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        spacing: 12,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                Text(
+                  istek?.taslak ?? false
+                      ? 'Sonucu bilinmeyen taslak'
+                      : 'Sonucu bilinmeyen satış',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: TupRenkler.bilgiMetni,
+                  ),
+                ),
+                if (istek != null)
+                  Text(
+                    _kayitOzeti(kayit, istek),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: TupRenkler.metin,
+                    ),
+                  ),
+                Text(
+                  istek == null
+                      ? 'Kaydın içeriği okunamadı; sunucuya işlenmiş olabilir. '
+                            'Satış kayıtlarını kontrol edip kapatın.'
+                      : 'Kayıt sunucuya işlenmiş olabilir; baştan girmeyin. '
+                            'Yeniden göndermek ikinci kayıt oluşturmaz.',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: TupRenkler.bilgiMetni,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          OutlinedButton(
+            onPressed: _mesgul ? null : () => _kaydiKapat(kayit),
+            child: const Text('Kaydı kapat'),
+          ),
+          FilledButton(
+            onPressed: _mesgul || istek == null
+                ? null
+                : () => _yenidenGonder(kayit),
+            style: FilledButton.styleFrom(backgroundColor: _marka),
+            child: const Text('Yeniden gönder'),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _kart({required String baslik, required List<Widget> icerik}) {
     return Container(

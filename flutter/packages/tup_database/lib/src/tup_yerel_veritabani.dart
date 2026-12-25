@@ -1,4 +1,9 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
+
+import 'bekleyen_gonderim_tablosu.dart';
 import 'outbox_tablosu.dart';
 import 'yerel_tablolar.dart';
 
@@ -12,12 +17,20 @@ part 'tup_yerel_veritabani.g.dart';
 /// v2: `outbox_zarflari` eklendi (TBP-155 durable outbox, ADR-008).
 /// v3: `yerel_projeksiyonlar.bekleyen_yerel_etki` eklendi (TBP-159
 /// stale/refresh, sozlesme §6).
-@DriftDatabase(tables: [YerelProjeksiyonlar, SyncDurum, OutboxZarflari])
+/// v6: `bekleyen_gonderimler` eklendi (TBP-162 gonderim oncesi kayit).
+@DriftDatabase(
+  tables: [YerelProjeksiyonlar, SyncDurum, OutboxZarflari, BekleyenGonderimler],
+)
 class TupYerelVeritabani extends _$TupYerelVeritabani {
   TupYerelVeritabani(super.executor);
 
+  /// Kalici depo: dosya ve ust dizini yoksa olusur, SQLite ayri isolate'te
+  /// calisir.
+  TupYerelVeritabani.dosyada(File dosya)
+    : super(NativeDatabase.createInBackground(dosya));
+
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -45,6 +58,10 @@ class TupYerelVeritabani extends _$TupYerelVeritabani {
           'CREATE UNIQUE INDEX IF NOT EXISTS uq_outbox_tekrar '
           'ON outbox_zarflari (tekrar_denenen_komut_id)',
         );
+      }
+      if (from < 6) {
+        await m.createTable(bekleyenGonderimler);
+        await m.createIndex(uqBekleyenAcik);
       }
     },
     // Sema evrimi bu dosyada surum bazli adimlarla buyur; yikici

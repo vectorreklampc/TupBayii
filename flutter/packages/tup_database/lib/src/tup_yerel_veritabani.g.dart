@@ -1991,6 +1991,412 @@ class OutboxZarflariCompanion extends UpdateCompanion<OutboxZarfiSatir> {
   }
 }
 
+class $BekleyenGonderimlerTable extends BekleyenGonderimler
+    with TableInfo<$BekleyenGonderimlerTable, BekleyenGonderim> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BekleyenGonderimlerTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idempotencyKeyMeta = const VerificationMeta(
+    'idempotencyKey',
+  );
+  @override
+  late final GeneratedColumn<String> idempotencyKey = GeneratedColumn<String>(
+    'idempotency_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kullaniciIdMeta = const VerificationMeta(
+    'kullaniciId',
+  );
+  @override
+  late final GeneratedColumn<String> kullaniciId = GeneratedColumn<String>(
+    'kullanici_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _istekJsonMeta = const VerificationMeta(
+    'istekJson',
+  );
+  @override
+  late final GeneratedColumn<String> istekJson = GeneratedColumn<String>(
+    'istek_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _olusturmaZamaniMeta = const VerificationMeta(
+    'olusturmaZamani',
+  );
+  @override
+  late final GeneratedColumn<DateTime> olusturmaZamani =
+      GeneratedColumn<DateTime>(
+        'olusturma_zamani',
+        aliasedName,
+        false,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _kapatmaZamaniMeta = const VerificationMeta(
+    'kapatmaZamani',
+  );
+  @override
+  late final GeneratedColumn<DateTime> kapatmaZamani =
+      GeneratedColumn<DateTime>(
+        'kapatma_zamani',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  @override
+  List<GeneratedColumn> get $columns => [
+    idempotencyKey,
+    kullaniciId,
+    istekJson,
+    olusturmaZamani,
+    kapatmaZamani,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'bekleyen_gonderimler';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BekleyenGonderim> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('idempotency_key')) {
+      context.handle(
+        _idempotencyKeyMeta,
+        idempotencyKey.isAcceptableOrUnknown(
+          data['idempotency_key']!,
+          _idempotencyKeyMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_idempotencyKeyMeta);
+    }
+    if (data.containsKey('kullanici_id')) {
+      context.handle(
+        _kullaniciIdMeta,
+        kullaniciId.isAcceptableOrUnknown(
+          data['kullanici_id']!,
+          _kullaniciIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_kullaniciIdMeta);
+    }
+    if (data.containsKey('istek_json')) {
+      context.handle(
+        _istekJsonMeta,
+        istekJson.isAcceptableOrUnknown(data['istek_json']!, _istekJsonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_istekJsonMeta);
+    }
+    if (data.containsKey('olusturma_zamani')) {
+      context.handle(
+        _olusturmaZamaniMeta,
+        olusturmaZamani.isAcceptableOrUnknown(
+          data['olusturma_zamani']!,
+          _olusturmaZamaniMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_olusturmaZamaniMeta);
+    }
+    if (data.containsKey('kapatma_zamani')) {
+      context.handle(
+        _kapatmaZamaniMeta,
+        kapatmaZamani.isAcceptableOrUnknown(
+          data['kapatma_zamani']!,
+          _kapatmaZamaniMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {idempotencyKey};
+  @override
+  BekleyenGonderim map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BekleyenGonderim(
+      idempotencyKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}idempotency_key'],
+      )!,
+      kullaniciId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kullanici_id'],
+      )!,
+      istekJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}istek_json'],
+      )!,
+      olusturmaZamani: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}olusturma_zamani'],
+      )!,
+      kapatmaZamani: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}kapatma_zamani'],
+      ),
+    );
+  }
+
+  @override
+  $BekleyenGonderimlerTable createAlias(String alias) {
+    return $BekleyenGonderimlerTable(attachedDatabase, alias);
+  }
+}
+
+class BekleyenGonderim extends DataClass
+    implements Insertable<BekleyenGonderim> {
+  /// Istegin intent anahtari; yeniden gonderim yeni anahtar uretmez.
+  final String idempotencyKey;
+
+  /// Istegi gonderen kullanici; kaydi yalniz o gorur ve sonuclandirir.
+  final String kullaniciId;
+
+  /// Gonderilen istek govdesi (JSON), aynen.
+  final String istekJson;
+  final DateTime olusturmaZamani;
+
+  /// Kullanicinin sonucu beklemeden kapattigi an; satir silinmez.
+  final DateTime? kapatmaZamani;
+  const BekleyenGonderim({
+    required this.idempotencyKey,
+    required this.kullaniciId,
+    required this.istekJson,
+    required this.olusturmaZamani,
+    this.kapatmaZamani,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['idempotency_key'] = Variable<String>(idempotencyKey);
+    map['kullanici_id'] = Variable<String>(kullaniciId);
+    map['istek_json'] = Variable<String>(istekJson);
+    map['olusturma_zamani'] = Variable<DateTime>(olusturmaZamani);
+    if (!nullToAbsent || kapatmaZamani != null) {
+      map['kapatma_zamani'] = Variable<DateTime>(kapatmaZamani);
+    }
+    return map;
+  }
+
+  BekleyenGonderimlerCompanion toCompanion(bool nullToAbsent) {
+    return BekleyenGonderimlerCompanion(
+      idempotencyKey: Value(idempotencyKey),
+      kullaniciId: Value(kullaniciId),
+      istekJson: Value(istekJson),
+      olusturmaZamani: Value(olusturmaZamani),
+      kapatmaZamani: kapatmaZamani == null && nullToAbsent
+          ? const Value.absent()
+          : Value(kapatmaZamani),
+    );
+  }
+
+  factory BekleyenGonderim.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BekleyenGonderim(
+      idempotencyKey: serializer.fromJson<String>(json['idempotencyKey']),
+      kullaniciId: serializer.fromJson<String>(json['kullaniciId']),
+      istekJson: serializer.fromJson<String>(json['istekJson']),
+      olusturmaZamani: serializer.fromJson<DateTime>(json['olusturmaZamani']),
+      kapatmaZamani: serializer.fromJson<DateTime?>(json['kapatmaZamani']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'idempotencyKey': serializer.toJson<String>(idempotencyKey),
+      'kullaniciId': serializer.toJson<String>(kullaniciId),
+      'istekJson': serializer.toJson<String>(istekJson),
+      'olusturmaZamani': serializer.toJson<DateTime>(olusturmaZamani),
+      'kapatmaZamani': serializer.toJson<DateTime?>(kapatmaZamani),
+    };
+  }
+
+  BekleyenGonderim copyWith({
+    String? idempotencyKey,
+    String? kullaniciId,
+    String? istekJson,
+    DateTime? olusturmaZamani,
+    Value<DateTime?> kapatmaZamani = const Value.absent(),
+  }) => BekleyenGonderim(
+    idempotencyKey: idempotencyKey ?? this.idempotencyKey,
+    kullaniciId: kullaniciId ?? this.kullaniciId,
+    istekJson: istekJson ?? this.istekJson,
+    olusturmaZamani: olusturmaZamani ?? this.olusturmaZamani,
+    kapatmaZamani: kapatmaZamani.present
+        ? kapatmaZamani.value
+        : this.kapatmaZamani,
+  );
+  BekleyenGonderim copyWithCompanion(BekleyenGonderimlerCompanion data) {
+    return BekleyenGonderim(
+      idempotencyKey: data.idempotencyKey.present
+          ? data.idempotencyKey.value
+          : this.idempotencyKey,
+      kullaniciId: data.kullaniciId.present
+          ? data.kullaniciId.value
+          : this.kullaniciId,
+      istekJson: data.istekJson.present ? data.istekJson.value : this.istekJson,
+      olusturmaZamani: data.olusturmaZamani.present
+          ? data.olusturmaZamani.value
+          : this.olusturmaZamani,
+      kapatmaZamani: data.kapatmaZamani.present
+          ? data.kapatmaZamani.value
+          : this.kapatmaZamani,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BekleyenGonderim(')
+          ..write('idempotencyKey: $idempotencyKey, ')
+          ..write('kullaniciId: $kullaniciId, ')
+          ..write('istekJson: $istekJson, ')
+          ..write('olusturmaZamani: $olusturmaZamani, ')
+          ..write('kapatmaZamani: $kapatmaZamani')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    idempotencyKey,
+    kullaniciId,
+    istekJson,
+    olusturmaZamani,
+    kapatmaZamani,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BekleyenGonderim &&
+          other.idempotencyKey == this.idempotencyKey &&
+          other.kullaniciId == this.kullaniciId &&
+          other.istekJson == this.istekJson &&
+          other.olusturmaZamani == this.olusturmaZamani &&
+          other.kapatmaZamani == this.kapatmaZamani);
+}
+
+class BekleyenGonderimlerCompanion extends UpdateCompanion<BekleyenGonderim> {
+  final Value<String> idempotencyKey;
+  final Value<String> kullaniciId;
+  final Value<String> istekJson;
+  final Value<DateTime> olusturmaZamani;
+  final Value<DateTime?> kapatmaZamani;
+  final Value<int> rowid;
+  const BekleyenGonderimlerCompanion({
+    this.idempotencyKey = const Value.absent(),
+    this.kullaniciId = const Value.absent(),
+    this.istekJson = const Value.absent(),
+    this.olusturmaZamani = const Value.absent(),
+    this.kapatmaZamani = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BekleyenGonderimlerCompanion.insert({
+    required String idempotencyKey,
+    required String kullaniciId,
+    required String istekJson,
+    required DateTime olusturmaZamani,
+    this.kapatmaZamani = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : idempotencyKey = Value(idempotencyKey),
+       kullaniciId = Value(kullaniciId),
+       istekJson = Value(istekJson),
+       olusturmaZamani = Value(olusturmaZamani);
+  static Insertable<BekleyenGonderim> custom({
+    Expression<String>? idempotencyKey,
+    Expression<String>? kullaniciId,
+    Expression<String>? istekJson,
+    Expression<DateTime>? olusturmaZamani,
+    Expression<DateTime>? kapatmaZamani,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (idempotencyKey != null) 'idempotency_key': idempotencyKey,
+      if (kullaniciId != null) 'kullanici_id': kullaniciId,
+      if (istekJson != null) 'istek_json': istekJson,
+      if (olusturmaZamani != null) 'olusturma_zamani': olusturmaZamani,
+      if (kapatmaZamani != null) 'kapatma_zamani': kapatmaZamani,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BekleyenGonderimlerCompanion copyWith({
+    Value<String>? idempotencyKey,
+    Value<String>? kullaniciId,
+    Value<String>? istekJson,
+    Value<DateTime>? olusturmaZamani,
+    Value<DateTime?>? kapatmaZamani,
+    Value<int>? rowid,
+  }) {
+    return BekleyenGonderimlerCompanion(
+      idempotencyKey: idempotencyKey ?? this.idempotencyKey,
+      kullaniciId: kullaniciId ?? this.kullaniciId,
+      istekJson: istekJson ?? this.istekJson,
+      olusturmaZamani: olusturmaZamani ?? this.olusturmaZamani,
+      kapatmaZamani: kapatmaZamani ?? this.kapatmaZamani,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (idempotencyKey.present) {
+      map['idempotency_key'] = Variable<String>(idempotencyKey.value);
+    }
+    if (kullaniciId.present) {
+      map['kullanici_id'] = Variable<String>(kullaniciId.value);
+    }
+    if (istekJson.present) {
+      map['istek_json'] = Variable<String>(istekJson.value);
+    }
+    if (olusturmaZamani.present) {
+      map['olusturma_zamani'] = Variable<DateTime>(olusturmaZamani.value);
+    }
+    if (kapatmaZamani.present) {
+      map['kapatma_zamani'] = Variable<DateTime>(kapatmaZamani.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BekleyenGonderimlerCompanion(')
+          ..write('idempotencyKey: $idempotencyKey, ')
+          ..write('kullaniciId: $kullaniciId, ')
+          ..write('istekJson: $istekJson, ')
+          ..write('olusturmaZamani: $olusturmaZamani, ')
+          ..write('kapatmaZamani: $kapatmaZamani, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$TupYerelVeritabani extends GeneratedDatabase {
   _$TupYerelVeritabani(QueryExecutor e) : super(e);
   $TupYerelVeritabaniManager get managers => $TupYerelVeritabaniManager(this);
@@ -1998,9 +2404,15 @@ abstract class _$TupYerelVeritabani extends GeneratedDatabase {
       $YerelProjeksiyonlarTable(this);
   late final $SyncDurumTable syncDurum = $SyncDurumTable(this);
   late final $OutboxZarflariTable outboxZarflari = $OutboxZarflariTable(this);
+  late final $BekleyenGonderimlerTable bekleyenGonderimler =
+      $BekleyenGonderimlerTable(this);
   late final Index outboxGonderimKuyrugu = Index(
     'outbox_gonderim_kuyrugu',
-    'CREATE INDEX outbox_gonderim_kuyrugu ON outbox_zarflari (tenant_beyani, cihaz_id)',
+    'CREATE INDEX IF NOT EXISTS outbox_gonderim_kuyrugu ON outbox_zarflari (tenant_beyani, cihaz_id)',
+  );
+  late final Index uqBekleyenAcik = Index(
+    'uq_bekleyen_acik',
+    'CREATE UNIQUE INDEX IF NOT EXISTS uq_bekleyen_acik ON bekleyen_gonderimler (kullanici_id) WHERE kapatma_zamani IS NULL',
   );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
@@ -2010,7 +2422,9 @@ abstract class _$TupYerelVeritabani extends GeneratedDatabase {
     yerelProjeksiyonlar,
     syncDurum,
     outboxZarflari,
+    bekleyenGonderimler,
     outboxGonderimKuyrugu,
+    uqBekleyenAcik,
   ];
 }
 
@@ -2980,6 +3394,241 @@ typedef $$OutboxZarflariTableProcessedTableManager =
       OutboxZarfiSatir,
       PrefetchHooks Function()
     >;
+typedef $$BekleyenGonderimlerTableCreateCompanionBuilder =
+    BekleyenGonderimlerCompanion Function({
+      required String idempotencyKey,
+      required String kullaniciId,
+      required String istekJson,
+      required DateTime olusturmaZamani,
+      Value<DateTime?> kapatmaZamani,
+      Value<int> rowid,
+    });
+typedef $$BekleyenGonderimlerTableUpdateCompanionBuilder =
+    BekleyenGonderimlerCompanion Function({
+      Value<String> idempotencyKey,
+      Value<String> kullaniciId,
+      Value<String> istekJson,
+      Value<DateTime> olusturmaZamani,
+      Value<DateTime?> kapatmaZamani,
+      Value<int> rowid,
+    });
+
+class $$BekleyenGonderimlerTableFilterComposer
+    extends Composer<_$TupYerelVeritabani, $BekleyenGonderimlerTable> {
+  $$BekleyenGonderimlerTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get idempotencyKey => $composableBuilder(
+    column: $table.idempotencyKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kullaniciId => $composableBuilder(
+    column: $table.kullaniciId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get istekJson => $composableBuilder(
+    column: $table.istekJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get olusturmaZamani => $composableBuilder(
+    column: $table.olusturmaZamani,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get kapatmaZamani => $composableBuilder(
+    column: $table.kapatmaZamani,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$BekleyenGonderimlerTableOrderingComposer
+    extends Composer<_$TupYerelVeritabani, $BekleyenGonderimlerTable> {
+  $$BekleyenGonderimlerTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get idempotencyKey => $composableBuilder(
+    column: $table.idempotencyKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kullaniciId => $composableBuilder(
+    column: $table.kullaniciId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get istekJson => $composableBuilder(
+    column: $table.istekJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get olusturmaZamani => $composableBuilder(
+    column: $table.olusturmaZamani,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get kapatmaZamani => $composableBuilder(
+    column: $table.kapatmaZamani,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$BekleyenGonderimlerTableAnnotationComposer
+    extends Composer<_$TupYerelVeritabani, $BekleyenGonderimlerTable> {
+  $$BekleyenGonderimlerTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get idempotencyKey => $composableBuilder(
+    column: $table.idempotencyKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get kullaniciId => $composableBuilder(
+    column: $table.kullaniciId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get istekJson =>
+      $composableBuilder(column: $table.istekJson, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get olusturmaZamani => $composableBuilder(
+    column: $table.olusturmaZamani,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get kapatmaZamani => $composableBuilder(
+    column: $table.kapatmaZamani,
+    builder: (column) => column,
+  );
+}
+
+class $$BekleyenGonderimlerTableTableManager
+    extends
+        RootTableManager<
+          _$TupYerelVeritabani,
+          $BekleyenGonderimlerTable,
+          BekleyenGonderim,
+          $$BekleyenGonderimlerTableFilterComposer,
+          $$BekleyenGonderimlerTableOrderingComposer,
+          $$BekleyenGonderimlerTableAnnotationComposer,
+          $$BekleyenGonderimlerTableCreateCompanionBuilder,
+          $$BekleyenGonderimlerTableUpdateCompanionBuilder,
+          (
+            BekleyenGonderim,
+            BaseReferences<
+              _$TupYerelVeritabani,
+              $BekleyenGonderimlerTable,
+              BekleyenGonderim
+            >,
+          ),
+          BekleyenGonderim,
+          PrefetchHooks Function()
+        > {
+  $$BekleyenGonderimlerTableTableManager(
+    _$TupYerelVeritabani db,
+    $BekleyenGonderimlerTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BekleyenGonderimlerTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BekleyenGonderimlerTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$BekleyenGonderimlerTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> idempotencyKey = const Value.absent(),
+                Value<String> kullaniciId = const Value.absent(),
+                Value<String> istekJson = const Value.absent(),
+                Value<DateTime> olusturmaZamani = const Value.absent(),
+                Value<DateTime?> kapatmaZamani = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BekleyenGonderimlerCompanion(
+                idempotencyKey: idempotencyKey,
+                kullaniciId: kullaniciId,
+                istekJson: istekJson,
+                olusturmaZamani: olusturmaZamani,
+                kapatmaZamani: kapatmaZamani,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String idempotencyKey,
+                required String kullaniciId,
+                required String istekJson,
+                required DateTime olusturmaZamani,
+                Value<DateTime?> kapatmaZamani = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BekleyenGonderimlerCompanion.insert(
+                idempotencyKey: idempotencyKey,
+                kullaniciId: kullaniciId,
+                istekJson: istekJson,
+                olusturmaZamani: olusturmaZamani,
+                kapatmaZamani: kapatmaZamani,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$BekleyenGonderimlerTable, BekleyenGonderim>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$TupYerelVeritabani,
+                    $BekleyenGonderimlerTable,
+                    BekleyenGonderim
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$BekleyenGonderimlerTableProcessedTableManager =
+    ProcessedTableManager<
+      _$TupYerelVeritabani,
+      $BekleyenGonderimlerTable,
+      BekleyenGonderim,
+      $$BekleyenGonderimlerTableFilterComposer,
+      $$BekleyenGonderimlerTableOrderingComposer,
+      $$BekleyenGonderimlerTableAnnotationComposer,
+      $$BekleyenGonderimlerTableCreateCompanionBuilder,
+      $$BekleyenGonderimlerTableUpdateCompanionBuilder,
+      (
+        BekleyenGonderim,
+        BaseReferences<
+          _$TupYerelVeritabani,
+          $BekleyenGonderimlerTable,
+          BekleyenGonderim
+        >,
+      ),
+      BekleyenGonderim,
+      PrefetchHooks Function()
+    >;
 
 class $TupYerelVeritabaniManager {
   final _$TupYerelVeritabani _db;
@@ -2990,4 +3639,6 @@ class $TupYerelVeritabaniManager {
       $$SyncDurumTableTableManager(_db, _db.syncDurum);
   $$OutboxZarflariTableTableManager get outboxZarflari =>
       $$OutboxZarflariTableTableManager(_db, _db.outboxZarflari);
+  $$BekleyenGonderimlerTableTableManager get bekleyenGonderimler =>
+      $$BekleyenGonderimlerTableTableManager(_db, _db.bekleyenGonderimler);
 }
