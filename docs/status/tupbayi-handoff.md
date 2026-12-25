@@ -3394,8 +3394,9 @@ kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
 - Rollback: commit revert; veri ve sozlesme etkisi yok.
 - Siradaki is secilmedi.
 
-### WORK_DONE (TASLAK) | infra: backend CI kapanis hatasi | 2026-12-25
-- Dal: claude/lucid-meninsky-b4c16f (taban 02a5570).
+### WORK_DONE | infra: backend CI kapanis hatasi | 2026-12-25
+- Dal/taban: claude/lucid-meninsky-b4c16f, main 02a5570. PR: #166, main'e
+  merge edildi (0fb7615).
 - Belirti: butun testler gectigi halde `[Test Collection Cleanup Failure
   (PostgreSql)] TaskCanceledException`, exit 1. Ornekler: run 51640694215
   (562aed5), 51743607745 (b9077da), 51748239172 1. deneme (5eadeb3),
@@ -3427,8 +3428,18 @@ kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
 - Kirmizi kaniti (gecici dosya, silindi): `Assert.Fail` exit 1; bozulan silme
   adimi da exit 1 (NpgsqlException), hata yutulmuyor. Inceleme duzeltmelerinden
   once kosuldu; kancanin kodu sonrasinda degismedi.
-- Kosulmadi: yerelde tam suit. Ayri harness yok. Bekleyen: CI'da tam
-  Entegrasyon kosusu ve oradaki kapanis suresi.
+- CI (PR 166, run 51815612979, 3aabbe8): 6/6 is yesil; Entegrasyon
+  1281/1281, Birim 601/601, Mimari 83/83. Entegrasyonun basindan sonuc
+  satirina kadar gecen sure ile test suresi arasindaki fark (acilis dahil)
+  3,7 sn; merge sonrasi main'de (run 51818160061, 0fb7615, 6/6) 6,0 sn. Ayni
+  olcu 25 Aralik'taki diger kosularda: yesillerde 39-69 sn (bir kosuda 12),
+  kapanis hatasi verenlerde 105 sn.
+- Test suresi: PR'da 440, main'de 614 sn. Runner hizi oynuyor (ilgisiz Birim
+  ve Mimari de main'de yavasti); benzer yavasliktaki kancasiz kosular
+  479-559 sn. Yerel yan yana olcumde fark yok; CI'da birkac puanlik yavaslama
+  dislanamadi.
+- Kosulmadi: yerelde tam suit. Ayri harness yok. Hata aralikliydi; kanit iki
+  CI kosusu ve kapanis payinin dusmesidir.
 - Olasi yan kazanc (kanitlanmadi): run 51751415297 2. denemede
   `EszamanliErisimde_HavuzUstSiniriZorlanir` 53300 (baglanti siniri) ile
   dustu; onceki testlerin acik havuzlari artik her testten sonra kapanir.
