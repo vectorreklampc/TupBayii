@@ -3254,10 +3254,11 @@ kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
   degismedi, testleri yeniden kosulmadi.
 - Siradaki is secilmedi.
 
-### WORK_DONE (TASLAK) | TBP-126 duzeltme: satista kalan gecersiz girdi 500'leri 400 | 2026-12-25
+### WORK_DONE | TBP-126 duzeltme: satista kalan gecersiz girdi 500'leri 400 | 2026-12-25
 - Dal: claude/lucid-mcclintock-621715. PR #148 ve #156 main'e girince
   b9077da uzerinde yazildi, sonra 59e19ec uzerine alindi (PR #157 yalniz
-  flutter ve docs/status degistirir).
+  flutter ve docs/status degistirir). PR: #161, main'e merge edildi
+  (0ff3cba).
 - Hata: completeSale ve completeDraftSale su girdilerde 500 INTERNAL_ERROR
   uretiyordu: bos GUID aracLokasyonId, musteriLokasyonId,
   fiyatOnayKullaniciId; arac ve musteri lokasyonunun ayni olmasi. Yalniz
@@ -3290,9 +3291,9 @@ kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
   104/104, Birim 596/596, Mimari 83/83, contracts validate PASS ve npm test
   54/54, dotnet format temiz, Release build 0 hata 0 uyari.
   59e19ec uzerinde tekrar: SatisApi 49/49, format ve Release build temiz.
-- Kosulmadi: diger entegrasyon testleri, Flutter, admin-web (PR'da CI'da
-  kosar). Istemciler yeniden uretilmedi; x-error-codes listeleri uretilen
-  koda yansimiyor, CI yeniden uretip fark arar.
+- Yerelde kosulmadi: diger entegrasyon testleri, Flutter, admin-web; hepsi
+  PR #161'in CI'inda gecti (Entegrasyon 1242/1242). CI istemcileri yeniden
+  uretip fark bulmadi.
 - Davranis farki: tamamlanmis satisin ayni Idempotency-Key ile, lokasyonu
   bozuk tekrari onceden kayitli satisi donduruyordu, artik 400 alir. Kod
   okumasi, testi yok.

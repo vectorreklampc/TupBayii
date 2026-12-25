@@ -1240,7 +1240,7 @@ acildi.
   gonderimin mesaji kalir; yeniden gonderimde dogru mesaj cikar.
 - Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi.
 
-### REVIEW (TASLAK) | TBP-126 duzeltme: satista kalan gecersiz girdi 500'leri 400 | 2026-12-25 | BEKLIYOR
+### REVIEW | TBP-126 duzeltme: satista kalan gecersiz girdi 500'leri 400 | 2026-12-25 | ACCEPTED
 - Kapsam: SatisUclari giris denetimleri, completeSale ve completeDraftSale
   x-error-codes listeleri, SatisApi testleri ve SozlesmeSemasi yardimcisi.
 - Reviewer: bagimsiz subagent, bir tur, statik okuma (test kosmadi). Sonuc
@@ -1257,5 +1257,10 @@ acildi.
   SATIS_DURUM uretemez.
 - Sinir: HataKoduBeyanliOlmali yalniz verilen kodu denetler, listenin
   tamligini kanitlamaz.
-- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.
-- Merge ve CI sonucu olmadan ACCEPTED yazilmaz.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi.
+- Inceleme sonraki main birlestirmesini (b55ba77) kapsamaz; cakisma yalniz bu
+  dosyadaydi, backend ve sozlesme farki degismedi.
+- CI (2026-12-25): PR #161, 6/6 (b55ba77); merge 0ff3cba. Onceki commit
+  5eadeb3'un ilk kosusunda backend isi, butun testler gectigi halde PostgreSQL
+  konteyneri kapanirken (TaskCanceledException) kirmizi bitti; kod degismeden
+  ikinci denemede gecti. Kok neden ayri iste.
