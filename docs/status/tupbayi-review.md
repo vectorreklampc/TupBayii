@@ -1337,3 +1337,21 @@ acildi.
   yalniz docs/status kayitlarindaydi. #161 gerekce kuralini degistirmedi.
 - CI (2026-12-25): PR #163, 6/6 (8bbd6ee); merge fe82243, main CI 6/6.
 - Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi.
+
+### REVIEW (TASLAK) | infra: backend CI kapanis hatasi | 2026-12-25 | BEKLIYOR
+- Kapsam: `PostgreSqlKonteyneri.cs`, `PostgreSqlKonteyneriTests.cs`.
+- Reviewer: bagimsiz subagent, 1 tur: P1 yok, 1 P2, 6 P3. Kod ve kaynak
+  okumasi ile kucuk Docker denemeleri; test kosturmadi.
+- P2 (giderildi): eklenen `fsync=off` gereksizdi, Testcontainers.PostgreSql
+  4.15.0 zaten veriyor (kaynakta ve calisan fiksturun argumanlarinda
+  dogrulandi). Satir kaldirildi, handoff'taki olcum gercek ayarlarla yenilendi.
+- P3 giderildi: yorumda "volume" yerine "konteynerin silinmesi"; kancanin
+  DisposeAsync'ten once calistigi yazildi; testteki islevsiz assertion ve
+  tekrar yorum kalkti.
+- P3 birakildi: yeni testin tek satiri filtreyle kosarsa kanit bos kalir (CI
+  filtresiz kosar); static alanda son baslatilan fikstur gecerlidir (bugun tek
+  kullanim var); DROP dusuk olasilikla zaman asimina ugrayabilir (gorunur
+  kalmasi tercih edildi).
+- Inceleme sonrasi duzeltmeler ayrica incelenmedi, testle kanitli.
+- Merge ve CI sonucu olmadan ACCEPTED yazilmaz.
+- Kanit: tupbayi-handoff.md, ayni konulu WORK_DONE taslagi.

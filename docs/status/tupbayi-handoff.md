@@ -3393,3 +3393,45 @@ kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
   da tamamlamada da sunucuda reddedilir (onceden var, bu isin disinda).
 - Rollback: commit revert; veri ve sozlesme etkisi yok.
 - Siradaki is secilmedi.
+
+### WORK_DONE (TASLAK) | infra: backend CI kapanis hatasi | 2026-12-25
+- Dal: claude/lucid-meninsky-b4c16f (taban 02a5570).
+- Belirti: butun testler gectigi halde `[Test Collection Cleanup Failure
+  (PostgreSql)] TaskCanceledException`, exit 1. Ornekler: run 51640694215
+  (562aed5), 51743607745 (b9077da), 51748239172 1. deneme (5eadeb3),
+  51751415297 1. deneme (TBP-184 dali). Son uc ornekte toplam sure - test
+  suresi 102-103 sn.
+- Kok neden: Testcontainers konteyneri ve volume'u tek `rm -f -v` istegiyle
+  siler; Docker istemcisi 100 sn'de vazgecer (Docker.DotNet.Enhanced 4.3.3
+  `ClientOptions.Timeout`). Test veritabanlari kosu boyunca biriktigi icin bu
+  istek uzar.
+- Yerel olcum (fiksturun postgres ayarlariyla, 200 bos veritabani, 61 bin
+  dosya, 2,3 GB): istegin 2,35 sn'sinin 1,7'si volume silme, 0,7'si durdurma.
+  CI log'unda evre kirilimi yok; orada yalniz toplam fark goruluyor.
+- Kapsam: `PostgreSqlKonteyneri.cs` her testten sonra o testin
+  veritabanlarini siler (koleksiyon tanimindaki xUnit kancasi). Production
+  kodu, test assertion'i ve CI workflow'u degismedi.
+- Test-first kanit: `PostgreSqlKonteyneriTests` once kirmizi (beklenen 0,
+  gelen 1), sonra yesil.
+- Dogrulama (yerel, kullanici secimi: dar + CI'da tam): odakli Entegrasyon
+  145/145, Mimari 83/83, format temiz, Release build 0 uyari/0 hata. Iki
+  konteynerin kapanisi 0,35 ve 0,49 sn.
+- Yukaridaki 145 test fe82243 tabaninda kosuldu. 02a5570 tabaninda yeniden:
+  build, format, Mimari 83/83, yeni test ve TBP-184 ile gelen/degisen iki
+  rapor sinifi. Ilk kosu 40/43: `YoneticiDashboardApiEntegrasyonTests`
+  icinde 2 test PostgreSQL'e baglanirken zaman asimina ugradi, 1 test 500
+  aldi. Ayni 41 rapor testi kancali ve kancasiz yan yana ikiser kez
+  yinelendi: dordu de 41/41, sureler esit. Ilk kosu baska bir oturumun test
+  konteyneriyle cakismisti; neden buyuk olasilikla makine yuku, hata yeniden
+  uretilemedigi icin kanitli degil.
+- Kirmizi kaniti (gecici dosya, silindi): `Assert.Fail` exit 1; bozulan silme
+  adimi da exit 1 (NpgsqlException), hata yutulmuyor. Inceleme duzeltmelerinden
+  once kosuldu; kancanin kodu sonrasinda degismedi.
+- Kosulmadi: yerelde tam suit. Ayri harness yok. Bekleyen: CI'da tam
+  Entegrasyon kosusu ve oradaki kapanis suresi.
+- Olasi yan kazanc (kanitlanmadi): run 51751415297 2. denemede
+  `EszamanliErisimde_HavuzUstSiniriZorlanir` 53300 (baglanti siniri) ile
+  dustu; onceki testlerin acik havuzlari artik her testten sonra kapanir.
+- Risk: DROP basarisiz olursa ilgili test kirmizi olur (bilincli, retry yok).
+- Rollback: commit revert.
+- Siradaki is secilmedi.
