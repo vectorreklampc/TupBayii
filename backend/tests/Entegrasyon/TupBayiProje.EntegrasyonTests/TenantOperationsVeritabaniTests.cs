@@ -448,7 +448,7 @@ public sealed class TenantOperationsVeritabaniTests(PostgreSqlKonteyneri postgre
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
-        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.UrunSurumu);
+        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.UrunKatalogSurumu);
         var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
 
         var isletme = Isletme.Olustur("Bayii", Simdi);
@@ -472,7 +472,7 @@ public sealed class TenantOperationsVeritabaniTests(PostgreSqlKonteyneri postgre
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
-        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.UrunSurumu);
+        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.UrunKatalogSurumu);
         var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
 
         var isletme = Isletme.Olustur("Bayii", Simdi);
@@ -862,6 +862,116 @@ public sealed class TenantOperationsVeritabaniTests(PostgreSqlKonteyneri postgre
             .UseNpgsql(baglantiDizesi)
             .Options,
             tenantBaglami);
+
+    // TBP-270 AC-1: eski surumde yazilmis urun yukseltmeden sonra Adet
+    // birimiyle ve bos katalog alanlariyla okunur.
+    [Fact]
+    public async Task UygulaAsync_UrunKatalogSurumu_MevcutUrunuAdetleKorur()
+    {
+        var (dize, isletmeId) = await KatalogOncesiIsletmeKurAsync();
+        var urunId = Guid.CreateVersion7();
+        await KomutCalistirAsync(
+            dize,
+            "INSERT INTO tup.urun (id, isletme_id, ad, turu, olusturma_zamani, guncelleme_zamani) " +
+            $"VALUES ('{urunId}', '{isletmeId}', 'Ev Tupu', 'Tup', now(), now())");
+        var uygulayici = new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar);
+
+        await uygulayici.UygulaAsync(dize, TenantOperationsMigrationAdimlari.UrunKatalogSurumu);
+
+        await using var oku = BaglamOlustur(dize, SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur()));
+        var urun = await oku.Urunler.AsNoTracking().SingleAsync(u => u.Id == urunId);
+        Assert.Equal(UrunBirimi.Adet, urun.Birim);
+        Assert.Null(urun.Barkod);
+        Assert.Null(urun.TupTuruId);
+    }
+
+    // AC-2: domain kurallari dogrudan SQL yaziminda da tutunur.
+    [Theory]
+    [InlineData("Diger", "'Ton'", "NULL", "NULL", "NULL", "23514")]
+    [InlineData("Diger", "'Adet'", "'869 001'", "NULL", "NULL", "23514")]
+    [InlineData("Diger", "'Adet'", "NULL", "'../soba'", "NULL", "23514")]
+    [InlineData("Tup", "'Kilogram'", "NULL", "NULL", "NULL", "23514")]
+    [InlineData("Diger", "'Adet'", "NULL", "NULL", "gen_random_uuid()", "23514")]
+    public async Task UrunKatalog_GecersizAlan_DbKisitiReddeder(
+        string turu, string birim, string barkod, string gorsel, string tupTuruId, string durum)
+    {
+        var (dize, isletmeId) = await KatalogluIsletmeKurAsync();
+
+        var hata = await Assert.ThrowsAsync<PostgresException>(() => KomutCalistirAsync(
+            dize, KatalogluUrunEkleSql(isletmeId, "Urun", turu, birim, barkod, gorsel, tupTuruId)));
+
+        Assert.Equal(durum, hata.SqlState);
+    }
+
+    [Fact]
+    public async Task UrunKatalog_AyniBarkod_UniqueKisitiReddeder()
+    {
+        var (dize, isletmeId) = await KatalogluIsletmeKurAsync();
+        var tupTuru = $"'{Guid.CreateVersion7()}'";
+        await KomutCalistirAsync(
+            dize, KatalogluUrunEkleSql(isletmeId, "Ev Tupu", "Tup", "'Adet'", "'869001'", "NULL", tupTuru));
+        // Bos barkod ve bos bag birden cok urunde olabilir.
+        await KomutCalistirAsync(
+            dize, KatalogluUrunEkleSql(isletmeId, "Soba", "Diger", "'Adet'", "NULL", "NULL", "NULL"));
+        await KomutCalistirAsync(
+            dize, KatalogluUrunEkleSql(isletmeId, "Boru", "Diger", "'Metre'", "NULL", "NULL", "NULL"));
+
+        var barkod = await Assert.ThrowsAsync<PostgresException>(() => KomutCalistirAsync(
+            dize, KatalogluUrunEkleSql(isletmeId, "Kopya", "Diger", "'Adet'", "'869001'", "NULL", "NULL")));
+        // Ayni tup turu birden cok satis urununde olabilir (or. kampanya urunu).
+        await KomutCalistirAsync(
+            dize, KatalogluUrunEkleSql(isletmeId, "Kampanya Tup", "Tup", "'Adet'", "NULL", "NULL", tupTuru));
+
+        Assert.Equal(("23505", "ux_urun_isletme_barkod"), (barkod.SqlState, barkod.ConstraintName));
+    }
+
+    [Fact]
+    public async Task Baglam_UrunKatalogBilgisi_KaliciOlur()
+    {
+        var (dize, isletmeId) = await KatalogluIsletmeKurAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var urun = Urun.Olustur(isletmeId, "Komur", UrunTuru.Diger, Simdi);
+        urun.KatalogBilgisiYaz(
+            new UrunKatalogBilgisi(UrunBirimi.Kilogram, "8690000000012", "Yakıt", "komur"), Simdi);
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.Urunler.Add(urun);
+            await baglam.SaveChangesAsync();
+        }
+
+        await using var oku = BaglamOlustur(dize, tenantBaglami);
+        var okunan = await oku.Urunler.AsNoTracking().SingleAsync(u => u.Id == urun.Id);
+        Assert.Equal(
+            (UrunBirimi.Kilogram, "8690000000012", "Yakıt", "komur"),
+            (okunan.Birim, okunan.Barkod, okunan.Ozellik, okunan.GorselAnahtari));
+    }
+
+    private async Task<(string Dize, Guid IsletmeId)> KatalogluIsletmeKurAsync()
+    {
+        var (dize, isletmeId) = await KatalogOncesiIsletmeKurAsync();
+        await new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar)
+            .UygulaAsync(dize, TenantOperationsMigrationAdimlari.UrunKatalogSurumu);
+        return (dize, isletmeId);
+    }
+
+    private async Task<(string Dize, Guid IsletmeId)> KatalogOncesiIsletmeKurAsync()
+    {
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        await new SqlTenantMigrationUygulayici(TenantOperationsMigrationAdimlari.Adimlar)
+            .UygulaAsync(dize, TenantOperationsMigrationAdimlari.DepoBilesikAnahtarSurumu);
+        var isletme = Isletme.Olustur("Bayii", Simdi);
+        await using var baglam = BaglamOlustur(dize, SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur()));
+        baglam.Isletmeler.Add(isletme);
+        await baglam.SaveChangesAsync();
+        return (dize, isletme.Id);
+    }
+
+    private static string KatalogluUrunEkleSql(
+        Guid isletmeId, string ad, string turu, string birim, string barkod, string gorsel, string tupTuruId) =>
+        "INSERT INTO tup.urun (id, isletme_id, ad, turu, birim, barkod, gorsel_anahtari, tup_turu_id, " +
+        "olusturma_zamani, guncelleme_zamani) " +
+        $"VALUES ('{Guid.CreateVersion7()}', '{isletmeId}', '{ad}', '{turu}', {birim}, {barkod}, {gorsel}, " +
+        $"{tupTuruId}, now(), now())";
 
     private static async Task<bool> TabloVarMiAsync(string dize, string tablo) =>
         "1" == await TekDegerSorAsync(

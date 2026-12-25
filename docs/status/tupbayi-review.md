@@ -1357,3 +1357,18 @@ acildi.
   deneme); kullanici karari geregi alt ajan incelemesi gecerli.
 - CI (2026-12-25): PR #166, 6/6 (3aabbe8); merge 0fb7615, main CI 6/6.
 - Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi.
+### REVIEW | TBP-270 | 2026-12-25 | ACCEPTED
+- Kapsam: urun katalogu; domain, migration, Pricing sozlesmesi, iki uc,
+  contract, uretilen client'lar ve testler.
+- Reviewer: bagimsiz subagent, 2 tur; yalniz statik okuma, test kosturmadi.
+- 1. tur REQUEST_CHANGES, dordu de giderildi:
+  - Buyuk sayfa numarasinda offset `int` tasmasi: artik 400, iki test satiri.
+  - Istenmemis "tup turu basina tek urun" kisiti kaldirildi.
+  - `FIYAT_YOK` contract'a `x-error-codes` olarak eklendi.
+  - `UrunTuru.cs` yorumu guncellendi.
+- 2. tur ACCEPTED, yeni bulgu yok. `SiparisVeritabaniTests` kurulumuna Fleet
+  adimi eklenmesi testi zayiflatmiyor. Kabulun kosulu olan tam test kosusu
+  yesil bitti.
+- Dogrulanamadi: production locale'inde Turkce harfle arama.
+- Codex incelemesi PR'da istenecek; henuz yapilmadi.
+- Kanit: tupbayi-handoff.md, TBP-270 WORK_DONE kaydi.

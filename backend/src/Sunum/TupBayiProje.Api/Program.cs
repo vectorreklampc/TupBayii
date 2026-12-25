@@ -107,6 +107,7 @@ app.MapOperatorOturumUclari();
 app.MapMusteriCariUclari();
 app.MapSatisUclari();
 app.MapPosUclari();
+app.MapUrunKatalogUclari();
 app.MapYoneticiDashboardUclari();
 app.MapSatisRaporUclari();
 app.MapEnvanterRaporUclari();

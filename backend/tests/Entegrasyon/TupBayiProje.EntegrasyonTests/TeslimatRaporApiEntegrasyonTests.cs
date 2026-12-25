@@ -1003,9 +1003,12 @@ public sealed class TeslimatRaporApiEntegrasyonTests(PostgreSqlKonteyneri postgr
             await using (var ops = Ops(hazirlik))
             {
                 ops.Isletmeler.Add(isletme);
-                ops.Urunler.Add(urun);
                 ops.IsletmeOperasyonAyarlari.Add(IsletmeOperasyonAyarlari.Olustur(isletme.Id, Simdi));
                 await ops.SaveChangesAsync();
+                // Yukseltme testi bu fiksturu eski semada kurar; EF modeli
+                // TBP-270 sutunlarini da yazacagi icin urun SQL ile eklenir.
+                await ops.Database.ExecuteSqlAsync(
+                    $"INSERT INTO tup.urun (id, isletme_id, ad, turu, olusturma_zamani, guncelleme_zamani) VALUES ({urun.Id}, {isletme.Id}, {urun.Ad}, 'Tup', {Simdi}, {Simdi})");
             }
 
             await using (var customers = new CustomersTenantVeritabaniBaglami(

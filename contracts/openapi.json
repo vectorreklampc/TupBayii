@@ -731,6 +731,17 @@
           },
           {
             "$ref": "#/components/parameters/PageSize"
+          },
+          {
+            "name": "arama",
+            "in": "query",
+            "required": false,
+            "description": "Urun adinin parcasi veya tam barkod (TBP-270).",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
           }
         ],
         "responses": {
@@ -833,6 +844,11 @@
           "500": {
             "$ref": "#/components/responses/Hata"
           }
+        },
+        "x-error-codes": {
+          "404": [
+            "FIYAT_YOK"
+          ]
         }
       }
     },
@@ -3620,11 +3636,36 @@
           }
         }
       },
+      "UrunTuru": {
+        "type": "string",
+        "enum": [
+          "TUP",
+          "DIGER"
+        ]
+      },
+      "UrunBirimi": {
+        "type": "string",
+        "description": "Urunun satis birimi (TBP-270).",
+        "enum": [
+          "ADET",
+          "KILOGRAM",
+          "METRE",
+          "LITRE",
+          "PAKET"
+        ]
+      },
       "Urun": {
         "type": "object",
         "required": [
           "urunId",
-          "ad"
+          "ad",
+          "turu",
+          "birim",
+          "barkod",
+          "ozellik",
+          "gorselAnahtari",
+          "tupTuruId",
+          "birimFiyat"
         ],
         "properties": {
           "urunId": {
@@ -3633,6 +3674,50 @@
           },
           "ad": {
             "type": "string"
+          },
+          "turu": {
+            "$ref": "#/components/schemas/UrunTuru"
+          },
+          "birim": {
+            "$ref": "#/components/schemas/UrunBirimi"
+          },
+          "barkod": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ozellik": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Kartta gosterilen kisa etiket, ornegin 12 KG."
+          },
+          "gorselAnahtari": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Istemcide gomulu gorselin anahtari; bilinmeyen anahtar genel ikonla gosterilir."
+          },
+          "tupTuruId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "birimFiyat": {
+            "description": "Guncel liste fiyati; fiyat kaydi yoksa null. Yalniz gosterimdir.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ParaTutari"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

@@ -39,4 +39,13 @@ public interface IFiyatCozumlemeSozlesmesi
         Guid musteriId,
         Guid urunId,
         CancellationToken iptal = default);
+
+    // TBP-270: katalog gosterimi icin aktif liste fiyatlari; fiyati olmayan
+    // urun sonucta yer almaz. Yalniz gosterimdir — yazma akislari CozAsync
+    // ile kendi transaction'inda yeniden cozer.
+    Task<IReadOnlyDictionary<Guid, decimal>> ListeFiyatlariAsync(
+        DbConnection baglanti,
+        Guid isletmeId,
+        IReadOnlyCollection<Guid> urunIdleri,
+        CancellationToken iptal = default);
 }
