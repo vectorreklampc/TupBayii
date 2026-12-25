@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Xunit;
@@ -11,13 +12,30 @@ namespace TupBayiProje.EntegrasyonTests;
 // yazilan opsiyonel alani istemci sessizce bos okur.
 internal static class SozlesmeSemasi
 {
-    private static readonly JsonElement Semalar = SemalariOku();
+    private static readonly JsonElement Belge = BelgeyiOku();
+    private static readonly JsonElement Semalar =
+        Belge.GetProperty("components").GetProperty("schemas");
 
     public static void UygunOlmali(string semaAdi, JsonElement deger)
     {
         var ihlaller = new List<string>();
         Dogrula(Semalar.GetProperty(semaAdi), deger, semaAdi, ihlaller);
         Assert.True(ihlaller.Count == 0, string.Join(Environment.NewLine, ihlaller));
+    }
+
+    // Kod yalniz dondugu durumun listesinde olmali: baska bir durumda da
+    // yazarsa istemci yanlis dali kurar.
+    public static void HataKoduBeyanliOlmali(string operasyon, HttpStatusCode durum, string kod)
+    {
+        var kodlar = Belge.GetProperty("paths").EnumerateObject()
+            .SelectMany(yol => yol.Value.EnumerateObject())
+            .Single(uc => uc.Value.ValueKind == JsonValueKind.Object &&
+                uc.Value.TryGetProperty("operationId", out var ad) && ad.GetString() == operasyon)
+            .Value.GetProperty("x-error-codes");
+        var durumlar = kodlar.EnumerateObject()
+            .Where(liste => liste.Value.EnumerateArray().Any(aday => aday.GetString() == kod))
+            .Select(liste => liste.Name);
+        Assert.Equal([durum.ToString("D")], durumlar);
     }
 
     private static void Dogrula(JsonElement sema, JsonElement deger, string yol, List<string> ihlaller)
@@ -124,7 +142,7 @@ internal static class SozlesmeSemasi
         _ => throw new NotSupportedException($"desteklenmeyen bicim '{bicim}'"),
     };
 
-    private static JsonElement SemalariOku()
+    private static JsonElement BelgeyiOku()
     {
         for (var dizin = new DirectoryInfo(AppContext.BaseDirectory); dizin is not null; dizin = dizin.Parent)
         {
@@ -132,7 +150,7 @@ internal static class SozlesmeSemasi
             if (File.Exists(yol))
             {
                 using var belge = JsonDocument.Parse(File.ReadAllText(yol));
-                return belge.RootElement.GetProperty("components").GetProperty("schemas").Clone();
+                return belge.RootElement.Clone();
             }
         }
 
