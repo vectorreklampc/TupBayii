@@ -34,7 +34,7 @@ class TeslimatPerformansRaporu {
   @JsonKey(name: r'uretilmeZamani', required: true, includeIfNull: false)
   final DateTime uretilmeZamani;
 
-  /// Tenant teslimat kayitlarinin en son gecis zamani; araliktan bagimsizdir.
+  /// Tenant'in son teslimat veya deneme kapanis zamani; araliktan bagimsizdir.
   @JsonKey(name: r'kaynakVersiyon', required: true, includeIfNull: false)
   final DateTime kaynakVersiyon;
 

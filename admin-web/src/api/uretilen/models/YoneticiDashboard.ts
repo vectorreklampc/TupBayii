@@ -55,7 +55,7 @@ export interface YoneticiDashboard {
    */
   uretilmeZamani: Date;
   /**
-   * Dashboardun raporladigi is gunu (sunucu UTC).
+   * Dashboardun raporladigi is gunu (Europe/Istanbul).
    * @type {Date}
    * @memberof YoneticiDashboard
    */

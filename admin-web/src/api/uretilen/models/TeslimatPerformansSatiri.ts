@@ -32,19 +32,13 @@ export interface TeslimatPerformansSatiri {
    */
   teslimEdilenAdet: number;
   /**
-   *
+   * O gun basarisiz kapanan teslimat; yeniden denenebilen basarisiz denemeler nedenler listesindedir.
    * @type {number}
    * @memberof TeslimatPerformansSatiri
    */
   basarisizAdet: number;
   /**
-   * Basarili denemesinde alinan bos adet kaydi bulunan teslim edilmis teslimat sayisi.
-   * @type {number}
-   * @memberof TeslimatPerformansSatiri
-   */
-  kanitliTeslimatAdet: number;
-  /**
-   * Kanitli teslimatlarda musteriden alinan bos tup toplami.
+   * O gunku basarili denemelerde musteriden alinan bos tup toplami.
    * @type {number}
    * @memberof TeslimatPerformansSatiri
    */
@@ -61,11 +55,6 @@ export function instanceOfTeslimatPerformansSatiri(
   if (!("teslimEdilenAdet" in value) || value["teslimEdilenAdet"] === undefined)
     return false;
   if (!("basarisizAdet" in value) || value["basarisizAdet"] === undefined)
-    return false;
-  if (
-    !("kanitliTeslimatAdet" in value) ||
-    value["kanitliTeslimatAdet"] === undefined
-  )
     return false;
   if (!("alinanBosToplam" in value) || value["alinanBosToplam"] === undefined)
     return false;
@@ -89,7 +78,6 @@ export function TeslimatPerformansSatiriFromJSONTyped(
     isGunu: new Date(json["isGunu"]),
     teslimEdilenAdet: json["teslimEdilenAdet"],
     basarisizAdet: json["basarisizAdet"],
-    kanitliTeslimatAdet: json["kanitliTeslimatAdet"],
     alinanBosToplam: json["alinanBosToplam"],
   };
 }
@@ -112,7 +100,6 @@ export function TeslimatPerformansSatiriToJSONTyped(
     isGunu: value["isGunu"].toISOString().substring(0, 10),
     teslimEdilenAdet: value["teslimEdilenAdet"],
     basarisizAdet: value["basarisizAdet"],
-    kanitliTeslimatAdet: value["kanitliTeslimatAdet"],
     alinanBosToplam: value["alinanBosToplam"],
   };
 }

@@ -7,10 +7,9 @@ using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
 namespace TupBayiProje.Moduller.Orders.Altyapi;
 
 // TBP-184 / SOT-ORD-002: IDispatchGorevOzetSozlesmesi implementasyonu.
-// Yalniz okur — cagiranin baglantisi uzerinde kendi baglamini kurar,
-// transaction istemez; gorev state'i degistirilemez. Atanmis adet
-// Atandi durumundaki (aktif) gorevlerdir; arac satiri yalniz aktif
-// gorevi olan araclari listeler.
+// Yalniz okur — cagiranin baglantisi uzerinde kendi baglamini kurar;
+// gorev state'i degistirilemez. Arac satiri yalniz aktif gorevi olan
+// araclari listeler.
 public sealed class DispatchGorevOzetUyarlayici(DogrulanmisTenantBaglami tenantBaglami)
     : IDispatchGorevOzetSozlesmesi
 {
@@ -22,6 +21,8 @@ public sealed class DispatchGorevOzetUyarlayici(DogrulanmisTenantBaglami tenantB
     public async Task<DispatchGorevOzeti> OzetAsync(
         DbConnection baglanti,
         Guid isletmeId,
+        DateTimeOffset ilk,
+        DateTimeOffset son,
         CancellationToken iptal = default)
     {
         ArgumentNullException.ThrowIfNull(baglanti);
@@ -31,7 +32,9 @@ public sealed class DispatchGorevOzetUyarlayici(DogrulanmisTenantBaglami tenantB
             .CountAsync(g => g.IsletmeId == isletmeId && g.Durum == GorevDurumu.Bekliyor, iptal);
 
         var kuryeGruplari = await baglam.TeslimatGorevleri.AsNoTracking()
-            .Where(g => g.IsletmeId == isletmeId && g.KuryeId != null)
+            .Where(g => g.IsletmeId == isletmeId && g.KuryeId != null &&
+                        (g.Durum == GorevDurumu.Atandi ||
+                         (g.KapanisZamani >= ilk && g.KapanisZamani < son)))
             .GroupBy(g => new { KuryeId = g.KuryeId!.Value, g.Durum })
             .Select(g => new { g.Key.KuryeId, g.Key.Durum, Adet = g.Count() })
             .ToListAsync(iptal);
@@ -68,6 +71,21 @@ public sealed class DispatchGorevOzetUyarlayici(DogrulanmisTenantBaglami tenantB
             .MaxAsync(g => (DateTimeOffset?)g.GuncellemeZamani, iptal);
 
         return new DispatchGorevOzeti(bekleyen, kuryeler, araclar, kaynakVersiyon);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, Guid>> GorevKuryeleriAsync(
+        DbConnection baglanti,
+        Guid isletmeId,
+        IReadOnlyCollection<Guid> gorevIdler,
+        CancellationToken iptal = default)
+    {
+        ArgumentNullException.ThrowIfNull(baglanti);
+        ArgumentNullException.ThrowIfNull(gorevIdler);
+        await using var baglam = BaglamKur(baglanti);
+
+        return await baglam.TeslimatGorevleri.AsNoTracking()
+            .Where(g => g.IsletmeId == isletmeId && g.KuryeId != null && gorevIdler.Contains(g.Id))
+            .ToDictionaryAsync(g => g.Id, g => g.KuryeId!.Value, iptal);
     }
 
     private static int Say(IEnumerable<KuryeDurumSayisi> gruplar, GorevDurumu durum) =>

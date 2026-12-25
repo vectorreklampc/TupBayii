@@ -23,9 +23,8 @@ internal static class YoneticiDashboardUclari
         grup.MapGet("/yonetici-dashboard", GetirAsync);
     }
 
-    // getYoneticiDashboard: gun sunucu tarafinda UTC olarak uretilir —
-    // isletme saat-dilimi tanimi olmadigindan gun siniri deterministik
-    // UTC'dir (spec deferred karar).
+    // getYoneticiDashboard: gun sunucu tarafinda Europe/Istanbul is gunu
+    // olarak uretilir; satis, finans ve teslimat raporlariyla ayni gundur.
     private static async Task<IResult> GetirAsync(
         HttpContext baglam,
         TenantBaglantiCozucusu cozucu,
@@ -36,7 +35,7 @@ internal static class YoneticiDashboardUclari
         await using var opsDb = OpsBaglami(kaynak.Baglanti, tenantBaglami);
 
         var isletmeId = await IsletmeIdAsync(opsDb, baglam.RequestAborted);
-        var gun = DateOnly.FromDateTime(zaman.GetUtcNow().UtcDateTime);
+        var gun = IsGunu.Turet(zaman.GetUtcNow());
 
         var uretici = new YoneticiDashboardUretici(
             zaman,

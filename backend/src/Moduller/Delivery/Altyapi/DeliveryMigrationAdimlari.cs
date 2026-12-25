@@ -27,6 +27,8 @@ public static class DeliveryMigrationAdimlari
     public const string TeslimatIadeKapanisSurumu =
         "20261224101000_TeslimatIadeKapanis";
 
+    public const string RaporTeslimatSurumu = "20261231090000_RaporTeslimat";
+
     public static IReadOnlyList<TenantMigrationAdimi> Adimlar { get; } =
     [
         new TenantMigrationAdimi(
@@ -366,6 +368,219 @@ public static class DeliveryMigrationAdimlari
                 "END IF; " +
                 "RETURN NEW; " +
                 "END $$",
+            ]),
+
+        // TBP-184 / SOT-REP-001: gunluk teslimat projection'i
+        // (Sales rapor_satis_gun kalibi). Yalniz ekler: mevcut kolon ve
+        // satirlara dokunmaz.
+        new TenantMigrationAdimi(
+            RaporTeslimatSurumu,
+            [
+                // Tek tablo hem teslimat hem deneme kapanislarini tasir: yalniz
+                // basarisiz denemesi olan gun de rapora satir olarak girer.
+                "CREATE TABLE IF NOT EXISTS tup.rapor_teslimat_gun ( " +
+                "isletme_id uuid NOT NULL, " +
+                "is_gunu date NOT NULL, " +
+                "teslim_edilen_adet integer NOT NULL, " +
+                "basarisiz_adet integer NOT NULL, " +
+                "alinan_bos_toplam integer NOT NULL, " +
+                "musteri_yok_adet integer NOT NULL, " +
+                "adres_hatali_adet integer NOT NULL, " +
+                "odeme_reddi_adet integer NOT NULL, " +
+                "diger_adet integer NOT NULL, " +
+                "guncelleme_zamani timestamptz NOT NULL, " +
+                "CONSTRAINT pk_rapor_teslimat_gun PRIMARY KEY (isletme_id, is_gunu), " +
+                "CONSTRAINT ck_rtg_adetler CHECK (teslim_edilen_adet >= 0 AND " +
+                "basarisiz_adet >= 0 AND alinan_bos_toplam >= 0 AND " +
+                "musteri_yok_adet >= 0 AND adres_hatali_adet >= 0 AND " +
+                "odeme_reddi_adet >= 0 AND diger_adet >= 0), " +
+                "CONSTRAINT fk_rtg_isletme FOREIGN KEY (isletme_id) " +
+                "REFERENCES tup.isletme (id))",
+
+                // Gun araligiyla okuyan beklenen-satir fonksiyonu ve kurye
+                // raporu tum gecmisi taramasin.
+                "CREATE INDEX IF NOT EXISTS ix_teslimat_kapanis " +
+                "ON tup.teslimat (isletme_id, kapanis_zamani) " +
+                "WHERE kapanis_zamani IS NOT NULL",
+
+                "CREATE INDEX IF NOT EXISTS ix_deneme_kapanis " +
+                "ON tup.teslimat_denemesi (isletme_id, kapanis_zamani) " +
+                "WHERE kapanis_zamani IS NOT NULL",
+
+                // Besleme: kapanis_zamani'nin ilk yazildigi satir gecisi sayilir.
+                // Iade kapanisi terminal teslimati yeniden gunceller; OLD
+                // denetimi onun ikinci kez sayilmasini engeller.
+                "CREATE OR REPLACE FUNCTION tup.rapor_teslimat_gun_uygula() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "DECLARE v_olay text; v_bos integer := 0; " +
+                "BEGIN " +
+                "IF NEW.kapanis_zamani IS NULL THEN RETURN NULL; END IF; " +
+                "IF TG_OP = 'UPDATE' THEN " +
+                "IF OLD.kapanis_zamani IS NOT NULL THEN RETURN NULL; END IF; " +
+                "END IF; " +
+                "IF TG_TABLE_NAME = 'teslimat' THEN " +
+                "v_olay := NEW.durum; " +
+                "ELSIF NEW.durum = 'IptalEdildi' THEN " +
+                "RETURN NULL; " +
+                "ELSE " +
+                "v_olay := NEW.neden_kodu; " +
+                "v_bos := COALESCE(NEW.alinan_bos_adet, 0); " +
+                "END IF; " +
+                "INSERT INTO tup.rapor_teslimat_gun AS r " +
+                "(isletme_id, is_gunu, teslim_edilen_adet, basarisiz_adet, alinan_bos_toplam, musteri_yok_adet, adres_hatali_adet, odeme_reddi_adet, diger_adet, guncelleme_zamani) " +
+                "VALUES (NEW.isletme_id, " +
+                "(NEW.kapanis_zamani AT TIME ZONE 'Europe/Istanbul')::date, " +
+                "CASE WHEN v_olay = 'TeslimEdildi' THEN 1 ELSE 0 END, " +
+                "CASE WHEN v_olay = 'Basarisiz' THEN 1 ELSE 0 END, " +
+                "v_bos, " +
+                "CASE WHEN v_olay = 'MUSTERI_YOK' THEN 1 ELSE 0 END, " +
+                "CASE WHEN v_olay = 'ADRES_HATALI' THEN 1 ELSE 0 END, " +
+                "CASE WHEN v_olay = 'ODEME_REDDI' THEN 1 ELSE 0 END, " +
+                "CASE WHEN v_olay = 'DIGER' THEN 1 ELSE 0 END, " +
+                "NEW.kapanis_zamani) " +
+                "ON CONFLICT (isletme_id, is_gunu) DO UPDATE SET " +
+                "teslim_edilen_adet = r.teslim_edilen_adet + EXCLUDED.teslim_edilen_adet, " +
+                "basarisiz_adet = r.basarisiz_adet + EXCLUDED.basarisiz_adet, " +
+                "alinan_bos_toplam = r.alinan_bos_toplam + EXCLUDED.alinan_bos_toplam, " +
+                "musteri_yok_adet = r.musteri_yok_adet + EXCLUDED.musteri_yok_adet, " +
+                "adres_hatali_adet = r.adres_hatali_adet + EXCLUDED.adres_hatali_adet, " +
+                "odeme_reddi_adet = r.odeme_reddi_adet + EXCLUDED.odeme_reddi_adet, " +
+                "diger_adet = r.diger_adet + EXCLUDED.diger_adet, " +
+                "guncelleme_zamani = GREATEST(r.guncelleme_zamani, EXCLUDED.guncelleme_zamani); " +
+                "RETURN NULL; " +
+                "END $$",
+
+                "DROP TRIGGER IF EXISTS trg_rtg_teslimat ON tup.teslimat",
+
+                "CREATE TRIGGER trg_rtg_teslimat AFTER INSERT OR UPDATE " +
+                "ON tup.teslimat FOR EACH ROW " +
+                "EXECUTE FUNCTION tup.rapor_teslimat_gun_uygula()",
+
+                "DROP TRIGGER IF EXISTS trg_rtg_deneme ON tup.teslimat_denemesi",
+
+                "CREATE TRIGGER trg_rtg_deneme AFTER INSERT OR UPDATE " +
+                "ON tup.teslimat_denemesi FOR EACH ROW " +
+                "EXECUTE FUNCTION tup.rapor_teslimat_gun_uygula()",
+
+                // Kaynak kayitlardan beklenen satirlar; rebuild, uyum ve
+                // dogrudan-yazim guard'i ayni hesabi kullanir. Sinirsiz okuma
+                // '-infinity'/'infinity' gunleriyle yapilir.
+                "CREATE OR REPLACE FUNCTION tup.rapor_teslimat_gun_beklenen( " +
+                "p_isletme_id uuid, p_ilk date, p_son date) " +
+                "RETURNS TABLE (is_gunu date, teslim_edilen_adet integer, basarisiz_adet integer, alinan_bos_toplam integer, musteri_yok_adet integer, adres_hatali_adet integer, odeme_reddi_adet integer, diger_adet integer, " +
+                "guncelleme_zamani timestamptz) " +
+                "LANGUAGE sql STABLE AS $$ " +
+                "SELECT (o.zaman AT TIME ZONE 'Europe/Istanbul')::date, " +
+                "(count(*) FILTER (WHERE o.olay = 'TeslimEdildi'))::int, " +
+                "(count(*) FILTER (WHERE o.olay = 'Basarisiz'))::int, " +
+                "sum(o.bos)::int, " +
+                "(count(*) FILTER (WHERE o.olay = 'MUSTERI_YOK'))::int, " +
+                "(count(*) FILTER (WHERE o.olay = 'ADRES_HATALI'))::int, " +
+                "(count(*) FILTER (WHERE o.olay = 'ODEME_REDDI'))::int, " +
+                "(count(*) FILTER (WHERE o.olay = 'DIGER'))::int, " +
+                "max(o.zaman) " +
+                "FROM ( " +
+                "SELECT t.kapanis_zamani AS zaman, t.durum AS olay, 0 AS bos " +
+                "FROM tup.teslimat t " +
+                "WHERE t.isletme_id = p_isletme_id AND " +
+                "t.kapanis_zamani >= (p_ilk::timestamp AT TIME ZONE 'Europe/Istanbul') AND " +
+                "t.kapanis_zamani < ((p_son + 1)::timestamp AT TIME ZONE 'Europe/Istanbul') " +
+                "UNION ALL " +
+                "SELECT d.kapanis_zamani, d.neden_kodu, COALESCE(d.alinan_bos_adet, 0) " +
+                "FROM tup.teslimat_denemesi d " +
+                "WHERE d.isletme_id = p_isletme_id AND " +
+                "d.durum IN ('TeslimEdildi', 'Basarisiz') AND " +
+                "d.kapanis_zamani >= (p_ilk::timestamp AT TIME ZONE 'Europe/Istanbul') AND " +
+                "d.kapanis_zamani < ((p_son + 1)::timestamp AT TIME ZONE 'Europe/Istanbul')) o " +
+                "GROUP BY 1 $$",
+
+                // Kilit projection'dadir: kapanis yazan her tx trigger'la bu
+                // tabloya da yazar, kilit alininca yarim kapanis kalmaz.
+                "CREATE OR REPLACE FUNCTION tup.rapor_teslimat_gun_rebuild(p_isletme_id uuid) " +
+                "RETURNS void LANGUAGE plpgsql AS $$ " +
+                "BEGIN " +
+                "LOCK TABLE tup.rapor_teslimat_gun IN SHARE ROW EXCLUSIVE MODE; " +
+                "DELETE FROM tup.rapor_teslimat_gun r " +
+                "WHERE r.isletme_id = p_isletme_id AND NOT EXISTS ( " +
+                "SELECT 1 FROM tup.rapor_teslimat_gun_beklenen( " +
+                "r.isletme_id, r.is_gunu, r.is_gunu)); " +
+                "INSERT INTO tup.rapor_teslimat_gun " +
+                "(isletme_id, is_gunu, teslim_edilen_adet, basarisiz_adet, alinan_bos_toplam, musteri_yok_adet, adres_hatali_adet, odeme_reddi_adet, diger_adet, guncelleme_zamani) " +
+                "SELECT p_isletme_id, e.* " +
+                "FROM tup.rapor_teslimat_gun_beklenen(p_isletme_id, '-infinity', 'infinity') e " +
+                "ON CONFLICT (isletme_id, is_gunu) DO UPDATE SET " +
+                "teslim_edilen_adet = EXCLUDED.teslim_edilen_adet, " +
+                "basarisiz_adet = EXCLUDED.basarisiz_adet, " +
+                "alinan_bos_toplam = EXCLUDED.alinan_bos_toplam, " +
+                "musteri_yok_adet = EXCLUDED.musteri_yok_adet, " +
+                "adres_hatali_adet = EXCLUDED.adres_hatali_adet, " +
+                "odeme_reddi_adet = EXCLUDED.odeme_reddi_adet, " +
+                "diger_adet = EXCLUDED.diger_adet, " +
+                "guncelleme_zamani = EXCLUDED.guncelleme_zamani; " +
+                "END $$",
+
+                // Trigger disindan yalniz beklenen satirin aynisi yazilabilir
+                // (rebuild'in urettigi); silme ancak gunun kaynagi yoksa gecer.
+                "CREATE OR REPLACE FUNCTION tup.rapor_teslimat_gun_dogrudan_engelle() " +
+                "RETURNS trigger LANGUAGE plpgsql AS $$ " +
+                "BEGIN " +
+                "IF TG_OP = 'DELETE' THEN " +
+                "IF NOT EXISTS (SELECT 1 FROM tup.rapor_teslimat_gun_beklenen( " +
+                "OLD.isletme_id, OLD.is_gunu, OLD.is_gunu)) THEN RETURN OLD; END IF; " +
+                "ELSIF TG_OP = 'INSERT' OR (NEW.isletme_id = OLD.isletme_id AND " +
+                "NEW.is_gunu = OLD.is_gunu) THEN " +
+                "IF EXISTS (SELECT 1 FROM tup.rapor_teslimat_gun_beklenen( " +
+                "NEW.isletme_id, NEW.is_gunu, NEW.is_gunu) e " +
+                "WHERE ROW(e.*) IS NOT DISTINCT FROM ROW(NEW.is_gunu, " +
+                "NEW.teslim_edilen_adet, NEW.basarisiz_adet, NEW.alinan_bos_toplam, " +
+                "NEW.musteri_yok_adet, NEW.adres_hatali_adet, NEW.odeme_reddi_adet, NEW.diger_adet, " +
+                "NEW.guncelleme_zamani)) THEN RETURN NEW; END IF; " +
+                "END IF; " +
+                "RAISE EXCEPTION 'rapor_teslimat_gun yalniz teslimat kapanislariyla yazilir'; " +
+                "END $$",
+
+                "DROP TRIGGER IF EXISTS trg_rtg_dogrudan ON tup.rapor_teslimat_gun",
+
+                "CREATE TRIGGER trg_rtg_dogrudan BEFORE INSERT OR UPDATE OR DELETE " +
+                "ON tup.rapor_teslimat_gun FOR EACH ROW WHEN (pg_trigger_depth() = 0) " +
+                "EXECUTE FUNCTION tup.rapor_teslimat_gun_dogrudan_engelle()",
+
+                "DROP TRIGGER IF EXISTS trg_rtg_truncate ON tup.rapor_teslimat_gun",
+
+                "CREATE TRIGGER trg_rtg_truncate BEFORE TRUNCATE " +
+                "ON tup.rapor_teslimat_gun FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
+
+                "CREATE TABLE IF NOT EXISTS tup.rapor_teslimat_uyum ( " +
+                "id uuid NOT NULL, " +
+                "isletme_id uuid NOT NULL, " +
+                "drift_var boolean NOT NULL, " +
+                "kalem_sayisi integer NOT NULL, " +
+                "onarildi boolean NOT NULL, " +
+                "detay varchar(4000) NOT NULL, " +
+                "calisma_zamani timestamptz NOT NULL, " +
+                "CONSTRAINT pk_rapor_teslimat_uyum PRIMARY KEY (id), " +
+                "CONSTRAINT ck_rtu_drift CHECK (kalem_sayisi >= 0 AND " +
+                "drift_var = (kalem_sayisi > 0)), " +
+                "CONSTRAINT ck_rtu_onarim CHECK (onarildi = false OR drift_var), " +
+                "CONSTRAINT fk_rtu_isletme FOREIGN KEY (isletme_id) " +
+                "REFERENCES tup.isletme (id))",
+
+                "CREATE INDEX IF NOT EXISTS ix_rapor_teslimat_uyum_isletme " +
+                "ON tup.rapor_teslimat_uyum (isletme_id, calisma_zamani)",
+
+                "DROP TRIGGER IF EXISTS trg_rtu_append_only ON tup.rapor_teslimat_uyum",
+
+                "CREATE TRIGGER trg_rtu_append_only BEFORE UPDATE OR DELETE " +
+                "ON tup.rapor_teslimat_uyum FOR EACH ROW EXECUTE FUNCTION tup.append_only_engelle()",
+
+                "DROP TRIGGER IF EXISTS trg_rtu_truncate ON tup.rapor_teslimat_uyum",
+
+                "CREATE TRIGGER trg_rtu_truncate BEFORE TRUNCATE " +
+                "ON tup.rapor_teslimat_uyum FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
+
+                // Trigger'lar yalniz sonraki kapanislari besler; mevcut
+                // tenant'larin gecmisi burada toplanir.
+                "SELECT tup.rapor_teslimat_gun_rebuild(i.id) FROM tup.isletme i",
             ]),
     ];
 }

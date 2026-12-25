@@ -2990,7 +2990,7 @@
     "/api/v1/teslimat-raporlari/performans": {
       "get": {
         "operationId": "getTeslimatPerformansRapor",
-        "summary": "Gun bazinda teslimat performans ve kanit raporu: Delivery domain-ici raporu (TBP-184); gun KapanisZamani UTC gunudur. Tenant'ta hic teslimat yoksa RAPOR_KAYNAK_YOK.",
+        "summary": "Gun bazinda teslimat performans raporu: Delivery domain projectioni (rapor_teslimat_gun, TBP-184); is gunu kapanis zamaninin Europe/Istanbul gunudur. Projection hic uretmediyse RAPOR_KAYNAK_YOK.",
         "x-collection": false,
         "parameters": [
           {
@@ -3056,8 +3056,30 @@
     "/api/v1/teslimat-raporlari/kurye-dispatch": {
       "get": {
         "operationId": "getKuryeDispatchRapor",
-        "summary": "Kurye, dispatch ve arac raporu: Reporting anlik kompozisyonu (Orders gorev ozeti + Fleet arac listesi, TBP-184). Her iki kaynak da bossa RAPOR_KAYNAK_YOK.",
+        "summary": "Kurye, dispatch ve arac raporu: Reporting anlik kompozisyonu (Orders gorevleri + Delivery denemeleri + Fleet araclari, TBP-184). Aralik kapanan gorev ve denemelere uygulanir; atanmis/bekleyen gorev ve arac satirlari anliktir. Gorev ve arac kaydi hic yoksa RAPOR_KAYNAK_YOK.",
         "x-collection": false,
+        "parameters": [
+          {
+            "name": "baslangic",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Kapali aralik baslangici (YYYY-MM-DD); en fazla 31 gunluk pencere."
+          },
+          {
+            "name": "bitis",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Kapali aralik bitisi (YYYY-MM-DD)."
+          }
+        ],
         "security": [
           {
             "bearerAuth": []
@@ -4952,7 +4974,7 @@
           "gun": {
             "type": "string",
             "format": "date",
-            "description": "Dashboardun raporladigi is gunu (sunucu UTC)."
+            "description": "Dashboardun raporladigi is gunu (Europe/Istanbul)."
           },
           "satis": {
             "$ref": "#/components/schemas/YoneticiDashboardSatis"
@@ -5289,7 +5311,6 @@
           "isGunu",
           "teslimEdilenAdet",
           "basarisizAdet",
-          "kanitliTeslimatAdet",
           "alinanBosToplam"
         ],
         "properties": {
@@ -5301,15 +5322,12 @@
             "type": "integer"
           },
           "basarisizAdet": {
-            "type": "integer"
-          },
-          "kanitliTeslimatAdet": {
             "type": "integer",
-            "description": "Basarili denemesinde alinan bos adet kaydi bulunan teslim edilmis teslimat sayisi."
+            "description": "O gun basarisiz kapanan teslimat; yeniden denenebilen basarisiz denemeler nedenler listesindedir."
           },
           "alinanBosToplam": {
             "type": "integer",
-            "description": "Kanitli teslimatlarda musteriden alinan bos tup toplami."
+            "description": "O gunku basarili denemelerde musteriden alinan bos tup toplami."
           }
         }
       },
@@ -5358,7 +5376,7 @@
           "kaynakVersiyon": {
             "type": "string",
             "format": "date-time",
-            "description": "Tenant teslimat kayitlarinin en son gecis zamani; araliktan bagimsizdir."
+            "description": "Tenant'in son teslimat veya deneme kapanis zamani; araliktan bagimsizdir."
           },
           "baslangic": {
             "type": "string",
@@ -5389,7 +5407,8 @@
           "atanmisAdet",
           "tamamlananAdet",
           "iptalAdet",
-          "basarisizAdet"
+          "basarisizAdet",
+          "basarisizDenemeAdet"
         ],
         "properties": {
           "kuryeId": {
@@ -5398,16 +5417,23 @@
           },
           "atanmisAdet": {
             "type": "integer",
-            "description": "Atandi durumundaki aktif gorev sayisi."
+            "description": "Atandi durumundaki aktif gorev sayisi; araliktan bagimsiz anlik deger."
           },
           "tamamlananAdet": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Aralikta tamamlanan gorev sayisi."
           },
           "iptalAdet": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Aralikta iptal edilen gorev sayisi."
           },
           "basarisizAdet": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Aralikta basarisiz kapanan gorev sayisi."
+          },
+          "basarisizDenemeAdet": {
+            "type": "integer",
+            "description": "Aralikta basarisiz kapanan teslimat denemesi sayisi; gorev sonradan tamamlansa da sayilir."
           }
         }
       },
@@ -5448,7 +5474,8 @@
         "type": "object",
         "required": [
           "dispatch",
-          "filo"
+          "filo",
+          "teslimat"
         ],
         "properties": {
           "dispatch": {
@@ -5466,6 +5493,14 @@
             ],
             "format": "date-time",
             "description": "Fleet arac kaydinin son guncelleme zamani; hic arac yoksa null."
+          },
+          "teslimat": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Tenant'in son teslimat veya deneme kapanis zamani; hic kapanis yoksa null."
           }
         }
       },
@@ -5474,6 +5509,8 @@
         "required": [
           "uretilmeZamani",
           "kaynakVersiyonlari",
+          "baslangic",
+          "bitis",
           "bekleyenGorevAdedi",
           "kuryeler",
           "araclar"
@@ -5486,8 +5523,17 @@
           "kaynakVersiyonlari": {
             "$ref": "#/components/schemas/KuryeDispatchKaynakVersiyonlari"
           },
+          "baslangic": {
+            "type": "string",
+            "format": "date"
+          },
+          "bitis": {
+            "type": "string",
+            "format": "date"
+          },
           "bekleyenGorevAdedi": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Kuryeye atanmamis gorev sayisi; araliktan bagimsiz anlik deger."
           },
           "kuryeler": {
             "type": "array",

@@ -31,6 +31,12 @@ export interface KuryeDispatchKaynakVersiyonlari {
    * @memberof KuryeDispatchKaynakVersiyonlari
    */
   filo: Date | null;
+  /**
+   * Tenant'in son teslimat veya deneme kapanis zamani; hic kapanis yoksa null.
+   * @type {Date}
+   * @memberof KuryeDispatchKaynakVersiyonlari
+   */
+  teslimat: Date | null;
 }
 
 /**
@@ -41,6 +47,7 @@ export function instanceOfKuryeDispatchKaynakVersiyonlari(
 ): value is KuryeDispatchKaynakVersiyonlari {
   if (!("dispatch" in value) || value["dispatch"] === undefined) return false;
   if (!("filo" in value) || value["filo"] === undefined) return false;
+  if (!("teslimat" in value) || value["teslimat"] === undefined) return false;
   return true;
 }
 
@@ -60,6 +67,7 @@ export function KuryeDispatchKaynakVersiyonlariFromJSONTyped(
   return {
     dispatch: json["dispatch"] == null ? null : new Date(json["dispatch"]),
     filo: json["filo"] == null ? null : new Date(json["filo"]),
+    teslimat: json["teslimat"] == null ? null : new Date(json["teslimat"]),
   };
 }
 
@@ -83,5 +91,9 @@ export function KuryeDispatchKaynakVersiyonlariToJSONTyped(
         ? value["dispatch"]
         : value["dispatch"].toISOString(),
     filo: value["filo"] == null ? value["filo"] : value["filo"].toISOString(),
+    teslimat:
+      value["teslimat"] == null
+        ? value["teslimat"]
+        : value["teslimat"].toISOString(),
   };
 }

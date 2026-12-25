@@ -16,6 +16,7 @@ KuryeDispatchSatiri _$KuryeDispatchSatiriFromJson(Map<String, dynamic> json) =>
           'tamamlananAdet',
           'iptalAdet',
           'basarisizAdet',
+          'basarisizDenemeAdet',
         ],
       );
       final val = KuryeDispatchSatiri(
@@ -30,6 +31,10 @@ KuryeDispatchSatiri _$KuryeDispatchSatiriFromJson(Map<String, dynamic> json) =>
           'basarisizAdet',
           (v) => (v as num).toInt(),
         ),
+        basarisizDenemeAdet: $checkedConvert(
+          'basarisizDenemeAdet',
+          (v) => (v as num).toInt(),
+        ),
       );
       return val;
     });
@@ -42,4 +47,5 @@ Map<String, dynamic> _$KuryeDispatchSatiriToJson(
   'tamamlananAdet': instance.tamamlananAdet,
   'iptalAdet': instance.iptalAdet,
   'basarisizAdet': instance.basarisizAdet,
+  'basarisizDenemeAdet': instance.basarisizDenemeAdet,
 };

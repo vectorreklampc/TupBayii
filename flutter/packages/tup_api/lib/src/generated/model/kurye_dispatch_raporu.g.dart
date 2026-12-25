@@ -14,6 +14,8 @@ KuryeDispatchRaporu _$KuryeDispatchRaporuFromJson(
     requiredKeys: const [
       'uretilmeZamani',
       'kaynakVersiyonlari',
+      'baslangic',
+      'bitis',
       'bekleyenGorevAdedi',
       'kuryeler',
       'araclar',
@@ -29,6 +31,8 @@ KuryeDispatchRaporu _$KuryeDispatchRaporuFromJson(
       (v) =>
           KuryeDispatchKaynakVersiyonlari.fromJson(v as Map<String, dynamic>),
     ),
+    baslangic: $checkedConvert('baslangic', (v) => DateTime.parse(v as String)),
+    bitis: $checkedConvert('bitis', (v) => DateTime.parse(v as String)),
     bekleyenGorevAdedi: $checkedConvert(
       'bekleyenGorevAdedi',
       (v) => (v as num).toInt(),
@@ -54,6 +58,8 @@ Map<String, dynamic> _$KuryeDispatchRaporuToJson(
 ) => <String, dynamic>{
   'uretilmeZamani': instance.uretilmeZamani.toIso8601String(),
   'kaynakVersiyonlari': instance.kaynakVersiyonlari.toJson(),
+  'baslangic': instance.baslangic.toIso8601String(),
+  'bitis': instance.bitis.toIso8601String(),
   'bekleyenGorevAdedi': instance.bekleyenGorevAdedi,
   'kuryeler': instance.kuryeler.map((e) => e.toJson()).toList(),
   'araclar': instance.araclar.map((e) => e.toJson()).toList(),

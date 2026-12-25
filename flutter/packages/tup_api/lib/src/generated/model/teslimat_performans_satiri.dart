@@ -22,8 +22,6 @@ class TeslimatPerformansSatiri {
 
     required this.basarisizAdet,
 
-    required this.kanitliTeslimatAdet,
-
     required this.alinanBosToplam,
   });
 
@@ -33,14 +31,11 @@ class TeslimatPerformansSatiri {
   @JsonKey(name: r'teslimEdilenAdet', required: true, includeIfNull: false)
   final int teslimEdilenAdet;
 
+  /// O gun basarisiz kapanan teslimat; yeniden denenebilen basarisiz denemeler nedenler listesindedir.
   @JsonKey(name: r'basarisizAdet', required: true, includeIfNull: false)
   final int basarisizAdet;
 
-  /// Basarili denemesinde alinan bos adet kaydi bulunan teslim edilmis teslimat sayisi.
-  @JsonKey(name: r'kanitliTeslimatAdet', required: true, includeIfNull: false)
-  final int kanitliTeslimatAdet;
-
-  /// Kanitli teslimatlarda musteriden alinan bos tup toplami.
+  /// O gunku basarili denemelerde musteriden alinan bos tup toplami.
   @JsonKey(name: r'alinanBosToplam', required: true, includeIfNull: false)
   final int alinanBosToplam;
 
@@ -51,7 +46,6 @@ class TeslimatPerformansSatiri {
           other.isGunu == isGunu &&
           other.teslimEdilenAdet == teslimEdilenAdet &&
           other.basarisizAdet == basarisizAdet &&
-          other.kanitliTeslimatAdet == kanitliTeslimatAdet &&
           other.alinanBosToplam == alinanBosToplam;
 
   @override
@@ -59,7 +53,6 @@ class TeslimatPerformansSatiri {
       isGunu.hashCode +
       teslimEdilenAdet.hashCode +
       basarisizAdet.hashCode +
-      kanitliTeslimatAdet.hashCode +
       alinanBosToplam.hashCode;
 
   factory TeslimatPerformansSatiri.fromJson(Map<String, dynamic> json) =>

@@ -14,6 +14,8 @@ public static class OrdersMigrationAdimlari
 
     public const string GorevIadeKapanisSurumu = "20261224100000_GorevIadeKapanis";
 
+    public const string GorevKapanisIndeksiSurumu = "20261231091000_GorevKapanisIndeksi";
+
     public static IReadOnlyList<TenantMigrationAdimi> Adimlar { get; } =
     [
         new TenantMigrationAdimi(
@@ -344,6 +346,15 @@ public static class OrdersMigrationAdimlari
                 "END IF; " +
                 "RETURN NEW; " +
                 "END $$",
+            ]),
+
+        // TBP-184: kurye raporu kapanan gorevleri gun araligiyla okur.
+        new TenantMigrationAdimi(
+            GorevKapanisIndeksiSurumu,
+            [
+                "CREATE INDEX IF NOT EXISTS ix_gorev_kapanis " +
+                "ON tup.teslimat_gorev (isletme_id, kapanis_zamani) " +
+                "WHERE kapanis_zamani IS NOT NULL",
             ]),
     ];
 }

@@ -16,9 +16,9 @@ public sealed record TeslimatGunOzet(
 
 public interface ITeslimatGunOzetSozlesmesi
 {
-    // TeslimEdilenAdet ve BasarisizAdet KapanisZamani gun
-    // araliginda [gun, gun+1) UTC sayilir; acik durumlar gunden
-    // bagimsiz anlik sayimdir.
+    // TeslimEdilenAdet ve BasarisizAdet, gun (Europe/Istanbul is gunu)
+    // icin performans raporuyla ayni projection'dan gelir; acik
+    // durumlar gunden bagimsiz anlik sayimdir.
     Task<TeslimatGunOzet> GunlukOzetAsync(
         DbConnection baglanti,
         Guid isletmeId,

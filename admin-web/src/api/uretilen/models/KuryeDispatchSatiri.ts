@@ -26,29 +26,35 @@ export interface KuryeDispatchSatiri {
    */
   kuryeId: string;
   /**
-   * Atandi durumundaki aktif gorev sayisi.
+   * Atandi durumundaki aktif gorev sayisi; araliktan bagimsiz anlik deger.
    * @type {number}
    * @memberof KuryeDispatchSatiri
    */
   atanmisAdet: number;
   /**
-   *
+   * Aralikta tamamlanan gorev sayisi.
    * @type {number}
    * @memberof KuryeDispatchSatiri
    */
   tamamlananAdet: number;
   /**
-   *
+   * Aralikta iptal edilen gorev sayisi.
    * @type {number}
    * @memberof KuryeDispatchSatiri
    */
   iptalAdet: number;
   /**
-   *
+   * Aralikta basarisiz kapanan gorev sayisi.
    * @type {number}
    * @memberof KuryeDispatchSatiri
    */
   basarisizAdet: number;
+  /**
+   * Aralikta basarisiz kapanan teslimat denemesi sayisi; gorev sonradan tamamlansa da sayilir.
+   * @type {number}
+   * @memberof KuryeDispatchSatiri
+   */
+  basarisizDenemeAdet: number;
 }
 
 /**
@@ -64,6 +70,11 @@ export function instanceOfKuryeDispatchSatiri(
     return false;
   if (!("iptalAdet" in value) || value["iptalAdet"] === undefined) return false;
   if (!("basarisizAdet" in value) || value["basarisizAdet"] === undefined)
+    return false;
+  if (
+    !("basarisizDenemeAdet" in value) ||
+    value["basarisizDenemeAdet"] === undefined
+  )
     return false;
   return true;
 }
@@ -85,6 +96,7 @@ export function KuryeDispatchSatiriFromJSONTyped(
     tamamlananAdet: json["tamamlananAdet"],
     iptalAdet: json["iptalAdet"],
     basarisizAdet: json["basarisizAdet"],
+    basarisizDenemeAdet: json["basarisizDenemeAdet"],
   };
 }
 
@@ -106,5 +118,6 @@ export function KuryeDispatchSatiriToJSONTyped(
     tamamlananAdet: value["tamamlananAdet"],
     iptalAdet: value["iptalAdet"],
     basarisizAdet: value["basarisizAdet"],
+    basarisizDenemeAdet: value["basarisizDenemeAdet"],
   };
 }

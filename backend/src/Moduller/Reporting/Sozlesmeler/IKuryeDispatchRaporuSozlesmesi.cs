@@ -6,18 +6,21 @@ namespace TupBayiProje.Moduller.Reporting.Sozlesmeler;
 // dispatch ve arac uygunluk raporu Reporting'in cross-domain anlik
 // kompozisyonudur (sozlesme 3.2-b) — saklanmaz, projection sayilmaz,
 // rebuild/uyum sarti uygulanmaz. Gorev sayilari Orders'in
-// (SOT-ORD-002), arac kapasite/aktiflik Fleet'in (SOT-FLT-001)
-// contract'indan gelir; kaynak basina damga ayri tasinir (sozlesme 4).
+// (SOT-ORD-002), basarisiz denemeler Delivery'nin (SOT-DEL-002), arac
+// kapasite/aktiflik Fleet'in (SOT-FLT-001) contract'indan gelir; kaynak
+// basina damga ayri tasinir (sozlesme 4).
 // Uygunluk kurali burada yeniden hesaplanmaz (sozlesme 3.4): arac
 // satiri yalniz sahip domainlerin olgularini birlestirir.
-// Her iki kaynak damgasi da null ise uc katmani RAPOR_KAYNAK_YOK ile
-// fail-closed reddeder.
+// Aralik kapanan gorev ve denemelere uygulanir; atanmis/bekleyen gorev ve
+// arac satirlari istek anindaki durumdur. Gorev ve filo damgasi birlikte
+// null ise uc katmani RAPOR_KAYNAK_YOK ile fail-closed reddeder.
 public sealed record KuryeDispatchSatiri(
     Guid KuryeId,
     int AtanmisAdet,
     int TamamlananAdet,
     int IptalAdet,
-    int BasarisizAdet);
+    int BasarisizAdet,
+    int BasarisizDenemeAdet);
 
 public sealed record AracDispatchSatiri(
     Guid AracId,
@@ -29,8 +32,11 @@ public sealed record AracDispatchSatiri(
 
 public sealed record KuryeDispatchRaporu(
     DateTimeOffset UretilmeZamani,
+    DateOnly Baslangic,
+    DateOnly Bitis,
     DateTimeOffset? SiparisKaynakVersiyonu,
     DateTimeOffset? FiloKaynakVersiyonu,
+    DateTimeOffset? TeslimatKaynakVersiyonu,
     int BekleyenGorevAdedi,
     IReadOnlyList<KuryeDispatchSatiri> Kuryeler,
     IReadOnlyList<AracDispatchSatiri> Araclar);
@@ -40,5 +46,7 @@ public interface IKuryeDispatchRaporuSozlesmesi
     Task<KuryeDispatchRaporu> UretAsync(
         DbConnection baglanti,
         Guid isletmeId,
+        DateOnly baslangic,
+        DateOnly bitis,
         CancellationToken iptal = default);
 }

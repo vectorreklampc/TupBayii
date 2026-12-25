@@ -22,9 +22,10 @@ public sealed class YoneticiDashboardUreticiTests
     [Fact]
     public async Task DashboardUret_BilesenlerVeDamgalar_KompozisyonKurallarinaUyar()
     {
+        var satisOzet = new SabitSatisOzet(new SatisGunOzet(2, 200m, 1));
         var uretici = new YoneticiDashboardUretici(
             new SabitSaat(Simdi),
-            new SabitSatisOzet(new SatisGunOzet(2, 200m, 1)),
+            satisOzet,
             new SabitStokOzet(new StokOzet(5, 0)),
             new SabitFinansOzet(new FinansOzet(
                 Gun, 140m, 0m, 70m, 50m, 4, 210m, 1, KaynakDamgasi)),
@@ -45,6 +46,11 @@ public sealed class YoneticiDashboardUreticiTests
         Assert.Equal(5, dashboard.Stok.DoluAdet);
         Assert.Equal(210m, dashboard.Finans.CariNetBakiye);
         Assert.Equal(1, dashboard.Teslimat.YoldaAdet);
+        // 29 Aralik Istanbul gunu: 28 Aralik 21:00Z - 29 Aralik 21:00Z.
+        Assert.Equal(
+            (new DateTimeOffset(2026, 12, 28, 21, 0, 0, TimeSpan.Zero),
+             new DateTimeOffset(2026, 12, 29, 21, 0, 0, TimeSpan.Zero)),
+            satisOzet.Aralik);
     }
 
     [Fact]
@@ -89,9 +95,18 @@ public sealed class YoneticiDashboardUreticiTests
 
     private sealed class SabitSatisOzet(SatisGunOzet ozet) : ISatisGunOzetSozlesmesi
     {
+        public (DateTimeOffset Ilk, DateTimeOffset Son) Aralik { get; private set; }
+
         public Task<SatisGunOzet> GunlukOzetAsync(
-            DbConnection baglanti, Guid isletmeId, DateOnly gun, CancellationToken iptal = default) =>
-            Task.FromResult(ozet);
+            DbConnection baglanti,
+            Guid isletmeId,
+            DateTimeOffset ilk,
+            DateTimeOffset son,
+            CancellationToken iptal = default)
+        {
+            Aralik = (ilk, son);
+            return Task.FromResult(ozet);
+        }
     }
 
     private sealed class SabitStokOzet(StokOzet ozet) : IStokOzetSozlesmesi

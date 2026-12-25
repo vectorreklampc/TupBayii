@@ -1,3 +1,4 @@
+using System.Data;
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using TupBayiProje.Moduller.Delivery.Domain;
@@ -8,9 +9,7 @@ namespace TupBayiProje.Moduller.Delivery.Altyapi;
 
 // TBP-184 / SOT-DEL-001 + SOT-DEL-002: ITeslimatPerformansRaporSozlesmesi
 // implementasyonu. Yalniz okur — cagiranin baglantisi uzerinde kendi
-// baglamini kurar, transaction istemez; teslimat state'i degistirilemez.
-// Gun kovasi KapanisZamani'nin UTC gunudur; kaynakVersiyon aralik
-// disindaki kayitlar dahil tenant teslimatlarinin son gecis zamanidir.
+// baglamini kurar; teslimat state'i degistirilemez.
 public sealed class TeslimatPerformansRaporUyarlayici(DogrulanmisTenantBaglami tenantBaglami)
     : ITeslimatPerformansRaporSozlesmesi
 {
@@ -27,76 +26,65 @@ public sealed class TeslimatPerformansRaporUyarlayici(DogrulanmisTenantBaglami t
         ArgumentNullException.ThrowIfNull(baglanti);
         await using var baglam = BaglamKur(baglanti);
 
-        var ilk = new DateTimeOffset(baslangic.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
-        var son = new DateTimeOffset(bitis.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
-
-        var kapananlar = await baglam.Teslimatlar.AsNoTracking()
-            .Where(t => t.IsletmeId == isletmeId &&
-                        t.KapanisZamani >= ilk &&
-                        t.KapanisZamani < son)
-            .Select(t => new { t.Id, t.Durum, Kapanis = t.KapanisZamani!.Value })
+        // Satirlar ve damga iki sorgudur; araya giren kapanis damgayi
+        // satirlardan ileri tasimasin.
+        await using var islem = await baglam.Database.BeginTransactionAsync(
+            IsolationLevel.RepeatableRead, iptal);
+        var gunler = await baglam.RaporTeslimatGunler.AsNoTracking()
+            .Where(rapor => rapor.IsletmeId == isletmeId &&
+                            rapor.IsGunu >= baslangic &&
+                            rapor.IsGunu <= bitis)
+            .OrderBy(rapor => rapor.IsGunu)
             .ToListAsync(iptal);
+        var kaynakVersiyon = await SonKapanisAsync(baglam, isletmeId, iptal);
 
-        var kanitlar = await (
+        return new TeslimatPerformansSonucu(
+            gunler.Select(gun => new TeslimatPerformansSatiri(
+                gun.IsGunu, gun.TeslimEdilenAdet, gun.BasarisizAdet, gun.AlinanBosToplam)).ToList(),
+            gunler.SelectMany(NedenSatirlari).ToList(),
+            kaynakVersiyon);
+    }
+
+    public async Task<GorevDenemeSonucu> GorevBasarisizDenemeleriAsync(
+        DbConnection baglanti,
+        Guid isletmeId,
+        DateTimeOffset ilk,
+        DateTimeOffset son,
+        CancellationToken iptal = default)
+    {
+        ArgumentNullException.ThrowIfNull(baglanti);
+        await using var baglam = BaglamKur(baglanti);
+
+        var gorevler = await (
             from deneme in baglam.Denemeler.AsNoTracking()
             join teslimat in baglam.Teslimatlar.AsNoTracking()
                 on new { deneme.IsletmeId, deneme.TeslimatId }
                 equals new { teslimat.IsletmeId, TeslimatId = teslimat.Id }
-            where teslimat.IsletmeId == isletmeId &&
-                  teslimat.Durum == TeslimatDurumu.TeslimEdildi &&
-                  teslimat.KapanisZamani >= ilk &&
-                  teslimat.KapanisZamani < son &&
-                  deneme.Durum == DenemeDurumu.TeslimEdildi &&
-                  deneme.AlinanBosAdet != null
-            select new
-            {
-                teslimat.Id,
-                Kapanis = teslimat.KapanisZamani!.Value,
-                AlinanBos = deneme.AlinanBosAdet!.Value,
-            })
-            .ToListAsync(iptal);
-
-        var nedenler = await (
-            from deneme in baglam.Denemeler.AsNoTracking()
             where deneme.IsletmeId == isletmeId &&
                   deneme.Durum == DenemeDurumu.Basarisiz &&
                   deneme.KapanisZamani >= ilk &&
                   deneme.KapanisZamani < son
-            select new { deneme.NedenKodu, Kapanis = deneme.KapanisZamani!.Value })
+            group deneme by teslimat.GorevId into gorev
+            select new GorevDenemeSatiri(gorev.Key, gorev.Count()))
             .ToListAsync(iptal);
 
-        static DateTime GunOf(DateTimeOffset zaman) => zaman.UtcDateTime.Date;
-
-        var gunler = kapananlar.Select(k => GunOf(k.Kapanis)).Distinct().Order().ToList();
-        var satirlar = gunler
-            .Select(gun =>
-            {
-                var gunKapanan = kapananlar.Where(k => GunOf(k.Kapanis) == gun).ToList();
-                var gunKanit = kanitlar.Where(k => GunOf(k.Kapanis) == gun).ToList();
-                return new TeslimatPerformansSatiri(
-                    DateOnly.FromDateTime(gun),
-                    gunKapanan.Count(k => k.Durum == TeslimatDurumu.TeslimEdildi),
-                    gunKapanan.Count(k => k.Durum == TeslimatDurumu.Basarisiz),
-                    gunKanit.Select(k => k.Id).Distinct().Count(),
-                    gunKanit.Sum(k => k.AlinanBos));
-            })
-            .ToList();
-
-        var nedenSatirlari = nedenler
-            .Where(n => n.NedenKodu is not null)
-            .GroupBy(n => (Gun: GunOf(n.Kapanis), NedenKodu: n.NedenKodu!))
-            .OrderBy(g => g.Key.Gun)
-            .ThenBy(g => g.Key.NedenKodu, StringComparer.Ordinal)
-            .Select(g => new TeslimatBasarisizNedenSatiri(
-                DateOnly.FromDateTime(g.Key.Gun), g.Key.NedenKodu, g.Count()))
-            .ToList();
-
-        var kaynakVersiyon = await baglam.Teslimatlar.AsNoTracking()
-            .Where(t => t.IsletmeId == isletmeId)
-            .MaxAsync(t => (DateTimeOffset?)t.GuncellemeZamani, iptal);
-
-        return new TeslimatPerformansSonucu(satirlar, nedenSatirlari, kaynakVersiyon);
+        return new GorevDenemeSonucu(gorevler, await SonKapanisAsync(baglam, isletmeId, iptal));
     }
+
+    private static Task<DateTimeOffset?> SonKapanisAsync(
+        DeliveryTenantVeritabaniBaglami baglam, Guid isletmeId, CancellationToken iptal) =>
+        baglam.RaporTeslimatGunler.AsNoTracking()
+            .Where(rapor => rapor.IsletmeId == isletmeId)
+            .MaxAsync(rapor => (DateTimeOffset?)rapor.GuncellemeZamani, iptal);
+
+    private static IEnumerable<TeslimatBasarisizNedenSatiri> NedenSatirlari(RaporTeslimatGun gun) =>
+        new TeslimatBasarisizNedenSatiri[]
+        {
+            new(gun.IsGunu, BasarisizlikNedeni.AdresHatali, gun.AdresHataliAdet),
+            new(gun.IsGunu, BasarisizlikNedeni.Diger, gun.DigerAdet),
+            new(gun.IsGunu, BasarisizlikNedeni.MusteriYok, gun.MusteriYokAdet),
+            new(gun.IsGunu, BasarisizlikNedeni.OdemeReddi, gun.OdemeReddiAdet),
+        }.Where(neden => neden.Adet > 0);
 
     private DeliveryTenantVeritabaniBaglami BaglamKur(DbConnection baglanti)
     {

@@ -15,7 +15,6 @@ TeslimatPerformansSatiri _$TeslimatPerformansSatiriFromJson(
       'isGunu',
       'teslimEdilenAdet',
       'basarisizAdet',
-      'kanitliTeslimatAdet',
       'alinanBosToplam',
     ],
   );
@@ -26,10 +25,6 @@ TeslimatPerformansSatiri _$TeslimatPerformansSatiriFromJson(
       (v) => (v as num).toInt(),
     ),
     basarisizAdet: $checkedConvert('basarisizAdet', (v) => (v as num).toInt()),
-    kanitliTeslimatAdet: $checkedConvert(
-      'kanitliTeslimatAdet',
-      (v) => (v as num).toInt(),
-    ),
     alinanBosToplam: $checkedConvert(
       'alinanBosToplam',
       (v) => (v as num).toInt(),
@@ -44,6 +39,5 @@ Map<String, dynamic> _$TeslimatPerformansSatiriToJson(
   'isGunu': instance.isGunu.toIso8601String(),
   'teslimEdilenAdet': instance.teslimEdilenAdet,
   'basarisizAdet': instance.basarisizAdet,
-  'kanitliTeslimatAdet': instance.kanitliTeslimatAdet,
   'alinanBosToplam': instance.alinanBosToplam,
 };

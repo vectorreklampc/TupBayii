@@ -1535,10 +1535,12 @@ class DefaultApi {
     );
   }
 
-  /// Kurye, dispatch ve arac raporu: Reporting anlik kompozisyonu (Orders gorev ozeti + Fleet arac listesi, TBP-184). Her iki kaynak da bossa RAPOR_KAYNAK_YOK.
+  /// Kurye, dispatch ve arac raporu: Reporting anlik kompozisyonu (Orders gorevleri + Delivery denemeleri + Fleet araclari, TBP-184). Aralik kapanan gorev ve denemelere uygulanir; atanmis/bekleyen gorev ve arac satirlari anliktir. Gorev ve arac kaydi hic yoksa RAPOR_KAYNAK_YOK.
   ///
   ///
   /// Parameters:
+  /// * [baslangic] - Kapali aralik baslangici (YYYY-MM-DD); en fazla 31 gunluk pencere.
+  /// * [bitis] - Kapali aralik bitisi (YYYY-MM-DD).
   /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
   /// * [headers] - Can be used to add additional headers to the request
   /// * [extras] - Can be used to add flags to the request
@@ -1549,6 +1551,8 @@ class DefaultApi {
   /// Returns a [Future] containing a [Response] with a [KuryeDispatchRaporu] as data
   /// Throws [DioException] if API call or serialization fails
   Future<Response<KuryeDispatchRaporu>> getKuryeDispatchRapor({
+    required DateTime baslangic,
+    required DateTime bitis,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -1569,9 +1573,15 @@ class DefaultApi {
       validateStatus: validateStatus,
     );
 
+    final _queryParameters = <String, dynamic>{
+      r'baslangic': baslangic,
+      r'bitis': bitis,
+    };
+
     final _response = await _dio.request<Object>(
       _path,
       options: _options,
+      queryParameters: _queryParameters,
       cancelToken: cancelToken,
       onSendProgress: onSendProgress,
       onReceiveProgress: onReceiveProgress,
@@ -1855,7 +1865,7 @@ class DefaultApi {
     );
   }
 
-  /// Gun bazinda teslimat performans ve kanit raporu: Delivery domain-ici raporu (TBP-184); gun KapanisZamani UTC gunudur. Tenant&#39;ta hic teslimat yoksa RAPOR_KAYNAK_YOK.
+  /// Gun bazinda teslimat performans raporu: Delivery domain projectioni (rapor_teslimat_gun, TBP-184); is gunu kapanis zamaninin Europe/Istanbul gunudur. Projection hic uretmediyse RAPOR_KAYNAK_YOK.
   ///
   ///
   /// Parameters:

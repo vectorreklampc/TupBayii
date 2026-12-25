@@ -9,16 +9,19 @@ using static TupBayiProje.Api.TenantUcYardimcilari;
 namespace TupBayiProje.Api;
 
 // TBP-184 / contracts openapi: teslimat ve kurye raporlari.
-// /teslimat-raporlari/performans domain-ici rapordur: Delivery'nin kendi
-// teslimat/deneme kayitlarindan okunur (sozlesme 3.1). /teslimat-
+// /teslimat-raporlari/performans domain-ici rapordur: Delivery'nin
+// rapor_teslimat_gun projection'indan okunur (sozlesme 3.1). /teslimat-
 // raporlari/kurye-dispatch Reporting'in cross-domain anlik
-// kompozisyonudur (sozlesme 3.2-b): gorev ozeti Orders'tan, arac
-// kapasite/aktiflik Fleet'ten gelir; kaynak damgalari ayri raporlanir
-// (sozlesme 4). Uc katmani yalniz baglam/baglanti/aralik dogrulamasi
-// yapar.
+// kompozisyonudur (sozlesme 3.2-b): gorev ozeti Orders'tan, basarisiz
+// denemeler Delivery'den, arac kapasite/aktiflik Fleet'ten gelir; kaynak
+// damgalari ayri raporlanir (sozlesme 4). Uc katmani yalniz
+// baglam/baglanti/aralik dogrulamasi yapar.
 internal static class TeslimatRaporUclari
 {
-    private const int AzamiAralikGun = 92;
+    private const int PerformansAzamiGun = 92;
+
+    // Kurye raporu projection'dan degil kaynak kayitlardan sayar.
+    private const int KuryeAzamiGun = 31;
 
     public static void MapTeslimatRaporUclari(this IEndpointRouteBuilder uclar)
     {
@@ -35,10 +38,7 @@ internal static class TeslimatRaporUclari
         string? baslangic,
         string? bitis)
     {
-        if (!DateOnly.TryParse(baslangic, out var baslangicGun) ||
-            !DateOnly.TryParse(bitis, out var bitisGun) ||
-            baslangicGun > bitisGun ||
-            bitisGun.DayNumber - baslangicGun.DayNumber + 1 > AzamiAralikGun)
+        if (!AralikCoz(baslangic, bitis, PerformansAzamiGun, out var baslangicGun, out var bitisGun))
         {
             return HataYaniti.Dogrulama(baglam);
         }
@@ -51,9 +51,9 @@ internal static class TeslimatRaporUclari
         var sonuc = await new TeslimatPerformansRaporUyarlayici(tenantBaglami).GunlukListeAsync(
             kaynak.Baglanti, isletmeId, baslangicGun, bitisGun, baglam.RequestAborted);
 
-        // Spec 4: tenant'ta hic teslimat kaydi yoksa bos sonuc gibi
-        // sunulmaz — kararli RAPOR_KAYNAK_YOK. Aralik icinde kapanis
-        // olmamasi hata degildir (bos liste doner).
+        // Spec 4: projection hic uretilmemisse bos sonuc gibi sunulmaz —
+        // kararli RAPOR_KAYNAK_YOK. Aralik icinde kapanis olmamasi hata
+        // degildir (bos liste doner).
         if (sonuc.KaynakVersiyon is null)
         {
             return HataYaniti.Olustur(
@@ -72,7 +72,6 @@ internal static class TeslimatRaporUclari
                 isGunu = satir.IsGunu,
                 satir.TeslimEdilenAdet,
                 satir.BasarisizAdet,
-                satir.KanitliTeslimatAdet,
                 satir.AlinanBosToplam,
             }),
             nedenler = sonuc.Nedenler.Select(satir => new
@@ -87,8 +86,15 @@ internal static class TeslimatRaporUclari
     private static async Task<IResult> KuryeDispatchAsync(
         HttpContext baglam,
         TenantBaglantiCozucusu cozucu,
-        TimeProvider zaman)
+        TimeProvider zaman,
+        string? baslangic,
+        string? bitis)
     {
+        if (!AralikCoz(baslangic, bitis, KuryeAzamiGun, out var baslangicGun, out var bitisGun))
+        {
+            return HataYaniti.Dogrulama(baglam);
+        }
+
         var tenantBaglami = OturumKimlikDogrulamaIsleyicisi.TenantBaglami(baglam);
         await using var kaynak = await TenantBaglantiAcAsync(tenantBaglami, cozucu, baglam.RequestAborted);
         await using var opsDb = OpsBaglami(kaynak.Baglanti, tenantBaglami);
@@ -97,8 +103,10 @@ internal static class TeslimatRaporUclari
         var uretici = new KuryeDispatchRaporuUretici(
             zaman,
             new DispatchGorevOzetUyarlayici(tenantBaglami),
+            new TeslimatPerformansRaporUyarlayici(tenantBaglami),
             new AracRaporUyarlayici(tenantBaglami));
-        var rapor = await uretici.UretAsync(kaynak.Baglanti, isletmeId, baglam.RequestAborted);
+        var rapor = await uretici.UretAsync(
+            kaynak.Baglanti, isletmeId, baslangicGun, bitisGun, baglam.RequestAborted);
 
         // Spec 4: gorev ve arac kaynaklarinin ikisi de hic uretilmemisse
         // bos sonuc gibi sunulmaz — kararli RAPOR_KAYNAK_YOK.
@@ -116,7 +124,10 @@ internal static class TeslimatRaporUclari
             {
                 dispatch = rapor.SiparisKaynakVersiyonu,
                 filo = rapor.FiloKaynakVersiyonu,
+                teslimat = rapor.TeslimatKaynakVersiyonu,
             },
+            rapor.Baslangic,
+            rapor.Bitis,
             rapor.BekleyenGorevAdedi,
             kuryeler = rapor.Kuryeler.Select(satir => new
             {
@@ -125,6 +136,7 @@ internal static class TeslimatRaporUclari
                 satir.TamamlananAdet,
                 satir.IptalAdet,
                 satir.BasarisizAdet,
+                satir.BasarisizDenemeAdet,
             }),
             araclar = rapor.Araclar.Select(satir => new
             {
@@ -136,5 +148,13 @@ internal static class TeslimatRaporUclari
                 satir.AktifGerekliKapasiteKg,
             }),
         });
+    }
+
+    private static bool AralikCoz(
+        string? baslangic, string? bitis, int azamiGun, out DateOnly ilk, out DateOnly son)
+    {
+        son = default;
+        return GunCoz(baslangic, out ilk) && GunCoz(bitis, out son) &&
+            ilk <= son && son.DayNumber - ilk.DayNumber < azamiGun;
     }
 }

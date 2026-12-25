@@ -39,7 +39,8 @@ public sealed class YoneticiDashboardUretici(
     {
         ArgumentNullException.ThrowIfNull(baglanti);
 
-        var satis = await satisOzet.GunlukOzetAsync(baglanti, isletmeId, gun, iptal);
+        var (ilk, son) = IsGunu.Aralik(gun, gun);
+        var satis = await satisOzet.GunlukOzetAsync(baglanti, isletmeId, ilk, son, iptal);
         var satisKarti = new SatisKarti(
             satis.TamamlananAdet,
             satis.TamamlananTutar,

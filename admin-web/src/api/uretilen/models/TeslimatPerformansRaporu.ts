@@ -41,7 +41,7 @@ export interface TeslimatPerformansRaporu {
    */
   uretilmeZamani: Date;
   /**
-   * Tenant teslimat kayitlarinin en son gecis zamani; araliktan bagimsizdir.
+   * Tenant'in son teslimat veya deneme kapanis zamani; araliktan bagimsizdir.
    * @type {Date}
    * @memberof TeslimatPerformansRaporu
    */

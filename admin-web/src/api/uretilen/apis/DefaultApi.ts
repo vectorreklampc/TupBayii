@@ -250,6 +250,11 @@ export interface GetKasaGunlukRaporRequest {
   bitis: Date;
 }
 
+export interface GetKuryeDispatchRaporRequest {
+  baslangic: Date;
+  bitis: Date;
+}
+
 export interface GetSaleRequest {
   satisId: string;
 }
@@ -1554,12 +1559,35 @@ export class DefaultApi extends runtime.BaseAPI {
   }
 
   /**
-   * Kurye, dispatch ve arac raporu: Reporting anlik kompozisyonu (Orders gorev ozeti + Fleet arac listesi, TBP-184). Her iki kaynak da bossa RAPOR_KAYNAK_YOK.
+   * Kurye, dispatch ve arac raporu: Reporting anlik kompozisyonu (Orders gorevleri + Delivery denemeleri + Fleet araclari, TBP-184). Aralik kapanan gorev ve denemelere uygulanir; atanmis/bekleyen gorev ve arac satirlari anliktir. Gorev ve arac kaydi hic yoksa RAPOR_KAYNAK_YOK.
    */
   async getKuryeDispatchRaporRaw(
+    requestParameters: GetKuryeDispatchRaporRequest,
     initOverrides?: RequestInit | runtime.InitOverrideFunction,
   ): Promise<runtime.ApiResponse<KuryeDispatchRaporu>> {
+    if (requestParameters["baslangic"] == null) {
+      throw new runtime.RequiredError(
+        "baslangic",
+        'Required parameter "baslangic" was null or undefined when calling getKuryeDispatchRapor().',
+      );
+    }
+
+    if (requestParameters["bitis"] == null) {
+      throw new runtime.RequiredError(
+        "bitis",
+        'Required parameter "bitis" was null or undefined when calling getKuryeDispatchRapor().',
+      );
+    }
+
     const queryParameters: any = {};
+
+    if (requestParameters["baslangic"] != null) {
+      queryParameters["baslangic"] = requestParameters["baslangic"];
+    }
+
+    if (requestParameters["bitis"] != null) {
+      queryParameters["bitis"] = requestParameters["bitis"];
+    }
 
     const headerParameters: runtime.HTTPHeaders = {};
 
@@ -1590,12 +1618,16 @@ export class DefaultApi extends runtime.BaseAPI {
   }
 
   /**
-   * Kurye, dispatch ve arac raporu: Reporting anlik kompozisyonu (Orders gorev ozeti + Fleet arac listesi, TBP-184). Her iki kaynak da bossa RAPOR_KAYNAK_YOK.
+   * Kurye, dispatch ve arac raporu: Reporting anlik kompozisyonu (Orders gorevleri + Delivery denemeleri + Fleet araclari, TBP-184). Aralik kapanan gorev ve denemelere uygulanir; atanmis/bekleyen gorev ve arac satirlari anliktir. Gorev ve arac kaydi hic yoksa RAPOR_KAYNAK_YOK.
    */
   async getKuryeDispatchRapor(
+    requestParameters: GetKuryeDispatchRaporRequest,
     initOverrides?: RequestInit | runtime.InitOverrideFunction,
   ): Promise<KuryeDispatchRaporu> {
-    const response = await this.getKuryeDispatchRaporRaw(initOverrides);
+    const response = await this.getKuryeDispatchRaporRaw(
+      requestParameters,
+      initOverrides,
+    );
     return await response.value();
   }
 
@@ -1796,7 +1828,7 @@ export class DefaultApi extends runtime.BaseAPI {
   }
 
   /**
-   * Gun bazinda teslimat performans ve kanit raporu: Delivery domain-ici raporu (TBP-184); gun KapanisZamani UTC gunudur. Tenant\'ta hic teslimat yoksa RAPOR_KAYNAK_YOK.
+   * Gun bazinda teslimat performans raporu: Delivery domain projectioni (rapor_teslimat_gun, TBP-184); is gunu kapanis zamaninin Europe/Istanbul gunudur. Projection hic uretmediyse RAPOR_KAYNAK_YOK.
    */
   async getTeslimatPerformansRaporRaw(
     requestParameters: GetTeslimatPerformansRaporRequest,
@@ -1855,7 +1887,7 @@ export class DefaultApi extends runtime.BaseAPI {
   }
 
   /**
-   * Gun bazinda teslimat performans ve kanit raporu: Delivery domain-ici raporu (TBP-184); gun KapanisZamani UTC gunudur. Tenant\'ta hic teslimat yoksa RAPOR_KAYNAK_YOK.
+   * Gun bazinda teslimat performans raporu: Delivery domain projectioni (rapor_teslimat_gun, TBP-184); is gunu kapanis zamaninin Europe/Istanbul gunudur. Projection hic uretmediyse RAPOR_KAYNAK_YOK.
    */
   async getTeslimatPerformansRapor(
     requestParameters: GetTeslimatPerformansRaporRequest,

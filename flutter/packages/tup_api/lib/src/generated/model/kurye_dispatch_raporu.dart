@@ -23,6 +23,10 @@ class KuryeDispatchRaporu {
 
     required this.kaynakVersiyonlari,
 
+    required this.baslangic,
+
+    required this.bitis,
+
     required this.bekleyenGorevAdedi,
 
     required this.kuryeler,
@@ -36,6 +40,13 @@ class KuryeDispatchRaporu {
   @JsonKey(name: r'kaynakVersiyonlari', required: true, includeIfNull: false)
   final KuryeDispatchKaynakVersiyonlari kaynakVersiyonlari;
 
+  @JsonKey(name: r'baslangic', required: true, includeIfNull: false)
+  final DateTime baslangic;
+
+  @JsonKey(name: r'bitis', required: true, includeIfNull: false)
+  final DateTime bitis;
+
+  /// Kuryeye atanmamis gorev sayisi; araliktan bagimsiz anlik deger.
   @JsonKey(name: r'bekleyenGorevAdedi', required: true, includeIfNull: false)
   final int bekleyenGorevAdedi;
 
@@ -51,6 +62,8 @@ class KuryeDispatchRaporu {
       other is KuryeDispatchRaporu &&
           other.uretilmeZamani == uretilmeZamani &&
           other.kaynakVersiyonlari == kaynakVersiyonlari &&
+          other.baslangic == baslangic &&
+          other.bitis == bitis &&
           other.bekleyenGorevAdedi == bekleyenGorevAdedi &&
           other.kuryeler == kuryeler &&
           other.araclar == araclar;
@@ -59,6 +72,8 @@ class KuryeDispatchRaporu {
   int get hashCode =>
       uretilmeZamani.hashCode +
       kaynakVersiyonlari.hashCode +
+      baslangic.hashCode +
+      bitis.hashCode +
       bekleyenGorevAdedi.hashCode +
       kuryeler.hashCode +
       araclar.hashCode;

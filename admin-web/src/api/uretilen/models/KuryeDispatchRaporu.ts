@@ -55,6 +55,18 @@ export interface KuryeDispatchRaporu {
   kaynakVersiyonlari: KuryeDispatchKaynakVersiyonlari;
   /**
    *
+   * @type {Date}
+   * @memberof KuryeDispatchRaporu
+   */
+  baslangic: Date;
+  /**
+   *
+   * @type {Date}
+   * @memberof KuryeDispatchRaporu
+   */
+  bitis: Date;
+  /**
+   * Kuryeye atanmamis gorev sayisi; araliktan bagimsiz anlik deger.
    * @type {number}
    * @memberof KuryeDispatchRaporu
    */
@@ -86,6 +98,8 @@ export function instanceOfKuryeDispatchRaporu(
     value["kaynakVersiyonlari"] === undefined
   )
     return false;
+  if (!("baslangic" in value) || value["baslangic"] === undefined) return false;
+  if (!("bitis" in value) || value["bitis"] === undefined) return false;
   if (
     !("bekleyenGorevAdedi" in value) ||
     value["bekleyenGorevAdedi"] === undefined
@@ -112,6 +126,8 @@ export function KuryeDispatchRaporuFromJSONTyped(
     kaynakVersiyonlari: KuryeDispatchKaynakVersiyonlariFromJSON(
       json["kaynakVersiyonlari"],
     ),
+    baslangic: new Date(json["baslangic"]),
+    bitis: new Date(json["bitis"]),
     bekleyenGorevAdedi: json["bekleyenGorevAdedi"],
     kuryeler: (json["kuryeler"] as Array<any>).map(KuryeDispatchSatiriFromJSON),
     araclar: (json["araclar"] as Array<any>).map(AracDispatchSatiriFromJSON),
@@ -135,6 +151,8 @@ export function KuryeDispatchRaporuToJSONTyped(
     kaynakVersiyonlari: KuryeDispatchKaynakVersiyonlariToJSON(
       value["kaynakVersiyonlari"],
     ),
+    baslangic: value["baslangic"].toISOString().substring(0, 10),
+    bitis: value["bitis"].toISOString().substring(0, 10),
     bekleyenGorevAdedi: value["bekleyenGorevAdedi"],
     kuryeler: (value["kuryeler"] as Array<any>).map(KuryeDispatchSatiriToJSON),
     araclar: (value["araclar"] as Array<any>).map(AracDispatchSatiriToJSON),

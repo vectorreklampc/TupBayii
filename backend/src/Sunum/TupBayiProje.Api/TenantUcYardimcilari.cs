@@ -133,6 +133,11 @@ internal static partial class TenantUcYardimcilari
     private static partial void SayisalSinirAsildi(
         ILogger log, string? uc, Guid tenantId, string traceId);
 
+    // Rapor aralik parametresi; sozlesmedeki "date" bicimi disindaki
+    // (kulture bagli) yazimlar reddedilir.
+    internal static bool GunCoz(string? metin, out DateOnly gun) => DateOnly.TryParseExact(
+        metin, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out gun);
+
     internal static object Sayfalama(int page, int pageSize, int toplam) => new
     {
         page,
