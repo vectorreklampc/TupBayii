@@ -97,7 +97,7 @@ internal static class SatisUclari
             !GirdileriCoz(istek, out var kalemler, out var odemeler) ||
             !IndirimCoz(istek, out var indirimTutari) ||
             (istek.taslak != true &&
-             (istek.aracLokasyonId is null || istek.musteriLokasyonId is null || odemeler.Count == 0 ||
+             (!LokasyonlarGecerliMi(istek.aracLokasyonId, istek.musteriLokasyonId) || odemeler.Count == 0 ||
               (odemeler.Any(o => o.Turu != OdemeTuru.Cari) &&
                (istek.kasaId is null || istek.subeId is null)))))
         {
@@ -168,7 +168,8 @@ internal static class SatisUclari
         if (!IdempotencyAnahtariOku(baglam, out _) ||
             await IstekGovdesiOkuAsync(baglam, AzamiGovdeBayti) is not { } govde ||
             !GovdeyiCoz<SatisTaslakTamamlamaIstegi>(govde, out var istek) ||
-            istek.aracLokasyonId is null || istek.musteriLokasyonId is null ||
+            !LokasyonlarGecerliMi(istek.aracLokasyonId, istek.musteriLokasyonId) ||
+            istek.fiyatOnayKullaniciId == Guid.Empty ||
             !IndirimCoz(istek, out var indirimTutari))
         {
             return HataYaniti.Dogrulama(baglam);
@@ -182,7 +183,7 @@ internal static class SatisUclari
         try
         {
             var satis = await servis.TaslagiTamamlaAsync(
-                satisId, istek.aracLokasyonId.Value, istek.musteriLokasyonId.Value,
+                satisId, istek.aracLokasyonId!.Value, istek.musteriLokasyonId!.Value,
                 saat.GetUtcNow(), indirimTutari, istek.indirimGerekcesi,
                 istek.fiyatOnayKullaniciId, istek.kasaId, istek.subeId,
                 baglam.RequestAborted);
@@ -294,7 +295,8 @@ internal static class SatisUclari
     {
         kalemler = [];
         odemeler = [];
-        if (istek.musteriId == Guid.Empty || istek.kalemler is not { Count: >= 1 } girilenler)
+        if (istek.musteriId == Guid.Empty || istek.fiyatOnayKullaniciId == Guid.Empty ||
+            istek.kalemler is not { Count: >= 1 } girilenler)
         {
             return false;
         }
@@ -304,10 +306,11 @@ internal static class SatisUclari
         // hatayi ic hata sayar.
         foreach (var kalem in girilenler)
         {
-            if (kalem.tupTuruId is not { } tupTuruId || tupTuruId == Guid.Empty ||
+            if (kalem is null ||
+                kalem.tupTuruId is not { } tupTuruId || tupTuruId == Guid.Empty ||
                 kalem.miktar is not >= 1 ||
                 !ParaCoz(kalem.birimFiyat, out var birimFiyat) || birimFiyat < 0 ||
-                kalem.bosIadeMiktari is < 0 ||
+                kalem.bosIadeMiktari is < 0 || kalem.bosIadeMiktari > kalem.miktar ||
                 kalem.iadeTupTuruId is { } iadeTupTuruId &&
                     (iadeTupTuruId == Guid.Empty || kalem.bosIadeMiktari is null or 0) ||
                 kalem.listeBirimFiyati is not null &&
@@ -332,7 +335,8 @@ internal static class SatisUclari
         {
             foreach (var odeme in istek.odemeler)
             {
-                if (!Enum.TryParse(odeme.odemeTuru, ignoreCase: true, out OdemeTuru turu) ||
+                if (odeme is null ||
+                    !Enum.TryParse(odeme.odemeTuru, ignoreCase: true, out OdemeTuru turu) ||
                     !Enum.IsDefined(turu) ||
                     !ParaCoz(odeme.tutar, out var tutar) || tutar <= 0)
                 {
@@ -345,6 +349,12 @@ internal static class SatisUclari
 
         return true;
     }
+
+    // Stok teslimi iki ayri lokasyon ister. Taslak lokasyonu kullanmadigi
+    // icin orada denetlenmez.
+    private static bool LokasyonlarGecerliMi(Guid? aracLokasyonId, Guid? musteriLokasyonId) =>
+        aracLokasyonId is { } arac && musteriLokasyonId is { } musteri &&
+        arac != Guid.Empty && musteri != Guid.Empty && arac != musteri;
 
     private static bool IndirimCoz(SatisYazmaIstegi istek, out decimal indirimTutari)
     {
@@ -516,8 +526,8 @@ internal static class SatisUclari
         Guid? musteriId,
         Guid? aracLokasyonId,
         Guid? musteriLokasyonId,
-        List<SatisKalemiIstegi>? kalemler,
-        List<SatisOdemeIstegi>? odemeler = null,
+        List<SatisKalemiIstegi?>? kalemler,
+        List<SatisOdemeIstegi?>? odemeler = null,
         ParaTutari? indirimTutari = null,
         string? indirimGerekcesi = null,
         Guid? fiyatOnayKullaniciId = null,

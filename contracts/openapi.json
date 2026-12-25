@@ -1131,7 +1131,8 @@
           "409": [
             "IDEMPOTENCY_CONFLICT",
             "IDEMPOTENCY_IN_PROGRESS",
-            "SATIS_IDEMPOTENCY_CONFLICT"
+            "SATIS_IDEMPOTENCY_CONFLICT",
+            "KREDI_LIMIT_ASIMI"
           ],
           "422": [
             "SATIS_KALEM",
@@ -1141,11 +1142,14 @@
             "SATIS_DEGISIM",
             "SATIS_INDIRIM",
             "SATIS_FIYAT_YETKI",
-            "KREDI_LIMIT_ASIMI",
             "SATIS_DURUM",
             "SATIS_KASA",
             "KASA_YOK",
-            "KASA_UYGUNSUZ"
+            "KASA_UYGUNSUZ",
+            "STOK_LOKASYON",
+            "STOK_YON",
+            "STOK_YETERSIZ",
+            "SATIS_ANAHTAR_REZERVE"
           ]
         },
         "parameters": [
@@ -1284,7 +1288,8 @@
           "409": [
             "IDEMPOTENCY_CONFLICT",
             "IDEMPOTENCY_IN_PROGRESS",
-            "SATIS_DURUM"
+            "SATIS_DURUM",
+            "KREDI_LIMIT_ASIMI"
           ],
           "422": [
             "SATIS_KALEM",
@@ -1294,10 +1299,12 @@
             "SATIS_DEGISIM",
             "SATIS_INDIRIM",
             "SATIS_FIYAT_YETKI",
-            "KREDI_LIMIT_ASIMI",
             "SATIS_KASA",
             "KASA_YOK",
-            "KASA_UYGUNSUZ"
+            "KASA_UYGUNSUZ",
+            "STOK_LOKASYON",
+            "STOK_YON",
+            "STOK_YETERSIZ"
           ]
         },
         "parameters": [

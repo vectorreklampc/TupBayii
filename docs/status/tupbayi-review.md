@@ -1240,6 +1240,26 @@ acildi.
   gonderimin mesaji kalir; yeniden gonderimde dogru mesaj cikar.
 - Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi.
 
+### REVIEW (TASLAK) | TBP-126 duzeltme: satista kalan gecersiz girdi 500'leri 400 | 2026-12-25 | BEKLIYOR
+- Kapsam: SatisUclari giris denetimleri, completeSale ve completeDraftSale
+  x-error-codes listeleri, SatisApi testleri ve SozlesmeSemasi yardimcisi.
+- Reviewer: bagimsiz subagent, bir tur, statik okuma (test kosmadi). Sonuc
+  ACCEPTED: P1 yok, bu farkin getirdigi P2 yok.
+- P2 (onceden var, acik): indirimGerekcesi icinde NUL karakteri 500 uretir.
+  Reviewer kod okuyarak buldu, sonra gecici testle dogrulandi. Kapsam disi.
+- P3 (bu fark, acik): completeSale aciklamasi "Is kurali reddi 422 doner"
+  der, KREDI_LIMIT_ASIMI artik 409 altinda. Duzeltmesi istemci uretimi ister.
+- P3 (onceden var, acik): GUN_KAPALI iki listede de yok, bugun API'den
+  tetiklenemez; taslak anahtari tamamlamada tekrar kullanilinca yanit TASLAK
+  donebilir (yalniz Cari odeme).
+- Temiz bulunan: gecerli istek reddi yok (POS govdeleri dahil); testlerde bos
+  dogrulama yok; eklenen ve tasinan kodlar dogru durumda; completeSale
+  SATIS_DURUM uretemez.
+- Sinir: HataKoduBeyanliOlmali yalniz verilen kodu denetler, listenin
+  tamligini kanitlamaz.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.
+- Merge ve CI sonucu olmadan ACCEPTED yazilmaz.
+
 ### REVIEW (TASLAK) | TBP-126 duzeltme: POS'ta gerekcesiz indirimli taslak | 2026-12-25 | BEKLIYOR
 - Kapsam: pos_ekrani.dart _gonder/_indirimEngeli ve pos_ekrani_test.dart
   (flutter/apps/tup_desktop).
