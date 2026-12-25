@@ -1108,6 +1108,7 @@ public sealed class TeslimatRaporApiEntegrasyonTests(PostgreSqlKonteyneri postgr
         {
             istemci.Dispose();
             await fabrika.DisposeAsync();
+            NpgsqlConnection.ClearAllPools();
         }
 
         private async Task<TenantHazirligi> IlkTenantAsync() =>
