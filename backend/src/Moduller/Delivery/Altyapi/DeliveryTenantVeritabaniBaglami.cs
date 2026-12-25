@@ -25,6 +25,10 @@ public sealed class DeliveryTenantVeritabaniBaglami : DbContext
 
     public DbSet<TeslimatDenemesi> Denemeler => Set<TeslimatDenemesi>();
 
+    public DbSet<RaporTeslimatGun> RaporTeslimatGunler => Set<RaporTeslimatGun>();
+
+    public DbSet<RaporUyum> RaporUyumlar => Set<RaporUyum>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Sema);
@@ -110,6 +114,38 @@ public sealed class DeliveryTenantVeritabaniBaglami : DbContext
             // ux_deneme_isletme_id, ux_deneme_teslimat_sira,
             // ux_deneme_teslimat_aktif ve kilit/gecis trigger'lari yalniz
             // DDL'de kurulur.
+        });
+
+        modelBuilder.Entity<RaporTeslimatGun>(varlik =>
+        {
+            varlik.ToTable("rapor_teslimat_gun");
+            varlik.HasKey(rapor => new { rapor.IsletmeId, rapor.IsGunu })
+                .HasName("pk_rapor_teslimat_gun");
+            varlik.Property(rapor => rapor.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(rapor => rapor.IsGunu).HasColumnName("is_gunu");
+            varlik.Property(rapor => rapor.TeslimEdilenAdet).HasColumnName("teslim_edilen_adet");
+            varlik.Property(rapor => rapor.BasarisizAdet).HasColumnName("basarisiz_adet");
+            varlik.Property(rapor => rapor.AlinanBosToplam).HasColumnName("alinan_bos_toplam");
+            varlik.Property(rapor => rapor.MusteriYokAdet).HasColumnName("musteri_yok_adet");
+            varlik.Property(rapor => rapor.AdresHataliAdet).HasColumnName("adres_hatali_adet");
+            varlik.Property(rapor => rapor.OdemeReddiAdet).HasColumnName("odeme_reddi_adet");
+            varlik.Property(rapor => rapor.DigerAdet).HasColumnName("diger_adet");
+            varlik.Property(rapor => rapor.GuncellemeZamani).HasColumnName("guncelleme_zamani");
+        });
+
+        modelBuilder.Entity<RaporUyum>(varlik =>
+        {
+            varlik.ToTable("rapor_teslimat_uyum");
+            varlik.HasKey(uyum => uyum.Id).HasName("pk_rapor_teslimat_uyum");
+            varlik.Property(uyum => uyum.Id).HasColumnName("id").ValueGeneratedNever();
+            varlik.Property(uyum => uyum.IsletmeId).HasColumnName("isletme_id");
+            varlik.Property(uyum => uyum.DriftVar).HasColumnName("drift_var");
+            varlik.Property(uyum => uyum.KalemSayisi).HasColumnName("kalem_sayisi");
+            varlik.Property(uyum => uyum.Onarildi).HasColumnName("onarildi");
+            varlik.Property(uyum => uyum.Detay)
+                .HasColumnName("detay")
+                .HasMaxLength(4000);
+            varlik.Property(uyum => uyum.CalismaZamani).HasColumnName("calisma_zamani");
         });
     }
 }

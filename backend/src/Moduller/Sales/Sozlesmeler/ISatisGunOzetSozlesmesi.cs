@@ -15,11 +15,13 @@ public sealed record SatisGunOzet(
 
 public interface ISatisGunOzetSozlesmesi
 {
-    // gun kapanis araligi [gun, gun+1) UTC'dir; tamamlanan sayimi
-    // TamamlanmaZamani, iptal sayimi IptalZamani uzerinden yapilir.
+    // [ilk, son) raporlanan is gununun siniridir, cagiran verir;
+    // tamamlanan sayimi TamamlanmaZamani, iptal sayimi IptalZamani
+    // uzerinden yapilir.
     Task<SatisGunOzet> GunlukOzetAsync(
         DbConnection baglanti,
         Guid isletmeId,
-        DateOnly gun,
+        DateTimeOffset ilk,
+        DateTimeOffset son,
         CancellationToken iptal = default);
 }

@@ -1,4 +1,3 @@
-using System.Globalization;
 using TupBayiProje.Moduller.Accounting.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
@@ -138,9 +137,6 @@ internal static class FinansRaporUclari
     // Aralikta satir olmamasi hata degildir (bos liste doner).
     private static IResult KaynakYok(HttpContext baglam) => HataYaniti.Olustur(
         baglam, StatusCodes.Status404NotFound, "RAPOR_KAYNAK_YOK", "Rapor kaynagi bulunamadi.");
-
-    private static bool GunCoz(string? metin, out DateOnly gun) => DateOnly.TryParseExact(
-        metin, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out gun);
 
     private static object? ParaYanitVeyaNull(decimal? tutar) =>
         tutar is { } deger ? ParaYanit(deger) : null;

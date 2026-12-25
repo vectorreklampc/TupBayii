@@ -54,6 +54,9 @@ public sealed class YoneticiDashboardApiEntegrasyonTests(PostgreSqlKonteyneri po
     private static readonly DateOnly Gun = DateOnly.FromDateTime(Simdi.UtcDateTime);
     private static readonly DateTimeOffset Dun = Simdi.AddDays(-1);
 
+    // Istanbul'da 29 Aralik 00:00 = 28 Aralik 21:00 UTC.
+    private static readonly DateTimeOffset GeceYarisi = new(2026, 12, 28, 21, 0, 0, TimeSpan.Zero);
+
     private static readonly IReadOnlyList<TenantMigrationAdimi> TumAdimlar =
     [
         .. TenantOperationsMigrationAdimlari.Adimlar,
@@ -121,6 +124,62 @@ public sealed class YoneticiDashboardApiEntegrasyonTests(PostgreSqlKonteyneri po
         Assert.Equal(1, teslimat.GetProperty("teslimEdilenAdet").GetInt32());
         Assert.Equal(0, teslimat.GetProperty("basarisizAdet").GetInt32());
         Assert.Equal(Simdi, teslimat.GetProperty("uretilmeZamani").GetDateTimeOffset());
+    }
+
+    // Gun Europe/Istanbul gunudur (rapor sozlesmesi 3.1): sinirdaki satis
+    // ve teslimat raporlarla ayni gune duser.
+    [Theory]
+    [InlineData(-1, 2, 0)]
+    [InlineData(0, 3, 1)]
+    public async Task Getir_GeceYarisiSiniri_IstanbulGunuEsastir(
+        int saniye, int beklenenSatis, int beklenenBasarisiz)
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("yonetici.gece");
+        await ortam.DashboardFiksturuKurAsync(GeceYarisi.AddSeconds(saniye));
+
+        using var yanit = await ortam.IstekAsync(HttpMethod.Get, DashboardYolu, belirtec);
+        Assert.Equal(HttpStatusCode.OK, yanit.StatusCode);
+        var govde = await GovdeAsync(yanit);
+
+        Assert.Equal(beklenenSatis, govde.GetProperty("satis").GetProperty("tamamlananAdet").GetInt32());
+        var teslimat = govde.GetProperty("teslimat");
+        Assert.Equal(1, teslimat.GetProperty("teslimEdilenAdet").GetInt32());
+        Assert.Equal(beklenenBasarisiz, teslimat.GetProperty("basarisizAdet").GetInt32());
+
+        // Ayni gunun performans raporu dashboard ile ayni sayilari verir.
+        using var raporYanit = await ortam.IstekAsync(
+            HttpMethod.Get,
+            "/api/v1/teslimat-raporlari/performans?baslangic=2026-12-29&bitis=2026-12-29",
+            belirtec);
+        Assert.Equal(HttpStatusCode.OK, raporYanit.StatusCode);
+        var satir = Assert.Single(
+            (await GovdeAsync(raporYanit)).GetProperty("satirlar").EnumerateArray().ToList());
+        Assert.Equal(1, satir.GetProperty("teslimEdilenAdet").GetInt32());
+        Assert.Equal(beklenenBasarisiz, satir.GetProperty("basarisizAdet").GetInt32());
+    }
+
+    [Fact]
+    public async Task Getir_IstanbuldaGunDondu_YeniGunSifirdanBaslar()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        await ortam.DashboardFiksturuKurAsync();
+        // 29 Aralik 21:30 UTC: Istanbul'da 30 Aralik 00:30.
+        ortam.SaatiIlerlet(TimeSpan.FromHours(9.5));
+        var belirtec = await ortam.KullaniciOturumuAcAsync("yonetici.yenigun");
+
+        using var yanit = await ortam.IstekAsync(HttpMethod.Get, DashboardYolu, belirtec);
+        Assert.Equal(HttpStatusCode.OK, yanit.StatusCode);
+        var govde = await GovdeAsync(yanit);
+
+        Assert.Equal("2026-12-30", govde.GetProperty("gun").GetString());
+        Assert.Equal(0, govde.GetProperty("satis").GetProperty("tamamlananAdet").GetInt32());
+        Assert.Equal(0, govde.GetProperty("satis").GetProperty("iptalAdet").GetInt32());
+        var teslimat = govde.GetProperty("teslimat");
+        Assert.Equal(0, teslimat.GetProperty("teslimEdilenAdet").GetInt32());
+        // Acik teslimatlar gunden bagimsiz anlik sayimdir.
+        Assert.Equal(1, teslimat.GetProperty("bekleyenAdet").GetInt32());
+        Assert.Equal(1, teslimat.GetProperty("yoldaAdet").GetInt32());
     }
 
     [Fact]
@@ -214,7 +273,7 @@ public sealed class YoneticiDashboardApiEntegrasyonTests(PostgreSqlKonteyneri po
             $"{hedef.Host}:{hedef.Port}",
             hedef.Password!,
             saat);
-        return new Ortam(postgreSql, masterDize, fabrika, fabrika.CreateClient());
+        return new Ortam(postgreSql, masterDize, fabrika, fabrika.CreateClient(), saat);
     }
 
     private static void ParaKontrol(JsonElement para, decimal beklenen)
@@ -264,7 +323,8 @@ public sealed class YoneticiDashboardApiEntegrasyonTests(PostgreSqlKonteyneri po
         PostgreSqlKonteyneri postgreSql,
         string masterDize,
         TenantApiFabrikasi fabrika,
-        HttpClient istemci) : IAsyncDisposable
+        HttpClient istemci,
+        AyarlanabilirSaat saat) : IAsyncDisposable
     {
         private sealed record TenantHazirligi(
             Guid TenantId, string TenantDize, DogrulanmisTenantBaglami TenantBaglami);
@@ -297,6 +357,8 @@ public sealed class YoneticiDashboardApiEntegrasyonTests(PostgreSqlKonteyneri po
                 tenant.Id, tenantDize, SentetikTenantBaglamiCozucu.Coz(tenant));
             return _hazirlik;
         }
+
+        public void SaatiIlerlet(TimeSpan sure) => saat.Ilerlet(sure);
 
         public async Task<(Guid TenantId, string TenantDize, DogrulanmisTenantBaglami Baglam)>
             IkinciTenantKurAsync()
@@ -361,8 +423,10 @@ public sealed class YoneticiDashboardApiEntegrasyonTests(PostgreSqlKonteyneri po
         // nakit tahsilat (RaporKasaGun trigger), cari borc posting
         // (RaporCariBakiye trigger), depo/arac lokasyonunda dolu stok,
         // gun-ici ve gun-disi satislar, farkli durumlarda teslimatlar.
-        public async Task DashboardFiksturuKurAsync()
+        // oncekiKapanis: gun-disi satis ve teslimatin kapanis ani.
+        public async Task DashboardFiksturuKurAsync(DateTimeOffset? oncekiKapanis = null)
         {
+            var gunDisi = oncekiKapanis ?? Dun;
             var hazirlik = await TenantHazirlaAsync();
             var dize = hazirlik.TenantDize;
             var tenantBaglami = hazirlik.TenantBaglami;
@@ -490,7 +554,7 @@ public sealed class YoneticiDashboardApiEntegrasyonTests(PostgreSqlKonteyneri po
 
                 bugun1.Tamamla($"SAT-{Guid.NewGuid():N}"[..10].ToUpperInvariant(), Simdi);
                 bugun2.Tamamla($"SAT-{Guid.NewGuid():N}"[..10].ToUpperInvariant(), Simdi);
-                dunlu.Tamamla($"SAT-{Guid.NewGuid():N}"[..10].ToUpperInvariant(), Dun);
+                dunlu.Tamamla($"SAT-{Guid.NewGuid():N}"[..10].ToUpperInvariant(), gunDisi);
                 iptal.Tamamla($"SAT-{Guid.NewGuid():N}"[..10].ToUpperInvariant(), Simdi);
                 iptal.IptalEt(Simdi);
                 await sales.SaveChangesAsync();
@@ -543,7 +607,7 @@ public sealed class YoneticiDashboardApiEntegrasyonTests(PostgreSqlKonteyneri po
                     isletme.Id, siparisler[3], Guid.CreateVersion7(), Dun);
                 basarisiz.DurumDegistir(TeslimatDurumu.Yuklendi, Dun);
                 basarisiz.DurumDegistir(TeslimatDurumu.Yolda, Dun);
-                basarisiz.DurumDegistir(TeslimatDurumu.Basarisiz, Dun);
+                basarisiz.DurumDegistir(TeslimatDurumu.Basarisiz, gunDisi);
                 delivery.Teslimatlar.Add(basarisiz);
                 await delivery.SaveChangesAsync();
             }

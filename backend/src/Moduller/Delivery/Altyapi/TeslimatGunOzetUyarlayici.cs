@@ -8,8 +8,9 @@ namespace TupBayiProje.Moduller.Delivery.Altyapi;
 
 // TBP-180 / SOT-DEL-001: ITeslimatGunOzetSozlesmesi implementasyonu.
 // Yalniz okur — cagiranin baglantisi uzerinde kendi baglamini kurar;
-// teslimat state'i degistirilemez. Kapali durumlarin sayimi
-// KapanisZamani [gun, gun+1) UTC araliginda, acik durumlar anliktir.
+// teslimat state'i degistirilemez. Kapanan sayilari rapor_teslimat_gun
+// projection'indan gelir (sozlesme 3.4: ayni metrik iki kez
+// hesaplanmaz); acik durumlar anliktir.
 public sealed class TeslimatGunOzetUyarlayici(DogrulanmisTenantBaglami tenantBaglami)
     : ITeslimatGunOzetSozlesmesi
 {
@@ -25,9 +26,6 @@ public sealed class TeslimatGunOzetUyarlayici(DogrulanmisTenantBaglami tenantBag
         ArgumentNullException.ThrowIfNull(baglanti);
         await using var baglam = BaglamKur(baglanti);
 
-        var baslangic = gun.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-        var bitis = baslangic.AddDays(1);
-
         var durumSayilari = await baglam.Teslimatlar.AsNoTracking()
             .Where(t => t.IsletmeId == isletmeId &&
                         (t.Durum == TeslimatDurumu.Planlandi ||
@@ -37,25 +35,18 @@ public sealed class TeslimatGunOzetUyarlayici(DogrulanmisTenantBaglami tenantBag
             .Select(g => new { Durum = g.Key, Adet = g.Count() })
             .ToListAsync(iptal);
 
-        var gunIciKapanislar = await baglam.Teslimatlar.AsNoTracking()
-            .Where(t => t.IsletmeId == isletmeId &&
-                        t.KapanisZamani >= baslangic &&
-                        t.KapanisZamani < bitis)
-            .GroupBy(t => t.Durum)
-            .Select(g => new { Durum = g.Key, Adet = g.Count() })
-            .ToListAsync(iptal);
+        var kapananlar = await baglam.RaporTeslimatGunler.AsNoTracking()
+            .SingleOrDefaultAsync(r => r.IsletmeId == isletmeId && r.IsGunu == gun, iptal);
 
         int Say(TeslimatDurumu durum) =>
             durumSayilari.FirstOrDefault(s => s.Durum == durum)?.Adet ?? 0;
-        int GunIciSay(TeslimatDurumu durum) =>
-            gunIciKapanislar.FirstOrDefault(s => s.Durum == durum)?.Adet ?? 0;
 
         return new TeslimatGunOzet(
             Say(TeslimatDurumu.Planlandi),
             Say(TeslimatDurumu.Yuklendi),
             Say(TeslimatDurumu.Yolda),
-            GunIciSay(TeslimatDurumu.TeslimEdildi),
-            GunIciSay(TeslimatDurumu.Basarisiz));
+            kapananlar?.TeslimEdilenAdet ?? 0,
+            kapananlar?.BasarisizAdet ?? 0);
     }
 
     private DeliveryTenantVeritabaniBaglami BaglamKur(DbConnection baglanti)

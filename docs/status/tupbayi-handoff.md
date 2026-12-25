@@ -2660,6 +2660,65 @@ WORK_DONE TBP-179 (2026-12-22)
 - PR: #143, dal feature/tbp-183-cari-finans-raporlari (is commit'i 3864b86);
   #142 sonrasi main alindi, client uretimi farksiz.
 
+### WORK_DONE | TBP-184 | 2026-12-25
+- Kapsam: Rapor-ve-Bildirim sozlesmesi satir 31 (SOT-DEL-001/002,
+  SOT-ORD-001/002, SOT-FLT-002). todo.md'de ayri Acceptance yok; olcut
+  sozlesme satiri, TBP-181/182/183 emsali ve proje sahibinin 2026-12-25
+  kararlari. PR #152'nin ilk hali (df7a65c) incelemede REQUEST_CHANGES
+  aldi; bu kayit duzeltilmis halidir.
+- Kararlar (proje sahibi, 2026-12-25): is gunu Europe/Istanbul, dashboard
+  satis ve teslimat gunu dahil; teslimat performansi Delivery
+  projection'indan; kurye raporu en fazla 31 gun, basarisiz deneme kuryeye
+  yazilir; arac icin "uygun" karari yok; kanitli teslimat alani yok.
+- Migration 20261231090000_RaporTeslimat (Delivery):
+  tup.rapor_teslimat_gun, besleme trigger'lari, dogrudan yazim ve
+  TRUNCATE engeli,
+  rapor_teslimat_gun_beklenen/_rebuild, append-only rapor_teslimat_uyum,
+  iki kapanis indeksi ve mevcut kapanislardan doldurma.
+  20261231091000_GorevKapanisIndeksi (Orders): ix_gorev_kapanis.
+- GET /api/v1/teslimat-raporlari/performans: is gunu basina teslim edilen,
+  basarisiz ve alinan bos toplami ile basarisiz deneme nedenleri; en fazla
+  92 gun; kaynakVersiyon son teslimat/deneme kapanisi.
+- GET /api/v1/teslimat-raporlari/kurye-dispatch: baslangic/bitis zorunlu,
+  en fazla 31 gun. Kapanan gorev ve basarisiz denemeler araliga gore;
+  atanmis/bekleyen gorev ve arac satirlari anlik. Damgalar ayri (dispatch,
+  filo, teslimat); uc kaynak tek snapshot'tan okunur.
+- Iki uc: TenantOturumu, no-store; kaynak yoksa 404 RAPOR_KAYNAK_YOK.
+- Davranis degisikligi: dashboard satis ve teslimat karti gunu UTC yerine
+  Istanbul; TSI 00:00-03:00 kapanislari yeni gune yazilir. Kapanan teslimat
+  sayilari performans raporuyla ayni projection'dan gelir (sozlesme 3.4).
+- openapi + regen flutter tup_api + admin-web client; Rapor-ve-Bildirim
+  sozlesmesi dashboard ve TBP-184 satirlari.
+- Test-first: odakli 40 testin 22'si duzeltmeden once kirmizi (UTC gunu,
+  eksik tablo ve alanlar, 9999-12-31'de 500), sonra 40/40. Snapshot, uyum
+  kilidi ve cift sayim korumasi tek tek bozulunca ilgili test kirmizi.
+  Inceleme bulgulari: TRUNCATE satiri once kirmizi, trigger'dan sonra
+  yesil; kurye raporunun izolasyonu bozulunca
+  KuryeDispatch_AradaCommit_UcKaynakAyniKesitten kirmizi.
+- Kanit (yerel, odakli; kullanici onayli kapsam): Entegrasyon 150/150
+  (TeslimatRaporApi 34, YoneticiDashboardApi 7, TeslimatVeritabani 62,
+  DispatchVeritabani 14, FinansRaporApi 22, SatisRaporApi 7,
+  EnvanterRaporApi 4), Birim 600/600, Mimari 83/83, Release build 0 uyari
+  0 hata, dotnet format temiz; contracts validate PASS + 54/54, kirici
+  degisiklik yok; flutter analyze/format temiz, tup_api 10/10; admin-web
+  format/lint/typecheck temiz, test 4/4. Tam suite CI'da: 2e1b39a 6/6,
+  Entegrasyon 1279/1279, Birim 601/601, Mimari 83/83.
+- Yayin sirasi: once tenant migration'lari, sonra uygulama. Mevcut
+  dashboard ucu da artik tup.rapor_teslimat_gun'u okur; migration'i
+  uygulanmamis tenant'ta sorgu 42P01 verir (reviewer olcumu).
+- Rollback: uclar ve dashboard gunu PR revert ile kalkar. Migration'lar
+  forward-only; geri donus yeni bir adimla yapilir. Teslimat kaydina
+  dokunulmadigi icin projection her zaman yeniden uretilebilir. Geri donus
+  kosularak denenmedi.
+- Acik/deferred: UI ekrani, kurye adi cozumu, ortalama teslim suresi ve
+  iade kapanisi kirilimi yok; TeslimatRaporUyumlastirici'nin cagirani yok
+  (satis/kasa emsaliyle ayni). Uc gecikmesi olculmuyor; proje sahibi
+  2026-12-25'te TBP-203'e erteledi. Tenant runtime rolunun yeni tabloya yazma yetkisi
+  dogrulanmadi: depoda tenant tablolari icin GRANT yok, yetkisiz rolde
+  teslimat kapanisi trigger'da hata verir (reviewer olcumu). Yayindan
+  once ortamda kontrol edilmeli.
+- PR: #152, dal feature/tbp-184-teslimat-kurye-raporlari.
+
 ### WORK_DONE | TBP-126 duzeltme: Satis yaniti zaman alani adlari | 2026-12-24
 - Dal: claude/vigorous-cray-295724; duzeltme commit'i 4461dc4; PR #145.
 - Hata: SatisUclari.SatisYanit uc zaman alanini ad vermeden yaziyordu; JSON'da

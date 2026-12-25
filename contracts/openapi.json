@@ -2994,6 +2994,138 @@
         }
       }
     },
+    "/api/v1/teslimat-raporlari/performans": {
+      "get": {
+        "operationId": "getTeslimatPerformansRapor",
+        "summary": "Gun bazinda teslimat performans raporu: Delivery domain projectioni (rapor_teslimat_gun, TBP-184); is gunu kapanis zamaninin Europe/Istanbul gunudur. Projection hic uretmediyse RAPOR_KAYNAK_YOK.",
+        "x-collection": false,
+        "parameters": [
+          {
+            "name": "baslangic",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Kapali aralik baslangici (YYYY-MM-DD); en fazla 92 gunluk pencere."
+          },
+          {
+            "name": "bitis",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Kapali aralik bitisi (YYYY-MM-DD)."
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Gun bazinda teslimat performansi, kanit ve basarisizlik nedenleri.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeslimatPerformansRaporu"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "404": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      }
+    },
+    "/api/v1/teslimat-raporlari/kurye-dispatch": {
+      "get": {
+        "operationId": "getKuryeDispatchRapor",
+        "summary": "Kurye, dispatch ve arac raporu: Reporting anlik kompozisyonu (Orders gorevleri + Delivery denemeleri + Fleet araclari, TBP-184). Aralik kapanan gorev ve denemelere uygulanir; atanmis/bekleyen gorev ve arac satirlari anliktir. Gorev ve arac kaydi hic yoksa RAPOR_KAYNAK_YOK.",
+        "x-collection": false,
+        "parameters": [
+          {
+            "name": "baslangic",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Kapali aralik baslangici (YYYY-MM-DD); en fazla 31 gunluk pencere."
+          },
+          {
+            "name": "bitis",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Kapali aralik bitisi (YYYY-MM-DD)."
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Kurye gorev sayilari ve arac kapasite/gorev durumu.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KuryeDispatchRaporu"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "404": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      }
+    },
     "/api/v1/finans-raporlari/kasa-gunluk": {
       "get": {
         "operationId": "getKasaGunlukRapor",
@@ -4849,7 +4981,7 @@
           "gun": {
             "type": "string",
             "format": "date",
-            "description": "Dashboardun raporladigi is gunu (sunucu UTC)."
+            "description": "Dashboardun raporladigi is gunu (Europe/Istanbul)."
           },
           "satis": {
             "$ref": "#/components/schemas/YoneticiDashboardSatis"
@@ -5177,6 +5309,250 @@
               }
             ],
             "description": "sayilanTutar - beklenenTutar; sayim kaydedilmeden once null."
+          }
+        }
+      },
+      "TeslimatPerformansSatiri": {
+        "type": "object",
+        "required": [
+          "isGunu",
+          "teslimEdilenAdet",
+          "basarisizAdet",
+          "alinanBosToplam"
+        ],
+        "properties": {
+          "isGunu": {
+            "type": "string",
+            "format": "date"
+          },
+          "teslimEdilenAdet": {
+            "type": "integer"
+          },
+          "basarisizAdet": {
+            "type": "integer",
+            "description": "O gun basarisiz kapanan teslimat; yeniden denenebilen basarisiz denemeler nedenler listesindedir."
+          },
+          "alinanBosToplam": {
+            "type": "integer",
+            "description": "O gunku basarili denemelerde musteriden alinan bos tup toplami."
+          }
+        }
+      },
+      "TeslimatBasarisizNedenSatiri": {
+        "type": "object",
+        "required": [
+          "isGunu",
+          "nedenKodu",
+          "adet"
+        ],
+        "properties": {
+          "isGunu": {
+            "type": "string",
+            "format": "date"
+          },
+          "nedenKodu": {
+            "type": "string",
+            "enum": [
+              "MUSTERI_YOK",
+              "ADRES_HATALI",
+              "ODEME_REDDI",
+              "DIGER"
+            ]
+          },
+          "adet": {
+            "type": "integer",
+            "description": "Basarisiz kapanan deneme sayisi (teslimat Yolda'da kalip yeniden denenebilir)."
+          }
+        }
+      },
+      "TeslimatPerformansRaporu": {
+        "type": "object",
+        "required": [
+          "uretilmeZamani",
+          "kaynakVersiyon",
+          "baslangic",
+          "bitis",
+          "satirlar",
+          "nedenler"
+        ],
+        "properties": {
+          "uretilmeZamani": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "kaynakVersiyon": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Tenant'in son teslimat veya deneme kapanis zamani; araliktan bagimsizdir."
+          },
+          "baslangic": {
+            "type": "string",
+            "format": "date"
+          },
+          "bitis": {
+            "type": "string",
+            "format": "date"
+          },
+          "satirlar": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeslimatPerformansSatiri"
+            }
+          },
+          "nedenler": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeslimatBasarisizNedenSatiri"
+            }
+          }
+        }
+      },
+      "KuryeDispatchSatiri": {
+        "type": "object",
+        "required": [
+          "kuryeId",
+          "atanmisAdet",
+          "tamamlananAdet",
+          "iptalAdet",
+          "basarisizAdet",
+          "basarisizDenemeAdet"
+        ],
+        "properties": {
+          "kuryeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "atanmisAdet": {
+            "type": "integer",
+            "description": "Atandi durumundaki aktif gorev sayisi; araliktan bagimsiz anlik deger."
+          },
+          "tamamlananAdet": {
+            "type": "integer",
+            "description": "Aralikta tamamlanan gorev sayisi."
+          },
+          "iptalAdet": {
+            "type": "integer",
+            "description": "Aralikta iptal edilen gorev sayisi."
+          },
+          "basarisizAdet": {
+            "type": "integer",
+            "description": "Aralikta basarisiz kapanan gorev sayisi."
+          },
+          "basarisizDenemeAdet": {
+            "type": "integer",
+            "description": "Aralikta basarisiz kapanan teslimat denemesi sayisi; gorev sonradan tamamlansa da sayilir."
+          }
+        }
+      },
+      "AracDispatchSatiri": {
+        "type": "object",
+        "required": [
+          "aracId",
+          "plaka",
+          "kapasiteKg",
+          "aktifMi",
+          "aktifGorevAdedi",
+          "aktifGerekliKapasiteKg"
+        ],
+        "properties": {
+          "aracId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "plaka": {
+            "type": "string"
+          },
+          "kapasiteKg": {
+            "type": "number"
+          },
+          "aktifMi": {
+            "type": "boolean"
+          },
+          "aktifGorevAdedi": {
+            "type": "integer"
+          },
+          "aktifGerekliKapasiteKg": {
+            "type": "number",
+            "description": "Aktif gorevlerin atama anindaki gerekli kapasite toplami (kg)."
+          }
+        }
+      },
+      "KuryeDispatchKaynakVersiyonlari": {
+        "type": "object",
+        "required": [
+          "dispatch",
+          "filo",
+          "teslimat"
+        ],
+        "properties": {
+          "dispatch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Orders gorev kaydinin son gecis zamani; hic gorev yoksa null."
+          },
+          "filo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Fleet arac kaydinin son guncelleme zamani; hic arac yoksa null."
+          },
+          "teslimat": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Tenant'in son teslimat veya deneme kapanis zamani; hic kapanis yoksa null."
+          }
+        }
+      },
+      "KuryeDispatchRaporu": {
+        "type": "object",
+        "required": [
+          "uretilmeZamani",
+          "kaynakVersiyonlari",
+          "baslangic",
+          "bitis",
+          "bekleyenGorevAdedi",
+          "kuryeler",
+          "araclar"
+        ],
+        "properties": {
+          "uretilmeZamani": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "kaynakVersiyonlari": {
+            "$ref": "#/components/schemas/KuryeDispatchKaynakVersiyonlari"
+          },
+          "baslangic": {
+            "type": "string",
+            "format": "date"
+          },
+          "bitis": {
+            "type": "string",
+            "format": "date"
+          },
+          "bekleyenGorevAdedi": {
+            "type": "integer",
+            "description": "Kuryeye atanmamis gorev sayisi; araliktan bagimsiz anlik deger."
+          },
+          "kuryeler": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KuryeDispatchSatiri"
+            }
+          },
+          "araclar": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AracDispatchSatiri"
+            }
           }
         }
       },

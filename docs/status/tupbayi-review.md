@@ -965,6 +965,60 @@ acildi.
   edilmis istegin tekrari artik 400 alir.
 - Siradaki: TBP-184.
 
+### REVIEW | TBP-184 | 2026-12-25 | ACCEPTED
+- Teslimat ve kurye raporlari: Delivery projection'i ve migration'i, GET
+  /api/v1/teslimat-raporlari/performans ve /kurye-dispatch, dashboard
+  satis/teslimat gununun Istanbul'a gecisi, contract + iki client
+  (SOT-DEL-001/002, SOT-ORD-001/002, SOT-FLT-001/002, SOT-REP-001).
+- Kapanis: PR #152 CI'i 2e1b39a icin 6/6 (Entegrasyon 1279/1279, Birim
+  601/601, Mimari 83/83, contracts 54/54). Sonraki commit yalniz bu kayitlari
+  degistirir; merge onun CI'i 6/6 olunca yapilir. Kod incelemesinde acik
+  bulgu yok.
+- Onceki head 7223bda'nin CI'i kirmiziydi: test havuzlari kapatilmadigi icin
+  PostgreSQL baglanti siniri doldu (53300). 2e1b39a test sinifina
+  ClearAllPools ekledi; uretim kodu degismedi. Bu tek satir ayrica
+  incelenmedi, kaniti 2e1b39a CI'i.
+- Reviewer: bagimsiz subagent.
+  - PR'in ilk hali (df7a65c): REQUEST_CHANGES. Teslimat gunu UTC'ye gore
+    kesiliyordu; performans raporu projection yerine canli tablolardan
+    okuyordu; kurye raporunda tarih araligi yoktu. Ucu de giderildi.
+  - Duzeltilmis hal: ACCEPTED, P1/P2 yok, 3 P3. Giderilen: TRUNCATE
+    projection'i sessizce bosaltabiliyordu (trg_rtg_truncate); kurye
+    raporunun tek snapshot'ini koruyan test yoktu. Belgeye yazilan: once
+    migration, sonra uygulama yayin sirasi (handoff).
+  - Bu iki duzeltmenin farki ayrica incelendi: ACCEPTED, yeni bulgu yok.
+    Migration adimi iki kez hatasiz kostu, TRUNCATE reddedildi, sonraki
+    kapanis ve rebuild etkilenmedi (gecici PostgreSQL 18.0).
+- Reviewer'in kendi olcumu (gecici PostgreSQL 18.0): trigger sayimi ile
+  beklenen satirlar arasinda fark 0; 200 kapanis ve 450 rebuild birlikte
+  kostu, hata ve fark 0; backfill gece yarisinin iki yanini dogru gune
+  yazdi, ikinci kosuda sonuc degismedi.
+- Kanit (yerel, odakli): Entegrasyon 150/150, Birim 600/600, Mimari 83/83,
+  format temiz, Release build 0 uyari 0 hata; contracts 54/54, kirici
+  degisiklik yok; tup_api 10/10; admin-web 4/4. Tam entegrasyon suite'i
+  yerelde kosulmadi, CI'da kostu (Kapanis).
+- Risk: HIGH (rapor projection migration'i, dis API contract'i).
+  - Build/lint, unit, integration, contract: yerelde PASS (yukarida).
+  - Security: Rapor_YetkisizVeOperator_KararliRet (401/403),
+    Rapor_IkiTenantDolu_HerBiriYalnizKendiVerisiniGorur.
+  - Concurrency: Projection_EszamanliKapanisVeUyum_ToplamKorunur,
+    Performans_EszamanliYazim_SatirVeDamgaAyniKesitten,
+    KuryeDispatch_AradaCommit_UcKaynakAyniKesitten.
+  - Idempotency: rapor uclari yalniz okur; terminal teslimatin yeniden
+    guncellenmesi Projection_IadeKapanisi_TeslimatiIkinciKezSaymaz.
+  - Rollback/recovery: Uyum_RebuildDeterministik_DriftKaydaYazilipOnarilir,
+    Migration_OncekiSurumdenYukseltme_GecmisTeslimatlariToplar. Geri donus
+    kosularak denenmedi.
+  - Audit: uyum sonucu append-only rapor_teslimat_uyum'a yazilir;
+    uyumlastirici uretimde henuz cagrilmiyor.
+  - E2E: N/A; UI ekrani kapsam disi.
+  - Test Oracle: beklenen sayilar testlerde sabit.
+  - Observability: karsilanmadi, istisna. Uclar ortak TraceId header'ini
+    tasir, gecikme olculmuyor. Proje sahibi TBP-184 icin de gecikme
+    olcumunu 2026-12-25'te TBP-203'e erteledi (Human Gate).
+- Dogrulanmadi: tenant runtime rolunun yeni tablodaki yetkisi. Yayindan once
+  ortamda kontrol edilmeli (handoff).
+
 ### REVIEW | TBP-126 duzeltme: Satis yaniti zaman alani adlari | 2026-12-24 | ACCEPTED
 - Kapsam: SatisUclari.SatisYanit'ta uc alan adi (...ZamaniUtc) ve
   SatisApiEntegrasyonTests'e 3 test. Sozlesme ve client'lar degismedi.

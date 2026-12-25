@@ -22,6 +22,7 @@ import 'package:tup_api/src/generated/model/kasa_acilisi.dart';
 import 'package:tup_api/src/generated/model/kasa_gunluk_rapor.dart';
 import 'package:tup_api/src/generated/model/kredi_sarti.dart';
 import 'package:tup_api/src/generated/model/kredi_sarti_istegi.dart';
+import 'package:tup_api/src/generated/model/kurye_dispatch_raporu.dart';
 import 'package:tup_api/src/generated/model/list_cari_bakiye_rapor200_response.dart';
 import 'package:tup_api/src/generated/model/list_customer_addresses200_response.dart';
 import 'package:tup_api/src/generated/model/list_customer_cari_hareketler200_response.dart';
@@ -58,6 +59,7 @@ import 'package:tup_api/src/generated/model/stok_hareketi.dart';
 import 'package:tup_api/src/generated/model/stok_lokasyon_turu.dart';
 import 'package:tup_api/src/generated/model/tenant_provisioning_baslatma_istegi.dart';
 import 'package:tup_api/src/generated/model/tenant_provisioning_durum.dart';
+import 'package:tup_api/src/generated/model/teslimat_performans_raporu.dart';
 import 'package:tup_api/src/generated/model/tup_arac_stok_raporu.dart';
 import 'package:tup_api/src/generated/model/urun_fiyati.dart';
 import 'package:tup_api/src/generated/model/yonetici_dashboard.dart';
@@ -1533,6 +1535,91 @@ class DefaultApi {
     );
   }
 
+  /// Kurye, dispatch ve arac raporu: Reporting anlik kompozisyonu (Orders gorevleri + Delivery denemeleri + Fleet araclari, TBP-184). Aralik kapanan gorev ve denemelere uygulanir; atanmis/bekleyen gorev ve arac satirlari anliktir. Gorev ve arac kaydi hic yoksa RAPOR_KAYNAK_YOK.
+  ///
+  ///
+  /// Parameters:
+  /// * [baslangic] - Kapali aralik baslangici (YYYY-MM-DD); en fazla 31 gunluk pencere.
+  /// * [bitis] - Kapali aralik bitisi (YYYY-MM-DD).
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [KuryeDispatchRaporu] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<KuryeDispatchRaporu>> getKuryeDispatchRapor({
+    required DateTime baslangic,
+    required DateTime bitis,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/api/v1/teslimat-raporlari/kurye-dispatch';
+    final _options = Options(
+      method: r'GET',
+      headers: <String, dynamic>{...?headers},
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      validateStatus: validateStatus,
+    );
+
+    final _queryParameters = <String, dynamic>{
+      r'baslangic': baslangic,
+      r'bitis': bitis,
+    };
+
+    final _response = await _dio.request<Object>(
+      _path,
+      options: _options,
+      queryParameters: _queryParameters,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    KuryeDispatchRaporu? _responseData;
+
+    try {
+      final rawData = _response.data;
+      _responseData = rawData == null
+          ? null
+          : deserialize<KuryeDispatchRaporu, KuryeDispatchRaporu>(
+              rawData,
+              'KuryeDispatchRaporu',
+              growable: true,
+            );
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<KuryeDispatchRaporu>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
   /// Satis detayi (TBP-126)
   ///
   ///
@@ -1767,6 +1854,91 @@ class DefaultApi {
     }
 
     return Response<TenantProvisioningDurum>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
+  /// Gun bazinda teslimat performans raporu: Delivery domain projectioni (rapor_teslimat_gun, TBP-184); is gunu kapanis zamaninin Europe/Istanbul gunudur. Projection hic uretmediyse RAPOR_KAYNAK_YOK.
+  ///
+  ///
+  /// Parameters:
+  /// * [baslangic] - Kapali aralik baslangici (YYYY-MM-DD); en fazla 92 gunluk pencere.
+  /// * [bitis] - Kapali aralik bitisi (YYYY-MM-DD).
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [TeslimatPerformansRaporu] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<TeslimatPerformansRaporu>> getTeslimatPerformansRapor({
+    required DateTime baslangic,
+    required DateTime bitis,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/api/v1/teslimat-raporlari/performans';
+    final _options = Options(
+      method: r'GET',
+      headers: <String, dynamic>{...?headers},
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      validateStatus: validateStatus,
+    );
+
+    final _queryParameters = <String, dynamic>{
+      r'baslangic': baslangic,
+      r'bitis': bitis,
+    };
+
+    final _response = await _dio.request<Object>(
+      _path,
+      options: _options,
+      queryParameters: _queryParameters,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    TeslimatPerformansRaporu? _responseData;
+
+    try {
+      final rawData = _response.data;
+      _responseData = rawData == null
+          ? null
+          : deserialize<TeslimatPerformansRaporu, TeslimatPerformansRaporu>(
+              rawData,
+              'TeslimatPerformansRaporu',
+              growable: true,
+            );
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<TeslimatPerformansRaporu>(
       data: _responseData,
       headers: _response.headers,
       isRedirect: _response.isRedirect,

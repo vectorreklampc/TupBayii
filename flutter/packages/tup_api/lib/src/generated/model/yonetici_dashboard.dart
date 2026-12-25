@@ -36,7 +36,7 @@ class YoneticiDashboard {
   @JsonKey(name: r'uretilmeZamani', required: true, includeIfNull: false)
   final DateTime uretilmeZamani;
 
-  /// Dashboardun raporladigi is gunu (sunucu UTC).
+  /// Dashboardun raporladigi is gunu (Europe/Istanbul).
   @JsonKey(name: r'gun', required: true, includeIfNull: false)
   final DateTime gun;
 

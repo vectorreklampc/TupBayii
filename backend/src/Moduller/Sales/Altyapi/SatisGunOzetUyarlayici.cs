@@ -8,8 +8,7 @@ namespace TupBayiProje.Moduller.Sales.Altyapi;
 
 // TBP-180 / SOT-SAL-001: ISatisGunOzetSozlesmesi implementasyonu.
 // Yalniz okur — cagiranin baglantisi uzerinde kendi baglamini kurar,
-// transaction istemez; satis state'i degistirilemez. gun araligi
-// [gun, gun+1) UTC olarak uygulanir.
+// transaction istemez; satis state'i degistirilemez.
 public sealed class SatisGunOzetUyarlayici(DogrulanmisTenantBaglami tenantBaglami)
     : ISatisGunOzetSozlesmesi
 {
@@ -19,20 +18,18 @@ public sealed class SatisGunOzetUyarlayici(DogrulanmisTenantBaglami tenantBaglam
     public async Task<SatisGunOzet> GunlukOzetAsync(
         DbConnection baglanti,
         Guid isletmeId,
-        DateOnly gun,
+        DateTimeOffset ilk,
+        DateTimeOffset son,
         CancellationToken iptal = default)
     {
         ArgumentNullException.ThrowIfNull(baglanti);
         await using var baglam = BaglamKur(baglanti);
 
-        var baslangic = gun.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-        var bitis = baslangic.AddDays(1);
-
         var tamamlanan = await baglam.Satislar.AsNoTracking()
             .Where(s => s.IsletmeId == isletmeId &&
                         s.Durum == SatisDurumu.Tamamlandi &&
-                        s.TamamlanmaZamani >= baslangic &&
-                        s.TamamlanmaZamani < bitis)
+                        s.TamamlanmaZamani >= ilk &&
+                        s.TamamlanmaZamani < son)
             .GroupBy(_ => 1)
             .Select(g => new { Adet = g.Count(), Tutar = g.Sum(s => s.GenelToplam) })
             .SingleOrDefaultAsync(iptal);
@@ -41,8 +38,8 @@ public sealed class SatisGunOzetUyarlayici(DogrulanmisTenantBaglami tenantBaglam
             .CountAsync(
                 s => s.IsletmeId == isletmeId &&
                      s.Durum == SatisDurumu.Iptal &&
-                     s.IptalZamani >= baslangic &&
-                     s.IptalZamani < bitis,
+                     s.IptalZamani >= ilk &&
+                     s.IptalZamani < son,
                 iptal);
 
         return new SatisGunOzet(
