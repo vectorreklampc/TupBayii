@@ -1260,7 +1260,7 @@ acildi.
 - Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.
 - Merge ve CI sonucu olmadan ACCEPTED yazilmaz.
 
-### REVIEW (TASLAK) | TBP-126 duzeltme: POS'ta gerekcesiz indirimli taslak | 2026-12-25 | BEKLIYOR
+### REVIEW | TBP-126 duzeltme: POS'ta gerekcesiz indirimli taslak | 2026-12-25 | ACCEPTED
 - Kapsam: pos_ekrani.dart _gonder/_indirimEngeli ve pos_ekrani_test.dart
   (flutter/apps/tup_desktop).
 - Reviewer: bagimsiz subagent, 1 tur, karar ACCEPTED; P0-P2 bulgu yok. Reviewer
@@ -1274,5 +1274,7 @@ acildi.
   SATIS_INDIRIM ile 422 doner, ekran nedeni gosterir.
 - Dogrulanamadi: sunucunun kuyruktan gelen satis-taslak-olustur komutunu
   uygulama yolu izlenmedi.
-- Merge ve CI sonucu olmadan ACCEPTED yazilmaz.
-- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.
+- Inceleme sonraki main birlestirmelerini (6f54675, 8bbd6ee) kapsamaz; cakisma
+  yalniz docs/status kayitlarindaydi. #161 gerekce kuralini degistirmedi.
+- CI (2026-12-25): PR #163, 6/6 (8bbd6ee); merge fe82243, main CI 6/6.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi.
