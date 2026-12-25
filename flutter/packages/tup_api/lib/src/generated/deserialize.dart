@@ -1,4 +1,5 @@
 import 'package:tup_api/src/generated/model/adres_olusturma_istegi.dart';
+import 'package:tup_api/src/generated/model/arac_dispatch_satiri.dart';
 import 'package:tup_api/src/generated/model/cari_acik_borc_kirilimi.dart';
 import 'package:tup_api/src/generated/model/cari_bakiye_rapor_satiri.dart';
 import 'package:tup_api/src/generated/model/cari_hareket.dart';
@@ -16,6 +17,9 @@ import 'package:tup_api/src/generated/model/kasa_gunluk_rapor.dart';
 import 'package:tup_api/src/generated/model/kasa_gunluk_rapor_satiri.dart';
 import 'package:tup_api/src/generated/model/kredi_sarti.dart';
 import 'package:tup_api/src/generated/model/kredi_sarti_istegi.dart';
+import 'package:tup_api/src/generated/model/kurye_dispatch_kaynak_versiyonlari.dart';
+import 'package:tup_api/src/generated/model/kurye_dispatch_raporu.dart';
+import 'package:tup_api/src/generated/model/kurye_dispatch_satiri.dart';
 import 'package:tup_api/src/generated/model/list_cari_bakiye_rapor200_response.dart';
 import 'package:tup_api/src/generated/model/list_customer_addresses200_response.dart';
 import 'package:tup_api/src/generated/model/list_customer_cari_hareketler200_response.dart';
@@ -61,6 +65,9 @@ import 'package:tup_api/src/generated/model/stok_lokasyon.dart';
 import 'package:tup_api/src/generated/model/stok_rapor_satiri.dart';
 import 'package:tup_api/src/generated/model/tenant_provisioning_baslatma_istegi.dart';
 import 'package:tup_api/src/generated/model/tenant_provisioning_durum.dart';
+import 'package:tup_api/src/generated/model/teslimat_basarisiz_neden_satiri.dart';
+import 'package:tup_api/src/generated/model/teslimat_performans_raporu.dart';
+import 'package:tup_api/src/generated/model/teslimat_performans_satiri.dart';
 import 'package:tup_api/src/generated/model/tup_arac_stok_raporu.dart';
 import 'package:tup_api/src/generated/model/tup_turu.dart';
 import 'package:tup_api/src/generated/model/urun.dart';
@@ -95,6 +102,9 @@ ReturnType deserialize<ReturnType, BaseType>(
       return (value is double ? value : double.parse('$value')) as ReturnType;
     case 'AdresOlusturmaIstegi':
       return AdresOlusturmaIstegi.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
+    case 'AracDispatchSatiri':
+      return AracDispatchSatiri.fromJson(value as Map<String, dynamic>)
           as ReturnType;
     case 'CariAcikBorcKirilimi':
       return CariAcikBorcKirilimi.fromJson(value as Map<String, dynamic>)
@@ -145,6 +155,17 @@ ReturnType deserialize<ReturnType, BaseType>(
       return KrediSarti.fromJson(value as Map<String, dynamic>) as ReturnType;
     case 'KrediSartiIstegi':
       return KrediSartiIstegi.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
+    case 'KuryeDispatchKaynakVersiyonlari':
+      return KuryeDispatchKaynakVersiyonlari.fromJson(
+            value as Map<String, dynamic>,
+          )
+          as ReturnType;
+    case 'KuryeDispatchRaporu':
+      return KuryeDispatchRaporu.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
+    case 'KuryeDispatchSatiri':
+      return KuryeDispatchSatiri.fromJson(value as Map<String, dynamic>)
           as ReturnType;
     case 'ListCariBakiyeRapor200Response':
       return ListCariBakiyeRapor200Response.fromJson(
@@ -287,6 +308,17 @@ ReturnType deserialize<ReturnType, BaseType>(
           as ReturnType;
     case 'TenantProvisioningDurum':
       return TenantProvisioningDurum.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
+    case 'TeslimatBasarisizNedenSatiri':
+      return TeslimatBasarisizNedenSatiri.fromJson(
+            value as Map<String, dynamic>,
+          )
+          as ReturnType;
+    case 'TeslimatPerformansRaporu':
+      return TeslimatPerformansRaporu.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
+    case 'TeslimatPerformansSatiri':
+      return TeslimatPerformansSatiri.fromJson(value as Map<String, dynamic>)
           as ReturnType;
     case 'TupAracStokRaporu':
       return TupAracStokRaporu.fromJson(value as Map<String, dynamic>)

@@ -20,6 +20,7 @@
   <Folder Name="/src/Moduller/Orders/">
     <Project Path="src/Moduller/Orders/Domain/TupBayiProje.Moduller.Orders.Domain.csproj" />
     <Project Path="src/Moduller/Orders/Altyapi/TupBayiProje.Moduller.Orders.Altyapi.csproj" />
+    <Project Path="src/Moduller/Orders/Sozlesmeler/TupBayiProje.Moduller.Orders.Sozlesmeler.csproj" />
   </Folder>
   <Folder Name="/src/Moduller/Delivery/">
     <Project Path="src/Moduller/Delivery/Altyapi/TupBayiProje.Moduller.Delivery.Altyapi.csproj" />

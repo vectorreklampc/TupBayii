@@ -27,6 +27,7 @@ import type {
   KasaGunlukRapor,
   KrediSarti,
   KrediSartiIstegi,
+  KuryeDispatchRaporu,
   ListCariBakiyeRapor200Response,
   ListCustomerAddresses200Response,
   ListCustomerCariHareketler200Response,
@@ -62,6 +63,7 @@ import type {
   StokLokasyonTuru,
   TenantProvisioningBaslatmaIstegi,
   TenantProvisioningDurum,
+  TeslimatPerformansRaporu,
   TupAracStokRaporu,
   UrunFiyati,
   YoneticiDashboard,
@@ -93,6 +95,8 @@ import {
   KrediSartiToJSON,
   KrediSartiIstegiFromJSON,
   KrediSartiIstegiToJSON,
+  KuryeDispatchRaporuFromJSON,
+  KuryeDispatchRaporuToJSON,
   ListCariBakiyeRapor200ResponseFromJSON,
   ListCariBakiyeRapor200ResponseToJSON,
   ListCustomerAddresses200ResponseFromJSON,
@@ -163,6 +167,8 @@ import {
   TenantProvisioningBaslatmaIstegiToJSON,
   TenantProvisioningDurumFromJSON,
   TenantProvisioningDurumToJSON,
+  TeslimatPerformansRaporuFromJSON,
+  TeslimatPerformansRaporuToJSON,
   TupAracStokRaporuFromJSON,
   TupAracStokRaporuToJSON,
   UrunFiyatiFromJSON,
@@ -252,6 +258,11 @@ export interface GetSatisGunlukRaporRequest {
 
 export interface GetTenantProvisioningDurumRequest {
   tenantId: string;
+}
+
+export interface GetTeslimatPerformansRaporRequest {
+  baslangic: Date;
+  bitis: Date;
 }
 
 export interface ListCariBakiyeRaporRequest {
@@ -1535,6 +1546,52 @@ export class DefaultApi extends runtime.BaseAPI {
   }
 
   /**
+   * Kurye, dispatch ve arac raporu: Reporting anlik kompozisyonu (Orders gorev ozeti + Fleet arac listesi, TBP-184). Her iki kaynak da bossa RAPOR_KAYNAK_YOK.
+   */
+  async getKuryeDispatchRaporRaw(
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<KuryeDispatchRaporu>> {
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/teslimat-raporlari/kurye-dispatch`;
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "GET",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      KuryeDispatchRaporuFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Kurye, dispatch ve arac raporu: Reporting anlik kompozisyonu (Orders gorev ozeti + Fleet arac listesi, TBP-184). Her iki kaynak da bossa RAPOR_KAYNAK_YOK.
+   */
+  async getKuryeDispatchRapor(
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<KuryeDispatchRaporu> {
+    const response = await this.getKuryeDispatchRaporRaw(initOverrides);
+    return await response.value();
+  }
+
+  /**
    * Satis detayi (TBP-126)
    */
   async getSaleRaw(
@@ -1724,6 +1781,79 @@ export class DefaultApi extends runtime.BaseAPI {
     initOverrides?: RequestInit | runtime.InitOverrideFunction,
   ): Promise<TenantProvisioningDurum> {
     const response = await this.getTenantProvisioningDurumRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
+   * Gun bazinda teslimat performans ve kanit raporu: Delivery domain-ici raporu (TBP-184); gun KapanisZamani UTC gunudur. Tenant\'ta hic teslimat yoksa RAPOR_KAYNAK_YOK.
+   */
+  async getTeslimatPerformansRaporRaw(
+    requestParameters: GetTeslimatPerformansRaporRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<TeslimatPerformansRaporu>> {
+    if (requestParameters["baslangic"] == null) {
+      throw new runtime.RequiredError(
+        "baslangic",
+        'Required parameter "baslangic" was null or undefined when calling getTeslimatPerformansRapor().',
+      );
+    }
+
+    if (requestParameters["bitis"] == null) {
+      throw new runtime.RequiredError(
+        "bitis",
+        'Required parameter "bitis" was null or undefined when calling getTeslimatPerformansRapor().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    if (requestParameters["baslangic"] != null) {
+      queryParameters["baslangic"] = requestParameters["baslangic"];
+    }
+
+    if (requestParameters["bitis"] != null) {
+      queryParameters["bitis"] = requestParameters["bitis"];
+    }
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/teslimat-raporlari/performans`;
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "GET",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      TeslimatPerformansRaporuFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Gun bazinda teslimat performans ve kanit raporu: Delivery domain-ici raporu (TBP-184); gun KapanisZamani UTC gunudur. Tenant\'ta hic teslimat yoksa RAPOR_KAYNAK_YOK.
+   */
+  async getTeslimatPerformansRapor(
+    requestParameters: GetTeslimatPerformansRaporRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<TeslimatPerformansRaporu> {
+    const response = await this.getTeslimatPerformansRaporRaw(
       requestParameters,
       initOverrides,
     );
