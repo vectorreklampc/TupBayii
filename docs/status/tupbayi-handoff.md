@@ -2934,8 +2934,68 @@ WORK_DONE TBP-179 (2026-12-22)
   3 sn) kapali kalabilir.
 - Rollback: commit revert; veri veya sozlesme gecisi yok.
 
+### WORK_DONE (TASLAK) | TBP-126 / TBP-102 duzeltme: gecersiz tutar degeri 500 yerine 400 | 2026-12-24
+- Dal: claude/interesting-bardeen-385bb0; PR: #148. Uzerine kuruldugu
+  tutar bicimi duzeltmesi (PR #144) main'e girdi; #143, #144 ve #145
+  sonrasi main bu dala alindi.
+- Hata: sozlesme desenine uyan ama degeri gecersiz tutarlar 500 uretiyordu.
+  (1) Satista negatif birimFiyat / listeBirimFiyati / depozitoBirimTutari,
+  sifir veya negatif odeme ve gerekcesiz pozitif indirim domain'de kodsuz
+  ArgumentException atiyor, SatisHatasi yalniz "KOD: mesaj" on ekini
+  esliyordu. (2) 10^15 ve uzeri tutar numeric(19,4) sutununda PostgreSQL
+  22003 uretiyor, hicbir uc yakalamiyordu. (3) Tek tek sinir icindeki
+  tutarlarin satir tutari veya cari toplami da ayni sekilde tasabiliyordu.
+- Degisiklik: isaret ve indirim gerekcesi kurallari SatisUclari girisinde
+  denetlenir; ParaCoz |tutar| < 10^15 ister (para alan dort uc);
+  completeSale, completeDraftSale ve postCustomerCariHareket yalniz
+  SqlState 22003'u yakalar. Hepsi 400 VALIDATION_FAILED: negatif indirim ve
+  cari hareketin var olan davranisi. 22003 dali uyari logu yazar (uc adi +
+  tenantId + traceId; tutar ve musteri kimligi yok).
+- ArgumentException topluca 400'e cevrilmedi: stok, kasa ve belge no
+  adaptorlerinin ic hatalarini gizlerdi. Beklenmeyen veritabani kisiti
+  hatasinin 500 kaldigi testli.
+- Insan kararlari (2026-12-24): yanit 400; ust sinir yalniz API'de,
+  contracts/openapi.json ve client'lar degismez; test kapsami odakli.
+- Invariant: INV-FIN-001, INV-FIN-003. Reddedilen istekte satis, cari ve
+  kasa kaydi yok, stok degismemis; idempotency anahtari harcanmiyor.
+- Test-first kanit: duzeltmeden once satista iki modda (taslak / dogrudan)
+  testin ilk halindeki 12/12 girdi, cari ve kredi sartinda 2/2 girdi ve iki
+  birikimli toplam testi 500; sonra gerekce girdileri 500 -> hepsi 400.
+  Ilk halde buyuk-indirim girdisi gerekcesizdi; commit'teki gerekceli hali
+  eski kodda 500 degil 422 SATIS_INDIRIM verir.
+- Inceleme 2. turundan sonra: uyari logunda tenantId testi once kirmizi,
+  sonra yesil. /tamamla'da gerekceli indirimin 200 aldigi test eski kodda da
+  yesildir; uc her pozitif indirimi reddedecek sekilde bozulunca kirildigi
+  gorulerek dogrulandi.
+- Kanit (odakli kapsam, yerel): SatisApi 23/23, MusteriCariApi 23/23, bicim
+  22/22, Birim 595/595, Mimari 83/83, dotnet format temiz, Release build
+  0 hata 0 uyari. Main birlesiminden sonra ayni kapsam yeniden kosuldu:
+  SatisApi 26/26, MusteriCariApi 26/26, digerleri ayni.
+- Kosulmadi: diger entegrasyon testleri (CI'da kosar), Flutter, admin-web,
+  contracts (degismedi).
+- Davranis farki: zaten reddedilen bazi isteklerin kodu degisti. Gerekceli
+  10^15 ve uzeri indirim 422 -> 400; limitli musteride 10^15 ve uzeri BORC
+  409 -> 400. Tutar denetimi artik durum denetiminden once calisir: gecersiz
+  indirim tamamlanmis satisin /tamamla'sinda 409 -> 400, olmayan satista
+  404 -> 400; gecersiz tutar kullanilmis anahtarla satista 409 -> 400 (bu uc
+  durum kod okunarak bulundu, ayrica testli degil).
+- Acik risk (onceden var): birikimli rapor toplamlari yalniz buyur.
+  10^15'e yakin tek hatali kayit, o musterinin sonraki BORC'larini veya o
+  gunun satislarini reddettirir; ters kayit toplami dusurmez ve
+  reverseCustomerCariHareket'in kendisi tasarsa 500 kalir. gun_sonu
+  tutarlari numeric(14,2) oldugundan 10^12 ustu nakit gun sonunda tasabilir
+  (kod okunarak bulundu). Kalici cozum daha dusuk bir is siniridir:
+  SPEC_REQUIRED.
+- Kapsam disi, onceden var (kod okunarak bulundu, kosulmadi): tutar disi
+  gecersiz girdiler satista hala 500 uretir; bosIadeMiktari > miktar, iade
+  adedi olmadan iadeTupTuruId, bos GUID kimlikler, ayni arac ve musteri
+  lokasyonu, null kalem veya odeme satiri.
+- Rollback: commit revert; migration ve veri degisikligi yok.
+- Siradaki is secilmedi.
+
 ### WORK_DONE (TASLAK) | TBP-126 duzeltme: POS satisinda kasa baglami | 2026-12-25
-- Dal/taban: claude/jovial-raman-e9032e, main 5a2a5c3 (#151 dahil). Commit ve
+- Dal/taban: claude/jovial-raman-e9032e, main a6ce0d4 (#148 ve #151
+  dahil); PR: #155. Commit ve
   PR kullanici onayli; merge kullanicida.
 - Hata: masaustu POS'un completeSale govdesi kasaId, subeId ve (musteri
   secilse bile lokasyonu yoksa) musteriLokasyonId tasimiyordu; nakit, kart ve
@@ -2971,6 +3031,11 @@ WORK_DONE TBP-179 (2026-12-22)
   flutter analyze 0 sorun, dart format temiz; SatisApiEntegrasyonTests 25/25,
   MimariTests 83/83, dotnet format temiz, Release build 0/0; contracts
   validate PASS, 54/54; admin-web typecheck, lint, format temiz, 4/4.
+- #148 main'e girince dal birlestirildi; cakisma yalniz docs/status
+  kayitlarindaydi. Sonrasinda yeniden kosulan: SatisApiEntegrasyonTests
+  32/32, MusteriCariApi ve ParaTutariBicim 48/48, MimariTests 83/83, dotnet
+  format temiz, Release build 0/0. flutter, contracts ve admin-web dosyalari
+  birlestirmede degismedi, yeniden kosulmadi.
 - Kosulmadi: diger backend entegrasyon ve birim testleri, tup_mobile,
   tup_auth, tup_sync, event-contracts, factory, admin-web build. Ayri harness
   yok. Gercek uygulamada elle denenmedi.

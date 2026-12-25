@@ -43,6 +43,9 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
     private const string KasalarYolu = "/api/v1/kasalar";
     private const string OperatorOturumYolu = "/api/v1/operator-oturumlar";
 
+    // Sozlesme desenine uyar ama numeric(19,4) sutunlarina sigmaz.
+    private const string SinirUstu = "1000000000000000.00";
+
     private static readonly DateTimeOffset Simdi = new(2026, 12, 19, 9, 0, 0, TimeSpan.Zero);
 
     private static readonly IReadOnlyList<TenantMigrationAdimi> TumAdimlar =
@@ -714,11 +717,11 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         // yazimi farkli: 400'un tek nedeni bicimdir.
         var istekler = new Dictionary<string, object>
         {
-            ["birimFiyat"] = ParaliTaslakIstegi(f, birimFiyat: "500"),
-            ["listeBirimFiyati"] = ParaliTaslakIstegi(f, listeBirimFiyati: "500.000"),
-            ["depozitoBirimTutari"] = ParaliTaslakIstegi(f, depozitoBirimTutari: "0"),
-            ["odemeTutari"] = ParaliTaslakIstegi(f, odemeTutari: "1,000.00"),
-            ["indirimTutari"] = ParaliTaslakIstegi(f, indirimTutari: "0.000"),
+            ["birimFiyat"] = ParaliSatisIstegi(f, birimFiyat: "500"),
+            ["listeBirimFiyati"] = ParaliSatisIstegi(f, listeBirimFiyati: "500.000"),
+            ["depozitoBirimTutari"] = ParaliSatisIstegi(f, depozitoBirimTutari: "0"),
+            ["odemeTutari"] = ParaliSatisIstegi(f, odemeTutari: "1,000.00"),
+            ["indirimTutari"] = ParaliSatisIstegi(f, indirimTutari: "0.000"),
         };
         await Assert.AllAsync(istekler, async istek =>
         {
@@ -728,7 +731,7 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         });
 
         using var gecerli = await ortam.IstekAsync(
-            HttpMethod.Post, SatislarYolu, belirtec, ParaliTaslakIstegi(f), "sat-bicim-gecerli");
+            HttpMethod.Post, SatislarYolu, belirtec, ParaliSatisIstegi(f), "sat-bicim-gecerli");
         Assert.Equal(HttpStatusCode.Created, gecerli.StatusCode);
     }
 
@@ -739,7 +742,7 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
         var f = await ortam.SatisFiksturuKurAsync();
         using var taslak = await ortam.IstekAsync(
-            HttpMethod.Post, SatislarYolu, belirtec, ParaliTaslakIstegi(f), "sat-taslak");
+            HttpMethod.Post, SatislarYolu, belirtec, ParaliSatisIstegi(f), "sat-taslak");
         var taslakId = (await GovdeAsync(taslak)).GetProperty("satisId").GetGuid();
 
         using var yanit = await TamamlaAsync("0", "sat-tamamla-1");
@@ -763,23 +766,236 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
                 anahtar);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SatisYazma_IsKuralinaAykiriTutar_HerParaAlaninda400VeIzYok(bool taslak)
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+
+        // Hepsi sozlesme desenine uyar: 400'un nedeni bicim degil degerdir.
+        var istekler = new Dictionary<string, object>
+        {
+            ["negatif-birim"] = ParaliSatisIstegi(f, taslak, birimFiyat: "-5.00"),
+            ["negatif-liste"] = ParaliSatisIstegi(f, taslak, listeBirimFiyati: "-5.00"),
+            ["negatif-depozito"] = ParaliSatisIstegi(f, taslak, depozitoBirimTutari: "-5.00"),
+            ["sifir-odeme"] = ParaliSatisIstegi(f, taslak, odemeTutari: "0.00"),
+            ["negatif-odeme"] = ParaliSatisIstegi(f, taslak, odemeTutari: "-5.00"),
+            ["buyuk-birim"] = ParaliSatisIstegi(f, taslak, birimFiyat: SinirUstu),
+            ["buyuk-liste"] = ParaliSatisIstegi(f, taslak, listeBirimFiyati: SinirUstu),
+            ["buyuk-depozito"] = ParaliSatisIstegi(f, taslak, depozitoBirimTutari: SinirUstu),
+            ["buyuk-odeme"] = ParaliSatisIstegi(f, taslak, odemeTutari: SinirUstu),
+            ["buyuk-indirim"] = ParaliSatisIstegi(
+                f, taslak, indirimTutari: SinirUstu, indirimGerekcesi: "Kampanya"),
+
+            // Pozitif indirim 1-200 karakter gerekce ister.
+            ["gerekcesiz-indirim"] = ParaliSatisIstegi(
+                f, taslak, odemeTutari: "990.00", indirimTutari: "10.00"),
+            ["uzun-gerekce"] = ParaliSatisIstegi(
+                f, taslak, odemeTutari: "990.00", indirimTutari: "10.00",
+                indirimGerekcesi: new string('a', 201)),
+
+            // decimal'e sigar ama iki adetle carpimi decimal'i de asar.
+            ["decimal-carpim"] = ParaliSatisIstegi(
+                f, taslak, birimFiyat: "79228162514264337593543950335.00"),
+
+            // Birim fiyat sinirin icinde, satir tutari (iki adet) disinda.
+            ["satir-toplami"] = ParaliSatisIstegi(f, taslak, birimFiyat: "999999999999999.99"),
+        };
+        await Assert.AllAsync(istekler, async istek =>
+        {
+            using var yanit = await ortam.IstekAsync(
+                HttpMethod.Post, SatislarYolu, belirtec, istek.Value, $"sat-{istek.Key}");
+            await HataDogrulaAsync(yanit, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+        });
+
+        await IzSayilariDogrulaAsync(f, satis: 0, cariHareket: 0);
+
+        // Reddedilen istek idempotency anahtarini harcamaz: ayni anahtar
+        // duzeltilmis tutarla yeni kayit acar.
+        using var gecerli = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec, ParaliSatisIstegi(f, taslak), "sat-satir-toplami");
+        Assert.Equal(HttpStatusCode.Created, gecerli.StatusCode);
+    }
+
+    [Fact]
+    public async Task SatisYazma_GerekceliIndirim_KabulEdilir()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec,
+            ParaliSatisIstegi(
+                f, odemeTutari: "990.00", indirimTutari: "10.00", indirimGerekcesi: new string('a', 200)),
+            "sat-indirim");
+        Assert.Equal(HttpStatusCode.Created, yanit.StatusCode);
+        Assert.Equal(
+            "990.00",
+            (await GovdeAsync(yanit)).GetProperty("genelToplam").GetProperty("tutar").GetString());
+    }
+
+    [Fact]
+    public async Task TaslakTamamlama_IsKuralinaAykiriIndirim_400VeTaslakKalir()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+        using var taslak = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec, ParaliSatisIstegi(f), "sat-taslak");
+        var taslakId = (await GovdeAsync(taslak)).GetProperty("satisId").GetGuid();
+
+        var indirimler = new (string Tutar, string? Gerekce)[]
+        {
+            ("-5.00", "Kampanya"), (SinirUstu, "Kampanya"), ("10.00", null),
+        };
+        await Assert.AllAsync(indirimler, async indirim =>
+        {
+            using var yanit = await ortam.IstekAsync(
+                HttpMethod.Post, $"{SatislarYolu}/{taslakId}/tamamla", belirtec,
+                new
+                {
+                    aracLokasyonId = f.AracLokasyonId,
+                    musteriLokasyonId = f.MusteriLokasyonId,
+                    indirimTutari = Para(indirim.Tutar),
+                    indirimGerekcesi = indirim.Gerekce,
+                    kasaId = f.KasaId,
+                    subeId = f.SubeId,
+                },
+                Guid.NewGuid().ToString("N"));
+            await HataDogrulaAsync(yanit, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+        });
+
+        await IzSayilariDogrulaAsync(f, satis: 1, cariHareket: 0);
+        Assert.Equal(
+            "Taslak",
+            await TekDegerSorAsync(f.TenantDize, $"SELECT durum FROM tup.satis WHERE id = '{taslakId}'"));
+    }
+
+    [Fact]
+    public async Task TaslakTamamlama_GerekceliIndirim_ToplamiDusurupTamamlar()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+        using var taslak = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec,
+            ParaliSatisIstegi(f, odemeTutari: "990.00"), "sat-taslak");
+        var taslakId = (await GovdeAsync(taslak)).GetProperty("satisId").GetGuid();
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Post, $"{SatislarYolu}/{taslakId}/tamamla", belirtec,
+            new
+            {
+                aracLokasyonId = f.AracLokasyonId,
+                musteriLokasyonId = f.MusteriLokasyonId,
+                indirimTutari = Para("10.00"),
+                indirimGerekcesi = "Kampanya",
+                fiyatOnayKullaniciId = Guid.CreateVersion7(),
+                kasaId = f.KasaId,
+                subeId = f.SubeId,
+            },
+            "sat-tamamla");
+        Assert.Equal(HttpStatusCode.OK, yanit.StatusCode);
+        Assert.Equal(
+            "990.00",
+            (await GovdeAsync(yanit)).GetProperty("genelToplam").GetProperty("tutar").GetString());
+    }
+
+    [Fact]
+    public async Task SatisYazma_TutarDisiVeritabaniHatasi_500Kalir()
+    {
+        // Yalniz sayisal sinir asimi istemci hatasidir; beklenmeyen kisit
+        // ihlali 400'e donusup ic hatayi gizlememeli.
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+        await TekDegerSorAsync(
+            f.TenantDize, "ALTER TABLE tup.satis ADD CONSTRAINT ck_beklenmeyen CHECK (false) NOT VALID");
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec, SatisIstegi(f), "sat-ic-hata");
+        await HataDogrulaAsync(yanit, HttpStatusCode.InternalServerError, "INTERNAL_ERROR");
+    }
+
+    [Fact]
+    public async Task SatisTamamlama_CariToplamiVeriSiniriniAsarsa_400VeEtkilerGeriAlinir()
+    {
+        // Satisin tutarlari sinirin icinde; tasan, ayni tx'te guncellenen
+        // cari bakiye projection'idir (rapor_cari_bakiye.borc_toplam).
+        await using var ortam = await OrtamOlusturAsync();
+        var f = await ortam.SatisFiksturuKurAsync(
+            hedefSurum: AccountingMigrationAdimlari.RaporProjectionSurumu);
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        using var taslak = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec, ParaliSatisIstegi(f), "sat-taslak");
+        var taslakId = (await GovdeAsync(taslak)).GetProperty("satisId").GetGuid();
+        using var borc = await ortam.IstekAsync(
+            HttpMethod.Post, $"/api/v1/musteriler/{f.MusteriId}/cari-hareketler", belirtec,
+            new { turu = "BORC", tutar = Para("999999999999999.99") }, "cari-sinir");
+        Assert.Equal(HttpStatusCode.Created, borc.StatusCode);
+
+        using var dogrudan = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec, SatisIstegi(f), "sat-tasma");
+        await HataDogrulaAsync(dogrudan, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+
+        using var taslaktan = await ortam.IstekAsync(
+            HttpMethod.Post, $"{SatislarYolu}/{taslakId}/tamamla", belirtec,
+            new
+            {
+                aracLokasyonId = f.AracLokasyonId,
+                musteriLokasyonId = f.MusteriLokasyonId,
+                kasaId = f.KasaId,
+                subeId = f.SubeId,
+            },
+            "sat-taslak-tasma");
+        await HataDogrulaAsync(taslaktan, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+
+        // Yalniz onceden yazilan taslak ve borc kalir.
+        await IzSayilariDogrulaAsync(f, satis: 1, cariHareket: 1);
+        Assert.Equal(
+            "Taslak",
+            await TekDegerSorAsync(f.TenantDize, $"SELECT durum FROM tup.satis WHERE id = '{taslakId}'"));
+    }
+
     // ---------------- ortam ----------------
+
+    // Satis reddinin tenant DB'de iz birakmadigini dogrular: kasa bos,
+    // aractaki 5 dolu yerinde, satis/cari yalniz beklenen kadar.
+    private static async Task IzSayilariDogrulaAsync(SatisFiksturu f, int satis, int cariHareket)
+    {
+        Assert.Equal(
+            $"{satis}|{cariHareket}|0",
+            await TekDegerSorAsync(
+                f.TenantDize,
+                "SELECT concat_ws('|', (SELECT count(*) FROM tup.satis), " +
+                "(SELECT count(*) FROM tup.cari_hareket), (SELECT count(*) FROM tup.kasa_hareket))"));
+        Assert.Equal(5, await Ortam.BakiyeAsync(f, f.AracLokasyonId, StokDurumu.Dolu));
+    }
 
     private static object Para(string tutar) => new { tutar, paraBirimi = "TRY" };
 
-    // Istekteki butun para alanlarini tasiyan gecerli taslak.
-    private static object ParaliTaslakIstegi(
+    // Istekteki butun para alanlarini tasiyan gecerli istek; taslak ve
+    // dogrudan tamamlama ayni govdeyi kullanir.
+    private static object ParaliSatisIstegi(
         SatisFiksturu f,
+        bool taslak = true,
         string birimFiyat = "500.00",
         string listeBirimFiyati = "500.00",
         string depozitoBirimTutari = "0.00",
         string odemeTutari = "1000.00",
-        string indirimTutari = "0.00") => new
+        string indirimTutari = "0.00",
+        string? indirimGerekcesi = null) => new
         {
-            taslak = true,
+            taslak,
             musteriId = f.MusteriId,
-            aracLokasyonId = (Guid?)null,
-            musteriLokasyonId = (Guid?)null,
+            aracLokasyonId = taslak ? (Guid?)null : f.AracLokasyonId,
+            musteriLokasyonId = taslak ? (Guid?)null : f.MusteriLokasyonId,
+            kasaId = taslak ? (Guid?)null : f.KasaId,
+            subeId = taslak ? (Guid?)null : f.SubeId,
             kalemler = new[]
             {
                 new
@@ -793,6 +1009,7 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
             },
             odemeler = new[] { new { odemeTuru = "NAKIT", tutar = Para(odemeTutari) } },
             indirimTutari = Para(indirimTutari),
+            indirimGerekcesi,
         };
 
     private static object SatisIstegi(
@@ -938,7 +1155,7 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
 
         private TenantHazirligi? _hazirlik;
 
-        private async Task<TenantHazirligi> TenantHazirlaAsync()
+        private async Task<TenantHazirligi> TenantHazirlaAsync(string? hedefSurum = null)
         {
             if (_hazirlik is not null)
             {
@@ -948,7 +1165,7 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
             var tenant = Tenant.Olustur();
             var tenantDize = await postgreSql.BosVeritabaniOlusturAsync();
             await new SqlTenantMigrationUygulayici(TumAdimlar)
-                .UygulaAsync(tenantDize, AccountingMigrationAdimlari.KasaOdemeTuruSurumu);
+                .UygulaAsync(tenantDize, hedefSurum ?? AccountingMigrationAdimlari.KasaOdemeTuruSurumu);
 
             var parcali = new NpgsqlConnectionStringBuilder(tenantDize);
             var kayit = TenantVeritabani.Olustur(tenant.Id);
@@ -1020,10 +1237,12 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         }
 
         // Satis fiksturu: isletme + ayarlar, depo/arac/musteri lokasyonlari,
-        // tup turu, musteri ve aracta 5 dolu bakiye.
-        public async Task<SatisFiksturu> SatisFiksturuKurAsync(decimal? krediLimiti = null)
+        // tup turu, musteri ve aracta 5 dolu bakiye. hedefSurum verilecekse
+        // oturumdan once cagrilir; tenant semasi ilk cagrida kurulur.
+        public async Task<SatisFiksturu> SatisFiksturuKurAsync(
+            decimal? krediLimiti = null, string? hedefSurum = null)
         {
-            var hazirlik = await TenantHazirlaAsync();
+            var hazirlik = await TenantHazirlaAsync(hedefSurum);
             var tenantDize = hazirlik.TenantDize;
             var tenantBaglami = hazirlik.TenantBaglami;
 

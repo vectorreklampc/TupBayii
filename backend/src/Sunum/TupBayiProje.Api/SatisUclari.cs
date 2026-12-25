@@ -126,6 +126,10 @@ internal static class SatisUclari
                     baglam.RequestAborted);
             return Results.Json(SatisYanit(satis), statusCode: StatusCodes.Status201Created);
         }
+        catch (DbUpdateException hata) when (SayisalSinirAsimiMi(hata))
+        {
+            return SayisalSinirYaniti(baglam);
+        }
         catch (Exception hata) when (SatisHatasi(hata, out var kod, out var durumKodu))
         {
             return HataYaniti.Olustur(baglam, durumKodu, kod, IstemciMesaji(kod));
@@ -183,6 +187,10 @@ internal static class SatisUclari
                 istek.fiyatOnayKullaniciId, istek.kasaId, istek.subeId,
                 baglam.RequestAborted);
             return Results.Json(SatisYanit(satis));
+        }
+        catch (DbUpdateException hata) when (SayisalSinirAsimiMi(hata))
+        {
+            return SayisalSinirYaniti(baglam);
         }
         catch (Exception hata) when (SatisHatasi(hata, out var kod, out var durumKodu))
         {
@@ -291,14 +299,18 @@ internal static class SatisUclari
             return false;
         }
 
+        // Tutar isareti burada denetlenir: domain'in ayni kurallari kodsuz
+        // ArgumentException atar ve SatisHatasi kodsuz hatayi ic hata sayar.
         foreach (var kalem in girilenler)
         {
             if (kalem.tupTuruId is not { } tupTuruId ||
                 kalem.miktar is not >= 1 ||
-                !ParaCoz(kalem.birimFiyat, out var birimFiyat) ||
+                !ParaCoz(kalem.birimFiyat, out var birimFiyat) || birimFiyat < 0 ||
                 kalem.bosIadeMiktari is < 0 ||
-                kalem.listeBirimFiyati is not null && !ParaCoz(kalem.listeBirimFiyati, out _) ||
-                kalem.depozitoBirimTutari is not null && !ParaCoz(kalem.depozitoBirimTutari, out _))
+                kalem.listeBirimFiyati is not null &&
+                    (!ParaCoz(kalem.listeBirimFiyati, out var liste) || liste < 0) ||
+                kalem.depozitoBirimTutari is not null &&
+                    (!ParaCoz(kalem.depozitoBirimTutari, out var depozito) || depozito < 0))
             {
                 return false;
             }
@@ -319,7 +331,7 @@ internal static class SatisUclari
             {
                 if (!Enum.TryParse(odeme.odemeTuru, ignoreCase: true, out OdemeTuru turu) ||
                     !Enum.IsDefined(turu) ||
-                    !ParaCoz(odeme.tutar, out var tutar))
+                    !ParaCoz(odeme.tutar, out var tutar) || tutar <= 0)
                 {
                     return false;
                 }
@@ -339,7 +351,8 @@ internal static class SatisUclari
             return true;
         }
 
-        return ParaCoz(istek.indirimTutari, out indirimTutari) && indirimTutari >= 0;
+        return ParaCoz(istek.indirimTutari, out indirimTutari) &&
+            IndirimGecerliMi(indirimTutari, istek.indirimGerekcesi);
     }
 
     private static bool IndirimCoz(SatisTaslakTamamlamaIstegi istek, out decimal? indirimTutari)
@@ -350,10 +363,17 @@ internal static class SatisUclari
             return true;
         }
 
-        var ok = ParaCoz(istek.indirimTutari, out var tutar) && tutar >= 0;
+        var ok = ParaCoz(istek.indirimTutari, out var tutar) &&
+            IndirimGecerliMi(tutar, istek.indirimGerekcesi);
         indirimTutari = ok ? tutar : null;
         return ok;
     }
+
+    // Satis.IndirimYaz kurali: pozitif indirim gerekce ister, sifir indirim
+    // gerekceyi yok sayar. Sozlesme bunu yalniz completeSale'de yazar.
+    private static bool IndirimGecerliMi(decimal tutar, string? gerekce) =>
+        tutar == 0 ||
+        (tutar > 0 && gerekce?.Trim().Length is >= 1 and <= Satis.IndirimGerekcesiAzamiUzunlugu);
 
     // Servis/domain katmaninin kararli "KOD: mesaj" on ekli hatalarini
     // HTTP durumuna esler; kodu olmayan hatalar 500'e duser.
