@@ -20,6 +20,7 @@ class _SahtePosSunucu implements HttpClientAdapter {
   var satisHataKodu = '';
   var agHatasi = false;
   var acikBakiye = '-250.50';
+  var turSayisi = 1;
 
   /// Verilirse satis istegi tamamlanana kadar yanit bekletilir.
   Completer<void>? satisBekletme;
@@ -50,12 +51,13 @@ class _SahtePosSunucu implements HttpClientAdapter {
     if (yol == 'GET /api/v1/tup-turleri') {
       return _json(200, {
         'data': [
-          {
-            'tupTuruId': 'tur-1',
-            'ad': '12 KG Ev Tüpü',
-            'marka': 'X',
-            'kapasiteKg': 12,
-          },
+          for (var i = 1; i <= turSayisi; i++)
+            {
+              'tupTuruId': 'tur-$i',
+              'ad': i == 1 ? '12 KG Ev Tüpü' : 'Tür $i',
+              'marka': 'X',
+              'kapasiteKg': 12,
+            },
         ],
         'pagination': _sayfalama,
       });
@@ -197,10 +199,9 @@ Future<void> _posYukle(
   WidgetTester tester,
   _SahtePosSunucu sunucu, {
   SenkronBaglami? senkron,
+  Size yuzey = const Size(1600, 900),
 }) async {
-  // POS duzeni Figma 7:609'un masaustu kanvasi icin ~1340px genislik
-  // ister; test yuzeyini ona gore buyut.
-  tester.view.physicalSize = const Size(1600, 900);
+  tester.view.physicalSize = yuzey;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   final dio = Dio(BaseOptions(baseUrl: 'https://api.ornek.test'))
@@ -245,20 +246,6 @@ Future<void> _musteriSec(WidgetTester tester) async {
   );
   await tester.tap(find.text('Ara'));
   await tester.pumpAndSettle();
-  // Aday listesindeki ListTile renkli kart icinde oldugundan Flutter debug
-  // kipinde murekkep uyarisi uretir; tutar gosterimiyle ilgisizdir. Baska
-  // hicbir hataya izin verilmez.
-  expect(
-    tester.takeException(),
-    anyOf(
-      isNull,
-      isA<FlutterError>().having(
-        (hata) => hata.message,
-        'message',
-        contains('ListTile background color or ink splashes'),
-      ),
-    ),
-  );
   await tester.tap(find.text('Ayşe Yılmaz'));
   await tester.pumpAndSettle();
 }
@@ -374,7 +361,7 @@ void main() {
     await tester.tap(find.text('Satışı Tamamla'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Satış tamamlanamadı'), findsOneWidget);
+    expect(find.text('Satışın sonucu bilinmiyor'), findsOneWidget);
     expect(find.textContaining('bağlanılamadı'), findsOneWidget);
   });
 
@@ -389,10 +376,6 @@ void main() {
         '$gonderilen gider', (tester) async {
       final sunucu = _SahtePosSunucu();
       await _posYukle(tester, sunucu);
-      // Test fontunda her harf font boyu kadar genistir; uzun tutar Genel
-      // Toplam satirina yalniz daha genis yuzeyde sigar.
-      tester.view.physicalSize = const Size(1800, 900);
-      await tester.pump();
       await _kalemEkleFiyatla(tester, fiyat: giris);
       expect(find.text(gosterilen), findsWidgets);
 
@@ -494,6 +477,205 @@ void main() {
     await tester.tap(find.text('Satışı Tamamla'));
     await tester.pumpAndSettle();
     expect(find.text('Satış tamamlandı'), findsOneWidget);
+  });
+
+  testWidgets('parcali Cari tutari yalniz Parcali yonteminde musteri ister', (
+    tester,
+  ) async {
+    final sunucu = _SahtePosSunucu();
+    await _posYukle(tester, sunucu);
+    await _kalemEkleFiyatla(tester);
+    await tester.tap(find.text('Parçalı'));
+    await tester.pump();
+    // Alan sirasi: Nakit, Kart, Cari.
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Tutar ₺').at(2),
+      '680',
+    );
+    await tester.pump();
+    await tester.tap(find.text('Satışı Tamamla'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('müşteri seçimi zorunlu'), findsOneWidget);
+    expect(sunucu.istekler, isNot(contains('POST /api/v1/satislar')));
+
+    await tester.tap(find.text('Nakit').first);
+    await tester.pump();
+    await tester.tap(find.text('Satışı Tamamla'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Satış tamamlandı'), findsOneWidget);
+    final odeme =
+        (sunucu.govder.single['odemeler'] as List).single
+            as Map<String, dynamic>;
+    expect(odeme['odemeTuru'], 'NAKIT');
+  });
+
+  // ---------- dar pencere ----------
+  // Tasma olursa Flutter hata firlatir ve test kendiliginden kirmizi olur.
+  // 1264x681, 1280x720 dis olculu Windows penceresinin icerik alanidir.
+
+  for (final yuzey in const [
+    Size(1264, 681),
+    Size(1280, 720),
+    Size(1366, 768),
+    Size(1600, 900),
+  ]) {
+    final ad = '${yuzey.width.toInt()}x${yuzey.height.toInt()}';
+
+    testWidgets('$ad: musteri secili ve tutar hatali iken tasma yok, satis '
+        'tamamlanir', (tester) async {
+      final sunucu = _SahtePosSunucu();
+      await _posYukle(tester, sunucu, yuzey: yuzey);
+      await _kalemEkleFiyatla(tester);
+      await _musteriSec(tester);
+      await _alanaYaz(tester, 'Depozito/brm ₺', '500');
+      await _alanaYaz(tester, '₺', '10');
+      await _alanaYaz(tester, 'İndirim gerekçesi', 'Kampanya');
+      await _alanaYaz(tester, 'Birim fiyat ₺', '680abc');
+      expect(find.text('Geçersiz tutar'), findsOneWidget);
+
+      await tester.tap(find.text('Satışı Tamamla').hitTestable());
+      await tester.pumpAndSettle();
+      // Neden gondermedigi kaydirmadan gorunur; dugmeler yerinde kalir.
+      expect(
+        find.textContaining('Hatalı tutar alanı var').hitTestable(),
+        findsOneWidget,
+      );
+      expect(find.text('Taslağa Kaydet').hitTestable(), findsOneWidget);
+      expect(sunucu.istekler, isNot(contains('POST /api/v1/satislar')));
+
+      await _alanaYaz(tester, 'Birim fiyat ₺', '680');
+      await tester.tap(find.text('Satışı Tamamla').hitTestable());
+      await tester.pumpAndSettle();
+      expect(sunucu.istekler.last, 'POST /api/v1/satislar');
+      expect(find.text('Satış tamamlandı').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('$ad: parcali odemede uc alan hatali iken tasma yok, dugme '
+        'tiklanir', (tester) async {
+      final sunucu = _SahtePosSunucu();
+      await _posYukle(tester, sunucu, yuzey: yuzey);
+      await _kalemEkleFiyatla(tester);
+      await tester.tap(find.text('Parçalı'));
+      await tester.pump();
+      for (var i = 0; i < 3; i++) {
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Tutar ₺').at(i),
+          '10x',
+        );
+      }
+      await tester.pump();
+      expect(find.text('Geçersiz tutar'), findsNWidgets(3));
+
+      await tester.tap(find.text('Satışı Tamamla').hitTestable());
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Hatalı tutar alanı var').hitTestable(),
+        findsOneWidget,
+      );
+    });
+  }
+
+  testWidgets('dar pencerede cok tup turu kalem listesini ezmez', (
+    tester,
+  ) async {
+    final sunucu = _SahtePosSunucu()..turSayisi = 40;
+    await _posYukle(tester, sunucu, yuzey: const Size(1264, 681));
+    await _kalemEkleFiyatla(tester);
+    // Giris alani gorunur olana dek liste kayar; kayarken dokunma kapalidir.
+    await tester.pumpAndSettle();
+
+    expect(
+      find.widgetWithText(TextField, 'Birim fiyat ₺').hitTestable(),
+      findsOneWidget,
+    );
+    await tester.scrollUntilVisible(
+      find.text('+ Tür 40'),
+      200,
+      scrollable: find.ancestor(
+        of: find.text('+ 12 KG Ev Tüpü'),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.tap(find.text('+ Tür 40').hitTestable());
+    await tester.pump();
+    expect(find.text('Tür 40'), findsOneWidget);
+  });
+
+  testWidgets('sigmayan tur satiri yarim gorunur, gizli kaldigi belli olur', (
+    tester,
+  ) async {
+    final sunucu = _SahtePosSunucu()..turSayisi = 40;
+    await _posYukle(tester, sunucu, yuzey: const Size(1264, 681));
+
+    final alan = tester.getRect(
+      find
+          .ancestor(
+            of: find.text('+ 12 KG Ev Tüpü'),
+            matching: find.byType(SingleChildScrollView),
+          )
+          .first,
+    );
+    final yarimGorunen = tester
+        .widgetList(find.byType(ActionChip))
+        .map((cip) => tester.getRect(find.byWidget(cip)))
+        .where((r) => r.top < alan.bottom - 8 && r.bottom > alan.bottom);
+    expect(yarimGorunen, isNotEmpty);
+    // Dugme yuksekligi platforma baglidir; kullanilan masaustudur.
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  for (final (indirim, alan) in [('10x', '₺'), ('10', 'İndirim gerekçesi')]) {
+    testWidgets('dar pencerede "$indirim" indirimi satisi engelleyince '
+        '"$alan" alani gorunur olur', (tester) async {
+      final sunucu = _SahtePosSunucu();
+      await _posYukle(tester, sunucu, yuzey: const Size(1264, 681));
+      await _kalemEkleFiyatla(tester);
+      await _musteriSec(tester);
+      await _alanaYaz(tester, '₺', indirim);
+      // Kasiyer indirimi girdikten sonra karti yukari kaydirmis olsun.
+      await tester.drag(
+        find.text('Müşteri seçimini kaldır'),
+        const Offset(0, 400),
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+      final hedef = find.widgetWithText(TextField, alan);
+      expect(hedef.hitTestable(), findsNothing);
+
+      await tester.tap(find.text('Satışı Tamamla').hitTestable());
+      await tester.pumpAndSettle();
+
+      expect(hedef.hitTestable(), findsOneWidget);
+      expect(sunucu.istekler, isNot(contains('POST /api/v1/satislar')));
+    });
+  }
+
+  testWidgets('dar pencerede taslak dugmesinin yazisi tek satir kalir', (
+    tester,
+  ) async {
+    await _posYukle(tester, _SahtePosSunucu(), yuzey: const Size(1264, 681));
+
+    // Tek satir 20 px, iki satir 40 px yuksektir.
+    expect(tester.getSize(find.text('Taslağa Kaydet')).height, lessThan(40));
+  });
+
+  testWidgets('dar pencerede uzun tutar satir ortasindan bolunmez', (
+    tester,
+  ) async {
+    await _posYukle(tester, _SahtePosSunucu(), yuzey: const Size(1280, 720));
+    await _kalemEkleFiyatla(tester, fiyat: '123.456,78');
+
+    final odenen = find.descendant(
+      of: find
+          .ancestor(
+            of: find.text('Toplam Ödenen'),
+            matching: find.byType(Column),
+          )
+          .first,
+      matching: find.text('₺123.456,78'),
+    );
+    // Tek satir 34 px, ikiye bolunmus tutar 68 px yuksektir.
+    expect(tester.getSize(odenen).height, lessThan(48));
   });
 
   testWidgets('istek surerken satis degistirilemez; kuyruga gonderilen govde '

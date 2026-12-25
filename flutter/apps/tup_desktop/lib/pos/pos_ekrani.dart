@@ -25,6 +25,8 @@ const _notMetin = Color(0xFFD97706);
 const _cipZemin = Color(0xFFF8FAFC);
 const _cipMetin = Color(0xFF475569);
 
+const _gerekceEngeli = 'İndirim için gerekçe girin.';
+
 enum _Yontem { nakit, kart, banka, cari, parcali }
 
 class PosEkrani extends StatefulWidget {
@@ -78,12 +80,24 @@ class _PosEkraniState extends State<PosEkrani> {
   };
   final _indirim = TextEditingController();
   final _indirimGerekcesi = TextEditingController();
+  final _tutarOzetiAnahtari = GlobalKey();
 
   var _gonderiliyor = false;
+  var _cikisYapiliyor = false;
   var _satisAnahtari = idempotencyAnahtariUret();
   String? _sonBelgeNo;
   String? _actorId;
   ({String? baslik, String mesaj, TupUyariTuru tur})? _uyari;
+
+  /// Satis gonderimi ile cikis ayni anda surmez: gonderim surerken ekran
+  /// kapanirsa satisin sonucu kullaniciya gosterilemez.
+  bool get _mesgul => _gonderiliyor || _cikisYapiliyor;
+
+  /// Commit sonucu bilinmeyen satis icin. Form ve anahtar korunur: ayni
+  /// satisi buradan yeniden denemek ikinci kayit uretmez (§9).
+  static const _belirsizSonuc =
+      'Kayıt sunucuya işlenmiş olabilir; değiştirmeden ve ekrandan çıkmadan '
+      'yeniden deneyin.';
 
   Map<String, String> get _yetki => widget.oturum.yetkiBasligi;
 
@@ -208,6 +222,19 @@ class _PosEkraniState extends State<PosEkrani> {
   }
 
   // ---------- etkilesim ----------
+
+  /// Indirim alanlari kayan kartta gizli kalabilir; satisi engelleyen alan
+  /// uyariyla birlikte gorunur yapilir.
+  void _tutarOzetiniGoster() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ozet = _tutarOzetiAnahtari.currentContext;
+      if (ozet == null) return;
+      Scrollable.ensureVisible(
+        ozet,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+    });
+  }
 
   void _kalemEkle(TupTuru tur) {
     setState(() {
@@ -356,7 +383,7 @@ class _PosEkraniState extends State<PosEkrani> {
     }
     final cariVar =
         _yontem == _Yontem.cari ||
-        _parcaliDenetleyicileri[SatisOdemeTuru.CARI] != null &&
+        _yontem == _Yontem.parcali &&
             (paraCoz(_parcaliDenetleyicileri[SatisOdemeTuru.CARI]!.text) ?? 0) >
                 0;
     final depozitoVar = ozet.depozito > 0;
@@ -367,13 +394,24 @@ class _PosEkraniState extends State<PosEkrani> {
       return 'Müşteri için stok lokasyonu tanımlı değil.';
     }
     if (ozet.indirim > 0 && _indirimGerekcesi.text.trim().isEmpty) {
-      return 'İndirim için gerekçe girin.';
+      return _gerekceEngeli;
     }
     return null;
   }
 
+  /// Cikis tamamlanamazsa POS acik kalir; dugmeler yeniden acilir.
+  Future<void> _cikisYap() async {
+    if (_mesgul) return;
+    setState(() => _cikisYapiliyor = true);
+    try {
+      await widget.onCikis();
+    } finally {
+      if (mounted) setState(() => _cikisYapiliyor = false);
+    }
+  }
+
   Future<void> _gonder({required bool taslak}) async {
-    if (_gonderiliyor) return;
+    if (_mesgul) return;
     if (_kalemler.isEmpty) {
       setState(
         () => _uyari = (
@@ -392,6 +430,7 @@ class _PosEkraniState extends State<PosEkrani> {
           tur: TupUyariTuru.hata,
         ),
       );
+      if (_tutarHatasi(_indirim.text) != null) _tutarOzetiniGoster();
       return;
     }
     if (!taslak) {
@@ -400,6 +439,7 @@ class _PosEkraniState extends State<PosEkrani> {
         setState(
           () => _uyari = (baslik: null, mesaj: engel, tur: TupUyariTuru.hata),
         );
+        if (engel == _gerekceEngeli) _tutarOzetiniGoster();
         return;
       }
     }
@@ -443,19 +483,35 @@ class _PosEkraniState extends State<PosEkrani> {
         }
       });
     } on DioException catch (hata) {
-      if (!mounted) return;
       // Yanitsiz istek (ag hatasi / timeout): commit sonucu bilinmiyor —
       // kor tekrar yerine ayni idempotency anahtariyla durable zarf
       // kuyruga alinir; server dedupe ilk karari replay eder (§9).
+      // Kuyruk ekrana bagli degildir: ekran kapansa da zarf yazilir.
+      // Kapali ekranda gosterilemeyen hata yutulmaz, yayilir.
       if (hata.response == null && widget.senkron != null) {
         await _offlineKuyrugaAl(istek, taslak: taslak);
       } else {
+        if (!mounted) rethrow;
+        // Red (3xx/4xx) bu istegin islenmedigini, anahtar cakismasi onceki
+        // gonderimin kayitli oldugunu gosterir. Kalaninda sonuc bilinmez;
+        // cozumlenemeyen 2xx yanitinda satis islenmistir.
+        final durumKodu = hata.response?.statusCode ?? 0;
+        final String baslik;
+        var mesaj = _hataMesaji(hata);
+        if (_hataKodu(hata) == 'SATIS_IDEMPOTENCY_CONFLICT') {
+          baslik = 'Önceki gönderim sunucuda kayıtlı';
+        } else if (durumKodu >= 300 && durumKodu < 500) {
+          baslik = taslak ? 'Taslak kaydedilemedi' : 'Satış tamamlanamadı';
+        } else {
+          baslik = taslak
+              ? 'Taslağın sonucu bilinmiyor'
+              : 'Satışın sonucu bilinmiyor';
+          mesaj =
+              'Sunucuya bağlanılamadı veya geçerli yanıt gelmedi. '
+              '$_belirsizSonuc';
+        }
         setState(
-          () => _uyari = (
-            baslik: taslak ? 'Taslak kaydedilemedi' : 'Satış tamamlanamadı',
-            mesaj: _hataMesaji(hata),
-            tur: TupUyariTuru.hata,
-          ),
+          () => _uyari = (baslik: baslik, mesaj: mesaj, tur: TupUyariTuru.hata),
         );
       }
     } finally {
@@ -474,21 +530,43 @@ class _PosEkraniState extends State<PosEkrani> {
     final baglam = widget.senkron!;
     final actorId = _actorId;
     if (actorId == null) {
+      if (!mounted) {
+        throw StateError('oturum sahibi bilinmiyor; satis kuyruga alinamadi');
+      }
       setState(
         () => _uyari = (
           baslik: null,
-          mesaj: 'Oturum sahibi doğrulanamadı; satış kuyruğa alınamadı.',
+          mesaj:
+              'Oturum sahibi doğrulanamadı; satış kuyruğa alınamadı. '
+              '$_belirsizSonuc',
           tur: TupUyariTuru.hata,
         ),
       );
       return;
     }
-    final sonuc = await baglam.uretici.urete(
-      komutTipi: taslak ? 'satis-taslak-olustur' : 'satis-tamamla',
-      actorKullaniciId: actorId,
-      idempotencyKey: _satisAnahtari,
-      payloadJson: jsonEncode(istek.toJson()),
-    );
+    final KomutUretimSonuc sonuc;
+    try {
+      sonuc = await baglam.uretici.urete(
+        komutTipi: taslak ? 'satis-taslak-olustur' : 'satis-tamamla',
+        actorKullaniciId: actorId,
+        idempotencyKey: _satisAnahtari,
+        payloadJson: jsonEncode(istek.toJson()),
+      );
+    } on Object {
+      if (!mounted) rethrow;
+      setState(
+        () => _uyari = (
+          baslik: taslak
+              ? 'Taslak kuyruğa alınamadı'
+              : 'Satış kuyruğa alınamadı',
+          mesaj:
+              'Sunucudan yanıt gelmedi ve kayıt bu cihaza da yazılamadı. '
+              '$_belirsizSonuc',
+          tur: TupUyariTuru.hata,
+        ),
+      );
+      return;
+    }
     if (!mounted) return;
     switch (sonuc) {
       case KomutKuyrugaAlindi():
@@ -617,7 +695,7 @@ class _PosEkraniState extends State<PosEkrani> {
           _cip('SİSTEM AKTİF', zemin: _yesilZemin, metin: _yesil),
           const SizedBox(width: 10),
           TextButton.icon(
-            onPressed: widget.onCikis,
+            onPressed: _mesgul ? null : _cikisYap,
             icon: const Icon(Icons.logout, size: 18),
             label: const Text('Çıkış'),
           ),
@@ -747,14 +825,24 @@ class _PosEkraniState extends State<PosEkrani> {
               excluding: _gonderiliyor,
               child: AbsorbPointer(
                 absorbing: _gonderiliyor,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 16,
-                  children: [
-                    SizedBox(width: 470, child: _urunlerKarti()),
-                    SizedBox(width: 470, child: _odemeKarti()),
-                    Expanded(child: _musteriKarti()),
-                  ],
+                child: LayoutBuilder(
+                  builder: (context, kisit) {
+                    // Figma 7:609 olcusu 470; sigmadiginda uc kart
+                    // genisligi esit paylasir.
+                    final genislik = ((kisit.maxWidth - 2 * 16) / 3).clamp(
+                      0.0,
+                      470.0,
+                    );
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 16,
+                      children: [
+                        SizedBox(width: genislik, child: _urunlerKarti()),
+                        SizedBox(width: genislik, child: _odemeKarti()),
+                        Expanded(child: _musteriKarti()),
+                      ],
+                    );
+                  },
                 ),
               ),
             ),
@@ -792,6 +880,19 @@ class _PosEkraniState extends State<PosEkrani> {
     );
   }
 
+  /// Kartin kalan yuksekligini doldurur; icerik sigmazsa kayar.
+  Widget _kayanAlan(List<Widget> icerik) {
+    return Expanded(
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 14,
+          children: icerik,
+        ),
+      ),
+    );
+  }
+
   Widget _urunlerKarti() {
     final ozet = _ozet;
     return _kart(
@@ -817,16 +918,23 @@ class _PosEkraniState extends State<PosEkrani> {
             style: TextStyle(fontSize: 13, color: TupRenkler.hataMetni),
           ),
         if (_turler.isNotEmpty)
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final tur in _turler)
-                ActionChip(
-                  label: Text('+ ${tur.ad}'),
-                  onPressed: () => _kalemEkle(tur),
-                ),
-            ],
+          ConstrainedBox(
+            // Masaustunde dort satir ve besincinin yarisi: kalan turlerin
+            // kaydirinca gorunecegi belli olur.
+            constraints: const BoxConstraints(maxHeight: 184),
+            child: SingleChildScrollView(
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final tur in _turler)
+                    ActionChip(
+                      label: Text('+ ${tur.ad}'),
+                      onPressed: () => _kalemEkle(tur),
+                    ),
+                ],
+              ),
+            ),
           ),
         Expanded(
           child: _kalemler.isEmpty
@@ -952,11 +1060,11 @@ class _PosEkraniState extends State<PosEkrani> {
               ),
             ],
           ),
-          Row(
+          Wrap(
+            spacing: 16,
             children: [
-              const Text('FULL', style: TextStyle(fontSize: 12)),
-              const SizedBox(width: 8),
               _adimlayici(
+                etiket: 'FULL',
                 deger: kalem.miktar,
                 azalttiginda: kalem.miktar > 1
                     ? () => setState(() {
@@ -968,10 +1076,8 @@ class _PosEkraniState extends State<PosEkrani> {
                     : null,
                 arttirdiginda: () => setState(() => kalem.miktar++),
               ),
-              const SizedBox(width: 16),
-              const Text('EMPTY', style: TextStyle(fontSize: 12)),
-              const SizedBox(width: 8),
               _adimlayici(
+                etiket: 'EMPTY',
                 deger: kalem.bosIade,
                 azalttiginda: kalem.bosIade > 0
                     ? () => setState(() => kalem.bosIade--)
@@ -1012,6 +1118,7 @@ class _PosEkraniState extends State<PosEkrani> {
   }
 
   Widget _adimlayici({
+    required String etiket,
     required int deger,
     VoidCallback? azalttiginda,
     VoidCallback? arttirdiginda,
@@ -1019,6 +1126,8 @@ class _PosEkraniState extends State<PosEkrani> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        Text(etiket, style: const TextStyle(fontSize: 12)),
+        const SizedBox(width: 8),
         IconButton(
           onPressed: azalttiginda,
           icon: const Icon(Icons.remove_circle_outline, size: 20),
@@ -1083,71 +1192,74 @@ class _PosEkraniState extends State<PosEkrani> {
     return _kart(
       baslik: 'Ödeme Yöntemi',
       icerik: [
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final (yontem, etiket) in [
-              (_Yontem.nakit, 'Nakit'),
-              (_Yontem.kart, 'Kart'),
-              (_Yontem.banka, 'Banka'),
-              (_Yontem.cari, 'Cari'),
-              (_Yontem.parcali, 'Parçalı'),
-            ])
-              ChoiceChip(
-                label: Text(etiket),
-                selected: _yontem == yontem,
-                selectedColor: _marka,
-                backgroundColor: _cipZemin,
-                labelStyle: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: _yontem == yontem ? Colors.white : _cipMetin,
-                ),
-                onSelected: (_) => setState(() => _yontem = yontem),
-              ),
-          ],
-        ),
-        if (_yontem == _Yontem.parcali)
-          Column(
+        _kayanAlan([
+          Wrap(
             spacing: 8,
+            runSpacing: 8,
             children: [
-              for (final giris in _parcaliDenetleyicileri.entries)
-                Row(
-                  children: [
-                    Expanded(child: Text(_odemeTuruEtiketi(giris.key))),
-                    SizedBox(
-                      width: 120,
-                      child: _miniAlan(
-                        etiket: 'Tutar ₺',
-                        denetleyici: giris.value,
-                        hata: _tutarHatasi(giris.value.text),
-                      ),
-                    ),
-                  ],
+              for (final (yontem, etiket) in [
+                (_Yontem.nakit, 'Nakit'),
+                (_Yontem.kart, 'Kart'),
+                (_Yontem.banka, 'Banka'),
+                (_Yontem.cari, 'Cari'),
+                (_Yontem.parcali, 'Parçalı'),
+              ])
+                ChoiceChip(
+                  label: Text(etiket),
+                  selected: _yontem == yontem,
+                  selectedColor: _marka,
+                  backgroundColor: _cipZemin,
+                  labelStyle: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: _yontem == yontem ? Colors.white : _cipMetin,
+                  ),
+                  onSelected: (_) => setState(() => _yontem = yontem),
                 ),
             ],
-          )
-        else
-          _kalemSatiri(_yontemEtiketi(), '', paraGoster(ozet.genelToplam)),
-        Row(
-          spacing: 10,
-          children: [
-            _kpi(
-              'Toplam Ödenen',
-              paraGoster(odenen),
-              alt: odenen >= ozet.genelToplam && ozet.genelToplam > 0
-                  ? 'Tamamlandı'
-                  : 'Eksik',
-              renk: _yesil,
-            ),
-            _kpi(
-              'Kalan',
-              paraGoster(ozet.genelToplam - odenen),
-              alt: 'Kalan tutar',
-              renk: _marka,
-            ),
-          ],
-        ),
+          ),
+          if (_yontem == _Yontem.parcali)
+            Column(
+              spacing: 8,
+              children: [
+                for (final giris in _parcaliDenetleyicileri.entries)
+                  Row(
+                    children: [
+                      Expanded(child: Text(_odemeTuruEtiketi(giris.key))),
+                      SizedBox(
+                        width: 120,
+                        child: _miniAlan(
+                          etiket: 'Tutar ₺',
+                          denetleyici: giris.value,
+                          hata: _tutarHatasi(giris.value.text),
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            )
+          else
+            _kalemSatiri(_yontemEtiketi(), '', paraGoster(ozet.genelToplam)),
+          Row(
+            spacing: 10,
+            children: [
+              _kpi(
+                'Toplam Ödenen',
+                paraGoster(odenen),
+                alt: odenen >= ozet.genelToplam && ozet.genelToplam > 0
+                    ? 'Tamamlandı'
+                    : 'Eksik',
+                renk: _yesil,
+              ),
+              _kpi(
+                'Kalan',
+                paraGoster(ozet.genelToplam - odenen),
+                alt: 'Kalan tutar',
+                renk: _marka,
+              ),
+            ],
+          ),
+        ]),
       ],
     );
   }
@@ -1193,12 +1305,16 @@ class _PosEkraniState extends State<PosEkrani> {
                 color: TupRenkler.ikincilMetin,
               ),
             ),
-            Text(
-              deger,
-              style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.w600,
-                color: renk,
+            // Dar kartta tutar satir ortasindan bolunmez, kuculur.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                deger,
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w600,
+                  color: renk,
+                ),
               ),
             ),
             Text(
@@ -1219,107 +1335,118 @@ class _PosEkraniState extends State<PosEkrani> {
     return _kart(
       baslik: _musteri == null ? 'Müşteri' : _musteri!.ad,
       icerik: [
-        Row(
-          children: [
-            Expanded(
-              child: SizedBox(
-                height: 40,
-                child: TextField(
-                  controller: _musteriArama,
-                  keyboardType: TextInputType.phone,
-                  onSubmitted: (_) => _musteriAra(),
-                  decoration: InputDecoration(
-                    hintText: 'Telefon ile müşteri ara',
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
+        // Uyari ve dugmeler kaymaz: alcak pencerede de satis tamamlanabilir
+        // ve engelin nedeni gorunur.
+        _kayanAlan([
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 40,
+                  child: TextField(
+                    controller: _musteriArama,
+                    keyboardType: TextInputType.phone,
+                    onSubmitted: (_) => _musteriAra(),
+                    decoration: InputDecoration(
+                      hintText: 'Telefon ile müşteri ara',
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: _musteriAriyor ? null : _musteriAra,
+                style: FilledButton.styleFrom(backgroundColor: _marka),
+                child: const Text('Ara'),
+              ),
+            ],
+          ),
+          if (_musteriAriyor)
+            const LinearProgressIndicator(color: _marka)
+          else if (_musteriAdaylari.isNotEmpty)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 160),
+              // ListTile murekkebi kartin renkli zemini altinda kalmasin.
+              child: Material(
+                type: MaterialType.transparency,
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final aday in _musteriAdaylari)
+                      ListTile(
+                        dense: true,
+                        title: Text(aday.ad),
+                        subtitle: Text(aday.telefon),
+                        onTap: () => _musteriSec(aday),
+                      ),
+                  ],
+                ),
+              ),
             ),
-            const SizedBox(width: 8),
-            FilledButton(
-              onPressed: _musteriAriyor ? null : _musteriAra,
-              style: FilledButton.styleFrom(backgroundColor: _marka),
-              child: const Text('Ara'),
+          if (_musteri != null) ...[
+            Text(
+              _cariOzet == null
+                  ? 'Cari durum doğrulanamadı'
+                  : 'Cari: ${_paraMetin(_cariOzet!.acikBakiye)}'
+                        '${_cariOzet!.krediLimiti == null ? '' : ' • Limit: ${_paraMetin(_cariOzet!.krediLimiti!)}'}'
+                        '${_kullanilabilir == null ? '' : ' • Kullanılabilir: ${paraGoster(_kullanilabilir!)}'}',
+              style: const TextStyle(
+                fontSize: 14,
+                color: TupRenkler.ikincilMetin,
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => setState(() {
+                  _musteri = null;
+                  _cariOzet = null;
+                }),
+                child: const Text('Müşteri seçimini kaldır'),
+              ),
             ),
           ],
-        ),
-        if (_musteriAriyor)
-          const LinearProgressIndicator(color: _marka)
-        else if (_musteriAdaylari.isNotEmpty)
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 160),
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                for (final aday in _musteriAdaylari)
-                  ListTile(
-                    dense: true,
-                    title: Text(aday.ad),
-                    subtitle: Text(aday.telefon),
-                    onTap: () => _musteriSec(aday),
-                  ),
-              ],
-            ),
-          ),
-        if (_musteri != null) ...[
-          Text(
-            _cariOzet == null
-                ? 'Cari durum doğrulanamadı'
-                : 'Cari: ${_paraMetin(_cariOzet!.acikBakiye)}'
-                      '${_cariOzet!.krediLimiti == null ? '' : ' • Limit: ${_paraMetin(_cariOzet!.krediLimiti!)}'}'
-                      '${_kullanilabilir == null ? '' : ' • Kullanılabilir: ${paraGoster(_kullanilabilir!)}'}',
-            style: const TextStyle(
-              fontSize: 14,
-              color: TupRenkler.ikincilMetin,
-            ),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: () => setState(() {
-                _musteri = null;
-                _cariOzet = null;
-              }),
-              child: const Text('Müşteri seçimini kaldır'),
-            ),
-          ),
-        ],
-        if (ozet.dolu > 0 || ozet.bos > 0) _degisimKutusu(ozet),
-        _tutarOzeti(ozet),
+          if (ozet.dolu > 0 || ozet.bos > 0) _degisimKutusu(ozet),
+          _tutarOzeti(ozet),
+          ..._durumBantlari(ozet),
+        ]),
         if (_uyari != null)
           TupUyariBant(
             baslik: _uyari!.baslik,
             mesaj: _uyari!.mesaj,
             tur: _uyari!.tur,
           ),
-        ..._durumBantlari(ozet),
-        const Spacer(),
         Row(
           children: [
             Expanded(
               child: OutlinedButton(
-                onPressed: _gonderiliyor ? null : () => _gonder(taslak: true),
+                onPressed: _mesgul ? null : () => _gonder(taslak: true),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                child: const Text('Taslağa Kaydet'),
+                child: const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('Taslağa Kaydet'),
+                ),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               flex: 2,
               child: FilledButton(
-                onPressed: _gonderiliyor ? null : () => _gonder(taslak: false),
+                onPressed: _mesgul ? null : () => _gonder(taslak: false),
                 style: FilledButton.styleFrom(
                   backgroundColor: _marka,
                   minimumSize: const Size(0, 44),
@@ -1391,6 +1518,7 @@ class _PosEkraniState extends State<PosEkrani> {
 
   Widget _tutarOzeti(PosOzet ozet) {
     return Container(
+      key: _tutarOzetiAnahtari,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         border: Border.all(color: TupRenkler.kenarlik),
@@ -1426,14 +1554,15 @@ class _PosEkraniState extends State<PosEkrani> {
           _ozetSatiri('Depozito', paraGoster(ozet.depozito)),
           const Divider(height: 16),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Genel Toplam',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  color: TupRenkler.metin,
+              const Expanded(
+                child: Text(
+                  'Genel Toplam',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: TupRenkler.metin,
+                  ),
                 ),
               ),
               Text(
@@ -1453,11 +1582,12 @@ class _PosEkraniState extends State<PosEkrani> {
 
   Widget _ozetSatiri(String etiket, String deger) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          etiket,
-          style: const TextStyle(fontSize: 14, color: TupRenkler.metin),
+        Expanded(
+          child: Text(
+            etiket,
+            style: const TextStyle(fontSize: 14, color: TupRenkler.metin),
+          ),
         ),
         Text(
           deger,
@@ -1517,14 +1647,17 @@ class _PosEkraniState extends State<PosEkrani> {
     );
   }
 
+  /// Sunucu disi yanitlarda `code` metin olmayabilir; uyariyi dusurmez.
+  static String? _hataKodu(DioException hata) {
+    final govde = hata.response?.data;
+    final kod = govde is Map<String, dynamic> ? govde['code'] : null;
+    return kod is String ? kod : null;
+  }
+
   /// Sunucu Hata.code degerleri sabit mesajlara eslenir; sunucu mesaji
   /// gosterilmez (oturum kabugu kalibi).
   static String _hataMesaji(DioException hata) {
-    final govde = hata.response?.data;
-    String? kod;
-    if (govde is Map<String, dynamic>) {
-      kod = govde['code'] as String?;
-    }
+    final kod = _hataKodu(hata);
     return switch (kod) {
       'STOK_YETERSIZ' => 'Araçta yeterli dolu tüp yok.',
       'SATIS_ODEME' => 'Ödeme toplamı satış tutarıyla uyuşmuyor.',
@@ -1536,7 +1669,9 @@ class _PosEkraniState extends State<PosEkrani> {
         'İndirim veya fiyat değişikliği yönetici onayı gerektirir.',
       'SATIS_INDIRIM' => 'İndirim geçersiz: gerekçe veya tutar sınırı hatalı.',
       'SATIS_IDEMPOTENCY_CONFLICT' =>
-        'Aynı anahtarla farklı satış gönderildi; sayfayı kontrol edin.',
+        'Bu ekrandan gönderilen önceki kayıt sunucuda duruyor; son '
+            'değişiklik kaydedilmedi. Satışı baştan girmeden önce kayıtları '
+            'kontrol edin.',
       'SATIS_DURUM' => 'Satış durumu bu işleme izin vermiyor.',
       'SATIS_YOK' => 'Satış kaydı bulunamadı.',
       'VALIDATION_FAILED' => 'İstek eksik veya hatalı.',

@@ -2648,7 +2648,8 @@ WORK_DONE TBP-179 (2026-12-22)
   Dashboard, SatisRapor, EnvanterRapor, SatisApi), Birim 595/595, Mimari
   83/83, Release build 0 hata, dotnet format temiz; contracts validate
   PASS + 52/52; flutter analyze/format temiz, tup_api 5/5; admin-web
-  format/lint/typecheck temiz. Tam suite CI'da kosacak.
+  format/lint/typecheck temiz. Tam suite CI'da (e52ee26) 6/6 yesil:
+  Entegrasyon 1180/1180, Birim 595/595, Mimari 83/83. Merge: 562aed5.
 - Rollback: uclar PR revert ile kalkar. Migration forward-only; geri
   donus yeni bir adimla yapilir, ledger'a dokunulmadigi icin projection
   her zaman yeniden uretilebilir.
@@ -2801,6 +2802,136 @@ WORK_DONE TBP-179 (2026-12-22)
   Parcali'da girilen Cari tutar yontem Nakit'e donunce de musteri istiyor;
   tutar ust siniri yok (17+ hane); hata bandi alan duzelince degil sonraki
   gonderimde silinir.
+- Rollback: commit revert; veri veya sozlesme gecisi yok.
+
+### WORK_DONE | TBP-238 (test bakimi) | 2026-12-24
+- Dal: `claude/angry-chatterjee-8efc41`. Yalniz
+  factory/test/teslimat-hatti.test.mjs; uretim kodu degismedi.
+- Belirti: TEST-TBP-238-LOCK-01 ilgisiz PR'larda seyrek kirmizi (son
+  ornek PR #144, CI run 51636931853).
+- Neden: test ilk staging dagitimindan sonra yalniz bir setImmediate
+  bekliyordu; #stagingDogrula kilidi asenkron artefaktDogrula'dan sonra
+  alir. Okuma gecikince kilidi ikinci dagitim aliyordu. Ilk dagitimin
+  snapshot okumasi geciktirilince (1 ms) CI'daki yigin (kilitAl <-
+  #kilitliDagitimCalistir <- #stagingDogrula), daha uzun gecikmede
+  "Missing expected rejection" uretildi; sinir makineye gore degisir.
+- Duzeltme: setImmediate kalkti; iki hat ayni tikte baslatilir. Durum
+  ilk await'ten once okundugu icin ikisi de ADAY_HAZIR gorur, kilidi
+  hangisi alirsa alsin digeri kilitAl'da RELEASE_DEPLOYMENT_LOCKED alir;
+  sonunda tam bir dagitim basarilidir. Mevcut ikinciHat assertion'i
+  aynen durur (kilit tutulurken durum kontrolu yolu). Teste 30 sn zaman
+  asimi verildi: iki koruma birden bozulursa asili kalmak yerine duser.
+- Onerilen stagingBasladi sinyali tek basina kullanilmadi: ikinci
+  dagitim hep STAGING_DAGITILIYOR durum kontrolunde reddediliyor,
+  kilitAl hic sinanmiyordu (kilitAl reddi kaldirilan kopyada 20/20 yesil).
+- Kanit: 6 snapshot okumasi x 1/2/5/100/1000 ms gecikme 30/30 yesil;
+  LOCK-01 40/40 tekrar yesil. Gecici kopyada dort mutant da LOCK-01'i
+  5/5 dusurur (kilitAl reddi yok; ayni release'e kilit acik; yalniz ayni
+  sahip reddedilir; durum kontrolu yok — sonuncuyu eski test
+  kaciriyordu). factory `npm run check` cikis 0,
+  `npm test` 349/349, skip 0 (yerel Node 26.13; CI Node 24).
+- Kosulmadi: backend, flutter, admin-web, contracts, event-contracts
+  (degisiklik factory testiyle sinirli).
+- Tarama: factory/test altinda baska setImmediate yok. Kalan setTimeout
+  beklemeleri kilit sirasi varsaymiyor (is-sahiplenme:586 bariyer yoklar;
+  RECOVERY-01 100 ms heartbeat'i 150 ms bekler).
+- Acik: ortam kilidinin farkli release'ler arasinda da reddettigi hicbir
+  testte dogrudan sinanmiyor (onceden de yoktu, kapsam disi birakildi).
+- Acik (diff disi): is-sahiplenme "eszamanli claim" testi yerel Windows'ta
+  bir kez EPERM ile dustu; afterEach, worker kapanmadan gecici dizini
+  siliyor. Ardindan uc tam kosu 349/349.
+- Rollback: test dosyasi revert edilir; veri/runtime etkisi yok.
+
+### WORK_DONE | TBP-126 duzeltme: POS dar pencere yerlesimi | 2026-12-24
+- Dal: claude/sweet-turing-5059b7 (taban: PR #146 dali, 3c71994); PR: #150,
+  main'e merge edildi (0642670).
+- Hata: iki kart sabit 470 px oldugundan kalan genislik musteri kartina
+  dusuyordu (1280'de 164 px); kart icerigi alta tasip "Satışı Tamamla"yi
+  tiklama alaninin disina itiyordu. Segoe UI ile olcum: 1280x720'de dugme
+  kartin 252-725 px altinda; 1366x768'de musteri seciliyken 118 px;
+  1600x900'de depozito+indirim+uyari birlikteyken 35 px. Windows penceresi
+  1280x720 dis olculudur, icerik alani yaklasik 1264x681.
+- Insan karari (2026-12-24): kartlar daralir ve icerik kayar; en kucuk
+  pencere boyutu eklenmez. Odakli test kapsami.
+- Degisiklik (yalniz flutter/apps/tup_desktop): uc kart, 470 px sigmadiginda
+  genisligi esit paylasir; 1586 px ve ustunde Figma 7:609 olculeri
+  korunur. Musteri ve odeme karti icerigi kayar; uyari bandi ile iki dugme
+  altta sabit kalir. Tur dugmeleri en cok 184 px yer kaplar, fazlasi kayar
+  (yarim satir gorunur). Indirim alani satisi engellerse kart o alana kayar.
+- Ayni ekranda iki hata: parcali Cari tutari yalniz yontem Parcali iken
+  musteri ister; musteri aday listesi saydam Material icine alindi, ListTile
+  murekkep uyarisi ve testteki gecici izin kalkti.
+- Test-first kanit: 15 yeni testin 14'u ve izin kalkinca kirmizi olan 2
+  mevcut test once kirmizi, sonra yesil; 1600x900 parcali odeme testi bastan
+  yesildi, koruma icin eklendi. Yuzeyler: 1264x681, 1280x720, 1366x768,
+  1600x900. Son durum tup_desktop 98/98, flutter analyze 0 sorun, dart format
+  temiz (218 dosya).
+- Gecici olcum (commit edilmedi, inceleme duzeltmelerinden once): Segoe UI ve
+  test fontuyla 5 yuzey x 7 durum, 70/70 tasma yok ve dugme tiklanir.
+- Kosulmadi: diger Flutter paketleri, backend, contracts, admin-web (odakli
+  kapsam, kullanici secimi). Ayri harness yok. Windows uygulamasi derlenip
+  elle denenmedi.
+- Acik/deferred: 1280x720'de musteri seciliyken Genel Toplam gormek icin
+  kart kaydirilir (tutar odeme kartinda da gorunur). Icerik alani yaklasik
+  610 px'ten alcaksa yan menu tasar (satis dugmesi yine tiklanir); metin
+  olcegi 2.0'da 13 px tasma var. Ikisi de bu degisiklikten once vardi.
+- Rollback: commit revert; veri veya sozlesme gecisi yok.
+
+### WORK_DONE | TBP-162 duzeltme: POS ag hatasinda satis kaybi | 2026-12-24
+- Dal: claude/confident-pike-2ced78; PR: #151, #150'den sonra main'e merge
+  edildi (38e6261). #150 olmadan uyari, musteri secili 1600x900
+  pencerede tasar (tabanda 70, bu dalda 127 piksel); #150 ile tasma yok.
+- Hata: ag hatasi alan satis iki yolda sessizce kayboluyordu. (1) Gonderim
+  surerken "Cikis" acikti; ekran kapaninca `_gonder` `mounted` kontrolunde
+  donuyor, kuyruga yazma ondan sonra geldigi icin zarf uretilmiyor, mesaj
+  cikmiyordu. (2) `uretici.urete` firlatirsa hata yakalanmiyor, ekranda hicbir
+  sey gorunmuyordu. Incelemede bulunan ucuncu yol: cikis baslayip sunucu
+  yaniti beklenirken satis dugmeleri acikti, ayni kayip ters sirayla oluyordu.
+- Kok neden: kuyruga yazma ekranin acik olmasina bagliydi ve gonderim ile
+  cikis birbirini dislamiyordu.
+- Insan karari (2026-12-24): gonderim surerken Cikis, cikis surerken satis
+  dugmeleri kapali; ekran baska yolla kapanirsa zarf yine kuyruga yazilir.
+  Yalniz arkada tamamlama secilmedi: `main.dart` PosEkrani'na `senkron`
+  gecirmedigi icin bugunku masaustunde kuyruk devrede degil, tek koruma
+  ekrandaki hata mesajidir.
+- Degisiklik (yalniz flutter/apps/tup_desktop): `_mesgul` kilidi, `_cikisYap`,
+  kuyruga yazmanin `mounted` kontrolunden once calismasi, yazim hatasinda
+  "Satış kuyruğa alınamadı" / "Taslak kuyruğa alınamadı" uyarisi. Yazim
+  hatasinda form ve idempotency anahtari korunur; zarf gonderilen anahtari ve
+  govdeyi tasir, yeni anahtar uretilmez (§9). Ekran kapaliyken gosterilemeyen
+  hata yutulmaz, yayilir. tup_auth, tup_sync, API sozlesmesi ve backend
+  degismedi.
+- Ayni yolda duzelen metin (insan karari 2026-12-24 ve 2026-12-25): sonucu
+  bilinmeyen satista uyari "Satış tamamlanamadı: Sunucuya bağlanılamadı;
+  yeniden deneyin." diyordu; satis islenmis olabilir ve bastan girilirse yeni
+  anahtarla iki kez kaydolabilir. Artik yalniz 3xx/4xx yaniti ret sayilir;
+  yanitsiz istek, cozumlenemeyen 2xx ve 5xx icin baslik "Satışın sonucu
+  bilinmiyor" / "Taslağın sonucu bilinmiyor". Kuyruga alinamayan satis dahil
+  bu uyarilar "Kayıt sunucuya işlenmiş olabilir; değiştirmeden ve ekrandan
+  çıkmadan yeniden deneyin." der. SATIS_IDEMPOTENCY_CONFLICT (409) onceki
+  gonderimin sunucuda kayitli oldugunu kanitlar; baslik "Önceki gönderim
+  sunucuda kayıtlı" olur ve yeniden deneme onerilmez.
+- Test-first kanit: yeni pos_satis_kaybi_test.dart, cikis gercek GirisKabugu +
+  OturumYoneticisi uzerinden. Ilk 9 testin 8'i duzeltmeden once kirmizi;
+  inceleme bulgulari icin 13 test daha kirmizi -> yesil. Kalan testler kilidin
+  acilmasini, ayni karedeki cift dokunusu ve kesin reddi korur. Son durum
+  26/26; tup_desktop 109/109, flutter analyze 0 sorun, dart format temiz (219
+  dosya). #150 (aa13983) ile deneme birlesiminde kod cakismasi yok, 124/124;
+  docs/status kayitlari cakisir.
+- Kosulmadi: diger Flutter paketleri, backend, contracts, admin-web (odakli
+  kapsam, kullanici secimi). Ayri harness yok. Gercek uygulamada elle
+  denenmedi.
+- Acik/deferred: masaustunde `senkron` baglantisi yok, ag hatasi kuyruga degil
+  hata mesajina duser; istek surerken pencere veya uygulama kapatilirsa satis
+  ne kuyrukta ne ekranda kalir (gonderimden once kalici kayit gerekir);
+  uygulamada genel hata isleyicisi yok, kapali ekranda yayilan hata yalniz
+  konsola duser (isleyici eklenirse SqliteException metni ve DioException
+  nesnesi ham loglanmaz: govde, anahtar ve token tasiyabilir); ekran
+  kapaliyken yazilan zarfin gonderimi bir sonraki senkrona kalir; sonucu
+  bilinmeyen satis yeniden denenirken 401/403 gelirse uyari kesin ret der, ilk
+  deneme islenmis olabilir; 409 uyarisi "kayıtları kontrol edin" der ama
+  masaustunde satis listesi ekrani henuz yok; Cikis zaman asimina kadar (baglanti 5 sn + yanit
+  3 sn) kapali kalabilir.
 - Rollback: commit revert; veri veya sozlesme gecisi yok.
 
 ### WORK_DONE (TASLAK) | TBP-126 / TBP-102 duzeltme: gecersiz tutar degeri 500 yerine 400 | 2026-12-24
