@@ -3126,3 +3126,116 @@ WORK_DONE TBP-179 (2026-12-22)
   tamamlanan satirlar iade_tup_turu_id'si bos ayni-tur iade olarak kalir,
   eski kodla da gecerlidir.
 - Siradaki is secilmedi.
+
+## QUESTION — TBP-162 masaustu POS'u cevrimdisi kuyruga baglama (2026-12-25) — SPEC_REQUIRED
+
+Kapsam incelemesi; kod yazilmadi, test kosulmadi. Taban: PR #151 dali
+(`12bac64`). `main.dart`'a `senkron` gecirmek tek basina satisi korumaz;
+asagidaki sozlesme ve is kararlari eksik.
+
+Eksik on kosullar (koddan dogrulandi):
+
+1. Senkron ucu yok: `contracts/openapi.json`'daki 40 path'te senkron veya
+   cihaz ucu yok; `SenkronKomutAlimi` host'ta kayitli degil (`Program.cs`
+   yalniz Sync migration'larini baglar).
+2. `satis-tamamla` / `satis-taslak-olustur` cozumleyicisi yok. Cozumleyici
+   yokken alim zarfa `KabulEdildi` doner, satis olusmaz; uc cozumleyicisiz
+   acilirsa istemci kaydedilmemis satisi kabul edilmis gorur.
+3. Cihaz kimligi: `Cihaz.Id` Licensing'de sunucuda uretilir, kayit/aktivasyon
+   ucu yok. Istemcide uretilen uuid lisans denetiminde `DEV_REVOKED` ile
+   terminal ret alir. Kim aktive eder, limit asiminda ne olur: is karari.
+4. Tenant beyani: istemciye tenant kimligi veren yanit yok;
+   `OturumUclari.MevcutOturum` yorumu bunu bilincli karar olarak yaziyor.
+
+Kuyruk acilmadan kapanmasi gereken davranislar:
+
+5. `EndpointYokSyncGonderici` ile koordinator calisirsa her tur
+   `denemeSayisi` artar; 5'te zarf bir daha denenmez ve sayaci sifirlayan
+   yol yok. Uc gelene kadar `koordinator` null kalmali.
+6. `gonderimKuyrugu` (tenant, cihaz) ile suzer, actor ile suzmez; sunucu
+   actor != oturum sahibi zarfi `YETKI` ile reddeder. Vardiya degisince onceki
+   kasiyerin satislari reddedilir.
+7. Conflict Review "Tekrar dene" yeni idempotency anahtari uretir (sozlesme
+   §6). Cevrimici denemesi islenmis olabilecek satista bu ikinci satis demektir.
+8. Gonderim oncesi kalici kayit gerekli (istek surerken uygulama kapanirsa
+   anahtar ve govde yalniz bellektedir), ama bu kayit zarf olamaz: her
+   cevrimici satis cihaz sirasi tuketir, sunucu bosluk bildirir, koordinator
+   terminal zarfi `KAYIP_KOMUT` sayar.
+9. Masaustunde Senkron/Conflict Review ekrani yok (yalniz tup_mobile'da); POS
+   metni kullaniciyi olmayan ekrana yonlendiriyor (INV-OFF-004).
+10. Satis zamani sunucu saatidir; gec senkron olan satis senkron gununun
+    kasasina ve raporuna duser. Is karari.
+
+Ayri hata (kapsam disi, satis govdesini etkiler): `completeSale`, taslak
+olmayan satista `musteriLokasyonId`'yi, Cari disi odemede `kasaId`+`subeId`'yi
+zorunlu tutar (400). Masaustu POS `kasaId`/`subeId` gondermiyor, musterisiz
+satista `musteriLokasyonId` bos kaliyor; nakit/kart/banka satisi cevrimici de
+tamamlanamaz. Widget testleri sahte API kullandigi icin yakalamiyor.
+
+Yon secenekleri (insan karari bekliyor):
+
+- A (oneri): kuyruk kapali kalir; POS istegi gondermeden once anahtar ve
+  govdeyi cihaza yazar, yeniden acilinca ayni istegi `completeSale` ile tekrar
+  sunar. Sunucu ayni anahtari replay eder; yeni sozlesme, tenant veya cihaz
+  kimligi gerekmez. INV-OFF-002 yorumu insan onayi ister: kayit, cevrimici
+  komutun yeniden denemesi sayilir, offline komut degil.
+- B: yalniz 1-4 ve 6-10 icin is paketleri acilir; bugun kod yok.
+- C: kuyruk yerel uretilmis kimliklerle bugun acilir. Onerilmez: 3, 5, 6, 7.
+
+Insan karari (2026-12-25): A secildi. Kuyruk kapali kalir; gonderim oncesi
+kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
+6-10 acik kalir. Uygulama plani ayrica onaya sunuldu.
+
+### WORK_DONE (TASLAK) | TBP-162: POS gonderim oncesi kayit | 2026-12-25
+- Dal: claude/wizardly-ellis-f05d59, taban main `9bdcfa8`. Kapsam: yukaridaki
+  QUESTION kaydinin A karari; plan ve odakli test kapsami insan onayli.
+- Davranis: masaustu POS `completeSale` istegini gondermeden once idempotency
+  anahtarini ve govdeyi cihaza yazar; yazamazsa istegi gondermez. 2xx ve ilk
+  gonderimin reddi (3xx/4xx) kaydi siler. Ag hatasi, 5xx ve cozumlenemeyen 2xx
+  sonrasi satis formdan "Sonucu bilinmeyen satış" kartina gecer ve uygulama
+  yeniden acilinca da gorunur. "Yeniden gönder" ayni anahtar ve govdeyi yollar;
+  bu denemenin reddi kaydi silmez. "Kaydı kapat" onay ister, satiri silmez,
+  kapatma zamanini yazar. Kart acikken yeni satis ve taslak gonderilmez.
+- Kayit kullaniciya baglidir; baska kasiyer yalniz boyle bir kaydin var
+  oldugunu gorur. Oturum sahibi veya cihaz kaydi okunamazsa POS acilmaz,
+  yeniden denenebilir.
+- Yeniden gonderilen satis sunucuda IPTAL/TERS ise "Satış tamamlandı" yerine
+  iptal edildigi yazilir (sunucu ayni anahtarda kaydin bugunku halini doner).
+- Degisen yerler: `tup_database` (yeni `bekleyen_gonderimler` tablosu, kullanici
+  basina tek acik kayit index'i, `BekleyenGonderimDeposu`, v5 -> v6 yalniz
+  ekleyen migration; index'ler IF NOT EXISTS), `tup_desktop` (`main.dart`,
+  `pos_ekrani.dart`, `path_provider` ve `tup_database` bagimliligi). Backend,
+  contracts ve `tup_sync` degismedi; `senkron` bagli degil. `pubspec.lock`
+  degismedi.
+- INV: INV-OFF-002 (insan karari: kayit cevrimici istegin tekraridir, offline
+  komut degildir), INV-OFF-004 (belirsiz sonuc gorunur kalir), §9 (ayni intent
+  ayni anahtar).
+- Test-first kanit: once kirmizi, sonra yesil. `tup_desktop` 164/164,
+  `tup_database` 49/49, `flutter analyze` 0 sorun, `dart format` temiz (223
+  dosya), `flutter pub get --enforce-lockfile` temiz.
+- Gercek uygulama (Windows, debug, sahte yerel sunucu): istek surerken surec
+  olduruldu, kayit SQLite'ta gonderilen anahtar ve govdeyle kaldi; yeniden
+  acilista kart geldi, "Yeniden gönder" bayt duzeyinde ayni istegi yolladi,
+  basari sonrasi kayit silindi ve ucuncu acilista kart yoktu. Deneme gecici
+  surucuyle ve gecici veri dizininde yapildi; surucu depoda degildir.
+- Kosulmadi: diger Flutter paketleri, `tup_mobile`, backend, contracts,
+  admin-web (odakli kapsam, kullanici secimi). Ayri harness yok. Gercek backend
+  ile uctan uca ve macOS'ta denenmedi.
+- Acik riskler: (1) sunucuya hic ulasmamis satis sonradan gonderilirse satis
+  zamani gonderim gunudur ve o gunun kasasina yazilir; sure siniri yok.
+  (2) `tup_yerel.db` sifresizdir: musteri kimligi, tutar ve indirim gerekcesi
+  tasir, token tasimaz. Kapatilan kayitlar icin temizleme suresi yok.
+  (3) Uygulamada tek ornek korumasi yok; iki pencere ayni anda gonderirse ilk
+  gonderimde 409 alan pencere POS yeniden acilana kadar satis gonderemez (cift
+  satis uretmez). (4) Yazdigi halde hata donen yerel yazimda kart kapatilinca
+  ayni kilit olusur; gercekci tetikleyici bulunamadi.
+- PR #155 (kasa/sube/musteri lokasyonu) once merge edildi; bu dal onun uzerine
+  tasindi ve cakismalar burada cozuldu. Cihazdaki kayit kasa, sube ve musteri
+  lokasyonunu da tasir; satis testleri artik musteri secer. Kapat-ac denemesi
+  bu tasimadan once yapildi, sonrasinda tekrarlanmadi.
+- Gelistirme notu: bu worktree'nin yolu uzun oldugundan Windows derlemesi 260
+  karakter sinirina takilir; kisa yoldan (`subst`) derlenir.
+- Rollback: commit revert. v6 dosyasini eski surum acarsa Drift surum
+  dususunu reddedebilir; masaustu bu dosyayi ilk kez kullandigi icin
+  yayimlanmis eski surum yoktur.
+- Siradaki is secilmedi.

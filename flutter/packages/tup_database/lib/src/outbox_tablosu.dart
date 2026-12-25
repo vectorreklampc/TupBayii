@@ -4,7 +4,11 @@ import 'package:drift/drift.dart';
 /// outbox metadata'si (durum/deneme/terminal/discard) tasir. `durum`
 /// kapali kumedir; CHECK ile DB katmaninda da garanti edilir.
 @DataClassName('OutboxZarfiSatir')
-@TableIndex(name: 'outbox_gonderim_kuyrugu', columns: {#tenantBeyani, #cihazId})
+// IF NOT EXISTS: sema kurulup surumu yazilmadan kapanan dosya yeniden acilir.
+@TableIndex.sql(
+  'CREATE INDEX IF NOT EXISTS outbox_gonderim_kuyrugu ON outbox_zarflari '
+  '(tenant_beyani, cihaz_id)',
+)
 class OutboxZarflari extends Table {
   /// Zarf kimligi (uuidv7) — dedupe dogal anahtari.
   TextColumn get komutId => text()();

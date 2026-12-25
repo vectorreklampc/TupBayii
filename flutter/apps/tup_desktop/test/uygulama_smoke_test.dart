@@ -9,6 +9,8 @@ import 'package:tup_api/tup_api.dart';
 import 'package:tup_auth/tup_auth.dart';
 import 'package:tup_desktop/main.dart';
 
+import 'sahte_bekleyenler.dart';
+
 class _SahteSunucu implements HttpClientAdapter {
   final istekler = <String>[];
 
@@ -65,6 +67,13 @@ class _SahteSunucu implements HttpClientAdapter {
         ],
         'pagination': _sayfalama,
       },
+      'GET /api/v1/oturumlar/mevcut' => {
+        'oturumId': '11111111-1111-4111-8111-111111111111',
+        'kullaniciId': '12345678-9abc-4ef0-9234-56789abcdef0',
+        'sonaErmeZamaniUtc': simdi
+            .add(const Duration(hours: 8))
+            .toIso8601String(),
+      },
       _ => {
         'oturumId': '11111111-1111-4111-8111-111111111111',
         'sonlandirmaZamaniUtc': simdi.toIso8601String(),
@@ -85,7 +94,9 @@ class _SahteSunucu implements HttpClientAdapter {
 
 void main() {
   testWidgets('sunucu adresi olmadan giris formu acilmaz', (tester) async {
-    await tester.pumpWidget(const TupMasaustuUygulamasi(yonetici: null));
+    await tester.pumpWidget(
+      TupMasaustuUygulamasi(yonetici: null, bekleyenler: SahteBekleyenler()),
+    );
 
     expect(find.text('Sunucu adresi yapılandırılmadı'), findsOneWidget);
     expect(find.text('Giriş yap'), findsNothing);
@@ -102,7 +113,10 @@ void main() {
     final dio = Dio(BaseOptions(baseUrl: 'https://api.ornek.test'))
       ..httpClientAdapter = sunucu;
     await tester.pumpWidget(
-      TupMasaustuUygulamasi(yonetici: OturumYoneticisi(DefaultApi(dio))),
+      TupMasaustuUygulamasi(
+        yonetici: OturumYoneticisi(DefaultApi(dio)),
+        bekleyenler: SahteBekleyenler(),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -122,6 +136,7 @@ void main() {
       'GET https://api.ornek.test/api/v1/tup-turleri?pageSize=100',
       'GET https://api.ornek.test/api/v1/stok-lokasyonlar?page=1&pageSize=100',
       'GET https://api.ornek.test/api/v1/kasalar?pageSize=100',
+      'GET https://api.ornek.test/api/v1/oturumlar/mevcut',
       'DELETE https://api.ornek.test/api/v1/oturumlar/mevcut',
     ]);
   });
