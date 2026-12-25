@@ -954,6 +954,28 @@ acildi.
   contracts validate PASS, test 54/54. Generator'i calistirmadi.
 - Risk: HIGH (dis API contract etkisi).
 
+### REVIEW | TBP-126 duzeltme: POS Turkce tutar girisi | 2026-12-24 | ACCEPTED
+- Kapsam: `paraCoz` / `sunucuTutariCoz` ayrimi, POS tutar alani hatalari ve
+  gonderim kapisi, tek kez derlenen satis istegi (flutter/apps/tup_desktop).
+- Reviewer: bagimsiz subagent (Codex kullanim limiti nedeniyle
+  inceleyemedi), 2 tur -> TEMIZ; P0/P1 yok. Tur-1 P2 (giderildi): "0" ile
+  acilan fiyat alaninda `1.000` yazimi `01.000` olup reddediliyordu ->
+  bastaki sifir kabul edildi, 3 test. P2 (giderildi): satis gonderilirken
+  alanlar degistirilebiliyordu, ekrandaki tutar kaydedilenden farkli
+  gorunebiliyordu -> gonderim surerken alanlar kilitlenir. Tur-2 iki
+  duzeltmeyi inceledi: alti gonderim sonucunda kilit kalkti, tek POST gitti,
+  kuyruktaki govde gonderilenle ayni.
+- P3 (ertelendi): alan hatasi dar pencerede dugmeleri asagi iter; tutar ust
+  siniri yok; hata bandi sonraki gonderime kadar kalir.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi. Reviewer
+  cozucuyu bagimsiz referansla ~2 milyon metinde karsilastirdi, fark yok;
+  6 mutasyonun hepsini testler yakaladi.
+- CI: PR #146, 6/6 (477b4be); sonraki main birlestirme commit'lerinin
+  CI sonucu merge oncesi PR'da kontrol edilir.
+- Deferred (bu PR'dan once de vardi): gonderim surerken "Çıkış" yapilip ag
+  hatasi olursa satis kuyruga alinmiyor; kuyruga yazma hatasi yakalanmiyor.
+  Ikisinde de kullanici mesaj gormuyor.
+
 ### REVIEW | TBP-238 (test bakimi) | 2026-12-24 | ACCEPTED
 - TEST-TBP-238-LOCK-01 yarisi giderildi; yalniz test dosyasi degisti.
 - Reviewer: bagimsiz subagent, 2 tur -> ACCEPTED. Tur-1 BLOCKED (P2):
