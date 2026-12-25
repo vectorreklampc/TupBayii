@@ -2840,3 +2840,38 @@ WORK_DONE TBP-179 (2026-12-22)
   bir kez EPERM ile dustu; afterEach, worker kapanmadan gecici dizini
   siliyor. Ardindan uc tam kosu 349/349.
 - Rollback: test dosyasi revert edilir; veri/runtime etkisi yok.
+
+### WORK_DONE (TASLAK) | TBP-126 duzeltme: POS dar pencere yerlesimi | 2026-12-24
+- Dal: claude/sweet-turing-5059b7 (taban: PR #146 dali, 3c71994); PR bu
+  daldan PR #146 dalina acilir, #146 merge olunca hedefi main olur.
+- Hata: iki kart sabit 470 px oldugundan kalan genislik musteri kartina
+  dusuyordu (1280'de 164 px); kart icerigi alta tasip "Satışı Tamamla"yi
+  tiklama alaninin disina itiyordu. Segoe UI ile olcum: 1280x720'de dugme
+  kartin 252-725 px altinda; 1366x768'de musteri seciliyken 118 px;
+  1600x900'de depozito+indirim+uyari birlikteyken 35 px. Windows penceresi
+  1280x720 dis olculudur, icerik alani yaklasik 1264x681.
+- Insan karari (2026-12-24): kartlar daralir ve icerik kayar; en kucuk
+  pencere boyutu eklenmez. Odakli test kapsami.
+- Degisiklik (yalniz flutter/apps/tup_desktop): uc kart, 470 px sigmadiginda
+  genisligi esit paylasir; 1586 px ve ustunde Figma 7:609 olculeri
+  korunur. Musteri ve odeme karti icerigi kayar; uyari bandi ile iki dugme
+  altta sabit kalir. Tur dugmeleri en cok 184 px yer kaplar, fazlasi kayar
+  (yarim satir gorunur). Indirim alani satisi engellerse kart o alana kayar.
+- Ayni ekranda iki hata: parcali Cari tutari yalniz yontem Parcali iken
+  musteri ister; musteri aday listesi saydam Material icine alindi, ListTile
+  murekkep uyarisi ve testteki gecici izin kalkti.
+- Test-first kanit: 15 yeni testin 14'u ve izin kalkinca kirmizi olan 2
+  mevcut test once kirmizi, sonra yesil; 1600x900 parcali odeme testi bastan
+  yesildi, koruma icin eklendi. Yuzeyler: 1264x681, 1280x720, 1366x768,
+  1600x900. Son durum tup_desktop 98/98, flutter analyze 0 sorun, dart format
+  temiz (218 dosya).
+- Gecici olcum (commit edilmedi, inceleme duzeltmelerinden once): Segoe UI ve
+  test fontuyla 5 yuzey x 7 durum, 70/70 tasma yok ve dugme tiklanir.
+- Kosulmadi: diger Flutter paketleri, backend, contracts, admin-web (odakli
+  kapsam, kullanici secimi). Ayri harness yok. Windows uygulamasi derlenip
+  elle denenmedi.
+- Acik/deferred: 1280x720'de musteri seciliyken Genel Toplam gormek icin
+  kart kaydirilir (tutar odeme kartinda da gorunur). Icerik alani yaklasik
+  610 px'ten alcaksa yan menu tasar (satis dugmesi yine tiklanir); metin
+  olcegi 2.0'da 13 px tasma var. Ikisi de bu degisiklikten once vardi.
+- Rollback: commit revert; veri veya sozlesme gecisi yok.
