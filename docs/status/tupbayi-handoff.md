@@ -2803,6 +2803,44 @@ WORK_DONE TBP-179 (2026-12-22)
   gonderimde silinir.
 - Rollback: commit revert; veri veya sozlesme gecisi yok.
 
+### WORK_DONE | TBP-238 (test bakimi) | 2026-12-24
+- Dal: `claude/angry-chatterjee-8efc41`. Yalniz
+  factory/test/teslimat-hatti.test.mjs; uretim kodu degismedi.
+- Belirti: TEST-TBP-238-LOCK-01 ilgisiz PR'larda seyrek kirmizi (son
+  ornek PR #144, CI run 51636931853).
+- Neden: test ilk staging dagitimindan sonra yalniz bir setImmediate
+  bekliyordu; #stagingDogrula kilidi asenkron artefaktDogrula'dan sonra
+  alir. Okuma gecikince kilidi ikinci dagitim aliyordu. Ilk dagitimin
+  snapshot okumasi geciktirilince (1 ms) CI'daki yigin (kilitAl <-
+  #kilitliDagitimCalistir <- #stagingDogrula), daha uzun gecikmede
+  "Missing expected rejection" uretildi; sinir makineye gore degisir.
+- Duzeltme: setImmediate kalkti; iki hat ayni tikte baslatilir. Durum
+  ilk await'ten once okundugu icin ikisi de ADAY_HAZIR gorur, kilidi
+  hangisi alirsa alsin digeri kilitAl'da RELEASE_DEPLOYMENT_LOCKED alir;
+  sonunda tam bir dagitim basarilidir. Mevcut ikinciHat assertion'i
+  aynen durur (kilit tutulurken durum kontrolu yolu). Teste 30 sn zaman
+  asimi verildi: iki koruma birden bozulursa asili kalmak yerine duser.
+- Onerilen stagingBasladi sinyali tek basina kullanilmadi: ikinci
+  dagitim hep STAGING_DAGITILIYOR durum kontrolunde reddediliyor,
+  kilitAl hic sinanmiyordu (kilitAl reddi kaldirilan kopyada 20/20 yesil).
+- Kanit: 6 snapshot okumasi x 1/2/5/100/1000 ms gecikme 30/30 yesil;
+  LOCK-01 40/40 tekrar yesil. Gecici kopyada dort mutant da LOCK-01'i
+  5/5 dusurur (kilitAl reddi yok; ayni release'e kilit acik; yalniz ayni
+  sahip reddedilir; durum kontrolu yok — sonuncuyu eski test
+  kaciriyordu). factory `npm run check` cikis 0,
+  `npm test` 349/349, skip 0 (yerel Node 26.13; CI Node 24).
+- Kosulmadi: backend, flutter, admin-web, contracts, event-contracts
+  (degisiklik factory testiyle sinirli).
+- Tarama: factory/test altinda baska setImmediate yok. Kalan setTimeout
+  beklemeleri kilit sirasi varsaymiyor (is-sahiplenme:586 bariyer yoklar;
+  RECOVERY-01 100 ms heartbeat'i 150 ms bekler).
+- Acik: ortam kilidinin farkli release'ler arasinda da reddettigi hicbir
+  testte dogrudan sinanmiyor (onceden de yoktu, kapsam disi birakildi).
+- Acik (diff disi): is-sahiplenme "eszamanli claim" testi yerel Windows'ta
+  bir kez EPERM ile dustu; afterEach, worker kapanmadan gecici dizini
+  siliyor. Ardindan uc tam kosu 349/349.
+- Rollback: test dosyasi revert edilir; veri/runtime etkisi yok.
+
 ### WORK_DONE (TASLAK) | TBP-126 duzeltme: POS dar pencere yerlesimi | 2026-12-24
 - Dal: claude/sweet-turing-5059b7 (taban: PR #146 dali, 3c71994); PR bu
   daldan PR #146 dalina acilir, #146 merge olunca hedefi main olur.
