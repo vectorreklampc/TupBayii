@@ -2785,8 +2785,8 @@ WORK_DONE TBP-179 (2026-12-22)
   kayitlarindaydi, iki tarafin kaydi da korundu.
 - Siradaki is secilmedi.
 
-### WORK_DONE (TASLAK) | TBP-126 duzeltme: Satis yaniti null beyanlari | 2026-12-24
-- Dal: claude/competent-albattani-bc710f (taban f63059c, PR #144 ve #145 sonrasi).
+### WORK_DONE | TBP-126 duzeltme: Satis yaniti null beyanlari | 2026-12-24
+- Dal: claude/competent-albattani-bc710f; PR #149 (squash 2156771).
 - Hata: SatisYanit ve KalemYanit 13 alani null yazabiliyor; contracts/
   openapi.json bunlari opsiyonel ama non-null beyan ediyordu. PR #142
   incelemesinde bulundu, PR #145'te ertelendi.
@@ -2822,8 +2822,12 @@ WORK_DONE TBP-179 (2026-12-22)
   veri etkisi yok.
 - Ayni PR'da kayit duzeltmesi: PR #145 review kaydinin riski HIGH yazildi
   (kullanici karari, diger oturumdan iletildi).
-- Acik: CI'daki sozlesme kapisi breaking degisiklik icin PR yazarindan farkli
-  bir hesabin guncel onayini ister.
+- Kanit (CI, 9f2afd7): 5/6 is yesil; Entegrasyon 1206/1206, Birim 595/595,
+  Mimari 83/83. Kirmizi is OpenAPI contract: yalniz yazar disi onay adimi
+  dustu; ayni isteki validate ve testler gecti. Atlanan npm audit yerelde
+  kosuldu, 0 acik.
+- Merge karari (kullanici, 2026-12-24): PR, onay kapisi kirmiziyken merge
+  edildi; yazar disi GitHub onayi alinmadi.
 - Acik (onceden var, ayri is): POST /api/v1/satislar, iadeTupTuruId satilan
   turle ayni verilince (tamamlama) veya katalogda yokken (taslak) 4xx yerine
   500 INTERNAL_ERROR doner.
@@ -2992,8 +2996,8 @@ WORK_DONE TBP-179 (2026-12-22)
   3 sn) kapali kalabilir.
 - Rollback: commit revert; veri veya sozlesme gecisi yok.
 
-### WORK_DONE (TASLAK) | TBP-126 / TBP-102 duzeltme: gecersiz tutar degeri 500 yerine 400 | 2026-12-24
-- Dal: claude/interesting-bardeen-385bb0; PR: #148. Uzerine kuruldugu
+### WORK_DONE | TBP-126 / TBP-102 duzeltme: gecersiz tutar degeri 500 yerine 400 | 2026-12-24
+- Dal: claude/interesting-bardeen-385bb0; PR #148 (squash a6ce0d4). Uzerine kuruldugu
   tutar bicimi duzeltmesi (PR #144) main'e girdi; #143, #144 ve #145
   sonrasi main bu dala alindi.
 - Hata: sozlesme desenine uyan ama degeri gecersiz tutarlar 500 uretiyordu.
@@ -3029,8 +3033,8 @@ WORK_DONE TBP-179 (2026-12-22)
   22/22, Birim 595/595, Mimari 83/83, dotnet format temiz, Release build
   0 hata 0 uyari. Main birlesiminden sonra ayni kapsam yeniden kosuldu:
   SatisApi 26/26, MusteriCariApi 26/26, digerleri ayni.
-- Kosulmadi: diger entegrasyon testleri (CI'da kosar), Flutter, admin-web,
-  contracts (degismedi).
+- Kanit (CI, 3b62142): 6/6 is yesil; Entegrasyon 1221/1221, Birim 595/595,
+  Mimari 83/83. Yerelde yalniz odakli kapsam kosuldu.
 - Davranis farki: zaten reddedilen bazi isteklerin kodu degisti. Gerekceli
   10^15 ve uzeri indirim 422 -> 400; limitli musteride 10^15 ve uzeri BORC
   409 -> 400. Tutar denetimi artik durum denetiminden once calisir: gecersiz
@@ -3051,10 +3055,9 @@ WORK_DONE TBP-179 (2026-12-22)
 - Rollback: commit revert; migration ve veri degisikligi yok.
 - Siradaki is secilmedi.
 
-### WORK_DONE (TASLAK) | TBP-126 duzeltme: POS satisinda kasa baglami | 2026-12-25
+### WORK_DONE | TBP-126 duzeltme: POS satisinda kasa baglami | 2026-12-25
 - Dal/taban: claude/jovial-raman-e9032e, main a6ce0d4 (#148 ve #151
-  dahil); PR: #155. Commit ve
-  PR kullanici onayli; merge kullanicida.
+  dahil); PR: #155, main'e merge edildi (9bdcfa8).
 - Hata: masaustu POS'un completeSale govdesi kasaId, subeId ve (musteri
   secilse bile lokasyonu yoksa) musteriLokasyonId tasimiyordu; nakit, kart ve
   banka satisi sunucuda 400 VALIDATION_FAILED aliyordu. Gecici widget
@@ -3125,3 +3128,186 @@ WORK_DONE TBP-179 (2026-12-22)
 - Kabul maddesi onerisi: POS acikken eklenen musteri, ekran yeniden acilmadan
   satilabilir.
 - Kullanici karari (2026-12-25): ayri is paketi. TBP numarasi atanmadi.
+- YANIT (2026-12-25): kararlar kullanicidan alindi. Is paketi taslagi:
+  docs/status/tasks/tenant-ana-verisi-plan.md (TBP-96 duzeltme, TBP-78 dar
+  dilim, TBP-187 ilk dilim, TBP-192, TBP-193 ilk dilim). Paket onayi bekliyor,
+  kod yazilmadi.
+
+### WORK_DONE | TBP-126 duzeltme: gecersiz satis referanslari 500 yerine 4xx | 2026-12-24
+- Dal: claude/gallant-wing-f77fb4; PR #156 (squash b9077da). PR #148 dalinin
+  ucunda (ce92ef7) gelistirildi; #148 ve #155 merge edilince main 9bdcfa8
+  uzerine alindi.
+  Cakisma yalniz docs/status kayitlarindaydi, backend yamasi degismedi.
+- Hata: istemcinin verdigi kimlikler 500 INTERNAL_ERROR uretiyordu.
+  (1) Bos iadede iadeTupTuruId satilan tupTuruId ile ayni yazilinca
+  SatisKalemi.DegisimKarariYaz kodsuz ArgumentException atiyordu; ayni
+  turle kaydedilmis taslagin /tamamla'si da ayni hatayi veriyordu.
+  (2) Kayitta olmayan iadeTupTuruId, tupTuruId ve musteriId PostgreSQL
+  23503 uretiyor, SatisHatasi eslemiyordu. (3) Iade adedi olmadan gelen
+  iadeTupTuruId ve bos GUID gelen iadeTupTuruId / tupTuruId / musteriId
+  domain'de kodsuz istisnaya dusuyordu.
+- Degisiklik: (1) ayni tur acikca yazilmissa ayni-tur iade sayilir ve karar
+  yazilirken iade_tup_turu_id bosaltilir (ck_skalem_degisim bunu ister);
+  istek ozeti degismez, replay korunur (kod okunarak dogrulandi, testi yok).
+  (2) Yalniz uc FK 422'ye eslenir:
+  fk_skalem_iade_tup_turu -> SATIS_DEGISIM, fk_skalem_tup_turu ->
+  SATIS_KALEM, fk_satis_musteri -> SATIS_CARI. Baska FK ihlali 500 kalir.
+  (3) SatisUclari girisinde 400 VALIDATION_FAILED.
+- Insan kararlari (2026-12-24): ayni tur kabul edilir; kapsam uc referans +
+  iade turu alani, incelemeden sonra bos GUID tupTuruId / musteriId de
+  eklendi (400); kayitta olmayan referans mevcut 422 kodlari; test kapsami
+  odakli; taban PR #148 dali.
+- Sozlesme: degismedi. Uc kod completeSale'in x-error-codes 422 listesinde
+  zaten vardi; ayni turun kabulu openapi'deki "verilmezse tupTuruId ile ayni
+  sayilir" ifadesine dayanir. Client'lar yeniden uretilmedi.
+- Kimlikler: INV-STK-005, INV-FIN-003, INV-FIN-004, SOT-SAL-001, SOT-CYL-002.
+  Reddedilen istekte satis, cari, kasa ve stok hareketi kaydi yok, aractaki
+  dolu bakiye degismemis (testli). Idempotency anahtarinin harcanmadigi
+  yalniz bilinmeyen iade turunde testli.
+- Test-first kanit: duzeltmeden once ayni tur (dogrudan / taslaktan), uc
+  bilinmeyen referans ve bes alan hatasi (taslak / tamamlama) hep 500; birim
+  testi de kirmizi. Sonra hepsi yesil. "Beklenmeyen FK 500 kalir" testi eski
+  kodda da yesildir; esleme butun FK'lari kapsayacak sekilde bozulunca
+  kirildigi gorulerek dogrulandi.
+- Kanit (odakli kapsam, yerel, main 9bdcfa8 uzerinde): SatisApi 39/39 (PR
+  #149'un sema dogrulamasi dahil), SatisVeritabani 55/55, Birim 596/596,
+  Mimari 83/83, dotnet format temiz, Release build 0 hata 0 uyari.
+- Ayni PR'da kayit duzeltmesi: PR #149 (kullanici karari, diger oturumdan
+  iletildi) ve PR #148 (CI kapisi kapandi) kayitlari ACCEPTED yapildi.
+- Kanit (CI, 53c0329): 6/6 is yesil; Entegrasyon 1232/1232, Birim 596/596,
+  Mimari 83/83. Yerelde yalniz odakli kapsam kosuldu.
+- Kapsam disi, onceden var (kod okunarak bulundu, kosulmadi): satista
+  bosIadeMiktari > miktar, bos GUID lokasyon / fiyatOnayKullaniciId, ayni
+  arac ve musteri lokasyonu, null kalem veya odeme satiri hala 500 uretir.
+  STOK_LOKASYON ve STOK_YETERSIZ 422 doner ama iki ucun x-error-codes
+  listesinde yoktur.
+- Rollback: commit revert; migration ve veri degisikligi yok. Ayni turle
+  tamamlanan satirlar iade_tup_turu_id'si bos ayni-tur iade olarak kalir,
+  eski kodla da gecerlidir.
+- Siradaki is secilmedi.
+
+## QUESTION — TBP-162 masaustu POS'u cevrimdisi kuyruga baglama (2026-12-25) — SPEC_REQUIRED
+
+Kapsam incelemesi; kod yazilmadi, test kosulmadi. Taban: PR #151 dali
+(`12bac64`). `main.dart`'a `senkron` gecirmek tek basina satisi korumaz;
+asagidaki sozlesme ve is kararlari eksik.
+
+Eksik on kosullar (koddan dogrulandi):
+
+1. Senkron ucu yok: `contracts/openapi.json`'daki 40 path'te senkron veya
+   cihaz ucu yok; `SenkronKomutAlimi` host'ta kayitli degil (`Program.cs`
+   yalniz Sync migration'larini baglar).
+2. `satis-tamamla` / `satis-taslak-olustur` cozumleyicisi yok. Cozumleyici
+   yokken alim zarfa `KabulEdildi` doner, satis olusmaz; uc cozumleyicisiz
+   acilirsa istemci kaydedilmemis satisi kabul edilmis gorur.
+3. Cihaz kimligi: `Cihaz.Id` Licensing'de sunucuda uretilir, kayit/aktivasyon
+   ucu yok. Istemcide uretilen uuid lisans denetiminde `DEV_REVOKED` ile
+   terminal ret alir. Kim aktive eder, limit asiminda ne olur: is karari.
+4. Tenant beyani: istemciye tenant kimligi veren yanit yok;
+   `OturumUclari.MevcutOturum` yorumu bunu bilincli karar olarak yaziyor.
+
+Kuyruk acilmadan kapanmasi gereken davranislar:
+
+5. `EndpointYokSyncGonderici` ile koordinator calisirsa her tur
+   `denemeSayisi` artar; 5'te zarf bir daha denenmez ve sayaci sifirlayan
+   yol yok. Uc gelene kadar `koordinator` null kalmali.
+6. `gonderimKuyrugu` (tenant, cihaz) ile suzer, actor ile suzmez; sunucu
+   actor != oturum sahibi zarfi `YETKI` ile reddeder. Vardiya degisince onceki
+   kasiyerin satislari reddedilir.
+7. Conflict Review "Tekrar dene" yeni idempotency anahtari uretir (sozlesme
+   §6). Cevrimici denemesi islenmis olabilecek satista bu ikinci satis demektir.
+8. Gonderim oncesi kalici kayit gerekli (istek surerken uygulama kapanirsa
+   anahtar ve govde yalniz bellektedir), ama bu kayit zarf olamaz: her
+   cevrimici satis cihaz sirasi tuketir, sunucu bosluk bildirir, koordinator
+   terminal zarfi `KAYIP_KOMUT` sayar.
+9. Masaustunde Senkron/Conflict Review ekrani yok (yalniz tup_mobile'da); POS
+   metni kullaniciyi olmayan ekrana yonlendiriyor (INV-OFF-004).
+10. Satis zamani sunucu saatidir; gec senkron olan satis senkron gununun
+    kasasina ve raporuna duser. Is karari.
+
+Ayri hata (kapsam disi, satis govdesini etkiler): `completeSale`, taslak
+olmayan satista `musteriLokasyonId`'yi, Cari disi odemede `kasaId`+`subeId`'yi
+zorunlu tutar (400). Masaustu POS `kasaId`/`subeId` gondermiyor, musterisiz
+satista `musteriLokasyonId` bos kaliyor; nakit/kart/banka satisi cevrimici de
+tamamlanamaz. Widget testleri sahte API kullandigi icin yakalamiyor.
+
+Yon secenekleri (insan karari bekliyor):
+
+- A (oneri): kuyruk kapali kalir; POS istegi gondermeden once anahtar ve
+  govdeyi cihaza yazar, yeniden acilinca ayni istegi `completeSale` ile tekrar
+  sunar. Sunucu ayni anahtari replay eder; yeni sozlesme, tenant veya cihaz
+  kimligi gerekmez. INV-OFF-002 yorumu insan onayi ister: kayit, cevrimici
+  komutun yeniden denemesi sayilir, offline komut degil.
+- B: yalniz 1-4 ve 6-10 icin is paketleri acilir; bugun kod yok.
+- C: kuyruk yerel uretilmis kimliklerle bugun acilir. Onerilmez: 3, 5, 6, 7.
+
+Insan karari (2026-12-25): A secildi. Kuyruk kapali kalir; gonderim oncesi
+kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
+6-10 acik kalir. Uygulama plani ayrica onaya sunuldu.
+
+### WORK_DONE | TBP-162: POS gonderim oncesi kayit | 2026-12-25
+- Dal: claude/wizardly-ellis-f05d59, taban main `9bdcfa8`; PR: #157, main'e
+  merge edildi (59e19ec). Kapsam: yukaridaki QUESTION kaydinin A karari; plan
+  ve odakli test kapsami insan onayli.
+- Davranis: masaustu POS `completeSale` istegini gondermeden once idempotency
+  anahtarini ve govdeyi cihaza yazar; yazamazsa istegi gondermez. 2xx ve ilk
+  gonderimin reddi (3xx/4xx) kaydi siler. Ag hatasi, 5xx ve cozumlenemeyen 2xx
+  sonrasi satis formdan "Sonucu bilinmeyen satış" kartina gecer ve uygulama
+  yeniden acilinca da gorunur. "Yeniden gönder" ayni anahtar ve govdeyi yollar;
+  bu denemenin reddi kaydi silmez. "Kaydı kapat" onay ister, satiri silmez,
+  kapatma zamanini yazar. Kart acikken yeni satis ve taslak gonderilmez.
+- Kayit kullaniciya baglidir; baska kasiyer yalniz boyle bir kaydin var
+  oldugunu gorur. Oturum sahibi veya cihaz kaydi okunamazsa POS acilmaz,
+  yeniden denenebilir.
+- Yeniden gonderilen satis sunucuda IPTAL/TERS ise "Satış tamamlandı" yerine
+  iptal edildigi yazilir (sunucu ayni anahtarda kaydin bugunku halini doner).
+- Degisen yerler: `tup_database` (yeni `bekleyen_gonderimler` tablosu, kullanici
+  basina tek acik kayit index'i, `BekleyenGonderimDeposu`, v5 -> v6 yalniz
+  ekleyen migration; index'ler IF NOT EXISTS), `tup_desktop` (`main.dart`,
+  `pos_ekrani.dart`, `path_provider` ve `tup_database` bagimliligi). Backend,
+  contracts ve `tup_sync` degismedi; `senkron` bagli degil. `pubspec.lock`
+  degismedi.
+- INV: INV-OFF-002 (insan karari: kayit cevrimici istegin tekraridir, offline
+  komut degildir), INV-OFF-004 (belirsiz sonuc gorunur kalir), §9 (ayni intent
+  ayni anahtar).
+- Test-first kanit: once kirmizi, sonra yesil. `tup_desktop` 164/164,
+  `tup_database` 49/49, `flutter analyze` 0 sorun, `dart format` temiz (223
+  dosya), `flutter pub get --enforce-lockfile` temiz.
+- Gercek uygulama (Windows, debug, sahte yerel sunucu): istek surerken surec
+  olduruldu, kayit SQLite'ta gonderilen anahtar ve govdeyle kaldi; yeniden
+  acilista kart geldi, "Yeniden gönder" bayt duzeyinde ayni istegi yolladi,
+  basari sonrasi kayit silindi ve ucuncu acilista kart yoktu. Deneme gecici
+  surucuyle ve gecici veri dizininde yapildi; surucu depoda degildir.
+- Kosulmadi: diger Flutter paketleri, `tup_mobile`, backend, contracts,
+  admin-web (odakli kapsam, kullanici secimi). Ayri harness yok. Gercek backend
+  ile uctan uca ve macOS'ta denenmedi.
+- Acik riskler: (1) sunucuya hic ulasmamis satis sonradan gonderilirse satis
+  zamani gonderim gunudur ve o gunun kasasina yazilir; sure siniri yok.
+  (2) `tup_yerel.db` sifresizdir: musteri kimligi, tutar ve indirim gerekcesi
+  tasir, token tasimaz. Kapatilan kayitlar icin temizleme suresi yok.
+  (3) Uygulamada tek ornek korumasi yok; iki pencere ayni anda gonderirse ilk
+  gonderimde 409 alan pencere POS yeniden acilana kadar satis gonderemez (cift
+  satis uretmez). (4) Yazdigi halde hata donen yerel yazimda kart kapatilinca
+  ayni kilit olusur; gercekci tetikleyici bulunamadi. (5) Tup turu, lokasyon
+  veya kasa listesi yuklenemezse POS acilmaz ve bekleyen satis karti gorunmez;
+  kayit cihazda durur, "Yeniden dene" basarili olunca kart gelir.
+- PR #155 (kasa/sube/musteri lokasyonu) once merge edildi; bu dal onun uzerine
+  tasindi ve cakismalar burada cozuldu. Cihazdaki kayit kasa, sube ve musteri
+  lokasyonunu da tasir; satis testleri artik musteri secer. Kapat-ac denemesi
+  bu tasimadan once yapildi, sonrasinda tekrarlanmadi.
+- Gelistirme notu: bu worktree'nin yolu uzun oldugundan Windows derlemesi 260
+  karakter sinirina takilir; kisa yoldan (`subst`) derlenir.
+- Rollback: commit revert. v6 dosyasini eski surum acarsa Drift surum
+  dususunu reddedebilir; masaustu bu dosyayi ilk kez kullandigi icin
+  yayimlanmis eski surum yoktur.
+- Kapanis duzeltmesi (merge sonrasi, dal claude/tbp-162-pos-kayit-kapanis):
+  yeniden gonderimde `KASA_YOK`/`KASA_UYGUNSUZ` mesaji "başka bir kasa seçin"
+  diyordu; kayittaki istek degismedigi icin ise yaramaz. Artik kayittaki
+  kasanin kullanilamadigini, secimin kaydi degistirmeyecegini ve kayitlarda
+  satis yoksa kaydin kapatilip bastan girilecegini yazar; ilk gonderimin
+  mesaji ayni. Iki kasali yeni test, sonradan secilen kasa ve yeni
+  sepetin kayittaki istegi degistirmedigini kanitlar: gecici mutasyonda (ekran
+  kasasi govdeye yazildi) kirmizi, gercek kodda yesil. `tup_desktop` 166/166,
+  `flutter analyze` 0 sorun, `dart format` temiz (227 dosya). `tup_database`
+  degismedi, testleri yeniden kosulmadi.
+- Siradaki is secilmedi.

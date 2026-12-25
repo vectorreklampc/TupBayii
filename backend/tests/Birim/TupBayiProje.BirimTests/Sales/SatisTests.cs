@@ -293,6 +293,23 @@ public sealed class SatisTests
     }
 
     [Fact]
+    public void DegisimKarariYaz_IadeTuruSatilanlaAyniVerilmis_AyniTurSayilir()
+    {
+        // Sozlesme: iadeTupTuruId verilmezse tupTuruId ile ayni sayilir;
+        // ayni turu acikca yazmak ayni anlama gelir.
+        var satis = Taslak();
+        var kalem = satis.KalemEkle(TupTuruId, 1, 1, 100m, 0m, TupTuruId);
+
+        Assert.Throws<ArgumentException>(
+            () => satis.DegisimKarariYaz(1, "Aygaz", 12m, DegisimIzinSonucu.KabulIzin));
+
+        satis.DegisimKarariYaz(1, "Aygaz", 12m, DegisimIzinSonucu.ImplicitIzin);
+        Assert.Equal(DegisimIzinSonucu.ImplicitIzin, kalem.DegisimSonucu);
+        Assert.Null(kalem.IadeTupTuruId);
+        Assert.Equal(TupTuruId, kalem.EtkinIadeTupTuruId);
+    }
+
+    [Fact]
     public void DegisimKarariYaz_GecersizAlanlar_Reddeder()
     {
         var satis = Taslak();

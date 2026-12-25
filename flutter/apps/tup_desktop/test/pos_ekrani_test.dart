@@ -11,6 +11,8 @@ import 'package:tup_auth/tup_auth.dart';
 import 'package:tup_desktop/pos/pos_ekrani.dart';
 import 'package:tup_sync/tup_sync.dart';
 
+import 'sahte_bekleyenler.dart';
+
 const _merkezKasa = {
   'kasaId': 'kasa-1',
   'ad': 'Kasa 01',
@@ -296,6 +298,7 @@ Future<void> _posYukle(
           ),
         ),
         onCikis: () async {},
+        bekleyenler: SahteBekleyenler(),
         senkron: senkron,
       ),
     ),
@@ -352,6 +355,7 @@ void main() {
       'GET /api/v1/tup-turleri',
       'GET /api/v1/stok-lokasyonlar',
       'GET /api/v1/kasalar',
+      'GET /api/v1/oturumlar/mevcut',
     ]);
 
     await _kalemEkleFiyatla(tester);
