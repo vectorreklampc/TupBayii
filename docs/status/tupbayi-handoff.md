@@ -3067,3 +3067,7 @@ WORK_DONE TBP-179 (2026-12-22)
 - Kabul maddesi onerisi: POS acikken eklenen musteri, ekran yeniden acilmadan
   satilabilir.
 - Kullanici karari (2026-12-25): ayri is paketi. TBP numarasi atanmadi.
+- YANIT (2026-12-25): kararlar kullanicidan alindi. Is paketi taslagi:
+  docs/status/tasks/tenant-ana-verisi-plan.md (TBP-96 duzeltme, TBP-78 dar
+  dilim, TBP-187 ilk dilim, TBP-192, TBP-193 ilk dilim). Paket onayi bekliyor,
+  kod yazilmadi.

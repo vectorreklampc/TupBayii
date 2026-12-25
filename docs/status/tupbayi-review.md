@@ -1151,3 +1151,16 @@ acildi.
   kasada kalanlar secilemez (tup turleriyle ayni sinir).
 - Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.
 - Merge ve CI sonucu olmadan ACCEPTED yazilmaz.
+
+### REVIEW | Tenant ana verisi is paketi taslagi | 2026-12-25 | TASLAK, paket onayi bekliyor
+- Kapsam: docs/status/tasks/tenant-ana-verisi-plan.md; todo.md ve handoff
+  baglanti satirlari. Kod degisikligi yok.
+- Reviewer: bagimsiz subagent, 2 tur; yalniz okudu, test kosmadi.
+- 1. tur REQUEST_CHANGES (2 P1, 10 P2, 5 P3). P1: tenant runtime rolu ve
+  OpenBao secret'ini yazan kod yok, hicbir pakette yoktu; musteri lokasyonu
+  migration'i arka plan isi olmadan uretimde uygulanamaz. Ikisi de giderildi.
+- 2. tur REQUEST_CHANGES (2 P2, 3 P3, metin duzeyi): acik sorularla baslama
+  kosullari celiskisi, parola ekraninin yeri, K10 ifadesi, INV-AUD atiflari.
+  Hepsi islendi; ucuncu tur yapilmadi.
+- Dogrulanamadi: canli Jira, OpenBao'nun canli policy'si, uretimde tenant olup
+  olmadigi.
