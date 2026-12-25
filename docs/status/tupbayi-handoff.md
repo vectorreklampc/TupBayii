@@ -3075,9 +3075,10 @@ WORK_DONE TBP-179 (2026-12-22)
   dilim, TBP-187 ilk dilim, TBP-192, TBP-193 ilk dilim). Paket onayi bekliyor,
   kod yazilmadi.
 
-### WORK_DONE (TASLAK) | TBP-126 duzeltme: gecersiz satis referanslari 500 yerine 4xx | 2026-12-24
-- Dal: claude/gallant-wing-f77fb4. PR #148 dalinin ucunda (ce92ef7)
-  gelistirildi; #148 ve #155 merge edilince main 9bdcfa8 uzerine alindi.
+### WORK_DONE | TBP-126 duzeltme: gecersiz satis referanslari 500 yerine 4xx | 2026-12-24
+- Dal: claude/gallant-wing-f77fb4; PR #156 (squash b9077da). PR #148 dalinin
+  ucunda (ce92ef7) gelistirildi; #148 ve #155 merge edilince main 9bdcfa8
+  uzerine alindi.
   Cakisma yalniz docs/status kayitlarindaydi, backend yamasi degismedi.
 - Hata: istemcinin verdigi kimlikler 500 INTERNAL_ERROR uretiyordu.
   (1) Bos iadede iadeTupTuruId satilan tupTuruId ile ayni yazilinca
@@ -3089,7 +3090,8 @@ WORK_DONE TBP-179 (2026-12-22)
   domain'de kodsuz istisnaya dusuyordu.
 - Degisiklik: (1) ayni tur acikca yazilmissa ayni-tur iade sayilir ve karar
   yazilirken iade_tup_turu_id bosaltilir (ck_skalem_degisim bunu ister);
-  istek ozeti degismez, replay korunur. (2) Yalniz uc FK 422'ye eslenir:
+  istek ozeti degismez, replay korunur (kod okunarak dogrulandi, testi yok).
+  (2) Yalniz uc FK 422'ye eslenir:
   fk_skalem_iade_tup_turu -> SATIS_DEGISIM, fk_skalem_tup_turu ->
   SATIS_KALEM, fk_satis_musteri -> SATIS_CARI. Baska FK ihlali 500 kalir.
   (3) SatisUclari girisinde 400 VALIDATION_FAILED.
@@ -3114,8 +3116,8 @@ WORK_DONE TBP-179 (2026-12-22)
   Mimari 83/83, dotnet format temiz, Release build 0 hata 0 uyari.
 - Ayni PR'da kayit duzeltmesi: PR #149 (kullanici karari, diger oturumdan
   iletildi) ve PR #148 (CI kapisi kapandi) kayitlari ACCEPTED yapildi.
-- Kosulmadi: diger entegrasyon testleri (PR'da CI'da kosar), Flutter,
-  admin-web, contracts (degismedi).
+- Kanit (CI, 53c0329): 6/6 is yesil; Entegrasyon 1232/1232, Birim 596/596,
+  Mimari 83/83. Yerelde yalniz odakli kapsam kosuldu.
 - Kapsam disi, onceden var (kod okunarak bulundu, kosulmadi): satista
   bosIadeMiktari > miktar, bos GUID lokasyon / fiyatOnayKullaniciId, ayni
   arac ve musteri lokasyonu, null kalem veya odeme satiri hala 500 uretir.
