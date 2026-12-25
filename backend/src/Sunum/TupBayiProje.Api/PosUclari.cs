@@ -38,7 +38,8 @@ internal static class PosUclari
         int page = 1,
         int pageSize = VarsayilanSayfaBoyutu)
     {
-        if (page < 1 || pageSize is < 1 or > AzamiSayfaBoyutu)
+        if (page < 1 || pageSize is < 1 or > AzamiSayfaBoyutu ||
+            (page - 1L) * pageSize > int.MaxValue)
         {
             return HataYaniti.Dogrulama(baglam);
         }
@@ -82,6 +83,7 @@ internal static class PosUclari
         int pageSize = VarsayilanSayfaBoyutu)
     {
         if (page < 1 || pageSize is < 1 or > AzamiSayfaBoyutu ||
+            (page - 1L) * pageSize > int.MaxValue ||
             (turu is not null && !TuruCoz(turu, out _)))
         {
             return HataYaniti.Dogrulama(baglam);
@@ -133,7 +135,8 @@ internal static class PosUclari
         int page = 1,
         int pageSize = VarsayilanSayfaBoyutu)
     {
-        if (page < 1 || pageSize is < 1 or > AzamiSayfaBoyutu)
+        if (page < 1 || pageSize is < 1 or > AzamiSayfaBoyutu ||
+            (page - 1L) * pageSize > int.MaxValue)
         {
             return HataYaniti.Dogrulama(baglam);
         }

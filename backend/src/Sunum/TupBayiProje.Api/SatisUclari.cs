@@ -49,6 +49,7 @@ internal static class SatisUclari
         int pageSize = VarsayilanSayfaBoyutu)
     {
         if (page < 1 || pageSize is < 1 or > AzamiSayfaBoyutu ||
+            (page - 1L) * pageSize > int.MaxValue ||
             (durum is not null && !DurumCoz(durum, out _)))
         {
             return HataYaniti.Dogrulama(baglam);

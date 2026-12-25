@@ -46,6 +46,7 @@
 | — | TBP-96 düz., 78, 187, 192, 193 | Tenant ana verisi: boş tenant'tan ilk satışa — **TASLAK**, paket onayı bekliyor; plan: `tenant-ana-verisi-plan.md` | paket başına planda |
 | — | TBP-36 | Synthetic quality runner — **DONE** (PR #23, `ce419d4`; 4 karar spec'e işlendi) | bağımsız |
 | — | TBP-269 | Kanıtlı hafıza — **DONE** (PR #49; AC-1/AC-7 açık, TBP-38+Jira gerek) | bağımsız |
+| — | TBP-274 | Sayfa numarası taşması: `(page - 1) * pageSize` int sınırını aşınca 400 `VALIDATION_FAILED` (tup-turleri, stok-lokasyonlar, kasalar, satislar, musteriler, cari-hareketler); geçerli istekler ve sözleşme değişmez — **REVIEW**, risk LOW | bağımsız |
 
 ## Kapanan sorular (2026-12-11 insan kararları)
 

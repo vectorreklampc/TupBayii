@@ -557,6 +557,51 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         await HataDogrulaAsync(gecersizSayfa, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
     }
 
+    // TBP-274: atlama int sinirini asarsa negatif offset 500, sarma ise
+    // sessizce yanlis sayfa uretirdi.
+    [Theory]
+    [InlineData("/api/v1/tup-turleri", 2147483647)]
+    [InlineData("/api/v1/tup-turleri", 42949674)]
+    [InlineData("/api/v1/stok-lokasyonlar", 2147483647)]
+    [InlineData("/api/v1/stok-lokasyonlar", 42949674)]
+    [InlineData(KasalarYolu, 2147483647)]
+    [InlineData(KasalarYolu, 42949674)]
+    [InlineData(SatislarYolu, 2147483647)]
+    [InlineData(SatislarYolu, 42949674)]
+    public async Task Listeleme_AtlamaIntSiniriniAsarsa_400(string yol, int sayfa)
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        await ortam.SatisFiksturuKurAsync();
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Get, $"{yol}?page={sayfa}&pageSize=100", belirtec);
+
+        await HataDogrulaAsync(yanit, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+    }
+
+    [Theory]
+    [InlineData("/api/v1/tup-turleri")]
+    [InlineData("/api/v1/stok-lokasyonlar")]
+    [InlineData(KasalarYolu)]
+    [InlineData(SatislarYolu)]
+    public async Task Listeleme_AtlamaSinirindakiSonSayfa_200VeSonrasi400(string yol)
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        await ortam.SatisFiksturuKurAsync();
+
+        // 21474836 * 100 = 2147483600 <= int.MaxValue; bir sonraki sayfa asar.
+        using var sonGecerli = await ortam.IstekAsync(
+            HttpMethod.Get, $"{yol}?page=21474837&pageSize=100", belirtec);
+        Assert.Equal(HttpStatusCode.OK, sonGecerli.StatusCode);
+        Assert.Empty((await GovdeAsync(sonGecerli)).GetProperty("data").EnumerateArray());
+
+        using var ilkGecersiz = await ortam.IstekAsync(
+            HttpMethod.Get, $"{yol}?page=21474838&pageSize=100", belirtec);
+        await HataDogrulaAsync(ilkGecersiz, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+    }
+
     // POS'un izledigi yol: kasaId+subeId yalniz lookup yanitindan alinir
     // ve satis kopru satiri o kasaya yazilir (sozlesme 2.5).
     [Fact]
