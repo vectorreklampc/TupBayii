@@ -3234,3 +3234,55 @@ kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
   dususunu reddedebilir; masaustu bu dosyayi ilk kez kullandigi icin
   yayimlanmis eski surum yoktur.
 - Siradaki is secilmedi.
+
+### WORK_DONE (TASLAK) | TBP-126 duzeltme: satista kalan gecersiz girdi 500'leri 400 | 2026-12-25
+- Dal: claude/lucid-mcclintock-621715. PR #148 ve #156 main'e girince
+  b9077da uzerinde yazildi, sonra 59e19ec uzerine alindi (PR #157 yalniz
+  flutter ve docs/status degistirir).
+- Hata: completeSale ve completeDraftSale su girdilerde 500 INTERNAL_ERROR
+  uretiyordu: bos GUID aracLokasyonId, musteriLokasyonId,
+  fiyatOnayKullaniciId; arac ve musteri lokasyonunun ayni olmasi. Yalniz
+  completeSale'in tasidigi satirlarda ayrica bosIadeMiktari > miktar ve null
+  kalem veya odeme satiri. Domain ve servis bunlari kodsuz
+  ArgumentException ile, null satiri NullReferenceException ile reddediyordu.
+- Degisiklik: denetim yalniz SatisUclari girisinde, hepsi 400
+  VALIDATION_FAILED. SatisServisi, SatisKalemi ve SatisHatasi degismedi;
+  kodsuz ic hata 500 kalir. Taslak olusturmada lokasyon zaten kullanilmaz,
+  bozuk lokasyonlu taslak 201 almaya devam eder (testli).
+- Sozlesme (x-error-codes, davranis degismedi): iki ucun 422 listesine
+  STOK_LOKASYON, STOK_YON, STOK_YETERSIZ; completeSale 422 listesine
+  SATIS_ANAHTAR_REZERVE eklendi. KREDI_LIMIT_ASIMI iki ucta 422'den 409'a
+  tasindi; backend zaten 409 donuyordu. oasdiff bos rapor verdi: degisiklik
+  breaking sayilmiyor. POS kodu HTTP durumundan degil hata kodundan okur.
+  completeSale aciklamasindaki "Is kurali reddi 422 doner" cumlesi kredi
+  limiti icin artik eksik; duzeltmek iki istemciyi yeniden uretmeyi ister,
+  bu ise alinmadi.
+- Insan kararlari (2026-12-25): hepsi 400; dort eksik kod eklenir; test
+  kapsami odakli; iki on is main'e girince baslanir. KREDI_LIMIT_ASIMI
+  tasimasi once kapsam disiydi, kullanici ayni gun baska oturumda ekledi.
+- Kimlikler: INV-STK-005, INV-FIN-003, INV-FIN-004, SOT-SAL-001. Reddedilen
+  istekte satis, cari, kasa ve stok hareketi kaydi yok, aractaki dolu bakiye
+  ayni; /tamamla reddinde kayit Taslak kalir (testli).
+- Test-first kanit: duzeltmeden once yeni 10 testin 8'i kirmizi; her girdi
+  500 dondu, eksik ya da yanlis durumdaki kodlar sozlesme denetiminde
+  goruldu. Bastan yesil olan ikisi mevcut davranisi korur: iade adedi satilan
+  kadar ve bozuk lokasyonlu taslak.
+- Kanit: odakli kapsam, yerel, b9077da uzerinde: SatisApi + SatisVeritabani
+  104/104, Birim 596/596, Mimari 83/83, contracts validate PASS ve npm test
+  54/54, dotnet format temiz, Release build 0 hata 0 uyari.
+  59e19ec uzerinde tekrar: SatisApi 49/49, format ve Release build temiz.
+- Kosulmadi: diger entegrasyon testleri, Flutter, admin-web (PR'da CI'da
+  kosar). Istemciler yeniden uretilmedi; x-error-codes listeleri uretilen
+  koda yansimiyor, CI yeniden uretip fark arar.
+- Davranis farki: tamamlanmis satisin ayni Idempotency-Key ile, lokasyonu
+  bozuk tekrari onceden kayitli satisi donduruyordu, artik 400 alir. Kod
+  okumasi, testi yok.
+- Kapsam disi, onceden var, hala 500 (gecici testle olculdu, test silindi):
+  indirimGerekcesi icinde NUL karakteri (completeSale'de olculdu, /tamamla
+  kod okumasina gore ayni) ve /ters ucunda bos GUID fiyatOnayKullaniciId.
+- Kapsam disi, yalniz kod okumasi: SATIS_DURUM completeSale'in 422 listesinde
+  yazili ama bu uc onu uretemez. GUN_KAPALI iki listede de yok; gun kapatma
+  ucu bugun API'de olmadigi icin tetiklenemez. Taslak anahtari ayni govdeyle
+  tamamlamada kullanilirsa (yalniz Cari odeme) yanit TASLAK donebilir.
+- Rollback: commit revert; migration ve veri degisikligi yok.
+- Siradaki is secilmedi.

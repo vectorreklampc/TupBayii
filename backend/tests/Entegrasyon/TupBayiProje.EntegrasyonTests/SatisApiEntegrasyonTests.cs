@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -1069,6 +1070,182 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         await IzSayilariDogrulaAsync(f, satis: 0, cariHareket: 0);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SatisYazma_GecersizSatirVeyaOnay_400VeIzYok(bool taslak)
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+
+        var istekler = new Dictionary<string, object>
+        {
+            ["null-kalem"] = NullSatirEkle(IadeliSatisIstegi(f, taslak), "kalemler"),
+            ["null-odeme"] = NullSatirEkle(IadeliSatisIstegi(f, taslak), "odemeler"),
+            ["iade-adedi-fazla"] = IadeliSatisIstegi(f, taslak, bosIadeMiktari: 3),
+            ["bos-onay"] = IadeliSatisIstegi(f, taslak, fiyatOnayKullaniciId: Guid.Empty),
+        };
+        await Assert.AllAsync(istekler, async istek =>
+        {
+            using var yanit = await ortam.IstekAsync(
+                HttpMethod.Post, SatislarYolu, belirtec, istek.Value, $"sat-{istek.Key}");
+            await HataDogrulaAsync(yanit, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+        });
+
+        await IzSayilariDogrulaAsync(f, satis: 0, cariHareket: 0);
+    }
+
+    [Fact]
+    public async Task SatisTamamlama_IadeAdediSatilanKadar_KabulEdilir()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec,
+            IadeliSatisIstegi(f, taslak: false, bosIadeMiktari: 2), "sat-iade-esit");
+        Assert.Equal(HttpStatusCode.Created, yanit.StatusCode);
+        Assert.Equal(2, await Ortam.BakiyeAsync(f, f.AracLokasyonId, StokDurumu.Bos));
+    }
+
+    [Fact]
+    public async Task SatisTamamlama_GecersizLokasyon_400VeIzYok()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+
+        await Assert.AllAsync(GecersizLokasyonlar(f), async lokasyon =>
+        {
+            using var yanit = await ortam.IstekAsync(
+                HttpMethod.Post, SatislarYolu, belirtec,
+                IadeliSatisIstegi(
+                    f, taslak: false,
+                    aracLokasyonId: lokasyon.Arac, musteriLokasyonId: lokasyon.Musteri),
+                $"sat-{lokasyon.Ad}");
+            await HataDogrulaAsync(yanit, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+        });
+
+        await IzSayilariDogrulaAsync(f, satis: 0, cariHareket: 0);
+    }
+
+    // Taslak lokasyonu saklamaz ve kullanmaz; denetim yalniz tamamlamanindir.
+    [Fact]
+    public async Task SatisTaslak_GecersizLokasyon_YokSayilir()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+
+        await Assert.AllAsync(GecersizLokasyonlar(f), async lokasyon =>
+        {
+            using var yanit = await ortam.IstekAsync(
+                HttpMethod.Post, SatislarYolu, belirtec,
+                IadeliSatisIstegi(
+                    f, taslak: true,
+                    aracLokasyonId: lokasyon.Arac, musteriLokasyonId: lokasyon.Musteri),
+                $"sat-{lokasyon.Ad}");
+            Assert.Equal(HttpStatusCode.Created, yanit.StatusCode);
+        });
+    }
+
+    [Fact]
+    public async Task TaslakTamamlama_GecersizLokasyonVeyaOnay_400VeTaslakKalir()
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+        using var taslak = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec, IadeliSatisIstegi(f, taslak: true), "sat-taslak");
+        var taslakId = (await GovdeAsync(taslak)).GetProperty("satisId").GetGuid();
+
+        var istekler = GecersizLokasyonlar(f)
+            .ToDictionary(l => l.Ad, l => TamamlamaIstegi(f, l.Arac, l.Musteri));
+        istekler["bos-onay"] = TamamlamaIstegi(f, fiyatOnayKullaniciId: Guid.Empty);
+        await Assert.AllAsync(istekler, async istek =>
+        {
+            using var yanit = await ortam.IstekAsync(
+                HttpMethod.Post, $"{SatislarYolu}/{taslakId}/tamamla", belirtec,
+                istek.Value, $"tamamla-{istek.Key}");
+            await HataDogrulaAsync(yanit, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+        });
+
+        await IzSayilariDogrulaAsync(f, satis: 1, cariHareket: 0);
+        Assert.Equal(
+            "Taslak",
+            await TekDegerSorAsync(f.TenantDize, $"SELECT durum FROM tup.satis WHERE id = '{taslakId}'"));
+    }
+
+    // Istemci durum + kod ciftini contract'tan okur; donen cift iki ucta da
+    // orada yazili olmali.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SatisTamamlama_StokVeKrediReddi_SozlesmedekiKodVeIzYok(bool taslaktan)
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync(krediLimiti: 100m);
+
+        var retler = new (string Kod, HttpStatusCode Durum, object Satis, object Tamamlama)[]
+        {
+            ("STOK_LOKASYON", HttpStatusCode.UnprocessableEntity,
+                SatisIstegi(f, taslak: taslaktan, aracLokasyonId: f.TupTuruId),
+                TamamlamaIstegi(f, f.TupTuruId)),
+            ("STOK_YON", HttpStatusCode.UnprocessableEntity,
+                SatisIstegi(f, taslak: taslaktan, aracLokasyonId: f.DepoLokasyonId),
+                TamamlamaIstegi(f, f.DepoLokasyonId)),
+            ("STOK_YETERSIZ", HttpStatusCode.UnprocessableEntity,
+                SatisIstegi(f, miktar: 99, odemeTutari: "49500.00", taslak: taslaktan),
+                TamamlamaIstegi(f)),
+            ("KREDI_LIMIT_ASIMI", HttpStatusCode.Conflict,
+                SatisIstegi(f, odemeTuru: "CARI", taslak: taslaktan),
+                TamamlamaIstegi(f)),
+        };
+        await Assert.AllAsync(retler, async ret =>
+        {
+            var yol = SatislarYolu;
+            var govde = ret.Satis;
+            if (taslaktan)
+            {
+                using var taslak = await ortam.IstekAsync(
+                    HttpMethod.Post, SatislarYolu, belirtec, ret.Satis, $"taslak-{ret.Kod}");
+                Assert.Equal(HttpStatusCode.Created, taslak.StatusCode);
+                yol = $"{SatislarYolu}/{(await GovdeAsync(taslak)).GetProperty("satisId").GetGuid()}/tamamla";
+                govde = ret.Tamamlama;
+            }
+
+            using var yanit = await ortam.IstekAsync(
+                HttpMethod.Post, yol, belirtec, govde, $"sat-{ret.Kod}");
+            await HataDogrulaAsync(yanit, ret.Durum, ret.Kod);
+            SozlesmeSemasi.HataKoduBeyanliOlmali(
+                taslaktan ? "completeDraftSale" : "completeSale", ret.Durum, ret.Kod);
+        });
+
+        await IzSayilariDogrulaAsync(f, satis: taslaktan ? retler.Length : 0, cariHareket: 0);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SatisYazma_RezerveAnahtar_SozlesmedekiKodVeIzYok(bool taslak)
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("pos.kasiyer");
+        var f = await ortam.SatisFiksturuKurAsync();
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Post, SatislarYolu, belirtec,
+            SatisIstegi(f, taslak: taslak), $"satis-ters:{Guid.CreateVersion7()}");
+        await HataDogrulaAsync(yanit, HttpStatusCode.UnprocessableEntity, "SATIS_ANAHTAR_REZERVE");
+        SozlesmeSemasi.HataKoduBeyanliOlmali(
+            "completeSale", HttpStatusCode.UnprocessableEntity, "SATIS_ANAHTAR_REZERVE");
+
+        await IzSayilariDogrulaAsync(f, satis: 0, cariHareket: 0);
+    }
+
     // ---------------- ortam ----------------
 
     // Satis reddinin tenant DB'de iz birakmadigini dogrular: kasa bos,
@@ -1129,12 +1306,16 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
         Guid? musteriId = null,
         Guid? tupTuruId = null,
         int? bosIadeMiktari = 1,
-        Guid? iadeTupTuruId = null) => new
+        Guid? iadeTupTuruId = null,
+        Guid? aracLokasyonId = null,
+        Guid? musteriLokasyonId = null,
+        Guid? fiyatOnayKullaniciId = null) => new
         {
             taslak,
             musteriId = musteriId ?? f.MusteriId,
-            aracLokasyonId = f.AracLokasyonId,
-            musteriLokasyonId = f.MusteriLokasyonId,
+            aracLokasyonId = aracLokasyonId ?? f.AracLokasyonId,
+            musteriLokasyonId = musteriLokasyonId ?? f.MusteriLokasyonId,
+            fiyatOnayKullaniciId,
             kasaId = f.KasaId,
             subeId = f.SubeId,
             kalemler = new[]
@@ -1151,13 +1332,42 @@ public sealed class SatisApiEntegrasyonTests(PostgreSqlKonteyneri postgreSql)
             odemeler = new[] { new { odemeTuru = "NAKIT", tutar = Para("1000.00") } },
         };
 
+    // Govdenin sonuna null satir ekler; anonim tip dizisi null tasiyamaz.
+    private static JsonNode NullSatirEkle(object istek, string liste)
+    {
+        var govde = JsonSerializer.SerializeToNode(istek)!;
+        govde[liste]!.AsArray().Add((JsonNode?)null);
+        return govde;
+    }
+
+    private static (string Ad, Guid Arac, Guid Musteri)[] GecersizLokasyonlar(SatisFiksturu f) =>
+    [
+        ("bos-arac", Guid.Empty, f.MusteriLokasyonId),
+        ("bos-musteri", f.AracLokasyonId, Guid.Empty),
+        ("ayni-lokasyon", f.AracLokasyonId, f.AracLokasyonId),
+    ];
+
+    private static object TamamlamaIstegi(
+        SatisFiksturu f,
+        Guid? aracLokasyonId = null,
+        Guid? musteriLokasyonId = null,
+        Guid? fiyatOnayKullaniciId = null) => new
+        {
+            aracLokasyonId = aracLokasyonId ?? f.AracLokasyonId,
+            musteriLokasyonId = musteriLokasyonId ?? f.MusteriLokasyonId,
+            fiyatOnayKullaniciId,
+            kasaId = f.KasaId,
+            subeId = f.SubeId,
+        };
+
     private static object SatisIstegi(
         SatisFiksturu f, int miktar = 2,
-        string odemeTuru = "NAKIT", string odemeTutari = "1000.00") => new
+        string odemeTuru = "NAKIT", string odemeTutari = "1000.00",
+        bool taslak = false, Guid? aracLokasyonId = null) => new
         {
-            taslak = false,
+            taslak,
             musteriId = f.MusteriId,
-            aracLokasyonId = f.AracLokasyonId,
+            aracLokasyonId = aracLokasyonId ?? f.AracLokasyonId,
             musteriLokasyonId = f.MusteriLokasyonId,
             kasaId = f.KasaId,
             subeId = f.SubeId,
