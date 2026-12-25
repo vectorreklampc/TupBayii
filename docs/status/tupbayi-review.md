@@ -1203,12 +1203,13 @@ acildi.
 - Dogrulanamadi: canli Jira, OpenBao'nun canli policy'si, uretimde tenant olup
   olmadigi.
 
-### REVIEW (TASLAK) | TBP-162: POS gonderim oncesi kayit | 2026-12-25 | BEKLIYOR
+### REVIEW | TBP-162: POS gonderim oncesi kayit | 2026-12-25 | ACCEPTED
 - Kapsam: `tup_database` bekleyen gonderim tablosu/deposu ve v6 migration,
   `tup_desktop` gonderim akisi ve "Sonucu bilinmeyen satış" karti.
-- Reviewer: bagimsiz subagent, 2 tur. 1. tur REQUEST_CHANGES, 2. tur ACCEPTED'a
-  uygun. 2. turdan sonraki duzeltmeler ve PR #155 ile birlestirme ayrica
-  incelenmedi, testle kanitli.
+- Reviewer: bagimsiz subagent, 3 tur. 1. tur REQUEST_CHANGES, 2. ve 3. tur
+  ACCEPTED'a uygun. 3. tur `b4ea787` uzerinde yapildi: 2. tur duzeltmelerini ve
+  PR #155 ile birlestirmeyi kapsar. Sonraki #156 birlestirmesinde (6a83536)
+  cakisma yalniz docs/status kayitlarindaydi; `flutter/` agaci ayni kaldi.
 - 1. tur (hepsi giderildi, testler once kirmizi): reddedilen ve yerelde
   silinemeyen kayit hem formda hem kartta kalip iki anahtarla iki kez
   gonderilebiliyordu; sunucuda iptal edilmis satis "Satış tamamlandı"
@@ -1224,5 +1225,17 @@ acildi.
   satisi kilitler.
 - Reviewer 1. tur duzeltmelerini tek tek geri aldi; kapali ekran yazim hatasi
   disinda hepsinde ilgili test dustu, onun testi sonradan eklendi.
-- Merge ve CI sonucu olmadan ACCEPTED yazilmaz.
-- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.
+- 3. tur (engelleyici yok): (a) yeniden gonderimin sonradan secilen kasadan
+  etkilenmedigini kanitlayan test yoktu; (b) yeniden gonderimde kasa reddi
+  "başka bir kasa seçin" diyordu; (c) tup turu, lokasyon veya kasa listesi
+  yuklenemezse bekleyen kart gorunmuyor. (a) ve (b) asagidaki kapanis
+  duzeltmesinde giderildi, (c) handoff'ta acik risk.
+- CI (2026-12-25): PR #157, 6/6 (6a83536); merge 59e19ec, main CI yesil.
+- Kapanis duzeltmesi (bu kayitla ayni PR; merge ve CI sonucu burada yok):
+  bagimsiz subagent incelemesi ACCEPTED'a uygun, engelleyici yok; reviewer
+  yalniz kod okudu, test kosmadi. LOW 1: mesaj cikis yolunu soylemiyordu ->
+  "satış yoksa kaydı kapatıp baştan girin" eklendi (test once kirmizi; bu metin
+  incelemeden sonra yazildi). LOW 2, onceden var, acik: ilk gonderim kasa
+  yuzunden reddedilir ve yerel silme de basarisiz olursa kartin yaninda ilk
+  gonderimin mesaji kalir; yeniden gonderimde dogru mesaj cikar.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi.
