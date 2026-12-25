@@ -1103,3 +1103,29 @@ acildi.
 - Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi. Ilk turda kacan
   mutasyonlar yeni testlerle yakalaniyor.
 - CI (2026-12-25): PR #151, 6/6 (9d9f735); merge 38e6261, main CI yesil.
+
+### REVIEW (TASLAK) | TBP-126 / TBP-102 duzeltme: gecersiz tutar degeri 400 | 2026-12-24 | BEKLIYOR
+- Kapsam: SatisUclari giris kurallari, TenantUcYardimcilari ust siniri ve
+  22003 yaniti, MusteriCariUclari cari hareket yolu, SatisApi /
+  MusteriCariApi / ParaTutariBicim testleri.
+- Reviewer: iki tur, iki ayri bagimsiz subagent, statik okuma (test
+  kosmadilar). 1. tur: P1 yok, P2 bir, P3 bes baslik. 2. tur
+  (aacc889..cbf5020): P1/P2 yok, P3 dort, test boslugu iki.
+- P2 (gerekcesiz indirim hala 500) giderildi, test-first.
+- Giderilen P3: /tamamla indirim degeri testi, 22003 icin uyari logu, ic
+  hatanin 500 kaldiginin testi, eskimis test yorumu.
+- Acik P3: tutar disi gecersiz girdiler, tasan ters kayit ve birikimli
+  toplam dolunca gecerli isteklerin reddi; rapor_satis_gun ve kasa
+  toplamlarinin tasmasi ayrica testli degil. Ayrinti handoff kaydinda.
+- 2. turun P3'leri giderildi: uyari loguna tenantId (test-first), indirim
+  kuralinin kaynagini yanlis gosteren yorum, handoff'taki kod degisikligi
+  listesi ve 12/12 kaniti. /tamamla'da gecerli indirim testi eklendi.
+- 2. turdan acik kalan test boslugu: tutar disi veritabani hatasinin 500
+  kaldigi yalniz completeSale'de testli; completeDraftSale ve cari hareket
+  ayni suzgeci kullanir.
+- 2. turda bulunan, onceden var olan: /tamamla'da tutarsiz gonderilen
+  indirimGerekcesi sessizce yok sayilir; sifir indirimde 200 karakteri asan
+  gerekce kabul edilir (sozlesme maxLength 200). Duzeltilmedi.
+- 2. turdan sonraki duzeltmeler ayrica incelenmedi.
+- ACCEPTED icin acik kapi: PR #148 CI'da tam entegrasyon paketi.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE taslagi.
