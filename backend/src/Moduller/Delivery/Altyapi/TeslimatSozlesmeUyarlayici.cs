@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using TupBayiProje.Moduller.Delivery.Domain;
@@ -261,6 +262,21 @@ public sealed class TeslimatSozlesmeUyarlayici(DogrulanmisTenantBaglami tenantBa
         // neden DENEME_NEDEN, Yolda disi deneme DENEME_DURUM ret verir.
         deneme.BasarisizBildir(nedenKodu, notMetni, simdi);
         await baglam.SaveChangesAsync(iptal);
+
+        // TBP-185: olay ayni transaction'da yazilir. Replay yukarida
+        // dondugu icin deneme basina tek olay olusur.
+        var messageId = Guid.CreateVersion7();
+        var correlationId = Activity.Current?.TraceId.ToString() ?? messageId.ToString();
+        var causationId = $"deneme:{deneme.Id}";
+        await baglam.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO tup.teslimat_olay (message_id, isletme_id, olay_adi,
+                schema_revision, correlation_id, causation_id, kaynak_id,
+                kaynak_version, olustugu_zaman)
+            VALUES ({messageId}, {isletmeId}, 'DeliveryAttemptFailed', 1,
+                {correlationId}, {causationId}, {teslimat.Id}, {deneme.Sira}, {simdi})
+            """,
+            iptal);
         return Ozetle(teslimat);
     }
 

@@ -484,6 +484,21 @@ public sealed class TeslimatRaporApiEntegrasyonTests(PostgreSqlKonteyneri postgr
         await using var ortam = await OrtamOlusturAsync();
         var hazirlik = await ortam.YeniTenantAsync(OncekiSurum);
         var sahne = await ortam.SahneKurAsync(hazirlik);
+
+        // TBP-185: gecmis veriyi bugunku kod uretir ve olay tablosuna yazar.
+        // Yalniz o tablo onceden kurulur; adim asagida tekrar uygulanir.
+        await using (var baglanti = new NpgsqlConnection(sahne.Dize))
+        {
+            await baglanti.OpenAsync();
+            foreach (var sql in TumAdimlar
+                .Single(a => a.SurumId == DeliveryMigrationAdimlari.TeslimatOlaySurumu)
+                .SqlKomutlari)
+            {
+                await using var komut = new NpgsqlCommand(sql, baglanti);
+                await komut.ExecuteNonQueryAsync();
+            }
+        }
+
         await DoluVeriKurAsync(sahne);
 
         await new SqlTenantMigrationUygulayici(TumAdimlar).UygulaAsync(sahne.Dize, SonSurum);

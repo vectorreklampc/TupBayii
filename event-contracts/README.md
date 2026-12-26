@@ -12,6 +12,8 @@ Kayıt defterinin giriş noktası [`registry.json`](registry.json) dosyasıdır.
 - `CylinderTransferred`
 - `CollectionPosted`
 
+Sonradan eklenenlerle birlikte tam liste `registry.json` dosyasındadır.
+
 Olay adı revision eki taşımaz. `SaleCompleted.v1`, `SaleCompletedV2` ve
 `SaleCompleted_v1` gibi adlar yasaktır; revision yalnız
 registry ve schema içindeki `SchemaRevision` metadata'sıyla temsil edilir.

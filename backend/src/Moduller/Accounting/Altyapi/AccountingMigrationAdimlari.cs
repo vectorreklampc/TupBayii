@@ -39,6 +39,8 @@ public static class AccountingMigrationAdimlari
     // satir orijinalini gun sonu kirilimiyla ayni kuralla geri alir.
     public const string RaporKasaNetSurumu = "20261231080000_RaporKasaNetKirilim";
 
+    public const string GunSonuOlaySurumu = "20261231111000_GunSonuOlay";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // TBP-100 / SOT-ACC-001: cari ledger cekirdegi — append-only hareket
@@ -1191,6 +1193,38 @@ public static class AccountingMigrationAdimlari
                 // Onceki surumde yonsuz birikmis satirlar ledger'dan
                 // yeniden uretilir; guard yeni kuralla gecer.
                 "SELECT tup.rapor_kasa_gun_rebuild(i.id) FROM tup.isletme i",
+            ]),
+        // TBP-185: transactional outbox. Kaynak state ile ayni
+        // transaction'da yazilir; yalniz ADR-014 ortak metadata'sini tasir.
+        new TenantMigrationAdimi(
+            GunSonuOlaySurumu,
+            [
+                "CREATE TABLE IF NOT EXISTS tup.gun_sonu_olay (" +
+                "message_id uuid CONSTRAINT pk_gun_sonu_olay PRIMARY KEY, " +
+                "isletme_id uuid NOT NULL, " +
+                "olay_adi varchar(80) NOT NULL, " +
+                "schema_revision integer NOT NULL, " +
+                "correlation_id varchar(100) NOT NULL, " +
+                "causation_id varchar(100) NOT NULL, " +
+                "kaynak_id uuid NOT NULL, " +
+                "kaynak_version integer NOT NULL, " +
+                "olustugu_zaman timestamptz NOT NULL, " +
+                "CONSTRAINT ck_gun_sonu_olay_id_v7 CHECK (uuid_extract_version(message_id) = 7), " +
+                "CONSTRAINT ck_gun_sonu_olay_surum CHECK (schema_revision >= 1 AND kaynak_version >= 1), " +
+                "CONSTRAINT fk_gun_sonu_olay_isletme FOREIGN KEY (isletme_id) " +
+                "REFERENCES tup.isletme (id), " +
+                "CONSTRAINT ux_gun_sonu_olay_kaynak " +
+                "UNIQUE (isletme_id, olay_adi, kaynak_id, kaynak_version))",
+
+                "DROP TRIGGER IF EXISTS trg_gun_sonu_olay_append_only ON tup.gun_sonu_olay",
+
+                "CREATE TRIGGER trg_gun_sonu_olay_append_only BEFORE UPDATE OR DELETE " +
+                "ON tup.gun_sonu_olay FOR EACH ROW EXECUTE FUNCTION tup.append_only_engelle()",
+
+                "DROP TRIGGER IF EXISTS trg_gun_sonu_olay_truncate ON tup.gun_sonu_olay",
+
+                "CREATE TRIGGER trg_gun_sonu_olay_truncate BEFORE TRUNCATE " +
+                "ON tup.gun_sonu_olay FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
             ]),
     ];
 }

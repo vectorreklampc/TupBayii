@@ -1357,3 +1357,17 @@ acildi.
   deneme); kullanici karari geregi alt ajan incelemesi gecerli.
 - CI (2026-12-25): PR #166, 6/6 (3aabbe8); merge 0fb7615, main CI 6/6.
 - Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi.
+
+### REVIEW | TBP-185 (1/2): olay altyapisi | 2026-12-26 | ACCEPTED
+- Reviewer: bagimsiz subagent, 1 tur, kod okumasiyla; test kosturmadi.
+  Engelleyici bulgu yok.
+- LOW-MEDIUM (giderildi): yeni denemenin yeni olay urettigi sinanmiyordu;
+  `GorevBasarisizBildirAsync_DenemeBasinaTekOlayYazar` ikinci denemeyi de
+  dogrular.
+- LOW (belgelendi): migration uygulanmamis tenant'ta akis 42P01 verir; yayin
+  sirasi handoff'ta.
+- 2/2'ye tasinan kisitlar: watermark okuma yok, tuketim durumu ayri tabloda,
+  retention temizligi append-only trigger karari ister.
+- Inceleme sonrasi test duzeltmesi ayrica incelenmedi, testle kanitli.
+- Codex PR incelemesi ve CI: PR acilinca.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi.
