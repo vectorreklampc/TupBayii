@@ -1407,3 +1407,16 @@ acildi.
   (Backend 10m58s, Flutter 5m24s, Admin Web 54s, OpenAPI 12s,
   event-contracts 10s, Factory 11s). Satir kapandi.
 - Kanit: tupbayi-handoff.md WORK_DONE (TBP-185 2/2).
+
+### CHANGE_REQUEST | TBP-96 duz. + TBP-78 dar: kapali fazlara is ekleme | 2026-12-30 | INSAN KARARI
+- Karar veren: kullanici (secenekli soru: "Change-request kaydi" secildi).
+- Konu: Tenant ana verisi zinciri (todo.md TASLAK satiri -> paket listesi
+  onayli) icinde Paket A (TBP-96 duzeltme, musteri stok lokasyonu) ve Paket B
+  (TBP-78 dar dilim, Yonetici rolu), kapilari kapanmis fazlara is ekliyor:
+  A -> P07, B -> P06'ya ertelenmis P05 isi.
+- DAG politikasi secenegi: kapi yeniden acilmadi; insan karariyla bu
+  change-request kaydi yeterli sayildi (plan
+  `docs/status/tasks/tenant-ana-verisi-plan.md` §4).
+- Kapsam notu: Paket onayi paket listesi icindir; her paket kendi basina
+  planin kabul kriterleriyle yapilir ve ayri PR/review gecirir. Acik sorular
+  A1-A8 plan §6'da duruyor; Paket A'nin baslamasi icin engel yok.

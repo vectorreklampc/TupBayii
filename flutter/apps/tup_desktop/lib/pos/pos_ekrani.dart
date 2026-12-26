@@ -341,6 +341,21 @@ class _PosEkraniState extends State<PosEkrani> {
       _musteriAdaylari = const [];
       _cariOzet = null;
     });
+    // TBP-96 duzeltme: ekran acikken baska istemciden eklenen musterinin
+    // lokasyonu ilk yukleme listesinde yoktur; secimde bir kez tazelenir.
+    if (!_musteriLokasyonlar.any((l) => l.musteriId == musteri.musteriId)) {
+      try {
+        final lokasyonlar = await _tumLokasyonlar();
+        if (!mounted || _musteri?.musteriId != musteri.musteriId) return;
+        setState(() {
+          _musteriLokasyonlar = lokasyonlar
+              .where((l) => l.turu == StokLokasyonTuru.MUSTERI)
+              .toList();
+        });
+      } on DioException {
+        // Liste tazelenemedi; satis dogrulamasi mevcut mesaji gosterir.
+      }
+    }
     try {
       final yanit = await widget.api.getCustomerCariOzet(
         musteriId: musteri.musteriId,

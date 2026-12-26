@@ -1,11 +1,13 @@
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using TupBayiProje.Moduller.Accounting.Altyapi;
 using TupBayiProje.Moduller.Accounting.Domain;
 using TupBayiProje.Moduller.Customers.Altyapi;
 using TupBayiProje.Moduller.Customers.Domain;
+using TupBayiProje.Moduller.Inventory.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
 using TupBayiProje.Moduller.TenantOperations.Altyapi;
@@ -116,10 +118,24 @@ internal static class MusteriCariUclari
             return HataYaniti.Dogrulama(baglam);
         }
 
+        // TBP-96 duzeltme / K4: musteri ve Inventory'nin sahip oldugu
+        // stok lokasyonu tek transaction'da yazilir — lokasyon yazimi
+        // basarisiz olursa musteri de kalmaz (satilamayan musteri olusmaz).
+        await using var transaction = await db.Database
+            .BeginTransactionAsync(baglam.RequestAborted);
+
         db.Musteriler.Add(musteri);
         try
         {
             await db.SaveChangesAsync(baglam.RequestAborted);
+            await new StokLokasyonYazmaUyarlayici(tenantBaglami).MusteriLokasyonuAcAsync(
+                kaynak.Baglanti,
+                transaction.GetDbTransaction(),
+                isletmeId,
+                musteri.Id,
+                saat.GetUtcNow(),
+                baglam.RequestAborted);
+            await transaction.CommitAsync(baglam.RequestAborted);
         }
         catch (DbUpdateException ex) when (TekilIhlaliMi(ex, "ux_musteri_isletme_telefon"))
         {
