@@ -1420,3 +1420,20 @@ acildi.
 - Kapsam notu: Paket onayi paket listesi icindir; her paket kendi basina
   planin kabul kriterleriyle yapilir ve ayri PR/review gecirir. Acik sorular
   A1-A8 plan §6'da duruyor; Paket A'nin baslamasi icin engel yok.
+
+### ACCEPTED | TBP-96 duzeltme (Paket A): musteri stok lokasyonu | 2026-12-30
+- Dal feature/tbp-96-musteri-lokasyonu, commit e4d148f; bagimsiz
+  inceleme (subagent): P1 yok.
+- Dogrulanan: musteri+lokasyon tek transaction (atomiklik testiyle);
+  cakisma DB constraint'iyle (ux_musteri_isletme_telefon,
+  ux_lokasyon_musteri_aktif; check-then-act yok); uyarlayici EF enlist +
+  baglanti kimlik kontrolu; backfill yalniz aktif+lokasyonsuz musteri,
+  uuidv7+ck_lokasyon_id_v7, ikinci kosu no-op; POS secimde tek refetch +
+  stale-write korumasi.
+- P2 (sonraki paket, plan A4 ile ortusur): PasiflestirAsync musterinin
+  stok_lokasyon kaydini pasiflestirmiyor — pasif musterinin lokasyonu
+  aktif ve listede gorunur kalir.
+- P3: Isletmeler.SingleAsync tx disinda (tek-isletme modelinde dusuk
+  risk); POS lokasyon fetch hatasi jenerik mesaja dusuyor; uyarlayici
+  endpoint'te manuel new (mevcut emsal kalip); API-seviyesi paralel
+  createCustomer race testi yok (servis seviyesinde kapsaniyor).
