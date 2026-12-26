@@ -58,6 +58,9 @@ operatörüdür (A1).
 | K3 | Yetki | Önce TBP-78'den dar "Yönetici" rolü; ilk kurulumu yapan Yönetici olur | Uçlar baştan kapalı doğar | TBP-78'in tamamı; geçici olarak her oturum |
 | K4 | Müşteri lokasyonu | Müşteriyle aynı transaction'da, Inventory sözleşmesiyle | Satış akışı aynı kalıbı kullanıyor; satılamayan müşteri oluşmaz | İlk satışta; olayla sonradan |
 | K5 | Mevcut müşteriler | Tenant migration adımıyla tamamlanır | Tek seferlik, her tenant'ta aynı sonuç | Yapılmasın |
+| K6 | A1 ilk SaaS operatörü | Bootstrap seed adımı: env'den ilk operatör eposta+parola, yalnız hiç operatör yoksa yazar | Üretimde kod var, tekrarlanabilir, elle SQL yok | Admin-web self-service; elle kayıt |
+| K7 | A2 geçici parola geçerliliği | 24 saat; süresi dolarsa operatör yeni geçici parola üretir | Kriter 8 zaten yenilemeyi kapsıyor | 72 saat; ilk kullanıma kadar |
+| K8 | A6 runtime rolü + OpenBao secret | Provisioning arka plan işi yazar; yönetim bağlantısı yalnız iş içinde kullanılır | Kriter 3 (artık kalmama) tek yerde sağlanır | Ayrı yetkili süreç |
 | K6 | İlk kullanıcı | SaaS operatörü açar; geçici parola bir kez görünür, ilk girişte değişir | Mevcut giriş ve parola uçları yeter. Bedeli: operatör ilk girişe kadar parolayı bilir | Tek kullanımlık kurulum kodu |
 | K7 | Başlangıç stoğu | Açılış sayımıyla (`SayimFarkDuzeltme`) | Servis hazır, gerçek miktar girilir, sahte alım kaydı oluşmaz | Tedarikçi kabulü + araç yükleme |
 | K8 | Müşterisiz perakende satış | İleride desteklenecek, ayrı spec | Stok modeli kararı ister, ilk satışı engellemez | Hiç desteklenmesin; bu pakete dahil |
@@ -224,8 +227,9 @@ Kabul kriterleri:
    plaka ve geçersiz plaka veya kapasite kararlı hata döner; kısmi kayıt kalmaz.
 8. Yeni kasa ve araç, POS'un mevcut listelerinde görünür.
 
-**Tasarım gerekli:** Evet, sihirbaz için onaylı Figma tasarımı yok (A3). Uçlar
-tasarımı beklemeden yapılabilir.
+**Tasarım gerekli:** Evet, sihirbaz için onaylı tasarım yok (A3). Tasarım
+aracı artık Google Stitch — Figma'dan alım yapılmıyor (2026-12-30 kullanıcı
+kararı). Uçlar tasarımı beklemeden yapılabilir.
 
 ### Paket E — TBP-193 ilk dilim: tüp türü ve açılış stoğu
 
@@ -270,12 +274,12 @@ Kabul kriterleri:
 
 | # | Soru | Neyi durdurur |
 |---|---|---|
-| A1 | İlk SaaS operatörünü kim, nasıl açar? Üretimde bunu yapan kod yok | C |
-| A2 | Geçici parolanın geçerlilik süresi ne olmalı? | C |
-| A3 | Kurulum sihirbazı hangi istemcide olacak, Figma tasarımını kim onaylayacak? | D'nin ekranı |
+| A1 | İlk SaaS operatörünü kim, nasıl açar? Üretimde bunu yapan kod yok | C — **yanıtlandı (K6)** |
+| A2 | Geçici parolanın geçerlilik süresi ne olmalı? | C — **yanıtlandı (K7: 24 saat)** |
+| A3 | Kurulum sihirbazı hangi istemcide olacak, Stitch tasarımını kim onaylayacak? | D'nin ekranı |
 | A4 | Stoklu depo, açık vardiyalı kasa veya görevdeki araç pasifleştirilebilir mi? | Yönetim uçlarında pasifleştirme |
 | A5 | Tenant iş olaylarının audit hedefi TBP-202'yi (P16) bekliyor. D ve E öncesinde karar öne mi alınır, erteleme mi kabul edilir? | D ve E'nin `INV-AUD-001` kanıtı |
-| A6 | Runtime rolünü ve OpenBao secret'ını kim yazar: uygulamanın arka plan işi mi, ayrı yetkili operatör süreci mi? Arka plan işi yönetim bağlantısını nereden alır? | C |
+| A6 | Runtime rolünü ve OpenBao secret'ını kim yazar: uygulamanın arka plan işi mi, ayrı yetkili operatör süreci mi? Arka plan işi yönetim bağlantısını nereden alır? | C — **yanıtlandı (K8: arka plan işi)** |
 | A7 | İşletme kaydı zaten olan tenant'ın ilk Yöneticisi nasıl atanır? Rolü yalnız ilk kurulum yazıyor ve bu tenant'ta kurulum reddedilir. Böyle bir tenant yoksa bu da kayda geçmeli | D |
 | A8 | Sayım kaydedildikten sonra, uygulanmadan önce bakiye değişirse sayım reddedilir mi, yeniden mi hesaplanır? | E |
 

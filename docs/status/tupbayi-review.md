@@ -1443,3 +1443,49 @@ acildi.
   (run 51966047084, backend tam suit dahil). Codex review `f2abd90`
   uzerinde completed, bulgu yok.
 - Merge-sonrasi main CI 6/6 yesil (run 51967827617, 21b2808).
+
+### ACCEPTED | TBP-187 dilim 1 (Paket C): provisioning arka plan isi | 2026-12-30
+- Dal feature/tbp-187-provisioning; bagimsiz inceleme: kullanici talimatiyla
+  Codex/subagent kullanilmadi, diff ana ajan tarafindan satir satir okundu.
+- Dogrulanan: claim SKIP LOCKED + domain transition disi raw UPDATE emsali
+  (tenant_migration_isi ile ayni kalip); fiziksel adimlar sirali ve idempotent
+  (DB/sema IF NOT EXISTS, rol IF NOT EXISTS + ALTER PASSWORD, secret overwrite,
+  migration isi WHERE NOT EXISTS + ix_tenant_migration_isi_tenant_canli);
+  runtime rol NOSUPERUSER/NOCREATEDB/NOCREATEROLE/NOREPLICATION/NOBYPASSRLS,
+  PUBLIC CONNECT revoke + role-ozgu CONNECT, tup sema USAGE/DML/EXECUTE +
+  yonetim rolune default privileges; parola yalniz ALTER ROLE literal'inde
+  (escape'li), log/audit/exception'a tasinmaz; OpenBao yazici okuyucuyla ayni
+  TLS/pinli-CA/AppRole sinifi, secret ref tenants/{id}/db guard'i;
+  HazirMi = Tamamlandi + surum >= hedef; tarayici geride kalanlara is acar.
+- Test kaniti: odakli 7/7, Tenant* 499/499, Entegrasyon tam 1316/1316,
+  Birim 616/616, Mimari 83/83, Release 0/0, format temiz.
+- P2 (dilim 2'ye devredildi): Calisiyor'da kalan provisioning isinin otomatik
+  kurtarmasi yok — claim yalniz Kuyrukta secer; crash sonrasi kurtarma
+  manuel yeniden-dene ile. Adimlar idempotent oldugundan guvenli ama
+  tenant_migration_isi kira-kurtarma emsali (KirasiDolmusIsleriKurtar)
+  provisioning isine de dilim 2'de uygulanmali.
+- P3: OpenBaoOkumaHatasi yazma yolunda da hata tipi (isim okuma-yazma
+  ayrimini karistiriyor, simetrik birakildi); tarayicida eszamanli iki tur
+  unique index'e takilabilir (tur hatasi loglanir, bounded); surum_id
+  string karsilastirma yyyyMMddHHmmss_Ad formatina bagimli (katalog yorumu
+  ile tutarli).
+- Duzeltme: OpenBao yazma hatasi artik PRV_SECRET_HATASI ile isaretleniyor
+  (onceden jenerik PRV_KURULUM_HATASI); test kaniti 7/7.
+- Codex connector (otomatik, reviewer degil) iki bulgu bildirdi; ikisi de
+  bagimsiz dogrulandi ve giderildi:
+  - P1: ayni kullanici_adi tasiyan ikinci tenant, pg_roles varlik kontroluyle
+    ilk tenant'in rolunu sessizce paylasiyor -> ALTER ROLE PASSWORD ilk
+    tenant'in secret'ini bozar + cross-DB grant (INV-TEN ihlali).
+    TenantRuntimeRolKurucu'ya sahiplik savunmasi eklendi: rol varsa ve
+    aclexplode ile baska DB'ye role-ozgu CONNECT grant'i gorulurse
+    kurulum hard-fail (PRV_ROL_CAKISMASI). PUBLIC'ten miras CONNECT
+    sayilmaz; kendi DB'sine grant'li rol idempotent devam eder.
+    Kanit: AyniRolAdiBaskaTenant_IkinciTenantHataliyaDuser (ilk tenant'in
+    parolasi ezilmeden baglanti suruyor).
+  - P2: ix_tenant_migration_isi_tenant_hedef kosulsuz unique; Basarisiz/
+    Tamamlandi isi ayni hedefi tasirken tarayici (ve MigrationIsiAcAsync)
+    NOT EXISTS yalniz canli isi disladigindan INSERT unique violation ->
+    tum bulk rollback + her tur hata. Iki INSERT'e de
+    hedef_surum_id icin NOT EXISTS eklendi. Kanit:
+    BasarisizHedefIsiVar_IkinciIsAcilmazVeHataUretmez.
+- Test kaniti guncellendi: odakli 9/9, Tenant* 501/501, format temiz.

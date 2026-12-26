@@ -70,6 +70,28 @@ public sealed class TenantProvisioningServisi(MasterVeritabaniBaglami baglam, Ti
         return KaydiOlustur(isi);
     }
 
+    // TBP-187 kabul 2: tenant "hazir", provisioning isi Tamamlandi VE hedef surum
+    // registry'ye uygulanmissa sayilir; ikisinden biri eksikse false doner.
+    public async Task<bool> HazirMiAsync(
+        Guid tenantId, string hedefSurumId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(hedefSurumId);
+        var isiTamam = await baglam.Set<TenantProvisioningIsi>().AsNoTracking()
+            .AnyAsync(
+                isi => isi.TenantId == tenantId && isi.Durum == ProvisioningDurumu.Tamamlandi,
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (!isiTamam)
+        {
+            return false;
+        }
+
+        var surum = await baglam.Set<TenantMigrationSurumu>().AsNoTracking()
+            .SingleOrDefaultAsync(kayit => kayit.TenantId == tenantId, cancellationToken)
+            .ConfigureAwait(false);
+        return surum is not null && string.CompareOrdinal(surum.SurumId, hedefSurumId) >= 0;
+    }
+
     private async Task<TenantProvisioningIsi?> IsiGetirAsync(Guid tenantId, CancellationToken cancellationToken) =>
         await baglam.Set<TenantProvisioningIsi>()
             .SingleOrDefaultAsync(isi => isi.TenantId == tenantId, cancellationToken)
