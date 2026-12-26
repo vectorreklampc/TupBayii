@@ -1400,7 +1400,8 @@ acildi.
   DbUpdateConcurrencyException alip 409 BILDIRIM_DURUM_GECERSIZ doner.
   Kanit: EszamanliKullaniciGecisi_EskiyenIstekCakismaAlir,
   Entegrasyon 16/16.
-- CI (2026-12-30): PR #171, 6/6 is yesil (run 51956358340, ad9c534).
+- CI (2026-12-30): PR #171, 6/6 is yesil iki kosu — ad9c534
+  (51956358340) ve Codex-P2 duzeltmeli 9f9ac1b (51958140678).
   1/2'den acik kalan merge-sonrasi main CI satiri bu PR kapsamindadir;
   merge sonrasi main kosusu ayrica izlenecek.
 - Kanit: tupbayi-handoff.md WORK_DONE (TBP-185 2/2).
