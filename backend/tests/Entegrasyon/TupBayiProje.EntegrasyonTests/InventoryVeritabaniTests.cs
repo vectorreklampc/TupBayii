@@ -2,8 +2,10 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using TupBayiProje.Moduller.Customers.Altyapi;
 using TupBayiProje.Moduller.Customers.Domain;
+using TupBayiProje.Moduller.Cylinders.Altyapi;
 using TupBayiProje.Moduller.Inventory.Altyapi;
 using TupBayiProje.Moduller.Inventory.Domain;
+using TupBayiProje.Moduller.Pricing.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Domain;
 using TupBayiProje.Moduller.Tenancy.Sozlesmeler;
@@ -26,6 +28,8 @@ public sealed class InventoryVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     [
         .. TenantOperationsMigrationAdimlari.Adimlar,
         .. CustomersMigrationAdimlari.Adimlar,
+        .. PricingMigrationAdimlari.Adimlar,
+        .. CylindersMigrationAdimlari.Adimlar,
         .. InventoryMigrationAdimlari.Adimlar,
     ];
 
@@ -38,8 +42,11 @@ public sealed class InventoryVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         await uygulayici.UygulaAsync(dize, InventoryMigrationAdimlari.StokLokasyonSurumu);
 
         Assert.True(await TabloVarMiAsync(dize, "stok_lokasyon"));
-        // TenantOps 8 (DepoBilesikAnahtar dahil) + Customers 4 + Inventory 1.
-        Assert.Equal(13, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
+        // Katalogda hedefe kadar (ordinal) tum modul adimlari uygulanir.
+        var beklenen = TumAdimlar.Count(
+            adim => string.CompareOrdinal(
+                adim.SurumId, InventoryMigrationAdimlari.StokLokasyonSurumu) <= 0);
+        Assert.Equal(beklenen, await KayitSayisiAsync(dize, $"tup.{SqlTenantMigrationUygulayici.GecmisTablosu}"));
     }
 
     [Fact]
@@ -185,6 +192,155 @@ public sealed class InventoryVeritabaniTests(PostgreSqlKonteyneri postgreSql)
                 $"('{Guid.CreateVersion7()}', '{isletme.Id}', 'Arac', '{Guid.CreateVersion7()}', " +
                 "now(), now(), now() - interval '1 hour')"));
         Assert.Equal("23514", hata.SqlState);
+    }
+
+    [Fact]
+    public async Task MusteriLokasyonBackfill_AktifLokasyonsuzMusteriyeTekKayit_Idempotent()
+    {
+        // TBP-96 duzeltme kabul 4: onceki surumde aktif olup aktif lokasyonu
+        // olmayan her musteriye lokasyon acilir; pasif musterilere ve mevcut
+        // lokasyonlara dokunulmaz; ikinci kosu no-op.
+        var dize = await postgreSql.BosVeritabaniOlusturAsync();
+        var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
+        await uygulayici.UygulaAsync(dize, InventoryMigrationAdimlari.StokUyumSurumu);
+
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var isletme = await IsletmeKurAsync(dize, tenantBaglami);
+        var lokasyonsuz = await MusteriKurAsync(dize, tenantBaglami, isletme.Id);
+        var lokasyonlu = await MusteriKurAsync(dize, tenantBaglami, isletme.Id);
+        var pasif = Musteri.Olustur(
+            isletme.Id, MusteriTuru.Bireysel, "Pasif Musteri", null, null, Simdi);
+        pasif.Pasiflestir(Simdi.AddMinutes(10));
+        await using (var musteriBaglami = new CustomersTenantVeritabaniBaglami(
+            new DbContextOptionsBuilder<CustomersTenantVeritabaniBaglami>()
+                .UseNpgsql(dize).Options,
+            tenantBaglami))
+        {
+            musteriBaglami.Musteriler.Add(pasif);
+            await musteriBaglami.SaveChangesAsync();
+        }
+
+        var mevcutLokasyon = StokLokasyon.MusteriIcinOlustur(isletme.Id, lokasyonlu.Id, Simdi);
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.StokLokasyonlar.Add(mevcutLokasyon);
+            await baglam.SaveChangesAsync();
+        }
+
+        await uygulayici.UygulaAsync(dize, InventoryMigrationAdimlari.MusteriLokasyonBackfillSurumu);
+
+        Assert.Equal(
+            1,
+            await KayitSayisiAsync(
+                dize,
+                $"tup.stok_lokasyon WHERE musteri_id = '{lokasyonsuz.Id}' " +
+                "AND pasiflestirme_zamani IS NULL"));
+        // Lokasyonlu musteriye ikinci kayit eklenmez; pasife hic yazilmaz.
+        Assert.Equal(
+            1,
+            await KayitSayisiAsync(
+                dize, $"tup.stok_lokasyon WHERE musteri_id = '{lokasyonlu.Id}'"));
+        Assert.Equal(
+            0,
+            await KayitSayisiAsync(
+                dize, $"tup.stok_lokasyon WHERE musteri_id = '{pasif.Id}'"));
+        Assert.Equal(
+            2,
+            await KayitSayisiAsync(dize, "tup.stok_lokasyon"));
+
+        // Ikinci kosu kayit sayisini degistirmez.
+        await uygulayici.UygulaAsync(dize, InventoryMigrationAdimlari.MusteriLokasyonBackfillSurumu);
+        Assert.Equal(
+            2,
+            await KayitSayisiAsync(dize, "tup.stok_lokasyon"));
+    }
+
+    [Fact]
+    public async Task MusteriLokasyonuAcAsync_CagiranTransactioninaKatilir_IkinciAktifReddedilir()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var isletme = await IsletmeKurAsync(dize, tenantBaglami);
+        var musteri = await MusteriKurAsync(dize, tenantBaglami, isletme.Id);
+        var uyarlayici = new StokLokasyonYazmaUyarlayici(tenantBaglami);
+
+        await using var baglanti = new NpgsqlConnection(dize);
+        await baglanti.OpenAsync();
+
+        // Rollback edilen cagiran transaction'i lokasyonu da goturur.
+        await using (var islem = await baglanti.BeginTransactionAsync())
+        {
+            await uyarlayici.MusteriLokasyonuAcAsync(
+                baglanti, islem, isletme.Id, musteri.Id, Simdi);
+            await islem.RollbackAsync();
+        }
+        Assert.Equal(0, await KayitSayisiAsync(dize, "tup.stok_lokasyon"));
+
+        await using (var islem = await baglanti.BeginTransactionAsync())
+        {
+            var lokasyonId = await uyarlayici.MusteriLokasyonuAcAsync(
+                baglanti, islem, isletme.Id, musteri.Id, Simdi);
+            await islem.CommitAsync();
+            Assert.Equal(
+                1,
+                await KayitSayisiAsync(
+                    dize, $"tup.stok_lokasyon WHERE id = '{lokasyonId}'"));
+        }
+
+        // Ayni musterinin ikinci aktif lokasyonu unique ihlaliyle cagirana
+        // duser (check-then-act yok; ux_lokasyon_musteri_aktif).
+        await using (var islem = await baglanti.BeginTransactionAsync())
+        {
+            await Assert.ThrowsAnyAsync<DbUpdateException>(
+                () => uyarlayici.MusteriLokasyonuAcAsync(
+                    baglanti, islem, isletme.Id, musteri.Id, Simdi));
+        }
+    }
+
+    [Fact]
+    public async Task MusteriLokasyonuAcAsync_HataCagiranKaydiniDaRollbackEder()
+    {
+        // TBP-96 duzeltme kabul 2'nin servis tarafi: lokasyon yazimi
+        // basarisiz olursa ayni transaction'daki musteri kaydi da kalmaz.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var isletme = await IsletmeKurAsync(dize, tenantBaglami);
+        var lokasyonlu = await MusteriKurAsync(dize, tenantBaglami, isletme.Id);
+        var uyarlayici = new StokLokasyonYazmaUyarlayici(tenantBaglami);
+        await using (var baglam = BaglamOlustur(dize, tenantBaglami))
+        {
+            baglam.StokLokasyonlar.Add(
+                StokLokasyon.MusteriIcinOlustur(isletme.Id, lokasyonlu.Id, Simdi));
+            await baglam.SaveChangesAsync();
+        }
+
+        var yeniMusteri = Musteri.Olustur(
+            isletme.Id, MusteriTuru.Ticari, "Yeni Musteri", null, null, Simdi);
+        await using var baglanti = new NpgsqlConnection(dize);
+        await baglanti.OpenAsync();
+        await using var islem = await baglanti.BeginTransactionAsync();
+
+        await using (var musteriBaglami = new CustomersTenantVeritabaniBaglami(
+            new DbContextOptionsBuilder<CustomersTenantVeritabaniBaglami>()
+                .UseNpgsql(baglanti).Options,
+            tenantBaglami))
+        {
+            await musteriBaglami.Database.UseTransactionAsync(islem);
+            musteriBaglami.Musteriler.Add(yeniMusteri);
+            await musteriBaglami.SaveChangesAsync();
+        }
+
+        // Lokasyonsuz musteri icin degil, zaten lokasyonu olan musteri icin
+        // cagri yapilirken unique ihlali islemi abort eder.
+        await Assert.ThrowsAnyAsync<DbUpdateException>(
+            () => uyarlayici.MusteriLokasyonuAcAsync(
+                baglanti, islem, isletme.Id, lokasyonlu.Id, Simdi));
+        await islem.RollbackAsync();
+
+        Assert.Equal(
+            0,
+            await KayitSayisiAsync(
+                dize, $"tup.musteri WHERE id = '{yeniMusteri.Id}'"));
     }
 
     private static string LokasyonInsert(

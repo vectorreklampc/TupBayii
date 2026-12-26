@@ -727,6 +727,25 @@ void main() {
     expect(sunucu.istekler, isNot(contains('POST /api/v1/satislar')));
   });
 
+  testWidgets('ekran acikken eklenen musteri lokasyonu secimde tazelenir', (
+    tester,
+  ) async {
+    // TBP-96 duzeltme kabul 5: POS acikken eklenen musteri ekran yeniden
+    // acilmadan satilabilir — lokasyon listesi secimde bir kez tazelenir.
+    final sunucu = _SahtePosSunucu()..musteriLokasyonuVar = false;
+    await _posYukle(tester, sunucu);
+    await _kalemEkleFiyatla(tester);
+    // Musteri, ekran acikken baska istemciden eklendi (ve lokasyonu acildi).
+    sunucu.musteriLokasyonuVar = true;
+    await _musteriSec(tester);
+
+    await tester.tap(find.text('Satışı Tamamla'));
+    await tester.pumpAndSettle();
+
+    expect(sunucu.govder.single['musteriLokasyonId'], 'lok-musteri');
+    expect(find.text('Satış tamamlandı'), findsOneWidget);
+  });
+
   testWidgets('musteri lokasyonu ilk sayfada degilse de bulunur', (
     tester,
   ) async {

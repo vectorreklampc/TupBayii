@@ -10,7 +10,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using TupBayiProje.Moduller.Accounting.Altyapi;
 using TupBayiProje.Moduller.Customers.Altyapi;
+using TupBayiProje.Moduller.Cylinders.Altyapi;
 using TupBayiProje.Moduller.Identity.Domain;
+using TupBayiProje.Moduller.Inventory.Altyapi;
 using TupBayiProje.Moduller.Pricing.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Altyapi;
 using TupBayiProje.Moduller.Tenancy.Domain;
@@ -49,6 +51,8 @@ public sealed class MusteriCariApiEntegrasyonTests(PostgreSqlKonteyneri postgreS
         .. CustomersMigrationAdimlari.Adimlar,
         .. PricingMigrationAdimlari.Adimlar,
         .. AccountingMigrationAdimlari.Adimlar,
+        .. CylindersMigrationAdimlari.Adimlar,
+        .. InventoryMigrationAdimlari.Adimlar,
     ];
 
     // ---------------- musteri ----------------
@@ -75,6 +79,57 @@ public sealed class MusteriCariApiEntegrasyonTests(PostgreSqlKonteyneri postgreS
         using var detay = await ortam.IstekAsync(HttpMethod.Get, $"{MusterilerYolu}/{musteriId}", belirtec);
         Assert.Equal(HttpStatusCode.OK, detay.StatusCode);
         Assert.Equal(musteriId, (await GovdeAsync(detay)).GetProperty("musteriId").GetGuid());
+    }
+
+    [Fact]
+    public async Task MusteriOlusturma_201_AktifMusteriLokasyonuAcilir()
+    {
+        // TBP-96 duzeltme kabul 1: gecerli istekle eklenen musterinin tam bir
+        // aktif Musteri lokasyonu olur — POS lokasyon listesinde gorunur.
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("saha1");
+
+        var musteriId = await ortam.MusteriOlusturAsync(belirtec, "Ilk Market", "03125554433");
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Get, "/api/v1/stok-lokasyonlar?turu=Musteri&pageSize=100", belirtec);
+        Assert.Equal(HttpStatusCode.OK, yanit.StatusCode);
+        var lokasyonlar = (await GovdeAsync(yanit)).GetProperty("data");
+        var lokasyon = Assert.Single(
+            lokasyonlar.EnumerateArray(),
+            l => l.GetProperty("musteriId").GetGuid() == musteriId);
+        Assert.Equal("MUSTERI", lokasyon.GetProperty("turu").GetString());
+    }
+
+    [Fact]
+    public async Task MusteriOlusturma_EszamanliAyniTelefon_Tek201TekLokasyon()
+    {
+        // TBP-96 duzeltme kabul 3: eszamanli iki istekten biri 201, digeri
+        // 409 MUSTERI_TELEFON_TEKRAR alir; bir musteri ve bir lokasyon olusur.
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("saha1");
+
+        var gorev1 = ortam.IstekAsync(
+            HttpMethod.Post, MusterilerYolu, belirtec,
+            new { turu = "TICARI", ad = "Ilk", telefon = "03125554433" });
+        var gorev2 = ortam.IstekAsync(
+            HttpMethod.Post, MusterilerYolu, belirtec,
+            new { turu = "TICARI", ad = "Ikinci", telefon = "03125554433" });
+        var yanitlar = await Task.WhenAll(gorev1, gorev2);
+
+        var basarili = Assert.Single(
+            yanitlar, y => y.StatusCode == HttpStatusCode.Created);
+        var musteriId = (await GovdeAsync(basarili)).GetProperty("musteriId").GetGuid();
+        var hatali = Assert.Single(
+            yanitlar, y => y.StatusCode == HttpStatusCode.Conflict);
+        await HataDogrulaAsync(hatali, HttpStatusCode.Conflict, "MUSTERI_TELEFON_TEKRAR");
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Get, "/api/v1/stok-lokasyonlar?turu=Musteri&pageSize=100", belirtec);
+        var lokasyonlar = (await GovdeAsync(yanit)).GetProperty("data");
+        Assert.Single(
+            lokasyonlar.EnumerateArray(),
+            l => l.GetProperty("musteriId").GetGuid() == musteriId);
     }
 
     [Fact]
@@ -186,6 +241,15 @@ public sealed class MusteriCariApiEntegrasyonTests(PostgreSqlKonteyneri postgreS
         using var ozet = await ortam.IstekAsync(
             HttpMethod.Get, $"{MusterilerYolu}/{musteriId}/cari-ozet", belirtecB);
         await HataDogrulaAsync(ozet, HttpStatusCode.NotFound, "NOT_FOUND");
+
+        // TBP-96 duzeltme kabul 6: A tenant'inda eklenen musteri B
+        // tenant'inda lokasyon kaydi uretmez.
+        using var lokasyonlar = await ortam.IstekAsync(
+            HttpMethod.Get, "/api/v1/stok-lokasyonlar?turu=Musteri&pageSize=100", belirtecB);
+        Assert.Equal(HttpStatusCode.OK, lokasyonlar.StatusCode);
+        Assert.DoesNotContain(
+            (await GovdeAsync(lokasyonlar)).GetProperty("data").EnumerateArray(),
+            l => l.GetProperty("musteriId").GetGuid() == musteriId);
     }
 
     // ---------------- adres ----------------
@@ -669,7 +733,7 @@ public sealed class MusteriCariApiEntegrasyonTests(PostgreSqlKonteyneri postgreS
             var tenant = Tenant.Olustur();
             var tenantDize = await postgreSql.BosVeritabaniOlusturAsync();
             await new SqlTenantMigrationUygulayici(TumAdimlar)
-                .UygulaAsync(tenantDize, hedefSurum ?? CustomersMigrationAdimlari.MusteriVersiyonSurumu);
+                .UygulaAsync(tenantDize, hedefSurum ?? InventoryMigrationAdimlari.MusteriLokasyonBackfillSurumu);
 
             var parcali = new NpgsqlConnectionStringBuilder(tenantDize);
             var kayit = TenantVeritabani.Olustur(tenant.Id);

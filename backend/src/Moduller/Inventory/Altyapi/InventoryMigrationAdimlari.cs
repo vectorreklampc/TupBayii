@@ -21,6 +21,8 @@ public static class InventoryMigrationAdimlari
 
     public const string StokUyumSurumu = "20261219100000_StokUyumSema";
 
+    public const string MusteriLokasyonBackfillSurumu = "20261231130000_MusteriLokasyonBackfill";
+
     public static readonly IReadOnlyList<TenantMigrationAdimi> Adimlar =
     [
         // TBP-108 / SOT-INV-001 / INV-STK-003: kapali lokasyon kumesi —
@@ -597,6 +599,26 @@ public static class InventoryMigrationAdimlari
                 "DO UPDATE SET miktar = EXCLUDED.miktar, " +
                 "guncelleme_zamani = EXCLUDED.guncelleme_zamani; " +
                 "END $$",
+            ]),
+
+        // TBP-96 duzeltme / Tenant-ana-verisi plani Paket A: bu adimdan
+        // once eklenmis aktif musterilere sahip Inventory tablosunda tek
+        // aktif lokasyon acilir. Pasif musterilere ve zaten lokasyonu
+        // olanlara dokunulmaz; ikinci kosu kayit sayisini degistirmez
+        // (NOT EXISTS + ux_lokasyon_musteri_aktif). Sema degismez;
+        // fk_lokasyon_musteri bilesik FK'si musteri'nin aktif olmasini
+        // sart kosmaz, o yuzden filtre WHERE'de durur. uuidv7()
+        // ck_lokasyon_id_v7 kisitini karsilar.
+        new TenantMigrationAdimi(
+            MusteriLokasyonBackfillSurumu,
+            [
+                "INSERT INTO tup.stok_lokasyon (" +
+                "id, isletme_id, turu, musteri_id, olusturma_zamani, guncelleme_zamani) " +
+                "SELECT uuidv7(), m.isletme_id, 'Musteri', m.id, now(), now() " +
+                "FROM tup.musteri m " +
+                "WHERE m.pasiflestirme_zamani IS NULL AND NOT EXISTS (" +
+                "SELECT 1 FROM tup.stok_lokasyon l " +
+                "WHERE l.musteri_id = m.id AND l.pasiflestirme_zamani IS NULL)",
             ]),
     ];
 }

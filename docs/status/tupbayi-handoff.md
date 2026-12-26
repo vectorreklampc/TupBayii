@@ -3539,3 +3539,41 @@ kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
   halde uclar ve isleyici 42P01 ile reddeder (state kaybi yok).
 - Rollback: kod revert; tablolar ek oldugundan yerinde kalabilir.
 - Siradaki is secilmedi.
+
+### WORK_DONE | TBP-96 duzeltme (Paket A): musteri stok lokasyonu | 2026-12-30
+- Dal: feature/tbp-96-musteri-lokasyonu; plan:
+  docs/status/tasks/tenant-ana-verisi-plan.md Paket A. DAG kurali
+  change-request kaydiyla karsilandi (tupbayi-review.md INSAN KARARI,
+  2026-12-30).
+- Sozlesme: `IStokLokasyonYazmaSozlesmesi` (Inventory/Sozlesmeler) —
+  cagiranin DbConnection+DbTransaction'iyla calisir, sahip yazim;
+  `StokLokasyonYazmaUyarlayici` (Inventory/Altyapi) ayni tx'e enlist
+  olur; ikinci aktif lokasyon ux_lokasyon_musteri_aktif ihlaliyle
+  cagirana duser (check-then-act yok).
+- Akis: `createCustomer` (MusteriCariUclari) musteri + lokasyonu tek
+  transaction'da yazar; lokasyon hatasi -> musteri de yazilmaz.
+  Istek/yanit semasi degismedi; openapi regen yok.
+- Migration: `20261231130000_MusteriLokasyonBackfill`
+  (InventoryMigrationAdimlari) — aktif+lokasyonsuz musterilere tek
+  aktif lokasyon; pasif ve mevcut lokasyonlara dokunmaz; ikinci kosu
+  no-op. Sema degismez. Uretimde uygulanmasi Paket C'deki arka plan
+  isini bekler (plan §Paket A notu); yayin sirasi: eski uygulama
+  ornekleri kapandiktan sonra.
+- POS (tup_desktop): ekran acikken eklenen musteri icin lokasyon
+  listesi _musteriSec'te bir kez tazelenir (kabul 5).
+- INV/SOT: INV-TEN-001/004 (tenant DB, server-side baglam), INV-STK-001
+  (hareket yazilmaz), INV-STK-003 (lokasyon kimligi tek kaynak),
+  INV-AUD-004; SOT-CUS-001, SOT-INV-001.
+- Kosulan (kullanici secimi: degisen ve etkilenen): Entegrasyon
+  InventoryVeritabaniTests+MusteriCariApiEntegrasyonTests 37/37
+  (uyarlayici ayni tx, ikinci aktif reddi, rollback atomikligi,
+  backfill yalniz-aktif+idempotent; API 201+lokasyon, eszamanli
+  201+409+tek lokasyon, capraz tenant lokasyon sizintisi yok);
+  POS pos_ekrani_test 51/51 (yeni: secimde lokasyon tazeleme);
+  Mimari 83/83; Release build 0/0; `dotnet format --verify-no-changes`
+  temiz; dart format + flutter analyze temiz.
+- Kosulmadi: backend tam suit ve Satis/Dispatch suitleri (CI'da);
+  migration'in uretim uygulamasi (Paket C). Isletmesiz tenant davranisi
+  degismedi (SingleAsync -> 500; Paket D kapsami).
+- Rollback: uygulama revert; acilmis lokasyonlar zararsiz, silinmez
+  (plan geri-alma notu).
