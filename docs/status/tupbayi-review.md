@@ -1489,3 +1489,10 @@ acildi.
     hedef_surum_id icin NOT EXISTS eklendi. Kanit:
     BasarisizHedefIsiVar_IkinciIsAcilmazVeHataUretmez.
 - Test kaniti guncellendi: odakli 9/9, Tenant* 501/501, format temiz.
+
+
+### MERGED | TBP-187 dilim 1 (Paket C) | 2026-12-30
+- PR #176 squash-merge `db5f0e1`; dal kosusu CI iki kez 6/6 yesil
+  (run 51976303845 `c8902d8`, run 51984945403 `e6ad8ba` — P1/P2 duzeltmeleri
+  dahil). Codex connector otomatik raporladigi 2 bulgu dogrulanip giderildi.
+- Merge-sonrasi main CI kosusu izlenecek (run 51986634591).
