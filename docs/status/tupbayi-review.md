@@ -1495,4 +1495,4 @@ acildi.
 - PR #176 squash-merge `db5f0e1`; dal kosusu CI iki kez 6/6 yesil
   (run 51976303845 `c8902d8`, run 51984945403 `e6ad8ba` — P1/P2 duzeltmeleri
   dahil). Codex connector otomatik raporladigi 2 bulgu dogrulanip giderildi.
-- Merge-sonrasi main CI kosusu izlenecek (run 51986634591).
+- Merge-sonrasi main CI 6/6 yesil (run 51986634591, db5f0e1).
