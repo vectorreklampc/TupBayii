@@ -1371,3 +1371,29 @@ acildi.
 - Inceleme sonrasi test duzeltmesi ayrica incelenmedi, testle kanitli.
 - Codex PR incelemesi ve CI: PR acilinca.
 - Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi.
+
+### REVIEW | TBP-185 (2/2): bildirim motoru | 2026-12-30 | ACCEPTED
+- Kapsam: commit 2f6e4f3 — Notifications modulu, migration adimi,
+  BildirimIsleyici/BildirimIsleyiciServisi, BildirimUclari, openapi ve
+  regen client'lar, 4 test dosyasi.
+- Reviewer: bagimsiz subagent, 1 tur, kod+dokuman okumasi; test kosturmadi.
+- P1 yok. Tenant izolasyonu, atomik claim (ON CONFLICT upsert +
+  RETURNING), watermark'siz message_id eslestirmesi, lease devralma,
+  state machine'in yan etkisiz hatasi ve migration idempotentligi
+  dogrulandi.
+- P2 (giderildi): dedup ihlali yakalandiktan sonra abort olmus
+  transaction uzerinde UPDATE+COMMIT calisiyordu (25P02) — Islendi hic
+  yazilamaz, claim retry tuketip Karantina'ya duserdi. Gecersiz
+  transaction rollback'lenip Islendi ayri commit'te yaziliyor;
+  `Tarama_DedupCakismasi_IslendiVeTekKayit` ile kanitli.
+- P3 birakildi: head-of-line blocking (beklenmeyen hata tum turu keser,
+  son_hata yalniz RETRY_TUKENDI tasir), tur basina ust sinir yok (buyuk
+  backlog tek tenant'i 30sn tick boyunca tutar), aday secimi her claim'de
+  iki tabloda LEFT JOIN taramasi, bos tenant'ta TumunuCozAsync istisnasi
+  log'suz atlaniyor, Bildirim'de optimistic concurrency token yok,
+  KaynakTablolar alani kullanilmiyor, islenen sayaci Karantina'yi da
+  sayiyor, hata filtresi string StartsWith eslesmesi.
+- Inceleme sonrasi P2 duzeltmesi ayrica incelenmedi, testle kanitli.
+- 1/2'den acik kalan Codex PR incelemesi ve merge-sonrasi main CI
+  satirinin kapanisi bu PR'da yapilacak; henuz acik.
+- Kanit: tupbayi-handoff.md WORK_DONE (TBP-185 2/2).
