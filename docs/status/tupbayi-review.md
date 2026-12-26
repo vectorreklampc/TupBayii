@@ -1402,6 +1402,8 @@ acildi.
   Entegrasyon 16/16.
 - CI (2026-12-30): PR #171, 6/6 is yesil iki kosu — ad9c534
   (51956358340) ve Codex-P2 duzeltmeli 9f9ac1b (51958140678).
-  1/2'den acik kalan merge-sonrasi main CI satiri bu PR kapsamindadir;
-  merge sonrasi main kosusu ayrica izlenecek.
+  1/2'den acik kalan merge-sonrasi main CI satiri bu PR kapsamindadir.
+  Merge ddc6ff8 sonrasi main kosusu 51960006250: 6/6 is yesil
+  (Backend 10m58s, Flutter 5m24s, Admin Web 54s, OpenAPI 12s,
+  event-contracts 10s, Factory 11s). Satir kapandi.
 - Kanit: tupbayi-handoff.md WORK_DONE (TBP-185 2/2).
