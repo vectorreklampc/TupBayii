@@ -1390,10 +1390,17 @@ acildi.
   son_hata yalniz RETRY_TUKENDI tasir), tur basina ust sinir yok (buyuk
   backlog tek tenant'i 30sn tick boyunca tutar), aday secimi her claim'de
   iki tabloda LEFT JOIN taramasi, bos tenant'ta TumunuCozAsync istisnasi
-  log'suz atlaniyor, Bildirim'de optimistic concurrency token yok,
-  KaynakTablolar alani kullanilmiyor, islenen sayaci Karantina'yi da
-  sayiyor, hata filtresi string StartsWith eslesmesi.
+  log'suz atlaniyor, KaynakTablolar alani kullanilmiyor, islenen sayaci
+  Karantina'yi da sayiyor, hata filtresi string StartsWith eslesmesi.
 - Inceleme sonrasi P2 duzeltmesi ayrica incelenmedi, testle kanitli.
-- 1/2'den acik kalan Codex PR incelemesi ve merge-sonrasi main CI
-  satirinin kapanisi bu PR'da yapilacak; henuz acik.
+- Codex (PR 171, ad9c534, COMMENTED): tek bulgu P2 — eszamanli
+  okundu/aksiyon isteklerinde concurrency token yoktu, AksiyonAlindi
+  uzerine Okundu yazilabilirdi (last-write-wins). Giderildi: Bildirim'e
+  PostgreSQL xmin IsRowVersion token'i; eskiyen istek
+  DbUpdateConcurrencyException alip 409 BILDIRIM_DURUM_GECERSIZ doner.
+  Kanit: EszamanliKullaniciGecisi_EskiyenIstekCakismaAlir,
+  Entegrasyon 16/16.
+- CI (2026-12-30): PR #171, 6/6 is yesil (run 51956358340, ad9c534).
+  1/2'den acik kalan merge-sonrasi main CI satiri bu PR kapsamindadir;
+  merge sonrasi main kosusu ayrica izlenecek.
 - Kanit: tupbayi-handoff.md WORK_DONE (TBP-185 2/2).

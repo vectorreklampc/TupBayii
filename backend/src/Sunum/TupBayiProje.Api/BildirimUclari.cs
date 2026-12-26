@@ -101,6 +101,7 @@ internal static class BildirimUclari
         try
         {
             aksiyon(bildirim);
+            await db.SaveChangesAsync(baglam.RequestAborted);
         }
         catch (InvalidOperationException hata) when (hata.Message.StartsWith(
             Bildirim.HataKoduDurumGecersiz, StringComparison.Ordinal))
@@ -111,8 +112,16 @@ internal static class BildirimUclari
                 Bildirim.HataKoduDurumGecersiz,
                 "Bildirim bu durumda bu isleme izin vermez.");
         }
-
-        await db.SaveChangesAsync(baglam.RequestAborted);
+        catch (DbUpdateConcurrencyException)
+        {
+            // Eszamanli istek gecisi once yazdi: terminal kullanici
+            // durumu geri alinamaz; kararsiz 409 dondurulur.
+            return HataYaniti.Olustur(
+                baglam,
+                StatusCodes.Status409Conflict,
+                Bildirim.HataKoduDurumGecersiz,
+                "Bildirim bu durumda bu isleme izin vermez.");
+        }
         return Results.Json(BildirimYanit(bildirim));
     }
 

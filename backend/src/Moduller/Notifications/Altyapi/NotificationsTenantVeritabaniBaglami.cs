@@ -64,6 +64,10 @@ public sealed class NotificationsTenantVeritabaniBaglami : DbContext
                 .HasForeignKey(gecmis => gecmis.BildirimId)
                 .HasConstraintName("fk_bildirim_gecmis_bildirim");
             varlik.Navigation(bildirim => bildirim.Gecmis).AutoInclude(false);
+            // Eszamanli okundu/aksiyon isteginde silent last-write-wins
+            // yasak (Codex P2): PostgreSQL xmin optimistic token'dir;
+            // eskiyen istek DbUpdateConcurrencyException alir.
+            varlik.Property<uint>("xmin").HasColumnName("xmin").IsRowVersion();
             varlik.HasIndex(bildirim => new
             { bildirim.KaynakOlayId, bildirim.AliciKimligi, bildirim.Kanal })
                 .IsUnique().HasDatabaseName("ux_bildirim_dedup");

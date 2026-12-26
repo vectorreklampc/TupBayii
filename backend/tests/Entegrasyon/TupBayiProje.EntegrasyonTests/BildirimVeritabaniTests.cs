@@ -179,6 +179,28 @@ public sealed class BildirimVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     }
 
     [Fact]
+    public async Task EszamanliKullaniciGecisi_EskiyenIstekCakismaAlir()
+    {
+        var (dize, tenantBaglami, _) = await HazirlikAsync();
+        var bildirimId = await BildirimEkleAsync(dize, tenantBaglami);
+
+        var secenekler = new DbContextOptionsBuilder<NotificationsTenantVeritabaniBaglami>()
+            .UseNpgsql(dize).Options;
+        await using var birinci = new NotificationsTenantVeritabaniBaglami(secenekler, tenantBaglami);
+        await using var ikinci = new NotificationsTenantVeritabaniBaglami(secenekler, tenantBaglami);
+        var a = await birinci.Bildirimler.SingleAsync(b => b.Id == bildirimId);
+        var b = await ikinci.Bildirimler.SingleAsync(x => x.Id == bildirimId);
+
+        // Iki istek ayni Okunmadi kaydini yukledi: birincisi aksiyonu
+        // yazar, ikincisinin Okundu gecisi xmin ile reddedilir —
+        // AksiyonAlindi sessizce Okundu'ya donemez (Codex P2).
+        a.AksiyonAl(Simdi);
+        b.OkunduIsaretle(Simdi);
+        await birinci.SaveChangesAsync();
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => ikinci.SaveChangesAsync());
+    }
+
+    [Fact]
     public async Task Tarama_LeaseDoluncaTekrarDeneme_DenemTukeninceKarantina()
     {
         var (dize, tenantBaglami, isletmeId) = await HazirlikAsync();
