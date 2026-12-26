@@ -1437,3 +1437,9 @@ acildi.
   risk); POS lokasyon fetch hatasi jenerik mesaja dusuyor; uyarlayici
   endpoint'te manuel new (mevcut emsal kalip); API-seviyesi paralel
   createCustomer race testi yok (servis seviyesinde kapsaniyor).
+
+### MERGED | TBP-96 duzeltme (Paket A) | 2026-12-30
+- PR #174 squash-merge `21b2808`; CI dal kosusu 6/6 yesil
+  (run 51966047084, backend tam suit dahil). Codex review `f2abd90`
+  uzerinde completed, bulgu yok.
+- Merge-sonrasi main CI 6/6 yesil (run 51967827617, 21b2808).
