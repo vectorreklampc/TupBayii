@@ -3577,3 +3577,14 @@ kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
   degismedi (SingleAsync -> 500; Paket D kapsami).
 - Rollback: uygulama revert; acilmis lokasyonlar zararsiz, silinmez
   (plan geri-alma notu).
+
+### WORK_DONE | TBP-187 dilim 1 (Paket C): provisioning arka plan isi, runtime rol, OpenBao yazimi | 2026-12-30
+- Dal: feature/tbp-187-provisioning; plan: docs/status/tasks/tenant-ana-verisi-plan.md Paket C, dilim 1/2. Kararlar: A1 bootstrap seed (K6), A2 gecici parola 24 saat (K7), A6 arka plan isi yazar (K8) — plan §3'e islendi.
+- Yeni: TenantProvisioningIsleyici — master.tenant_provisioning_isi uzerinde SKIP LOCKED claim; fiziksel kurulum (Bootstrapper.FizikselKurulumAsync artik internal) -> TenantRuntimeRolKurucu (en az yetkili rol: NOSUPERUSER/NOCREATEDB/NOCREATEROLE/NOREPLICATION/NOBYPASSRLS; REVOKE CONNECT PUBLIC + rol-bazli CONNECT; tup semasi USAGE + tablo DML + ROUTINE EXECUTE + yonetim rolune default privileges) -> OpenBao YazAsync -> hedef surume tenant_migration_isi (WHERE NOT EXISTS, canli is varsa acmaz) -> Tamamla. Hata -> Hatali + sayac; tekrar kosum idempotent.
+- Yeni: OpenBaoTenantSecretYazici (KV v2 POST, okuyucu simetrigi) ve saglayiciya YazAsync — ayni AppRole kimlik hatti, wrapped secret-id tek tuketim korunur.
+- TenantMigrationSurumTarayici: provisioning'i bitmis ama registry'si hedefin gerisindeki tenant'lara yeni surum isi acar (Paket A backfill'i dahil olmak uzere rollout mekanizmasi).
+- TenantProvisioningServisi.HazirMiAsync(tenantId, hedefSurumId): kabul 2'nin "hazir" hesabi — is Tamamlandi VE registry >= hedef.
+- Api: TenantMigrationKatalogu (adimlar + EnSonSurumId tek kaynak), TenantProvisioningArkaPlanServisi (Provisioning:IsleyiciEnabled bayragi, TenantYonetim conn string, 15 sn tur, tur basina 5 is), Program.cs wiring.
+- Kosulan: entegrasyon TenantProvisioningIsleyiciTests 7/7 (claim+tamam, rol login + komsu DB reddi, idempotent tek migration isi, metadata yok->Hatali, secret hatasi->Hatali+güvenli tekrar, HazirMi uc durumu, surum tarayici); Tenant* entegrasyon 499/499; Release build 0/0; dotnet format --verify temiz.
+- Kosulmadi: backend tam suit (CI), gercek OpenBao ucu (sahte saglayici), canli AppRole policy'sinin yazma izni (ops notu).
+- Dilim 2 kalan: 4 provisioning ucu + OperatorOturumu, ilk kullanici ucu + gecici parola (24 saat, K7), parola_degistirme_zorunlu Identity migration'i, parola yenileme ucu, denetim islem turleri, desktop parola-degistirme ekrani (Figma karari gerekir), bootstrap seed (K6).

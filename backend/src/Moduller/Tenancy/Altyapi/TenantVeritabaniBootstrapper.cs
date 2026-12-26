@@ -82,7 +82,7 @@ public sealed class TenantVeritabaniBootstrapper(MasterVeritabaniBaglami baglam,
     // CREATE DATABASE transaction icinde calisamaz; varlik kontrolu + 42P04 toleransi ile
     // crash-retry'lar idempotent kalir. veritabani_adi kolon kisitinda [a-z_][a-z0-9_]*
     // zorlandigindan double-quote ile yazmak guvenlidir.
-    private static async Task FizikselKurulumAsync(
+    internal static async Task FizikselKurulumAsync(
         string veritabaniAdi, string yonetimBaglantiDizesi, CancellationToken cancellationToken)
     {
         await using (var yonetim = new NpgsqlConnection(

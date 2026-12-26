@@ -55,25 +55,18 @@ builder.Services.AddScoped<OperatorOturumServisi>();
 // sync intake endpoint baglandiginda scoped baglamdan cozulur.
 builder.Services.AddScoped<ILisansDenetimiSozlesmesi, LisansDenetimi>();
 // TBP-86: tenant migration isleyicisinin SQL uygulayicisi; DDL icerigi Tenant Operations katalogu.
-builder.Services.AddSingleton<ITenantMigrationUygulayici>(
-    new SqlTenantMigrationUygulayici(
-        [.. TenantOperationsMigrationAdimlari.Adimlar,
-         .. CustomersMigrationAdimlari.Adimlar,
-         .. PricingMigrationAdimlari.Adimlar,
-         .. AccountingMigrationAdimlari.Adimlar,
-         .. CylindersMigrationAdimlari.Adimlar,
-         .. InventoryMigrationAdimlari.Adimlar,
-         .. SalesMigrationAdimlari.Adimlar,
-         .. FleetMigrationAdimlari.Adimlar,
-         .. DeliveryMigrationAdimlari.Adimlar,
-         .. OrdersMigrationAdimlari.Adimlar,
-         .. SyncMigrationAdimlari.Adimlar,
-         .. NotificationsMigrationAdimlari.Adimlar]));
+// TBP-187: katalog tek kaynakta (TenantMigrationKatalogu); hedef surum ve
+// fiziksel uygulayici ayni listeden beslenir.
+builder.Services.AddSingleton<ITenantMigrationUygulayici>(TenantMigrationKatalogu.Uygulayici);
 builder.Services.AddTenantSecretOkumaYolu(builder.Configuration);
 if (builder.Configuration.GetValue<bool>("TenantSecret:DeliveryEnabled"))
     builder.Services.AddHostedService<OperatorWrappedSecretTeslimDinleyicisi>();
 if (builder.Configuration.GetValue<bool>("Bildirim:IsleyiciEnabled"))
     builder.Services.AddHostedService<BildirimIsleyiciServisi>();
+// TBP-187: provisioning + tenant migration arka plan isi; yonetim baglantisi
+// yalniz bu donguye acilir.
+if (builder.Configuration.GetValue<bool>("Provisioning:IsleyiciEnabled"))
+    builder.Services.AddHostedService<TenantProvisioningArkaPlanServisi>();
 builder.Services.AddAuthentication(OturumKimlikDogrulamaIsleyicisi.Sema)
     .AddScheme<AuthenticationSchemeOptions, OturumKimlikDogrulamaIsleyicisi>(OturumKimlikDogrulamaIsleyicisi.Sema, null);
 builder.Services.AddAuthorization(secenekler =>

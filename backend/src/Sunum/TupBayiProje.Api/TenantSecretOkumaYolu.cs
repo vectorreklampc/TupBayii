@@ -75,7 +75,9 @@ internal static class TenantSecretOkumaYoluKaydi
         servisler.AddScoped<TenantSecretOkumaYolu>();
         servisler.AddScoped<TenantVeritabaniBootstrapper>();
         servisler.AddScoped<TenantProvisioningServisi>();
+        servisler.AddScoped<TenantProvisioningIsleyici>();
         servisler.AddScoped<TenantMigrationIsleyici>();
+        servisler.AddScoped<TenantMigrationSurumTarayici>();
         servisler.AddScoped(saglayici => new TenantMigrationToplayici(
             saglayici.GetRequiredService<MasterVeritabaniBaglami>(),
             saglayici.GetRequiredService<TenantMigrationIsleyici>(),

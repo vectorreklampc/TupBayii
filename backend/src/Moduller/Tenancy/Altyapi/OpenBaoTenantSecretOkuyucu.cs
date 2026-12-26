@@ -190,7 +190,7 @@ internal sealed class OpenBaoTenantSecretOkuyucu : IDisposable
         }
     }
 
-    private static void KokAdresiDogrula(Uri adres)
+    internal static void KokAdresiDogrula(Uri adres)
     {
         if (adres is null || !adres.IsAbsoluteUri || adres.Scheme != Uri.UriSchemeHttps
             || !string.Equals(adres.Host, "openbao", StringComparison.Ordinal)
