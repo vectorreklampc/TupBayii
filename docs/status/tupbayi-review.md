@@ -1358,6 +1358,19 @@ acildi.
 - CI (2026-12-25): PR #166, 6/6 (3aabbe8); merge 0fb7615, main CI 6/6.
 - Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi.
 
+### REVIEW | TBP-274: sayfa numarasi tasmasi | 2026-12-25 | ACCEPTED
+- Kapsam: PosUclari.cs, SatisUclari.cs, MusteriCariUclari.cs ve iki
+  entegrasyon test dosyasi (commit oncesi diff, taban ccd45ed).
+- Reviewer: bagimsiz subagent, 1 tur, karar ACCEPTED; P0-P2 bulgu yok. Reviewer
+  kod okudu, build ve test kosmadi.
+- P3 (giderildi): TBP-274 docs/status kayitlarinda yoktu -> todo, handoff ve bu
+  kayit eklendi.
+- P3 (birakildi): sinir yalniz pageSize=100 ile deneniyor;
+  `page=2147483647&pageSize=1` gecerli istegi test edilmiyor.
+- Kayitlar incelemeden sonra yazildi, incelenmedi.
+- Acik: Codex incelemesi ve CI, PR acilinca.
+- Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi.
+
 ### REVIEW | TBP-185 (1/2): olay altyapisi | 2026-12-26 | ACCEPTED
 - Reviewer: bagimsiz subagent, 1 tur, kod okumasiyla; test kosturmadi.
   Engelleyici bulgu yok.

@@ -287,6 +287,50 @@ public sealed class MusteriCariApiEntegrasyonTests(PostgreSqlKonteyneri postgreS
         Assert.Single((await GovdeAsync(hareketler)).GetProperty("data").EnumerateArray());
     }
 
+    // TBP-274: atlama int sinirini asarsa negatif offset 500, sarma ise
+    // sessizce yanlis sayfa uretirdi.
+    [Theory]
+    [InlineData(true, 2147483647)]
+    [InlineData(true, 42949674)]
+    [InlineData(false, 2147483647)]
+    [InlineData(false, 42949674)]
+    public async Task Listeleme_AtlamaIntSiniriniAsarsa_400(bool telefonAramasi, int sayfa)
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("saha.gorev");
+        var musteriId = await ortam.MusteriOlusturAsync(belirtec, "Kara Market", "03125554433");
+
+        using var yanit = await ortam.IstekAsync(
+            HttpMethod.Get, ListeYolu(telefonAramasi, musteriId, sayfa), belirtec);
+
+        await HataDogrulaAsync(yanit, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Listeleme_AtlamaSinirindakiSonSayfa_200VeSonrasi400(bool telefonAramasi)
+    {
+        await using var ortam = await OrtamOlusturAsync();
+        var belirtec = await ortam.KullaniciOturumuAcAsync("saha.gorev");
+        var musteriId = await ortam.MusteriOlusturAsync(belirtec, "Kara Market", "03125554433");
+
+        // 21474836 * 100 = 2147483600 <= int.MaxValue; bir sonraki sayfa asar.
+        using var sonGecerli = await ortam.IstekAsync(
+            HttpMethod.Get, ListeYolu(telefonAramasi, musteriId, 21474837), belirtec);
+        Assert.Equal(HttpStatusCode.OK, sonGecerli.StatusCode);
+        Assert.Empty((await GovdeAsync(sonGecerli)).GetProperty("data").EnumerateArray());
+
+        using var ilkGecersiz = await ortam.IstekAsync(
+            HttpMethod.Get, ListeYolu(telefonAramasi, musteriId, 21474838), belirtec);
+        await HataDogrulaAsync(ilkGecersiz, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+    }
+
+    private static string ListeYolu(bool telefonAramasi, Guid musteriId, int sayfa) =>
+        telefonAramasi
+            ? $"{MusterilerYolu}?telefon=03125554433&page={sayfa}&pageSize=100"
+            : $"{MusterilerYolu}/{musteriId}/cari-hareketler?page={sayfa}&pageSize=100";
+
     [Fact]
     public async Task CariHareket_IdempotencyAnahtariEksik_400()
     {

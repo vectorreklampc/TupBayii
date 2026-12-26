@@ -3447,6 +3447,39 @@ kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
 - Rollback: commit revert.
 - Siradaki is secilmedi.
 
+### WORK_DONE | TBP-274: sayfa numarasi tasmasi | 2026-12-25
+- Dal/taban: claude/keen-cerf-1792a5, main ccd45ed. Push ve PR yok, kullanici
+  onayi bekliyor. Numara, risk ve kabul kriteri kullanici onayli (2026-12-25).
+- Hata: `Skip((page - 1) * pageSize)` int ile carpiliyor, ust sinir
+  dogrulanmiyordu. `page=2147483647&pageSize=100` negatif offset ile 500,
+  `page=42949674&pageSize=100` ise 4'e sararak sessizce yanlis sayfa (200)
+  uretiyordu.
+- Duzeltme: alti ucun sayfa dogrulamasina `(page - 1L) * pageSize >
+  int.MaxValue` eklendi (FinansRaporUclari.cs ile ayni kosul); 400
+  VALIDATION_FAILED doner. Uclar: tup-turleri, stok-lokasyonlar, kasalar,
+  satislar, musteriler, musteriler/{id}/cari-hareketler. Sozlesme degismedi.
+- Dosyalar: PosUclari.cs, SatisUclari.cs, MusteriCariUclari.cs
+  (backend/src/Sunum/TupBayiProje.Api), SatisApiEntegrasyonTests.cs,
+  MusteriCariApiEntegrasyonTests.cs.
+- Test-first kanit: 18 yeni test duzeltmeden once 18/18 kirmizi (12'si 500,
+  sarma testlerinin 6'si 200), sonra yesil. Sinir: 21474837 -> 200 ve bos
+  data, 21474838 -> 400.
+- Kapsam karari (kullanici, 2026-12-25): yalniz etkilenenler. SatisApi +
+  MusteriCariApi entegrasyon siniflari 93/93, dotnet format temiz, Release
+  build 0 uyari/0 hata.
+- Kosulmadi: diger entegrasyon siniflari, Birim, Mimari ve backend disi
+  workspace'ler. Ilgili ayri harness bulunamadi.
+- Ayni kalip taramasi (backend/src): korumasiz baska uc yok.
+  FinansRaporUyarlayici.cs:93 int carpar ama tek HTTP girisi uc katmaninda
+  korunuyor. `/oturumlar` atlamayi int.MaxValue'ya kirpar ve 200 doner
+  (OturumServisi.cs:221, bilincli). Ikisine de dokunulmadi.
+- Birlestirme notu: tbp-96-musteri-ekleme ve tbp-250-musteri-ekrani dallari
+  TelefonlaAraAsync icinde es anlamli kosulu zaten tasiyor. O kosulda cakisma
+  beklenir; cozum dalin surumunu almaktir. cari-hareketler kosulu ise burada
+  kalmali.
+- Rollback: commit revert; veri ve sozlesme etkisi yok.
+- Siradaki is secilmedi.
+
 ### QUESTION (SPEC_REQUIRED) | TBP-185: tenant bildirim audit hedefi | 2026-12-26
 - Celiski: bildirim sozlesmesi 5.4 bildirimin audit'lenmesini ister;
   CLAUDE.md bolum 11 tenant business audit hedefinin karara baglanmadigini ve

@@ -57,7 +57,8 @@ internal static class MusteriCariUclari
         int page = 1,
         int pageSize = VarsayilanSayfaBoyutu)
     {
-        if (page < 1 || pageSize is < 1 or > AzamiSayfaBoyutu || telefon is null ||
+        if (page < 1 || pageSize is < 1 or > AzamiSayfaBoyutu ||
+            (page - 1L) * pageSize > int.MaxValue || telefon is null ||
             !TelefonKanoniklestir(telefon, out var kanonik))
         {
             return HataYaniti.Dogrulama(baglam);
@@ -400,7 +401,8 @@ internal static class MusteriCariUclari
         HttpContext baglam, TenantBaglantiCozucusu cozucu, TimeProvider saat,
         Guid musteriId, int page = 1, int pageSize = VarsayilanSayfaBoyutu)
     {
-        if (page < 1 || pageSize is < 1 or > AzamiSayfaBoyutu)
+        if (page < 1 || pageSize is < 1 or > AzamiSayfaBoyutu ||
+            (page - 1L) * pageSize > int.MaxValue)
         {
             return HataYaniti.Dogrulama(baglam);
         }
