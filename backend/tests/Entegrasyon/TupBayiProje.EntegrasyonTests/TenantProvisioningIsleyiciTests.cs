@@ -187,6 +187,75 @@ public sealed class TenantProvisioningIsleyiciTests(PostgreSqlKonteyneri postgre
         Assert.Equal(0, await tarayici.EksikIsleriAcAsync(HedefSurum));
     }
 
+    [Fact]
+    public async Task SiradakiIsiIsleAsync_AyniRolAdiBaskaTenant_IkinciTenantHataliyaDuser()
+    {
+        var kurulum = await KurulumAsync();
+        await using var baglam = kurulum.Baglam;
+        var secret = new SahteSecretSaglayici();
+        var isleyici = new TenantProvisioningIsleyici(baglam, TimeProvider.System);
+
+        // Ikinci tenant ayni rol adini tasiyan metadata ile kuyruga girer.
+        var tenant2 = Tenant.Olustur();
+        var isi2 = TenantProvisioningIsi.KuyrugaAl(tenant2.Id, DateTimeOffset.UtcNow);
+        var veritabaniAdi2 = $"tbp_kur2_{Guid.CreateVersion7():N}";
+        baglam.Set<Tenant>().Add(tenant2);
+        baglam.Set<TenantProvisioningIsi>().Add(isi2);
+        await baglam.SaveChangesAsync();
+        var hedef = new NpgsqlConnectionStringBuilder(kurulum.YonetimDizesi);
+        await KomutCalistirAsync(
+            kurulum.MasterDizesi,
+            $"""
+            INSERT INTO master.tenant_veritabani
+                (id, tenant_id, sunucu, port, veritabani_adi, kullanici_adi, secret_referansi)
+            VALUES ('{Guid.CreateVersion7()}', '{tenant2.Id}', '{hedef.Host}',
+                {hedef.Port}, '{veritabaniAdi2}', '{kurulum.RolAdi}', 'tenants/{tenant2.Id}/db');
+            """);
+
+        // Ilk tenant tamamlanir; ikinci ayni rol adini kullanamaz.
+        Assert.Equal(
+            ProvisioningDurumu.Tamamlandi,
+            await isleyici.SiradakiIsiIsleAsync(kurulum.YonetimDizesi, HedefSurum, secret));
+        var durum2 = await isleyici.SiradakiIsiIsleAsync(kurulum.YonetimDizesi, HedefSurum, secret);
+        Assert.Equal(ProvisioningDurumu.Hatali, durum2);
+        await baglam.Entry(isi2).ReloadAsync();
+        Assert.Equal(TenantProvisioningIsleyici.HataKoduKurulumHatasi, isi2.SonHataKodu);
+
+        // Ilk tenant'in rolu parolasi ezilmeden kendi DB'sine baglanmaya devam eder.
+        var rolDizesi = new NpgsqlConnectionStringBuilder(kurulum.YonetimDizesi)
+        {
+            Database = kurulum.VeritabaniAdi,
+            Username = kurulum.RolAdi,
+            Password = secret.YazilanParola,
+        }.ConnectionString;
+        await using var baglanti = new NpgsqlConnection(rolDizesi);
+        await baglanti.OpenAsync();
+        Assert.Equal(1, secret.YazimSayisi);
+    }
+
+    [Fact]
+    public async Task SurumTarayici_BasarisizHedefIsiVar_IkinciIsAcilmazVeHataUretmez()
+    {
+        var kurulum = await KurulumAsync();
+        await using var baglam = kurulum.Baglam;
+
+        // Provisioning tamam; ayni hedef icin Basarisiz bir is ve geride registry var.
+        var isleyici = new TenantProvisioningIsleyici(baglam, TimeProvider.System);
+        await isleyici.SiradakiIsiIsleAsync(kurulum.YonetimDizesi, HedefSurum, new SahteSecretSaglayici());
+        var migIsi = await baglam.Set<TenantMigrationIsi>().SingleAsync(i => i.TenantId == kurulum.Tenant.Id);
+        migIsi.CalistirmayaAl(DateTimeOffset.UtcNow);
+        migIsi.HataIleDusur("TRN_TEST", DateTimeOffset.UtcNow);
+        migIsi.BasarisizYap("TRN_TEST", DateTimeOffset.UtcNow);
+        await baglam.SaveChangesAsync();
+
+        // ix_tenant_migration_isi_tenant_hedef kosulsuz unique: NOT EXISTS yalniz
+        // canli isi dislarsa bu INSERT unique ihlaliyle patlar; hedef de dislanmali.
+        var tarayici = new TenantMigrationSurumTarayici(baglam, TimeProvider.System);
+        var acilan = await tarayici.EksikIsleriAcAsync(HedefSurum);
+        Assert.Equal(0, acilan);
+        Assert.Equal(1, await baglam.Set<TenantMigrationIsi>().CountAsync(i => i.TenantId == kurulum.Tenant.Id));
+    }
+
     private sealed record Kurulum(
         MasterVeritabaniBaglami Baglam,
         string MasterDizesi,

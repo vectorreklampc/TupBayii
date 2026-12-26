@@ -227,8 +227,9 @@ Kabul kriterleri:
    plaka ve geçersiz plaka veya kapasite kararlı hata döner; kısmi kayıt kalmaz.
 8. Yeni kasa ve araç, POS'un mevcut listelerinde görünür.
 
-**Tasarım gerekli:** Evet, sihirbaz için onaylı Figma tasarımı yok (A3). Uçlar
-tasarımı beklemeden yapılabilir.
+**Tasarım gerekli:** Evet, sihirbaz için onaylı tasarım yok (A3). Tasarım
+aracı artık Google Stitch — Figma'dan alım yapılmıyor (2026-12-30 kullanıcı
+kararı). Uçlar tasarımı beklemeden yapılabilir.
 
 ### Paket E — TBP-193 ilk dilim: tüp türü ve açılış stoğu
 
@@ -275,7 +276,7 @@ Kabul kriterleri:
 |---|---|---|
 | A1 | İlk SaaS operatörünü kim, nasıl açar? Üretimde bunu yapan kod yok | C — **yanıtlandı (K6)** |
 | A2 | Geçici parolanın geçerlilik süresi ne olmalı? | C — **yanıtlandı (K7: 24 saat)** |
-| A3 | Kurulum sihirbazı hangi istemcide olacak, Figma tasarımını kim onaylayacak? | D'nin ekranı |
+| A3 | Kurulum sihirbazı hangi istemcide olacak, Stitch tasarımını kim onaylayacak? | D'nin ekranı |
 | A4 | Stoklu depo, açık vardiyalı kasa veya görevdeki araç pasifleştirilebilir mi? | Yönetim uçlarında pasifleştirme |
 | A5 | Tenant iş olaylarının audit hedefi TBP-202'yi (P16) bekliyor. D ve E öncesinde karar öne mi alınır, erteleme mi kabul edilir? | D ve E'nin `INV-AUD-001` kanıtı |
 | A6 | Runtime rolünü ve OpenBao secret'ını kim yazar: uygulamanın arka plan işi mi, ayrı yetkili operatör süreci mi? Arka plan işi yönetim bağlantısını nereden alır? | C — **yanıtlandı (K8: arka plan işi)** |

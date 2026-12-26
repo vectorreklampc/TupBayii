@@ -133,6 +133,10 @@ public sealed class TenantProvisioningIsleyici(MasterVeritabaniBaglami baglam, T
                 SELECT 1 FROM master.tenant_migration_isi
                 WHERE tenant_id = {tenantId}
                   AND durum IN ('Kuyrukta', 'Calisiyor', 'Hatali'))
+              AND NOT EXISTS (
+                SELECT 1 FROM master.tenant_migration_isi
+                WHERE tenant_id = {tenantId}
+                  AND hedef_surum_id = {hedefSurumId})
             """, cancellationToken).ConfigureAwait(false);
     }
 

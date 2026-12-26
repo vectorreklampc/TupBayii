@@ -3588,3 +3588,9 @@ kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
 - Kosulan: entegrasyon TenantProvisioningIsleyiciTests 7/7 (claim+tamam, rol login + komsu DB reddi, idempotent tek migration isi, metadata yok->Hatali, secret hatasi->Hatali+güvenli tekrar, HazirMi uc durumu, surum tarayici); Tenant* entegrasyon 499/499; Release build 0/0; dotnet format --verify temiz.
 - Kosulmadi: backend tam suit (CI), gercek OpenBao ucu (sahte saglayici), canli AppRole policy'sinin yazma izni (ops notu).
 - Dilim 2 kalan: 4 provisioning ucu + OperatorOturumu, ilk kullanici ucu + gecici parola (24 saat, K7), parola_degistirme_zorunlu Identity migration'i, parola yenileme ucu, denetim islem turleri, desktop parola-degistirme ekrani (Figma karari gerekir), bootstrap seed (K6).
+
+WORK_DONE | TBP-187 (Paket C): tasarim araci karari — Google Stitch | 2026-12-30
+Kullanici karari: tasarim kaynagi artik Google Stitch; Figma'dan alim yok.
+Paket C dilim 2 desktop parola-degistirme ekrani ve Paket D sihirbaz ekrani
+Stitch tasarimi bekleyecek; plan A3 sorusu buna gore guncellendi. Not:
+CLAUDE.md §14 hala Figma kapisini normatif gosterir — ayri docs PR'i onerilir.

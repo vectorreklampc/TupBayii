@@ -1471,3 +1471,21 @@ acildi.
   ile tutarli).
 - Duzeltme: OpenBao yazma hatasi artik PRV_SECRET_HATASI ile isaretleniyor
   (onceden jenerik PRV_KURULUM_HATASI); test kaniti 7/7.
+- Codex connector (otomatik, reviewer degil) iki bulgu bildirdi; ikisi de
+  bagimsiz dogrulandi ve giderildi:
+  - P1: ayni kullanici_adi tasiyan ikinci tenant, pg_roles varlik kontroluyle
+    ilk tenant'in rolunu sessizce paylasiyor -> ALTER ROLE PASSWORD ilk
+    tenant'in secret'ini bozar + cross-DB grant (INV-TEN ihlali).
+    TenantRuntimeRolKurucu'ya sahiplik savunmasi eklendi: rol varsa ve
+    aclexplode ile baska DB'ye role-ozgu CONNECT grant'i gorulurse
+    kurulum hard-fail (PRV_ROL_CAKISMASI). PUBLIC'ten miras CONNECT
+    sayilmaz; kendi DB'sine grant'li rol idempotent devam eder.
+    Kanit: AyniRolAdiBaskaTenant_IkinciTenantHataliyaDuser (ilk tenant'in
+    parolasi ezilmeden baglanti suruyor).
+  - P2: ix_tenant_migration_isi_tenant_hedef kosulsuz unique; Basarisiz/
+    Tamamlandi isi ayni hedefi tasirken tarayici (ve MigrationIsiAcAsync)
+    NOT EXISTS yalniz canli isi disladigindan INSERT unique violation ->
+    tum bulk rollback + her tur hata. Iki INSERT'e de
+    hedef_surum_id icin NOT EXISTS eklendi. Kanit:
+    BasarisizHedefIsiVar_IkinciIsAcilmazVeHataUretmez.
+- Test kaniti guncellendi: odakli 9/9, Tenant* 501/501, format temiz.

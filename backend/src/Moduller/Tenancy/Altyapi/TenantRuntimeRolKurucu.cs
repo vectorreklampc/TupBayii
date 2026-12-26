@@ -30,6 +30,31 @@ internal static class TenantRuntimeRolKurucu
             new NpgsqlConnectionStringBuilder(yonetimBaglantiDizesi) { Database = "postgres" }.ConnectionString))
         {
             await yonetim.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+            // INV-TEN-003: ayni isimde rol baska tenant'in veritabanina CONNECT'li ise
+            // bu rol paylasilmis demektir; parolasini ezmek veya bu DB'ye de grant vermek
+            // cross-tenant erisim uretir — kurulumu tamamen reddet. Rol hicbir DB'ye
+            // CONNECT'li degilse yarim kalmis kendi kurulumumuzdur, devam edilir.
+            await using (var sahiplik = new NpgsqlCommand(
+                $"""
+                SELECT CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{rolAdi}')
+                    THEN (SELECT count(*)
+                          FROM pg_database db, aclexplode(db.datacl) acl
+                          WHERE acl.grantee = (SELECT oid FROM pg_roles WHERE rolname = '{rolAdi}')
+                            AND acl.privilege_type = 'CONNECT'
+                            AND db.datname <> '{veritabaniAdi}')
+                    ELSE 0 END
+                """,
+                yonetim))
+            {
+                var baskaDbSayisi = (long)(await sahiplik.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+                if (baskaDbSayisi > 0)
+                {
+                    throw new InvalidOperationException(
+                        $"PRV_ROL_CAKISMASI: '{rolAdi}' rolu baska veritabanina CONNECT yetkili; tenant rol paylasimi reddedildi.");
+                }
+            }
+
             await using var rolKomutu = new NpgsqlCommand(
                 $"""
                 DO $$

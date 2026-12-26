@@ -27,6 +27,10 @@ public sealed class TenantMigrationSurumTarayici(MasterVeritabaniBaglami baglam,
                   SELECT 1 FROM master.tenant_migration_isi mi
                   WHERE mi.tenant_id = pi.tenant_id
                     AND mi.durum IN ('Kuyrukta', 'Calisiyor', 'Hatali'))
+              AND NOT EXISTS (
+                  SELECT 1 FROM master.tenant_migration_isi mi
+                  WHERE mi.tenant_id = pi.tenant_id
+                    AND mi.hedef_surum_id = {hedefSurumId})
             """, cancellationToken).ConfigureAwait(false);
     }
 }
