@@ -1371,3 +1371,37 @@ acildi.
 - Inceleme sonrasi test duzeltmesi ayrica incelenmedi, testle kanitli.
 - Codex PR incelemesi ve CI: PR acilinca.
 - Kanit: tupbayi-handoff.md, ayni baslikli WORK_DONE kaydi.
+
+### REVIEW | TBP-185 (2/2): bildirim motoru | 2026-12-30 | ACCEPTED
+- Kapsam: commit 2f6e4f3 — Notifications modulu, migration adimi,
+  BildirimIsleyici/BildirimIsleyiciServisi, BildirimUclari, openapi ve
+  regen client'lar, 4 test dosyasi.
+- Reviewer: bagimsiz subagent, 1 tur, kod+dokuman okumasi; test kosturmadi.
+- P1 yok. Tenant izolasyonu, atomik claim (ON CONFLICT upsert +
+  RETURNING), watermark'siz message_id eslestirmesi, lease devralma,
+  state machine'in yan etkisiz hatasi ve migration idempotentligi
+  dogrulandi.
+- P2 (giderildi): dedup ihlali yakalandiktan sonra abort olmus
+  transaction uzerinde UPDATE+COMMIT calisiyordu (25P02) — Islendi hic
+  yazilamaz, claim retry tuketip Karantina'ya duserdi. Gecersiz
+  transaction rollback'lenip Islendi ayri commit'te yaziliyor;
+  `Tarama_DedupCakismasi_IslendiVeTekKayit` ile kanitli.
+- P3 birakildi: head-of-line blocking (beklenmeyen hata tum turu keser,
+  son_hata yalniz RETRY_TUKENDI tasir), tur basina ust sinir yok (buyuk
+  backlog tek tenant'i 30sn tick boyunca tutar), aday secimi her claim'de
+  iki tabloda LEFT JOIN taramasi, bos tenant'ta TumunuCozAsync istisnasi
+  log'suz atlaniyor, KaynakTablolar alani kullanilmiyor, islenen sayaci
+  Karantina'yi da sayiyor, hata filtresi string StartsWith eslesmesi.
+- Inceleme sonrasi P2 duzeltmesi ayrica incelenmedi, testle kanitli.
+- Codex (PR 171, ad9c534, COMMENTED): tek bulgu P2 — eszamanli
+  okundu/aksiyon isteklerinde concurrency token yoktu, AksiyonAlindi
+  uzerine Okundu yazilabilirdi (last-write-wins). Giderildi: Bildirim'e
+  PostgreSQL xmin IsRowVersion token'i; eskiyen istek
+  DbUpdateConcurrencyException alip 409 BILDIRIM_DURUM_GECERSIZ doner.
+  Kanit: EszamanliKullaniciGecisi_EskiyenIstekCakismaAlir,
+  Entegrasyon 16/16.
+- CI (2026-12-30): PR #171, 6/6 is yesil iki kosu — ad9c534
+  (51956358340) ve Codex-P2 duzeltmeli 9f9ac1b (51958140678).
+  1/2'den acik kalan merge-sonrasi main CI satiri bu PR kapsamindadir;
+  merge sonrasi main kosusu ayrica izlenecek.
+- Kanit: tupbayi-handoff.md WORK_DONE (TBP-185 2/2).

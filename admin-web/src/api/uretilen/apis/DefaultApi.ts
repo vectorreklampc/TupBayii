@@ -15,6 +15,7 @@
 import * as runtime from "../runtime";
 import type {
   AdresOlusturmaIstegi,
+  Bildirim,
   CariHareket,
   CariHareketIstegi,
   CariOzet,
@@ -32,6 +33,7 @@ import type {
   ListCustomerAddresses200Response,
   ListCustomerCariHareketler200Response,
   ListKasalar200Response,
+  ListNotifications200Response,
   ListProducts200Response,
   ListSales200Response,
   ListSessions200Response,
@@ -72,6 +74,8 @@ import type {
 import {
   AdresOlusturmaIstegiFromJSON,
   AdresOlusturmaIstegiToJSON,
+  BildirimFromJSON,
+  BildirimToJSON,
   CariHareketFromJSON,
   CariHareketToJSON,
   CariHareketIstegiFromJSON,
@@ -106,6 +110,8 @@ import {
   ListCustomerCariHareketler200ResponseToJSON,
   ListKasalar200ResponseFromJSON,
   ListKasalar200ResponseToJSON,
+  ListNotifications200ResponseFromJSON,
+  ListNotifications200ResponseToJSON,
   ListProducts200ResponseFromJSON,
   ListProducts200ResponseToJSON,
   ListSales200ResponseFromJSON,
@@ -293,6 +299,12 @@ export interface ListKasalarRequest {
   pageSize?: number;
 }
 
+export interface ListNotificationsRequest {
+  okunmadi?: boolean;
+  page?: number;
+  pageSize?: number;
+}
+
 export interface ListProductsRequest {
   page?: number;
   pageSize?: number;
@@ -333,6 +345,14 @@ export interface ListTupTurleriRequest {
 
 export interface LoginRequest {
   oturumAcmaIstegi: OturumAcmaIstegi;
+}
+
+export interface MarkNotificationActionedRequest {
+  bildirimId: string;
+}
+
+export interface MarkNotificationReadRequest {
+  bildirimId: string;
 }
 
 export interface OpenCashDayRequest {
@@ -2243,6 +2263,71 @@ export class DefaultApi extends runtime.BaseAPI {
   }
 
   /**
+   * Isletme kapsamindaki bildirimler en yeniden eskiye siralanir; okunmadi filtresiyle daraltılabilir. Her yanit uretilmeZamani damgasi tasir.
+   * Bildirimleri listele (TBP-185)
+   */
+  async listNotificationsRaw(
+    requestParameters: ListNotificationsRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<ListNotifications200Response>> {
+    const queryParameters: any = {};
+
+    if (requestParameters["okunmadi"] != null) {
+      queryParameters["okunmadi"] = requestParameters["okunmadi"];
+    }
+
+    if (requestParameters["page"] != null) {
+      queryParameters["page"] = requestParameters["page"];
+    }
+
+    if (requestParameters["pageSize"] != null) {
+      queryParameters["pageSize"] = requestParameters["pageSize"];
+    }
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/bildirimler`;
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "GET",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      ListNotifications200ResponseFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Isletme kapsamindaki bildirimler en yeniden eskiye siralanir; okunmadi filtresiyle daraltılabilir. Her yanit uretilmeZamani damgasi tasir.
+   * Bildirimleri listele (TBP-185)
+   */
+  async listNotifications(
+    requestParameters: ListNotificationsRequest = {},
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<ListNotifications200Response> {
+    const response = await this.listNotificationsRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
    * Urun listesi (TBP-250)
    */
   async listProductsRaw(
@@ -2761,6 +2846,134 @@ export class DefaultApi extends runtime.BaseAPI {
     initOverrides?: RequestInit | runtime.InitOverrideFunction,
   ): Promise<OturumSonlandirmaSonucu> {
     const response = await this.logoutRaw(initOverrides);
+    return await response.value();
+  }
+
+  /**
+   * Okunmadi -> AksiyonAlindi. Kaynak domain state degismez; aksiyon yalniz kullanici_durumu yazar. Tekrar cagri 409 BILDIRIM_DURUM_GECERSIZ doner.
+   * Bildirim aksiyonunu alindi isaretle (TBP-185)
+   */
+  async markNotificationActionedRaw(
+    requestParameters: MarkNotificationActionedRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<Bildirim>> {
+    if (requestParameters["bildirimId"] == null) {
+      throw new runtime.RequiredError(
+        "bildirimId",
+        'Required parameter "bildirimId" was null or undefined when calling markNotificationActioned().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/bildirimler/{bildirimId}/aksiyon`;
+    urlPath = urlPath.replace(
+      `{${"bildirimId"}}`,
+      encodeURIComponent(String(requestParameters["bildirimId"])),
+    );
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "POST",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      BildirimFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Okunmadi -> AksiyonAlindi. Kaynak domain state degismez; aksiyon yalniz kullanici_durumu yazar. Tekrar cagri 409 BILDIRIM_DURUM_GECERSIZ doner.
+   * Bildirim aksiyonunu alindi isaretle (TBP-185)
+   */
+  async markNotificationActioned(
+    requestParameters: MarkNotificationActionedRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<Bildirim> {
+    const response = await this.markNotificationActionedRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
+   * Okunmadi -> Okundu. Tekrar cagri veya aksiyon alinmis kayitta 409 BILDIRIM_DURUM_GECERSIZ doner.
+   * Bildirimi okundu isaretle (TBP-185)
+   */
+  async markNotificationReadRaw(
+    requestParameters: MarkNotificationReadRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<Bildirim>> {
+    if (requestParameters["bildirimId"] == null) {
+      throw new runtime.RequiredError(
+        "bildirimId",
+        'Required parameter "bildirimId" was null or undefined when calling markNotificationRead().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("bearerAuth", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+
+    let urlPath = `/api/v1/bildirimler/{bildirimId}/okundu`;
+    urlPath = urlPath.replace(
+      `{${"bildirimId"}}`,
+      encodeURIComponent(String(requestParameters["bildirimId"])),
+    );
+
+    const response = await this.request(
+      {
+        path: urlPath,
+        method: "POST",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      BildirimFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Okunmadi -> Okundu. Tekrar cagri veya aksiyon alinmis kayitta 409 BILDIRIM_DURUM_GECERSIZ doner.
+   * Bildirimi okundu isaretle (TBP-185)
+   */
+  async markNotificationRead(
+    requestParameters: MarkNotificationReadRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<Bildirim> {
+    const response = await this.markNotificationReadRaw(
+      requestParameters,
+      initOverrides,
+    );
     return await response.value();
   }
 

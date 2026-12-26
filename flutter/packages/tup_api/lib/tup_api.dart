@@ -13,6 +13,7 @@ export 'package:tup_api/src/generated/api/system_api.dart';
 
 export 'package:tup_api/src/generated/model/adres_olusturma_istegi.dart';
 export 'package:tup_api/src/generated/model/arac_dispatch_satiri.dart';
+export 'package:tup_api/src/generated/model/bildirim.dart';
 export 'package:tup_api/src/generated/model/cari_acik_borc_kirilimi.dart';
 export 'package:tup_api/src/generated/model/cari_bakiye_rapor_satiri.dart';
 export 'package:tup_api/src/generated/model/cari_hareket.dart';
@@ -42,6 +43,7 @@ export 'package:tup_api/src/generated/model/list_cari_bakiye_rapor200_response.d
 export 'package:tup_api/src/generated/model/list_customer_addresses200_response.dart';
 export 'package:tup_api/src/generated/model/list_customer_cari_hareketler200_response.dart';
 export 'package:tup_api/src/generated/model/list_kasalar200_response.dart';
+export 'package:tup_api/src/generated/model/list_notifications200_response.dart';
 export 'package:tup_api/src/generated/model/list_products200_response.dart';
 export 'package:tup_api/src/generated/model/list_sales200_response.dart';
 export 'package:tup_api/src/generated/model/list_sessions200_response.dart';

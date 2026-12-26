@@ -3486,3 +3486,56 @@ kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
   eslestirir; claim/retry durumu ayri tabloda durur.
 - Rollback: kod revert edilir; tablolar ek oldugundan yerinde kalabilir.
 - Siradaki is secilmedi.
+
+### WORK_DONE | TBP-185 (2/2): bildirim motoru | 2026-12-30
+- Dal: `feature/tbp-185-bildirim-motoru` (worktree `.worktrees/tbp-185-2`,
+  `origin/main` e8a9f77 uzerinden). Kapsam kullanici karari: uygulama ici
+  kanal, iki olay (DeliveryAttemptFailed, DayCloseDifferenceDetected),
+  isletme bazinda tek alici; push/e-posta, tercihler, Susturuldu uretimi,
+  lisans/vade olaylari ve istemci ekranlari kapsam disi.
+- Yeni modul `backend/src/Moduller/Notifications/` (Domain + Altyapi):
+  `Bildirim` aggregate'i teslim (Planlandi/Gonderiliyor/Iletildi/
+  Susturuldu/Karantina) ve kullanici (Okunmadi/Okundu/AksiyonAlindi) state
+  makinelerini tasir; serbest string/public setter yok.
+- Migration `NotificationsMigrationAdimlari.BildirimAltyapisiSurumu`:
+  `tup.bildirim` (uuid v7, `ux_bildirim_dedup` UNIQUE
+  (kaynak_olay_id, alici_kimligi, kanal) = atomik dedup claim),
+  `tup.bildirim_tuketim` (message_id kaynak, durum/deneme/kilit_zamani,
+  son_hata), `tup.bildirim_durum_gecmisi` (append-only trigger'li gecici
+  iz — QUESTION kaydi 2026-12-26; Tenant DB'de, ayri audit yuzeyi yok).
+- `BildirimIsleyici`: watermark yok — aday secimi iki outbox uzerinden
+  message_id eslestirmeli LEFT JOIN; claim `bildirim_tuketim` upsert'idir
+  (atomik, durable). Claim sonrasi cokme lease dolunca yeniden sahiplenir
+  (deneme++), `deneme > AzamiDeneme` RETRY_TUKENDI ile Karantina.
+  Sablonsuz olay retry edilmez, BILDIRIM_OLAY_BILINMIYOR ile Karantina.
+  Bildirim insert'i + tuketim Islendi ayni transaction'da; uygulama ici
+  kanalda insert teslimin kendisidir (Planlandi->Gonderiliyor->Iletildi).
+  Dedup cakismasi unique ihlal olarak tek mantiksal sonuc — ikinci kayit
+  olusmaz. `BildirimIsleyiciServisi` API'de hosted; tum aktif tenant'lari
+  server-side resolver ile gezer.
+- Uclar (`BildirimUclari`, TenantOturumu politikasi): GET
+  `/api/v1/bildirimler` (sayfali, okunmadi filtresi, uretilmeZamani,
+  no-store); POST `/{id}/okundu` ve `/{id}/aksiyon` — yalniz
+  kullanici_durumu yazar, kaynak domain state degismez; gecersiz gecis
+  409 BILDIRIM_DURUM_GECERSIZ, capraz/yok 404 NOT_FOUND.
+- Contract: `contracts/openapi.json` 3 operasyon + `Bildirim` semasi
+  (x-idempotency-required:false + x-retry-semantics kararlari);
+  `npm run validate` PASS; flutter ve admin-web client'lari regen
+  edildi (elle duzeltme yok).
+- INV/SOT: INV-TEN (tum tablolar Tenant DB; alanlar isletme kapsaminda;
+  capraz erisim testi negatif kanit), INV-FIN (append-only gecmis,
+  atomik claim), SOT-NOT-001 5.2-5.4.
+- Kosulan (kullanici secimi: degisen ve etkilenen): Birim Notifications
+  15/15; Entegrasyon Bildirim 14/14 (migration 3 tablo + trigger reddi,
+  outbox->bildirim, replay tek kayit, iki tablo siralamasi, bilinmeyen
+  olay Karantina, lease devralma, retry tukenme; API liste/damga/filtre,
+  okundu/aksiyon gecis + 409, 404, capraz tenant, 401); Mimari 83/83;
+  Release build 0/0; `dotnet format --verify-no-changes` temiz;
+  contracts validate PASS.
+- Kosulmadi: backend tam suit (CI'da kosacak); istemci tarafi
+  (flutter analyze/test, admin-web lint/typecheck) — regen edilen
+  client kodu derlenmedi. Uygulanabilir harness yok.
+- Yayin sirasi: tenant migration'lari bu koddan ONCE uygulanir; aksi
+  halde uclar ve isleyici 42P01 ile reddeder (state kaybi yok).
+- Rollback: kod revert; tablolar ek oldugundan yerinde kalabilir.
+- Siradaki is secilmedi.

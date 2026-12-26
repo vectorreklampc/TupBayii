@@ -1,5 +1,6 @@
 import 'package:tup_api/src/generated/model/adres_olusturma_istegi.dart';
 import 'package:tup_api/src/generated/model/arac_dispatch_satiri.dart';
+import 'package:tup_api/src/generated/model/bildirim.dart';
 import 'package:tup_api/src/generated/model/cari_acik_borc_kirilimi.dart';
 import 'package:tup_api/src/generated/model/cari_bakiye_rapor_satiri.dart';
 import 'package:tup_api/src/generated/model/cari_hareket.dart';
@@ -25,6 +26,7 @@ import 'package:tup_api/src/generated/model/list_cari_bakiye_rapor200_response.d
 import 'package:tup_api/src/generated/model/list_customer_addresses200_response.dart';
 import 'package:tup_api/src/generated/model/list_customer_cari_hareketler200_response.dart';
 import 'package:tup_api/src/generated/model/list_kasalar200_response.dart';
+import 'package:tup_api/src/generated/model/list_notifications200_response.dart';
 import 'package:tup_api/src/generated/model/list_products200_response.dart';
 import 'package:tup_api/src/generated/model/list_sales200_response.dart';
 import 'package:tup_api/src/generated/model/list_sessions200_response.dart';
@@ -108,6 +110,8 @@ ReturnType deserialize<ReturnType, BaseType>(
     case 'AracDispatchSatiri':
       return AracDispatchSatiri.fromJson(value as Map<String, dynamic>)
           as ReturnType;
+    case 'Bildirim':
+      return Bildirim.fromJson(value as Map<String, dynamic>) as ReturnType;
     case 'CariAcikBorcKirilimi':
       return CariAcikBorcKirilimi.fromJson(value as Map<String, dynamic>)
           as ReturnType;
@@ -188,6 +192,11 @@ ReturnType deserialize<ReturnType, BaseType>(
           as ReturnType;
     case 'ListKasalar200Response':
       return ListKasalar200Response.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
+    case 'ListNotifications200Response':
+      return ListNotifications200Response.fromJson(
+            value as Map<String, dynamic>,
+          )
           as ReturnType;
     case 'ListProducts200Response':
       return ListProducts200Response.fromJson(value as Map<String, dynamic>)

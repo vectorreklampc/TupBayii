@@ -509,10 +509,10 @@
           "403": {
             "$ref": "#/components/responses/Hata"
           },
-          "500": {
+          "409": {
             "$ref": "#/components/responses/Hata"
           },
-          "409": {
+          "500": {
             "$ref": "#/components/responses/Hata"
           }
         },
@@ -2430,8 +2430,8 @@
           }
         },
         "responses": {
-          "201": {
-            "description": "Cari hareket yazildi.",
+          "200": {
+            "description": "Ayni idempotency anahtariyla once yazilmis kayit donduruldu (retry replay).",
             "headers": {
               "TraceId": {
                 "$ref": "#/components/headers/TraceId"
@@ -2445,8 +2445,8 @@
               }
             }
           },
-          "200": {
-            "description": "Ayni idempotency anahtariyla once yazilmis kayit donduruldu (retry replay).",
+          "201": {
+            "description": "Cari hareket yazildi.",
             "headers": {
               "TraceId": {
                 "$ref": "#/components/headers/TraceId"
@@ -2526,8 +2526,8 @@
           ]
         },
         "responses": {
-          "201": {
-            "description": "Ters kayit yazildi.",
+          "200": {
+            "description": "Ayni idempotency anahtariyla once yazilmis ters kayit donduruldu (retry replay).",
             "headers": {
               "TraceId": {
                 "$ref": "#/components/headers/TraceId"
@@ -2541,8 +2541,8 @@
               }
             }
           },
-          "200": {
-            "description": "Ayni idempotency anahtariyla once yazilmis ters kayit donduruldu (retry replay).",
+          "201": {
+            "description": "Ters kayit yazildi.",
             "headers": {
               "TraceId": {
                 "$ref": "#/components/headers/TraceId"
@@ -2692,6 +2692,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
           "401": {
             "$ref": "#/components/responses/Hata"
           },
@@ -2699,9 +2702,6 @@
             "$ref": "#/components/responses/Hata"
           },
           "500": {
-            "$ref": "#/components/responses/Hata"
-          },
-          "400": {
             "$ref": "#/components/responses/Hata"
           }
         }
@@ -2961,9 +2961,6 @@
           }
         ],
         "responses": {
-          "400": {
-            "$ref": "#/components/responses/Hata"
-          },
           "200": {
             "description": "Lokasyon bazli stok ve musteri emaneti ozeti.",
             "headers": {
@@ -2978,6 +2975,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
           },
           "401": {
             "$ref": "#/components/responses/Hata"
@@ -3276,6 +3276,221 @@
             "$ref": "#/components/responses/Hata"
           }
         }
+      }
+    },
+    "/api/v1/bildirimler": {
+      "get": {
+        "operationId": "listNotifications",
+        "summary": "Bildirimleri listele (TBP-185)",
+        "description": "Isletme kapsamindaki bildirimler en yeniden eskiye siralanir; okunmadi filtresiyle daraltılabilir. Her yanit uretilmeZamani damgasi tasir.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-collection": true,
+        "parameters": [
+          {
+            "name": "okunmadi",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bildirim listesi.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data",
+                    "pagination",
+                    "uretilmeZamani"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Bildirim"
+                      }
+                    },
+                    "pagination": {
+                      "$ref": "#/components/schemas/Sayfalama"
+                    },
+                    "uretilmeZamani": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        }
+      }
+    },
+    "/api/v1/bildirimler/{bildirimId}/okundu": {
+      "post": {
+        "operationId": "markNotificationRead",
+        "summary": "Bildirimi okundu isaretle (TBP-185)",
+        "description": "Okunmadi -> Okundu. Tekrar cagri veya aksiyon alinmis kayitta 409 BILDIRIM_DURUM_GECERSIZ doner.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bildirimId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "x-error-codes": {
+          "404": [
+            "NOT_FOUND"
+          ],
+          "409": [
+            "BILDIRIM_DURUM_GECERSIZ"
+          ]
+        },
+        "responses": {
+          "200": {
+            "description": "Bildirim okundu isaretlendi.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bildirim"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "404": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "409": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        },
+        "x-idempotency-required": false,
+        "x-retry-semantics": "Uygulanmis gecisin retry i 409 BILDIRIM_DURUM_GECERSIZ doner; client bildirimi yeniden okur."
+      }
+    },
+    "/api/v1/bildirimler/{bildirimId}/aksiyon": {
+      "post": {
+        "operationId": "markNotificationActioned",
+        "summary": "Bildirim aksiyonunu alindi isaretle (TBP-185)",
+        "description": "Okunmadi -> AksiyonAlindi. Kaynak domain state degismez; aksiyon yalniz kullanici_durumu yazar. Tekrar cagri 409 BILDIRIM_DURUM_GECERSIZ doner.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bildirimId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "x-error-codes": {
+          "404": [
+            "NOT_FOUND"
+          ],
+          "409": [
+            "BILDIRIM_DURUM_GECERSIZ"
+          ]
+        },
+        "responses": {
+          "200": {
+            "description": "Bildirim aksiyon alindi isaretlendi.",
+            "headers": {
+              "TraceId": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bildirim"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "401": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "403": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "404": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "409": {
+            "$ref": "#/components/responses/Hata"
+          },
+          "500": {
+            "$ref": "#/components/responses/Hata"
+          }
+        },
+        "x-idempotency-required": false,
+        "x-retry-semantics": "Uygulanmis gecisin retry i 409 BILDIRIM_DURUM_GECERSIZ doner; client bildirimi yeniden okur."
       }
     }
   },
@@ -3609,7 +3824,10 @@
             "description": "Kanonik rakam bicimi (10-15 rakam)."
           },
           "vergiNumarasi": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "aktifMi": {
             "type": "boolean"
@@ -4013,7 +4231,10 @@
             "minimum": 0
           },
           "iadeTupTuruId": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "birimFiyat": {
@@ -4039,10 +4260,16 @@
             "$ref": "#/components/schemas/ParaTutari"
           },
           "iadeMarka": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "iadeKapasiteKg": {
-            "type": ["number", "null"]
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "degisimSonucu": {
             "oneOf": [
@@ -4093,14 +4320,20 @@
             "format": "uuid"
           },
           "belgeNo": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "SAT-YYYY-NNNNNN; yalniz Tamamlandi/Ters satislarda vardir."
           },
           "durum": {
             "$ref": "#/components/schemas/SatisDurumu"
           },
           "musteriId": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "genelToplam": {
@@ -4111,14 +4344,23 @@
             "$ref": "#/components/schemas/ParaTutari"
           },
           "indirimGerekcesi": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "fiyatOnayKullaniciId": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "tersSatisId": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid",
             "description": "Cift yonlu bag: reversal satista orijinalin, Ters satista reversal'in id'si."
           },
@@ -4139,15 +4381,24 @@
             "format": "date-time"
           },
           "tamamlanmaZamaniUtc": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           },
           "iptalZamaniUtc": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           },
           "tersZamaniUtc": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           }
         }
@@ -4491,19 +4742,31 @@
             "type": "string"
           },
           "mahalle": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "adresSatiri": {
             "type": "string"
           },
           "ilce": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "il": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "teslimatNotu": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "birincilMi": {
             "type": "boolean"
@@ -4598,13 +4861,22 @@
             "$ref": "#/components/schemas/ParaTutari"
           },
           "belgeNo": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "aciklama": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "vadeTarihi": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date",
             "description": "Yalniz borc kaydinda; posting aninda musteri kredi sartindan hesaplanir."
           },
@@ -4619,7 +4891,10 @@
             ]
           },
           "tersKayitId": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid",
             "description": "Bu kayit bir reversal ise bagli oldugu orijinal hareket."
           },
@@ -4680,7 +4955,10 @@
             ]
           },
           "vadeGunu": {
-            "type": ["integer", "null"],
+            "type": [
+              "integer",
+              "null"
+            ],
             "minimum": 1
           },
           "krediDurumu": {
@@ -4708,7 +4986,10 @@
             "description": "null = limitsiz."
           },
           "vadeGunu": {
-            "type": ["integer", "null"],
+            "type": [
+              "integer",
+              "null"
+            ],
             "minimum": 1,
             "description": "null = pesin (vadesiz)."
           }
@@ -4737,7 +5018,10 @@
             ]
           },
           "vadeGunu": {
-            "type": ["integer", "null"],
+            "type": [
+              "integer",
+              "null"
+            ],
             "minimum": 1
           }
         }
@@ -4789,15 +5073,24 @@
             "$ref": "#/components/schemas/StokLokasyonTuru"
           },
           "depoId": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "aracId": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "musteriId": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           }
         }
@@ -4889,7 +5182,10 @@
         ],
         "properties": {
           "sonIsGunu": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date",
             "description": "En yeni RaporKasaGun is gunu; projection henuz uretmediyse null."
           },
@@ -4922,7 +5218,10 @@
             "format": "date-time"
           },
           "kaynakVersiyon": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time",
             "description": "Kaynak projection damgasi (sozlesme 4)."
           }
@@ -5652,6 +5951,67 @@
           },
           "acikBorc": {
             "$ref": "#/components/schemas/CariAcikBorcKirilimi"
+          }
+        }
+      },
+      "Bildirim": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bildirimId",
+          "olayAdi",
+          "baslik",
+          "govde",
+          "hedef",
+          "durum",
+          "kullaniciDurumu",
+          "olusturmaZamani",
+          "guncellemeZamani"
+        ],
+        "properties": {
+          "bildirimId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "olayAdi": {
+            "type": "string",
+            "description": "Ureten olayin contract adi (event-contracts registry)."
+          },
+          "baslik": {
+            "type": "string"
+          },
+          "govde": {
+            "type": "string"
+          },
+          "hedef": {
+            "type": "string",
+            "description": "Istemci tarafi aksiyon hedefi (route); kaynak domain state degismez."
+          },
+          "durum": {
+            "type": "string",
+            "enum": [
+              "Planlandi",
+              "Gonderiliyor",
+              "Iletildi",
+              "Susturuldu",
+              "Karantina"
+            ]
+          },
+          "kullaniciDurumu": {
+            "type": "string",
+            "enum": [
+              "Okunmadi",
+              "Okundu",
+              "AksiyonAlindi"
+            ]
+          },
+          "olusturmaZamani": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "guncellemeZamani": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }

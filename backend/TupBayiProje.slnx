@@ -47,6 +47,10 @@
     <Project Path="src/Moduller/Inventory/Sozlesmeler/TupBayiProje.Moduller.Inventory.Sozlesmeler.csproj" />
     <Project Path="src/Moduller/Inventory/Altyapi/TupBayiProje.Moduller.Inventory.Altyapi.csproj" />
   </Folder>
+  <Folder Name="/src/Moduller/Notifications/">
+    <Project Path="src/Moduller/Notifications/Altyapi/TupBayiProje.Moduller.Notifications.Altyapi.csproj" />
+    <Project Path="src/Moduller/Notifications/Domain/TupBayiProje.Moduller.Notifications.Domain.csproj" />
+  </Folder>
   <Folder Name="/src/Moduller/Accounting/">
     <Project Path="src/Moduller/Accounting/Altyapi/TupBayiProje.Moduller.Accounting.Altyapi.csproj" />
     <Project Path="src/Moduller/Accounting/Domain/TupBayiProje.Moduller.Accounting.Domain.csproj" />

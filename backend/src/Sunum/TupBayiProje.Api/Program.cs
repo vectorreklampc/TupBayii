@@ -12,6 +12,7 @@ using TupBayiProje.Moduller.Inventory.Altyapi;
 using TupBayiProje.Moduller.Identity.Altyapi;
 using TupBayiProje.Moduller.Licensing.Altyapi;
 using TupBayiProje.Moduller.Licensing.Sozlesmeler;
+using TupBayiProje.Moduller.Notifications.Altyapi;
 using TupBayiProje.Moduller.Pricing.Altyapi;
 using TupBayiProje.Moduller.Orders.Altyapi;
 using TupBayiProje.Moduller.Sales.Altyapi;
@@ -66,10 +67,13 @@ builder.Services.AddSingleton<ITenantMigrationUygulayici>(
          .. FleetMigrationAdimlari.Adimlar,
          .. DeliveryMigrationAdimlari.Adimlar,
          .. OrdersMigrationAdimlari.Adimlar,
-         .. SyncMigrationAdimlari.Adimlar]));
+         .. SyncMigrationAdimlari.Adimlar,
+         .. NotificationsMigrationAdimlari.Adimlar]));
 builder.Services.AddTenantSecretOkumaYolu(builder.Configuration);
 if (builder.Configuration.GetValue<bool>("TenantSecret:DeliveryEnabled"))
     builder.Services.AddHostedService<OperatorWrappedSecretTeslimDinleyicisi>();
+if (builder.Configuration.GetValue<bool>("Bildirim:IsleyiciEnabled"))
+    builder.Services.AddHostedService<BildirimIsleyiciServisi>();
 builder.Services.AddAuthentication(OturumKimlikDogrulamaIsleyicisi.Sema)
     .AddScheme<AuthenticationSchemeOptions, OturumKimlikDogrulamaIsleyicisi>(OturumKimlikDogrulamaIsleyicisi.Sema, null);
 builder.Services.AddAuthorization(secenekler =>
@@ -112,6 +116,7 @@ app.MapSatisRaporUclari();
 app.MapEnvanterRaporUclari();
 app.MapFinansRaporUclari();
 app.MapTeslimatRaporUclari();
+app.MapBildirimUclari();
 
 app.Run();
 

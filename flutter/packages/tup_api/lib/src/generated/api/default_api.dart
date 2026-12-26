@@ -10,6 +10,7 @@ import 'package:tup_api/src/generated/deserialize.dart';
 import 'package:dio/dio.dart';
 
 import 'package:tup_api/src/generated/model/adres_olusturma_istegi.dart';
+import 'package:tup_api/src/generated/model/bildirim.dart';
 import 'package:tup_api/src/generated/model/cari_hareket.dart';
 import 'package:tup_api/src/generated/model/cari_hareket_istegi.dart';
 import 'package:tup_api/src/generated/model/cari_ozet.dart';
@@ -27,6 +28,7 @@ import 'package:tup_api/src/generated/model/list_cari_bakiye_rapor200_response.d
 import 'package:tup_api/src/generated/model/list_customer_addresses200_response.dart';
 import 'package:tup_api/src/generated/model/list_customer_cari_hareketler200_response.dart';
 import 'package:tup_api/src/generated/model/list_kasalar200_response.dart';
+import 'package:tup_api/src/generated/model/list_notifications200_response.dart';
 import 'package:tup_api/src/generated/model/list_products200_response.dart';
 import 'package:tup_api/src/generated/model/list_sales200_response.dart';
 import 'package:tup_api/src/generated/model/list_sessions200_response.dart';
@@ -2442,6 +2444,93 @@ class DefaultApi {
     );
   }
 
+  /// Bildirimleri listele (TBP-185)
+  /// Isletme kapsamindaki bildirimler en yeniden eskiye siralanir; okunmadi filtresiyle daraltılabilir. Her yanit uretilmeZamani damgasi tasir.
+  ///
+  /// Parameters:
+  /// * [okunmadi]
+  /// * [page] - Bir tabanli sayfa numarasi.
+  /// * [pageSize] - Sunucunun sinirladigi sayfa boyutu.
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [ListNotifications200Response] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<ListNotifications200Response>> listNotifications({
+    bool? okunmadi,
+    int? page,
+    int? pageSize,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/api/v1/bildirimler';
+    final _options = Options(
+      method: r'GET',
+      headers: <String, dynamic>{...?headers},
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      validateStatus: validateStatus,
+    );
+
+    final _queryParameters = <String, dynamic>{
+      if (okunmadi != null) r'okunmadi': okunmadi,
+      if (page != null) r'page': page,
+      if (pageSize != null) r'pageSize': pageSize,
+    };
+
+    final _response = await _dio.request<Object>(
+      _path,
+      options: _options,
+      queryParameters: _queryParameters,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    ListNotifications200Response? _responseData;
+
+    try {
+      final rawData = _response.data;
+      _responseData = rawData == null
+          ? null
+          : deserialize<
+              ListNotifications200Response,
+              ListNotifications200Response
+            >(rawData, 'ListNotifications200Response', growable: true);
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<ListNotifications200Response>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
   /// Urun listesi (TBP-250)
   ///
   ///
@@ -3195,6 +3284,170 @@ class DefaultApi {
     }
 
     return Response<OturumSonlandirmaSonucu>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
+  /// Bildirim aksiyonunu alindi isaretle (TBP-185)
+  /// Okunmadi -&gt; AksiyonAlindi. Kaynak domain state degismez; aksiyon yalniz kullanici_durumu yazar. Tekrar cagri 409 BILDIRIM_DURUM_GECERSIZ doner.
+  ///
+  /// Parameters:
+  /// * [bildirimId]
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [Bildirim] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<Bildirim>> markNotificationActioned({
+    required String bildirimId,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/api/v1/bildirimler/{bildirimId}/aksiyon'.replaceAll(
+      '{'
+      r'bildirimId'
+      '}',
+      bildirimId.toString(),
+    );
+    final _options = Options(
+      method: r'POST',
+      headers: <String, dynamic>{...?headers},
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      validateStatus: validateStatus,
+    );
+
+    final _response = await _dio.request<Object>(
+      _path,
+      options: _options,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    Bildirim? _responseData;
+
+    try {
+      final rawData = _response.data;
+      _responseData = rawData == null
+          ? null
+          : deserialize<Bildirim, Bildirim>(
+              rawData,
+              'Bildirim',
+              growable: true,
+            );
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<Bildirim>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
+  /// Bildirimi okundu isaretle (TBP-185)
+  /// Okunmadi -&gt; Okundu. Tekrar cagri veya aksiyon alinmis kayitta 409 BILDIRIM_DURUM_GECERSIZ doner.
+  ///
+  /// Parameters:
+  /// * [bildirimId]
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [Bildirim] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<Bildirim>> markNotificationRead({
+    required String bildirimId,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/api/v1/bildirimler/{bildirimId}/okundu'.replaceAll(
+      '{'
+      r'bildirimId'
+      '}',
+      bildirimId.toString(),
+    );
+    final _options = Options(
+      method: r'POST',
+      headers: <String, dynamic>{...?headers},
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      validateStatus: validateStatus,
+    );
+
+    final _response = await _dio.request<Object>(
+      _path,
+      options: _options,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    Bildirim? _responseData;
+
+    try {
+      final rawData = _response.data;
+      _responseData = rawData == null
+          ? null
+          : deserialize<Bildirim, Bildirim>(
+              rawData,
+              'Bildirim',
+              growable: true,
+            );
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<Bildirim>(
       data: _responseData,
       headers: _response.headers,
       isRedirect: _response.isRedirect,

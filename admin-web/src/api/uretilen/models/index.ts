@@ -2,6 +2,7 @@
 /* eslint-disable */
 export * from "./AdresOlusturmaIstegi";
 export * from "./AracDispatchSatiri";
+export * from "./Bildirim";
 export * from "./CariAcikBorcKirilimi";
 export * from "./CariBakiyeRaporSatiri";
 export * from "./CariHareket";
@@ -31,6 +32,7 @@ export * from "./ListCariBakiyeRapor200Response";
 export * from "./ListCustomerAddresses200Response";
 export * from "./ListCustomerCariHareketler200Response";
 export * from "./ListKasalar200Response";
+export * from "./ListNotifications200Response";
 export * from "./ListProducts200Response";
 export * from "./ListSales200Response";
 export * from "./ListSessions200Response";
