@@ -126,6 +126,16 @@ tetikleyici aileleri:
   `SOT-ACC-001`/`SOT-ACC-002`).
 - Operasyon: teslimat başarısızlığı, stok sayım farkı (Delivery/Inventory).
 
+İlk dilimde (TBP-185) bildirim üreten olaylar ve kanal eşlemesi:
+
+| Olay | Kaynak | Ne zaman | Kanal |
+|---|---|---|---|
+| `DeliveryAttemptFailed` | Delivery, `tup.teslimat_olay` | Kurye denemeyi başarısız bildirdiğinde; deneme başına bir olay | Uygulama içi |
+| `DayCloseDifferenceDetected` | Accounting, `tup.gun_sonu_olay` | Gün sonu sayım farkı 0 değilse; gün sonu başına bir olay | Uygulama içi |
+
+Diğer aileler (lisans/abonelik, vade aşımı, stok sayım farkı) sonraki
+dilimlere bırakılmıştır (kullanıcı kararı, 2026-12-26).
+
 Contract'sız event'ten bildirim üretilmez; bilinmeyen event sürümü
 sessizce işlenmez.
 

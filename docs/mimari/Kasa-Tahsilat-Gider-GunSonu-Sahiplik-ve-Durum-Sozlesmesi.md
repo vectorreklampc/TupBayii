@@ -347,8 +347,11 @@ Event yuzeyi:
   `DayCloseCompleted` event contract'lari `event-contracts/`
   registry'sinde sema+ornek payload ile tanimlidir; payload
   metadata-only'dir (tutar/state degil kimlik+surum+zaman tasir).
-- Runtime emission outbox'a kadar dokümante defer'dir; contract'lar
-  tiket baglaminda tuketici baglanmadan onceki dondurma noktasidir.
+- `DayCloseDifferenceDetected` (TBP-185): sayim farki 0 degilse sayimla ayni
+  transaction'da `tup.gun_sonu_olay` outbox'ina yazilir; `kaynakId` gun sonu
+  kaydidir, tutar tasinmaz. Replay ikinci olay uretmez.
+- Yukaridaki ilk uc olayin runtime emission'i tuketicisi baglanana kadar
+  dokümante defer'dir; contract'lar o zamana kadarki dondurma noktasidir.
 
 ## 3. Reversal / correction ve kapali-donem kilidi (TBP-148)
 
@@ -413,7 +416,7 @@ Concurrency bariyerleri (TBP-150 GS paketinin oracle kaynagi):
 | Kapali gunun yeniden acilmasi | Duzeltme yolu (§3) yeterli; unclose akisi is karari | — |
 | Offline kasa/zarf komutlari | `SOT-SYN-001`/`INV-OFF` fazina ait | — |
 | Gider belge no'su | Gider kaydina `GID-*` benzeri belge prefixi uretilmez; BelgeTuru'nde karsiligi yok — ihtiyac dogarsa BelgeTuru genisletme ayri karar | — |
-| Rapor/audit projection event emission | Tablolar, guard'lar, rebuild ve uyumlastirici §2.8'de kuruldu; runtime event emission (outbox) tuketici baglanmadan defer | TBP-149 |
+| Rapor/audit projection event emission | Tablolar, guard'lar, rebuild ve uyumlastirici §2.8'de kuruldu; runtime event emission (outbox) tuketici baglanmadan defer; istisna: `DayCloseDifferenceDetected` (TBP-185) | TBP-149 |
 | Musteri borc-alacak mahsup akisi | `odemeTuru = Cari` tahsilat `TAHSILAT_TUR` ile reddedilir (§2.3); mahsup/odenmis-alacak karsilastirma akisi is karari | — |
 | Banka hesap ledger'i | `Banka` odeme kasa kaydina Giris yazilir (P09 kurali); banka hesap ayrimi bu fazda yok | — |
 

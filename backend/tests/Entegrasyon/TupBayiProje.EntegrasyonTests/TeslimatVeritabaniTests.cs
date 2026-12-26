@@ -915,6 +915,84 @@ public sealed class TeslimatVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     }
 
     [Fact]
+    public async Task GorevBasarisizBildirAsync_DenemeBasinaTekOlayYazar()
+    {
+        // TBP-185: replay olay uretmez; yeni deneme yeni olaydir.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+        await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+
+        var ozet = await BasarisizBildirCagirAsync(
+            dize, tenantBaglami, fikstur, "MUSTERI_YOK");
+        await BasarisizBildirCagirAsync(dize, tenantBaglami, fikstur, "MUSTERI_YOK");
+
+        Assert.Equal(1, await KayitSayisiAsync(dize, "tup.teslimat_olay"));
+        Assert.Equal(1, await KayitSayisiAsync(
+            dize,
+            "tup.teslimat_olay WHERE olay_adi = 'DeliveryAttemptFailed' " +
+            "AND schema_revision = 1 AND kaynak_version = 1 " +
+            $"AND isletme_id = '{ozet.IsletmeId}' AND kaynak_id = '{ozet.Id}' " +
+            "AND correlation_id <> '' AND causation_id LIKE 'deneme:%'"));
+
+        await DenemeTekrarlaCagirAsync(dize, tenantBaglami, fikstur);
+        await YolaCikCagirAsync(dize, tenantBaglami, fikstur, dakika: 15);
+        await BasarisizBildirCagirAsync(
+            dize, tenantBaglami, fikstur, "MUSTERI_YOK", dakika: 16);
+
+        Assert.Equal(2, await KayitSayisiAsync(dize, "tup.teslimat_olay"));
+        Assert.Equal(1, await KayitSayisiAsync(
+            dize,
+            $"tup.teslimat_olay WHERE kaynak_id = '{ozet.Id}' AND kaynak_version = 2"));
+    }
+
+    [Fact]
+    public async Task GorevBasarisizBildirAsync_OlayYazilamazsa_DenemeDeGeriAlinir()
+    {
+        // TBP-185: state ve olay tek commit siniridir.
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+        var yolda = await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+        await KomutCalistirAsync(
+            dize,
+            "ALTER TABLE tup.teslimat_olay ADD CONSTRAINT ck_test_ret CHECK (false)");
+
+        await Assert.ThrowsAsync<PostgresException>(
+            () => BasarisizBildirCagirAsync(dize, tenantBaglami, fikstur, "MUSTERI_YOK"));
+
+        await using var delivery = DeliveryBaglami(dize, tenantBaglami);
+        var deneme = await delivery.Denemeler.AsNoTracking()
+            .SingleAsync(d => d.TeslimatId == yolda.Id);
+        Assert.Equal(DenemeDurumu.Yolda, deneme.Durum);
+    }
+
+    [Fact]
+    public async Task TeslimatOlay_GuncellemeVeSilmeReddedilir()
+    {
+        var dize = await BosTenantVeritabaniAsync();
+        var tenantBaglami = SentetikTenantBaglamiCozucu.Coz(Tenant.Olustur());
+        var fikstur = await FiksturKurAsync(dize, tenantBaglami, depoDolu: 5);
+        await YukleCagirAsync(dize, tenantBaglami, fikstur);
+        await YolaCikCagirAsync(dize, tenantBaglami, fikstur);
+        await BasarisizBildirCagirAsync(dize, tenantBaglami, fikstur, "MUSTERI_YOK");
+
+        foreach (var sql in new[]
+        {
+            "UPDATE tup.teslimat_olay SET kaynak_version = 9",
+            "DELETE FROM tup.teslimat_olay",
+            "TRUNCATE tup.teslimat_olay",
+        })
+        {
+            var hata = await Assert.ThrowsAsync<PostgresException>(
+                () => KomutCalistirAsync(dize, sql));
+            Assert.Equal(PostgresErrorCodes.RaiseException, hata.SqlState);
+        }
+    }
+
+    [Fact]
     public async Task GorevBasarisizBildirAsync_KumeDisiNeden_TumTxGeriAlinir()
     {
         var dize = await BosTenantVeritabaniAsync();
@@ -1863,12 +1941,13 @@ public sealed class TeslimatVeritabaniTests(PostgreSqlKonteyneri postgreSql)
         string dize,
         DogrulanmisTenantBaglami tenantBaglami,
         Fikstur fikstur,
-        string nedenKodu)
+        string nedenKodu,
+        int dakika = 13)
     {
         await using var baglam = OrdersBaglami(dize, tenantBaglami);
         return await DispatchOlustur(baglam).GorevBasarisizBildirAsync(
             fikstur.IsletmeId, fikstur.GorevId, nedenKodu,
-            notMetni: "kurye notu", Simdi.AddMinutes(13));
+            notMetni: "kurye notu", Simdi.AddMinutes(dakika));
     }
 
     private static async Task<TeslimatOzet> DenemeTekrarlaCagirAsync(
@@ -1944,7 +2023,7 @@ public sealed class TeslimatVeritabaniTests(PostgreSqlKonteyneri postgreSql)
     {
         var dize = await postgreSql.BosVeritabaniOlusturAsync();
         var uygulayici = new SqlTenantMigrationUygulayici(TumAdimlar);
-        await uygulayici.UygulaAsync(dize, AccountingMigrationAdimlari.KasaOdemeTuruSurumu);
+        await uygulayici.UygulaAsync(dize, DeliveryMigrationAdimlari.TeslimatOlaySurumu);
         return dize;
     }
 

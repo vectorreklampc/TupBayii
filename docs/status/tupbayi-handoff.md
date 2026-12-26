@@ -3479,3 +3479,43 @@ kayit cevrimici komutun yeniden denemesidir, offline zarf degildir. 1-4 ve
   kalmali.
 - Rollback: commit revert; veri ve sozlesme etkisi yok.
 - Siradaki is secilmedi.
+
+### QUESTION (SPEC_REQUIRED) | TBP-185: tenant bildirim audit hedefi | 2026-12-26
+- Celiski: bildirim sozlesmesi 5.4 bildirimin audit'lenmesini ister;
+  CLAUDE.md bolum 11 tenant business audit hedefinin karara baglanmadigini ve
+  Master DB'ye yazilamayacagini soyler.
+- Kullanici karari (2026-12-26): simdilik bildirimin durum gecmisi Tenant
+  DB'de tutulur; ayri audit yuzeyi tanimlanmaz.
+- Karar gereken: tenant business audit'inin kalici hedefi ve sahibi.
+- Etki: bu dilimi (olay altyapisi) engellemez; bildirim motoru dilimi bu
+  gecici kararla ilerler.
+
+### WORK_DONE | TBP-185 (1/2): olay altyapisi | 2026-12-26
+- Dal: `feature/tbp-185-olay-altyapisi`. Kapsam kullanici karari (A):
+  uygulama ici kanal, iki olay; vade, lisans, stok sayim farki, tercihler ve
+  istemci ekranlari sonraya. TBP-185 kapanmadi; 2/2 bildirim motoru sirada.
+- Degisiklik: `tup.teslimat_olay` ve `tup.gun_sonu_olay` append-only
+  outbox'lari; `DeliveryAttemptFailed` ve `DayCloseDifferenceDetected`
+  sozlesmeleri. Olay, kaynak state ile ayni transaction'da yazilir; replay
+  olay uretmez. Payload yalniz ADR-014 ortak metadata'si (tutar/PII yok).
+- Is yorumu: teslimat olayi terminal kapanista degil, kuryenin her basarisiz
+  denemesinde olusur (ofis tekrar dene/kapat kararini verebilsin).
+- INV/SOT: INV-TEN (kayit cagiranin tenant DB'sinde), INV-FIN (atomiklik,
+  idempotency), SOT-NOT-001, SOT-ACC-002.
+- Kosulan (kullanici secimi: degisen ve etkilenen): once kirmizi goruldu.
+  Muhasebe DB 85/85; Teslimat DB 65/65 (50 + 15); rapor/migration/POS/senkron
+  kumesi 132/133, dusen test kurulumu duzeltilince teslimat raporu sinifi
+  34/34 (kumenin kalani yeniden kosulmadi); Mimari 83/83; event-contracts
+  22/22 ve validate 11 olay; build ve format temiz.
+- Degisen mevcut testler: migration gecmisi sayisi 24 -> 26 (fikstur yeni
+  surume kadar kurar); eski semadan yukseltme testi, veriyi bugunku kod
+  urettigi icin yalniz olay tablosunu onceden kurar.
+- Kosulmadi: backend tam suit (CI'da kosacak). Uygulanabilir harness yok.
+- Yayin sirasi: tenant migration'lari bu koddan ONCE uygulanir; aksi halde
+  basarisiz teslimat bildirimi ve farkli cikan sayim 42P01 ile reddedilir
+  (state kaybi yok). Kodda sema surumu korumasi yok.
+- 2/2 icin kisitlar: tuketici "son gorulen zaman/kimlik" ile okumaz (gec
+  commit olan satir atlanir), `message_id` uzerinden durable tuketim kaydiyla
+  eslestirir; claim/retry durumu ayri tabloda durur.
+- Rollback: kod revert edilir; tablolar ek oldugundan yerinde kalabilir.
+- Siradaki is secilmedi.
