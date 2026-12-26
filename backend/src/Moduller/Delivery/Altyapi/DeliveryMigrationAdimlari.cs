@@ -29,6 +29,8 @@ public static class DeliveryMigrationAdimlari
 
     public const string RaporTeslimatSurumu = "20261231090000_RaporTeslimat";
 
+    public const string TeslimatOlaySurumu = "20261231110000_TeslimatOlay";
+
     public static IReadOnlyList<TenantMigrationAdimi> Adimlar { get; } =
     [
         new TenantMigrationAdimi(
@@ -581,6 +583,38 @@ public static class DeliveryMigrationAdimlari
                 // Trigger'lar yalniz sonraki kapanislari besler; mevcut
                 // tenant'larin gecmisi burada toplanir.
                 "SELECT tup.rapor_teslimat_gun_rebuild(i.id) FROM tup.isletme i",
+            ]),
+        // TBP-185: transactional outbox. Kaynak state ile ayni
+        // transaction'da yazilir; yalniz ADR-014 ortak metadata'sini tasir.
+        new TenantMigrationAdimi(
+            TeslimatOlaySurumu,
+            [
+                "CREATE TABLE IF NOT EXISTS tup.teslimat_olay (" +
+                "message_id uuid CONSTRAINT pk_teslimat_olay PRIMARY KEY, " +
+                "isletme_id uuid NOT NULL, " +
+                "olay_adi varchar(80) NOT NULL, " +
+                "schema_revision integer NOT NULL, " +
+                "correlation_id varchar(100) NOT NULL, " +
+                "causation_id varchar(100) NOT NULL, " +
+                "kaynak_id uuid NOT NULL, " +
+                "kaynak_version integer NOT NULL, " +
+                "olustugu_zaman timestamptz NOT NULL, " +
+                "CONSTRAINT ck_teslimat_olay_id_v7 CHECK (uuid_extract_version(message_id) = 7), " +
+                "CONSTRAINT ck_teslimat_olay_surum CHECK (schema_revision >= 1 AND kaynak_version >= 1), " +
+                "CONSTRAINT fk_teslimat_olay_isletme FOREIGN KEY (isletme_id) " +
+                "REFERENCES tup.isletme (id), " +
+                "CONSTRAINT ux_teslimat_olay_kaynak " +
+                "UNIQUE (isletme_id, olay_adi, kaynak_id, kaynak_version))",
+
+                "DROP TRIGGER IF EXISTS trg_teslimat_olay_append_only ON tup.teslimat_olay",
+
+                "CREATE TRIGGER trg_teslimat_olay_append_only BEFORE UPDATE OR DELETE " +
+                "ON tup.teslimat_olay FOR EACH ROW EXECUTE FUNCTION tup.append_only_engelle()",
+
+                "DROP TRIGGER IF EXISTS trg_teslimat_olay_truncate ON tup.teslimat_olay",
+
+                "CREATE TRIGGER trg_teslimat_olay_truncate BEFORE TRUNCATE " +
+                "ON tup.teslimat_olay FOR EACH STATEMENT EXECUTE FUNCTION tup.append_only_engelle()",
             ]),
     ];
 }

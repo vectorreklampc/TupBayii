@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Diagnostics;
 using Npgsql;
 using TupBayiProje.Moduller.Accounting.Domain;
 using TupBayiProje.Moduller.Accounting.Sozlesmeler;
@@ -95,6 +96,11 @@ public sealed class GunSonuSozlesmeUyarlayici : IGunSonuSozlesmesi
 
         if (yazilan > 0)
         {
+            if (kayit.Fark != 0m)
+            {
+                await FarkOlayiYazAsync(baglanti, islem, isletmeId, kayit.Id, simdi, iptal);
+            }
+
             return new GunSonuSonucu(
                 kayit.Id, kasaId, isGunu, sayilanTutar, beklenen.BeklenenNakit,
                 beklenen.KartToplami, beklenen.BankaToplami, kayit.Fark,
@@ -115,6 +121,33 @@ public sealed class GunSonuSozlesmeUyarlayici : IGunSonuSozlesmesi
 
         return await SonucUretAsync(
             baglanti, islem, mevcut, isletmeId, kasaId, isGunu, iptal);
+    }
+
+    // TBP-185: yalniz claim'i kazanan sayim yazar; olay sayimla birlikte
+    // commit veya rollback olur. Tutar tasinmaz (ADR-014 ortak metadata).
+    private static async Task FarkOlayiYazAsync(
+        DbConnection baglanti,
+        DbTransaction islem,
+        Guid isletmeId,
+        Guid gunSonuId,
+        DateTimeOffset simdi,
+        CancellationToken iptal)
+    {
+        var messageId = Guid.CreateVersion7();
+        await using var komut = new NpgsqlCommand(
+            "INSERT INTO tup.gun_sonu_olay (message_id, isletme_id, olay_adi, " +
+            "schema_revision, correlation_id, causation_id, kaynak_id, " +
+            "kaynak_version, olustugu_zaman) " +
+            "VALUES (@m, @i, 'DayCloseDifferenceDetected', 1, @c, @n, @k, 1, @z)",
+            (NpgsqlConnection)baglanti, (NpgsqlTransaction)islem);
+        komut.Parameters.AddWithValue("@m", messageId);
+        komut.Parameters.AddWithValue("@i", isletmeId);
+        komut.Parameters.AddWithValue(
+            "@c", Activity.Current?.TraceId.ToString() ?? messageId.ToString());
+        komut.Parameters.AddWithValue("@n", $"gun-sonu-sayim:{gunSonuId}");
+        komut.Parameters.AddWithValue("@k", gunSonuId);
+        komut.Parameters.AddWithValue("@z", simdi);
+        await komut.ExecuteNonQueryAsync(iptal);
     }
 
     // §2.6 adim 2-3: Acik kayd uzerinden tek adimli kapanis. Fark

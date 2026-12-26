@@ -53,6 +53,18 @@
       "SchemaRevision": 1,
       "schema": "schemas/DayCloseCompleted.schema.json",
       "example": "examples/DayCloseCompleted.json"
+    },
+    {
+      "name": "DeliveryAttemptFailed",
+      "SchemaRevision": 1,
+      "schema": "schemas/DeliveryAttemptFailed.schema.json",
+      "example": "examples/DeliveryAttemptFailed.json"
+    },
+    {
+      "name": "DayCloseDifferenceDetected",
+      "SchemaRevision": 1,
+      "schema": "schemas/DayCloseDifferenceDetected.schema.json",
+      "example": "examples/DayCloseDifferenceDetected.json"
     }
   ]
 }
